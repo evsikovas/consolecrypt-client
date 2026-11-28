@@ -51,6 +51,21 @@ class _Docker extends MockDockerService {
 }
 
 class _ObservedDocker extends _Docker implements DockerObservationService {
+  final cachePrunes = <String>[];
+  @override
+  Future<DockerJson> buildCache(String sessionId) async => {
+    'reclaimable': cachePrunes.isEmpty ? 512 : 0,
+    'items': [
+      {'id': 'busy-cache', 'description': 'Build dependencies', 'bytes': 64, 'inUse': true},
+      if (cachePrunes.isEmpty) {'id': 'old-cache', 'description': 'Copy sources', 'bytes': 512, 'inUse': false},
+    ],
+  };
+  @override
+  Future<int> pruneBuildCache(String sessionId) async {
+    cachePrunes.add(sessionId);
+    return 256;
+  }
+
   @override
   Future<DockerJson> diskUsage(String sessionId) async => {
     'images': {'bytes': 1048576, 'count': 2, 'reclaimable': 512},
@@ -104,6 +119,21 @@ class _ObservedDocker extends _Docker implements DockerObservationService {
       ['42', 'app', '2.0', '0.4', '3:08', 'worker'],
     ],
   };
+}
+
+class _VolumeDocker extends _Docker {
+  final attempts = <String>[];
+  @override
+  Future<List<DockerVolume>> volumes(String sessionId) async => [
+    const DockerVolume(name: 'used', identity: 'used', usedBy: ['stopped-db']),
+    const DockerVolume(name: 'busy-now', identity: 'busy-now'),
+    if (!attempts.contains('free')) const DockerVolume(name: 'free', identity: 'free'),
+  ];
+  @override
+  Future<bool> removeVolume(String sessionId, DockerVolume volume) async {
+    attempts.add(volume.name);
+    return volume.name == 'free';
+  }
 }
 
 class _PodUsageKube extends Fake implements KubeService, KubeBrowserService {
@@ -613,6 +643,60 @@ void main() {
     expect(find.text('Connected containers (0)'), findsOneWidget);
     await tapKey(tester, 'docker-view-containers');
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('cache cleanup confirms the host and reports the actual freed space', (tester) async {
+    final service = _ObservedDocker();
+    await _pump(tester, service: service);
+    await _connectLocal(tester);
+    await tapKey(tester, 'docker-view-disk');
+    await tapKey(tester, 'docker-usage-cache');
+    expect(find.text('Copy sources'), findsOneWidget);
+    await enterKey(tester, 'docker-filter-input', 'dependencies');
+    expect(find.text('Copy sources'), findsNothing);
+    expect(find.text('Build dependencies'), findsOneWidget);
+    await enterKey(tester, 'docker-filter-input', '');
+
+    await tapKey(tester, 'docker-cache-clean');
+    expect(find.text('Clear build cache on This computer?'), findsOneWidget);
+    await tapKey(tester, 'confirm-cancel');
+    expect(service.cachePrunes, isEmpty);
+    await tapKey(tester, 'docker-cache-clean');
+    await tapKey(tester, 'confirm-ok');
+    expect(service.cachePrunes, ['docker-session-1']);
+    expect(find.textContaining('Space freed: 256'), findsOneWidget);
+    expect(find.text('Build dependencies'), findsOneWidget);
+    expect(find.text('Copy sources'), findsNothing);
+    expect(tester.widget<GlassButton>(find.byKey(const ValueKey('docker-cache-clean'))).onPressed, isNull);
+  });
+  testWidgets('batch volume removal skips mounted volumes and continues after a conflict', (tester) async {
+    final service = _VolumeDocker();
+    await _pump(tester, service: service);
+    await _connectLocal(tester);
+    await tapKey(tester, 'docker-view-volumes');
+    expect(tester.widget<Checkbox>(find.byKey(const ValueKey('docker-volume-select-used'))).onChanged, isNull);
+    await enterKey(tester, 'docker-filter-input', 'free');
+    await tester.tap(find.byTooltip('Select visible unused volumes'));
+    await settle(tester);
+    expect(find.text('Delete selected (1)'), findsOneWidget);
+    await enterKey(tester, 'docker-filter-input', '');
+    expect(find.text('Delete selected (1)'), findsNothing);
+    await tester.tap(find.byTooltip('Select visible unused volumes'));
+    await settle(tester);
+    await tester.tap(find.text('Delete selected (2)'));
+    await settle(tester);
+    expect(find.textContaining('All data in the selected volumes'), findsOneWidget);
+    await tapKey(tester, 'confirm-cancel');
+    expect(service.attempts, isEmpty);
+    await tester.tap(find.text('Delete selected (2)'));
+    await settle(tester);
+    await tapKey(tester, 'confirm-ok');
+    expect(service.attempts, ['busy-now', 'free']);
+    expect(find.textContaining('Docker reports that the resource is in use.'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await settle(tester);
+    expect(find.text('free'), findsNothing);
+    expect(find.text('busy-now'), findsOneWidget);
   });
 
   testWidgets('disk usage and lifecycle events follow the active engine and filter', (tester) async {

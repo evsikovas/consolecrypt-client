@@ -10,6 +10,38 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get dockerVolumeSelectUnused => 'Seleccionar volúmenes visibles sin usar';
+
+  @override
+  String get dockerCacheHelp =>
+      'Docker guarda aquí los resultados de los pasos de compilación para reutilizarlos. El espacio recuperable es una estimación.';
+
+  @override
+  String get dockerCacheClean => 'Limpiar la caché sin usar';
+
+  @override
+  String dockerCacheConfirm(String host) {
+    return '¿Limpiar la caché de compilación en $host?';
+  }
+
+  @override
+  String get dockerCacheImpact =>
+      'Docker eliminará toda la caché que esté sin usar al limpiar. Las próximas compilaciones pueden tardar más. Se conservarán las imágenes, los contenedores y los volúmenes.';
+
+  @override
+  String dockerCacheUnusedCount(int count) {
+    return 'Entradas sin usar: $count';
+  }
+
+  @override
+  String dockerCacheFreed(String size) {
+    return 'Espacio liberado: $size';
+  }
+
+  @override
+  String get dockerCacheEmpty => 'No hay caché de compilación en este host';
+
+  @override
   String monitorConnectSsh(String host) {
     return 'Conectar a $host por SSH';
   }

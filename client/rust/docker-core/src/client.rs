@@ -60,6 +60,7 @@ pub struct ContainerSummary {
 /// A named volume and the containers that mount it.
 #[derive(Debug, Clone, Serialize)]
 pub struct VolumeSummary {
+    pub identity: String,
     pub name: String,
     pub driver: String,
     pub mountpoint: String,
@@ -119,8 +120,12 @@ pub struct DockerClient {
 
 /// Container ids and names only: no path or query characters.
 fn checked(id: &str) -> Result<&str, DockerError> {
+    checked_segment(id, 128)
+}
+
+fn checked_segment(id: &str, max_len: usize) -> Result<&str, DockerError> {
     let valid = !id.is_empty()
-        && id.len() <= 128
+        && id.len() <= max_len
         && id.as_bytes()[0].is_ascii_alphanumeric()
         && id
             .bytes()
@@ -130,6 +135,15 @@ fn checked(id: &str) -> Result<&str, DockerError> {
     } else {
         Err(DockerError::InvalidRequest)
     }
+}
+
+fn volume_identity(obj: &Value) -> String {
+    use std::fmt::Write;
+    let mut result = String::with_capacity(64);
+    for byte in removal::volume_fingerprint(obj) {
+        let _ = write!(result, "{byte:02x}");
+    }
+    result
 }
 
 fn health(status: &str) -> Option<String> {
@@ -167,7 +181,8 @@ impl DockerClient {
         body: Option<Value>,
         upgrade: bool,
     ) -> Result<Response<Incoming>, DockerError> {
-        self.send_with_registry_auth(method, path, body, upgrade, None).await
+        self.send_with_registry_auth(method, path, body, upgrade, None)
+            .await
     }
 
     async fn send_with_registry_auth(
@@ -336,6 +351,23 @@ impl DockerClient {
             .collect())
     }
 
+    pub async fn remove_volume(&self, name: &str, identity: &str) -> Result<bool, DockerError> {
+        let path = format!("/volumes/{}", checked_segment(name, 255)?);
+        let current = match self.json(Method::GET, &path, None).await {
+            Ok(volume) => volume,
+            Err(DockerError::NotFound) => return Ok(true),
+            Err(error) => return Err(error),
+        };
+        if current["Name"] != name || volume_identity(&current) != identity {
+            return Err(DockerError::InvalidRequest);
+        }
+        match self.json(Method::DELETE, &path, None).await {
+            Ok(_) | Err(DockerError::NotFound) => Ok(true),
+            Err(DockerError::Api { status: 409, .. }) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Volumes with the containers mounting them.
     pub async fn volumes(&self) -> Result<Vec<VolumeSummary>, DockerError> {
         let listed = self.json(Method::GET, "/volumes", None).await?;
@@ -343,7 +375,7 @@ impl DockerClient {
             .json(Method::GET, "/containers/json?all=1", None)
             .await?;
         let mut used: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for container in containers.as_array().into_iter().flatten() {
+        for container in containers.as_array().ok_or(DockerError::Protocol)? {
             let name = container["Names"][0]
                 .as_str()
                 .unwrap_or_default()
@@ -366,6 +398,7 @@ impl DockerClient {
                 let mut used_by = used.remove(&name).unwrap_or_default();
                 used_by.sort();
                 VolumeSummary {
+                    identity: volume_identity(volume),
                     driver: volume["Driver"].as_str().unwrap_or_default().to_owned(),
                     mountpoint: volume["Mountpoint"].as_str().unwrap_or_default().to_owned(),
                     scope: volume["Scope"].as_str().unwrap_or_default().to_owned(),

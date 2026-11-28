@@ -1,4 +1,12 @@
 {
+  "dockerVolumeSelectUnused": "Выбрать видимые неиспользуемые тома",
+  "dockerCacheHelp": "Docker хранит здесь результаты шагов сборки, чтобы использовать их повторно. Объём, который можно освободить, указан приблизительно.",
+  "dockerCacheClean": "Очистить неиспользуемый кэш",
+  "dockerCacheConfirm": "Очистить кэш сборки на {host}?",
+  "dockerCacheImpact": "Docker удалит все записи кэша, свободные на момент очистки. Следующая сборка может занять больше времени. Образы, контейнеры и тома сохранятся.",
+  "dockerCacheUnusedCount": "Неиспользуемых записей: {count}",
+  "dockerCacheFreed": "Освобождено: {size}",
+  "dockerCacheEmpty": "На этом хосте нет кэша сборки",
   "monitorConnectSsh": "Подключиться к {host} по SSH",
   "dockerExitError": "Со сбоем",
   "dockerContainerSort": "Сортировка контейнеров",

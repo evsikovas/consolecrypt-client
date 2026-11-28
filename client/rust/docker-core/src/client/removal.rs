@@ -115,6 +115,17 @@ fn default_network(name: &str) -> bool {
     )
 }
 
+pub(super) fn volume_fingerprint(obj: &Value) -> [u8; 32] {
+    fingerprint(&json!([
+        obj["Name"],
+        obj["CreatedAt"],
+        obj["Driver"],
+        obj["Scope"],
+        obj["Labels"],
+        obj["Options"]
+    ]))
+}
+
 fn fingerprint(value: &Value) -> [u8; 32] {
     Sha256::digest(value.to_string().as_bytes()).into()
 }
@@ -164,14 +175,7 @@ fn classify(resource: &mut DockerRemovalResource, obj: &Value, project: Option<&
         {
             "external"
         } else {
-            resource.fingerprint = Some(fingerprint(&json!([
-                name,
-                obj["CreatedAt"],
-                obj["Driver"],
-                obj["Scope"],
-                labels,
-                options
-            ])));
+            resource.fingerprint = Some(volume_fingerprint(obj));
             "eligible"
         }
     } else {

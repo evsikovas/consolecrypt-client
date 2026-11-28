@@ -10,6 +10,36 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get dockerVolumeSelectUnused => '选择可见的未使用卷';
+
+  @override
+  String get dockerCacheHelp => 'Docker 在此保存构建步骤的结果，以便后续构建复用。可回收空间为估计值。';
+
+  @override
+  String get dockerCacheClean => '清理未使用的缓存';
+
+  @override
+  String dockerCacheConfirm(String host) {
+    return '清理 $host 上的构建缓存？';
+  }
+
+  @override
+  String get dockerCacheImpact => 'Docker 将删除清理时未使用的所有构建缓存。后续构建可能需要更长时间。镜像、容器和卷将保留。';
+
+  @override
+  String dockerCacheUnusedCount(int count) {
+    return '未使用的记录数：$count';
+  }
+
+  @override
+  String dockerCacheFreed(String size) {
+    return '已释放空间：$size';
+  }
+
+  @override
+  String get dockerCacheEmpty => '此主机上没有构建缓存';
+
+  @override
   String monitorConnectSsh(String host) {
     return '通过 SSH 连接到 $host';
   }

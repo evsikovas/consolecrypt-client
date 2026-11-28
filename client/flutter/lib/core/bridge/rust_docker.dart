@@ -21,6 +21,14 @@ final class RustDockerService implements DockerService, DockerObservationService
   Future<DockerJson> diskUsage(String sessionId) async =>
       _decodeInspect(await guard(() => native.dockerDiskUsage(sessionId: sessionId)));
   @override
+  Future<DockerJson> buildCache(String sessionId) async =>
+      _decodeLargeReply(await guard(() => native.dockerBuildCache(sessionId: sessionId)), _decodeInspect);
+  @override
+  Future<int> pruneBuildCache(String sessionId) => guard(() => native.dockerPruneBuildCache(sessionId: sessionId));
+  @override
+  Future<bool> removeVolume(String sessionId, DockerVolume volume) =>
+      guard(() => native.dockerRemoveVolume(sessionId: sessionId, name: volume.name, identity: volume.identity));
+  @override
   Future<List<DockerJson>> recentEvents(String sessionId) async =>
       _decodeLargeReply(await guard(() => native.dockerRecentEvents(sessionId: sessionId)), _decodeRows);
   @override

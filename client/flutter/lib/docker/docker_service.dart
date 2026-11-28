@@ -220,6 +220,7 @@ final class DockerForward {
 /// A named volume and the containers that mount it.
 final class DockerVolume {
   const DockerVolume({
+    this.identity = '',
     required this.name,
     this.driver = '',
     this.mountpoint = '',
@@ -227,11 +228,12 @@ final class DockerVolume {
     this.usedBy = const [],
     this.createdAt,
   });
-  final String name, driver, mountpoint;
+  final String name, driver, mountpoint, identity;
   final String? composeProject;
   final List<String> usedBy;
   final DateTime? createdAt;
   factory DockerVolume.fromJson(DockerJson json) => DockerVolume(
+    identity: json['identity'] as String? ?? '',
     name: json['name'] as String,
     driver: json['driver'] as String? ?? '',
     mountpoint: json['mountpoint'] as String? ?? '',
@@ -488,6 +490,8 @@ final class DockerImage {
 
 abstract interface class DockerObservationService {
   Future<DockerJson> diskUsage(String sessionId);
+  Future<DockerJson> buildCache(String sessionId);
+  Future<int> pruneBuildCache(String sessionId);
   Future<List<DockerJson>> recentEvents(String sessionId);
   Future<List<DockerJson>> networks(String sessionId);
   Future<DockerJson> telemetry(String sessionId, String containerId);
@@ -550,6 +554,7 @@ abstract interface class DockerService {
   });
 
   Future<List<DockerVolume>> volumes(String sessionId);
+  Future<bool> removeVolume(String sessionId, DockerVolume volume);
 
   /// The container's environment with secret values; the core checks the
   /// vault passphrase or a presence token for [StepUpAction.dockerReveal]

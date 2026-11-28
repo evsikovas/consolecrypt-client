@@ -670,7 +670,7 @@ class _DockerWorkspaceState extends ConsumerState<DockerWorkspace> with WidgetsB
         ? DockerDiskUsage(
             key: _diskView,
             service: observation as DockerObservationService,
-            sessionId: widget.session.id,
+            session: widget.session,
             query: _query,
           )
         : _inventory == _DockerTab.events && observation is DockerObservationService

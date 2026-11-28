@@ -94,6 +94,54 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('es'), Locale('ru'), Locale('zh')];
 
+  /// Select visible unused volumes
+  ///
+  /// In en, this message translates to:
+  /// **'Select visible unused volumes'**
+  String get dockerVolumeSelectUnused;
+
+  /// Docker saves the results of build steps here so later builds can reuse them. Reclaimable space is an estimate.
+  ///
+  /// In en, this message translates to:
+  /// **'Docker saves the results of build steps here so later builds can reuse them. Reclaimable space is an estimate.'**
+  String get dockerCacheHelp;
+
+  /// Clear unused cache
+  ///
+  /// In en, this message translates to:
+  /// **'Clear unused cache'**
+  String get dockerCacheClean;
+
+  /// Clear build cache on {host}?
+  ///
+  /// In en, this message translates to:
+  /// **'Clear build cache on {host}?'**
+  String dockerCacheConfirm(String host);
+
+  /// Docker will remove all build cache that is unused at the time of cleanup. Subsequent builds may take longer. Images, containers and volumes are kept.
+  ///
+  /// In en, this message translates to:
+  /// **'Docker will remove all build cache that is unused at the time of cleanup. Subsequent builds may take longer. Images, containers and volumes are kept.'**
+  String get dockerCacheImpact;
+
+  /// Unused entries: {count}
+  ///
+  /// In en, this message translates to:
+  /// **'Unused entries: {count}'**
+  String dockerCacheUnusedCount(int count);
+
+  /// Space freed: {size}
+  ///
+  /// In en, this message translates to:
+  /// **'Space freed: {size}'**
+  String dockerCacheFreed(String size);
+
+  /// No build cache on this host
+  ///
+  /// In en, this message translates to:
+  /// **'No build cache on this host'**
+  String get dockerCacheEmpty;
+
   /// Connect to {host} via SSH
   ///
   /// In en, this message translates to:

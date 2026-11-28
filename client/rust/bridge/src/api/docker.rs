@@ -224,6 +224,20 @@ pub async fn docker_remove_image(
     with_core(move |c| async move { Ok(c.docker_remove_image(session_id, image_id, tag).await?) })
         .await
 }
+pub async fn docker_remove_volume(
+    session_id: String,
+    name: String,
+    identity: String,
+) -> Result<bool, BridgeError> {
+    with_core(move |c| async move { Ok(c.docker_remove_volume(session_id, name, identity).await?) })
+        .await
+}
+pub async fn docker_build_cache(session_id: String) -> Result<String, BridgeError> {
+    with_core(move |c| async move { to_json(&c.docker_build_cache(session_id).await?) }).await
+}
+pub async fn docker_prune_build_cache(session_id: String) -> Result<u64, BridgeError> {
+    with_core(move |c| async move { Ok(c.docker_prune_build_cache(session_id).await?) }).await
+}
 pub async fn docker_volumes(session_id: String) -> Result<String, BridgeError> {
     with_core(move |c| async move { to_json(&c.docker_volumes(session_id).await?) }).await
 }

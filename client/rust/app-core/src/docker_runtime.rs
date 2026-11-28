@@ -815,6 +815,29 @@ impl AppCore {
         tokio::select! { biased; _ = live.cancel.cancelled() => Err(invalid("session_closed")),
         result = live.client.telemetry(&container) => result.map_err(docker_error) }
     }
+    pub async fn docker_remove_volume(
+        &self,
+        session_id: String,
+        name: String,
+        identity: String,
+    ) -> AppResult<bool> {
+        let (_, unlocked) = self.unlocked().await?;
+        let live = unlocked.docker.session(&session_id)?;
+        tokio::select! { biased; _ = live.cancel.cancelled() => Err(invalid("session_closed")),
+        result = live.client.remove_volume(&name, &identity) => result.map_err(docker_error) }
+    }
+    pub async fn docker_build_cache(&self, session_id: String) -> AppResult<serde_json::Value> {
+        let (_, unlocked) = self.unlocked().await?;
+        let live = unlocked.docker.session(&session_id)?;
+        tokio::select! { biased; _ = live.cancel.cancelled() => Err(invalid("session_closed")),
+        result = live.client.build_cache() => result.map_err(docker_error) }
+    }
+    pub async fn docker_prune_build_cache(&self, session_id: String) -> AppResult<u64> {
+        let (_, unlocked) = self.unlocked().await?;
+        let live = unlocked.docker.session(&session_id)?;
+        tokio::select! { biased; _ = live.cancel.cancelled() => Err(invalid("session_closed")),
+        result = live.client.prune_build_cache() => result.map_err(docker_error) }
+    }
     pub async fn docker_volumes(
         &self,
         session_id: String,

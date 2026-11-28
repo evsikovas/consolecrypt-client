@@ -446,6 +446,15 @@ class MockDockerService implements DockerService {
   static const demoPassphrase = 'demo'; // l10n-ignore: demo value
 
   @override
+  Future<bool> removeVolume(String sessionId, DockerVolume volume) async {
+    await mockDelay(latency);
+    if (_list(sessionId).any((c) => _volumeName(c) == volume.name)) return false;
+    if (volume.identity != volume.name) throw StateError('volume changed');
+    _volumeProjects[sessionId]!.remove(volume.name);
+    return true;
+  }
+
+  @override
   Future<List<DockerVolume>> volumes(String sessionId) async {
     await mockDelay(latency);
     final list = _list(sessionId);
@@ -453,6 +462,7 @@ class MockDockerService implements DockerService {
       for (final volume in _volumeProjects[sessionId]!.entries)
         DockerVolume(
           name: volume.key,
+          identity: volume.key,
           driver: 'local', // l10n-ignore: demo driver
           mountpoint: '/var/lib/docker/volumes/${volume.key}/_data',
           composeProject: volume.value,

@@ -1,4 +1,12 @@
 {
+  "dockerVolumeSelectUnused": "Seleccionar volúmenes visibles sin usar",
+  "dockerCacheHelp": "Docker guarda aquí los resultados de los pasos de compilación para reutilizarlos. El espacio recuperable es una estimación.",
+  "dockerCacheClean": "Limpiar la caché sin usar",
+  "dockerCacheConfirm": "¿Limpiar la caché de compilación en {host}?",
+  "dockerCacheImpact": "Docker eliminará toda la caché que esté sin usar al limpiar. Las próximas compilaciones pueden tardar más. Se conservarán las imágenes, los contenedores y los volúmenes.",
+  "dockerCacheUnusedCount": "Entradas sin usar: {count}",
+  "dockerCacheFreed": "Espacio liberado: {size}",
+  "dockerCacheEmpty": "No hay caché de compilación en este host",
   "monitorConnectSsh": "Conectar a {host} por SSH",
   "dockerExitError": "Con error",
   "dockerContainerSort": "Ordenar contenedores",

@@ -5,17 +5,35 @@ use std::time::{Duration, UNIX_EPOCH};
 
 impl DockerClient {
     pub async fn disk_usage(&self) -> Result<Value, DockerError> {
-        // Some engines need to walk volume data before sending the response headers.
-        let snapshot = tokio::time::timeout(Duration::from_secs(120), async {
-            let response = self
-                .send(Method::GET, "/system/df?verbose=0", None, false)
-                .await?;
-            let bytes = collect(response).await?;
-            serde_json::from_slice::<Value>(&bytes).map_err(|_| DockerError::Protocol)
+        let snapshot = self
+            .storage_request(Method::GET, "/system/df?verbose=0")
+            .await?;
+        disk_summary(&snapshot)
+    }
+
+    pub async fn build_cache(&self) -> Result<Value, DockerError> {
+        let snapshot = self
+            .storage_request(Method::GET, "/system/df?type=build-cache&verbose=1")
+            .await?;
+        cache_details(&snapshot)
+    }
+
+    pub async fn prune_build_cache(&self) -> Result<u64, DockerError> {
+        let result = self
+            .storage_request(Method::POST, "/build/prune?all=true")
+            .await?;
+        result["SpaceReclaimed"]
+            .as_u64()
+            .ok_or(DockerError::Protocol)
+    }
+
+    async fn storage_request(&self, method: Method, path: &str) -> Result<Value, DockerError> {
+        tokio::time::timeout(Duration::from_secs(120), async {
+            let response = self.send(method, path, None, false).await?;
+            serde_json::from_slice(&collect(response).await?).map_err(|_| DockerError::Protocol)
         })
         .await
-        .map_err(|_| DockerError::Connection)??;
-        disk_summary(&snapshot)
+        .map_err(|_| DockerError::Connection)?
     }
 
     pub async fn recent_events(&self) -> Result<Vec<Value>, DockerError> {
@@ -43,6 +61,28 @@ impl DockerClient {
         .await
         .map_err(|_| DockerError::Connection)?
     }
+}
+
+fn cache_details(snapshot: &Value) -> Result<Value, DockerError> {
+    let usage = &snapshot["BuildCacheUsage"];
+    let items = match usage.get("Items").or_else(|| snapshot.get("BuildCache")) {
+        Some(Value::Array(rows)) => rows.as_slice(),
+        Some(Value::Null) | None if usage["TotalCount"] == 0 => &[],
+        Some(Value::Null) if usage.is_null() => &[],
+        _ => return Err(DockerError::Protocol),
+    };
+    let rows = items
+        .iter()
+        .map(|r| {
+            let id = r["ID"].as_str().ok_or(DockerError::Protocol)?;
+            let in_use = r["InUse"].as_bool().ok_or(DockerError::Protocol)?;
+            Ok(
+                json!({"id":id,"description":r["Description"].as_str(),"type":r["Type"].as_str(),
+            "bytes":r["Size"].as_u64(),"inUse":in_use}),
+            )
+        })
+        .collect::<Result<Vec<_>, DockerError>>()?;
+    Ok(json!({"items":rows,"reclaimable":usage["Reclaimable"].as_u64()}))
 }
 
 fn disk_summary(snapshot: &Value) -> Result<Value, DockerError> {
@@ -157,6 +197,25 @@ mod tests {
         );
         assert!(disk_summary(&Value::Null).is_err());
     }
+    #[test]
+    fn cache_details_handle_both_engines_and_distinguish_unknown_from_empty() {
+        let row =
+            json!({"ID":"a","InUse":false,"Size":35,"Description":"copy src","Type":"regular"});
+        let new = cache_details(
+            &json!({"BuildCacheUsage":{"Items":[row],"TotalCount":1,"Reclaimable":12}}),
+        )
+        .unwrap();
+        let old = cache_details(&json!({"BuildCache":[row]})).unwrap();
+        assert_eq!(new["items"], old["items"]);
+        assert_eq!(new["items"][0]["inUse"], false);
+        assert_eq!(new["reclaimable"], 12);
+        assert!(old["reclaimable"].is_null());
+        assert!(cache_details(&json!({"BuildCacheUsage":{"TotalCount":4}})).is_err());
+        assert!(cache_details(&json!({"BuildCacheUsage":{"TotalCount":0}})).is_ok());
+        assert!(cache_details(&json!({"BuildCache":null})).is_ok());
+        assert!(cache_details(&json!({"BuildCache":[{"ID":"a"}]})).is_err());
+    }
+
     #[test]
     fn journal_orders_lifecycle_events_and_omits_arbitrary_attributes() {
         let records = [

@@ -32,6 +32,9 @@ impl Engine {
             })
         };
         let network = json!({"Name":"private-net","Id":net,"Driver":"bridge","Scope":"local","Labels":{},"Containers":{}});
+        if method == "GET" && path == "/system/df?type=build-cache&verbose=1" {
+            return (200, json!({"BuildCache":[{"ID":"old","InUse":false}]}));
+        }
         if method == "GET" {
             if path == format!("/containers/{id}/json") {
                 if self.removed {
@@ -89,6 +92,9 @@ impl Engine {
             }
         } else {
             self.writes.push(format!("{method} {path}"));
+            if method == "POST" && path == "/build/prune?all=true" {
+                return (200, json!({"SpaceReclaimed":27}));
+            }
             if method == "POST" && path == format!("/containers/{id}/stop") {
                 self.running = false;
                 return (204, Value::Null);
@@ -355,5 +361,40 @@ fn protects_external_managed_volume_and_unknown_ownership() {
     assert_eq!(
         usage(&json!([{"Id":"e".repeat(64)}]), &container(), &r),
         "unknown"
+    );
+}
+
+#[tokio::test]
+async fn inventory_cleanup_rechecks_volume_identity_and_uses_scoped_endpoints() {
+    let state = Arc::new(Mutex::new(Engine {
+        removed: true,
+        ..Default::default()
+    }));
+    let client = DockerClient::new(Arc::new(TestSocket(state.clone())));
+    let volumes = client.volumes().await.unwrap();
+    let v = volumes.iter().find(|v| v.name == "private-volume").unwrap();
+    assert!(!volumes
+        .iter()
+        .find(|v| v.name == "shared")
+        .unwrap()
+        .used_by
+        .is_empty());
+    state.lock().unwrap().new_volume_after_remove = true;
+    assert!(client.remove_volume(&v.name, &v.identity).await.is_err());
+    assert!(state.lock().unwrap().writes.is_empty());
+    state.lock().unwrap().new_volume_after_remove = false;
+    state.lock().unwrap().deny_volume = true;
+    assert!(!client.remove_volume(&v.name, &v.identity).await.unwrap());
+    state.lock().unwrap().deny_volume = false;
+    assert!(client.remove_volume(&v.name, &v.identity).await.unwrap());
+    assert_eq!(client.build_cache().await.unwrap()["items"][0]["id"], "old");
+    assert_eq!(client.prune_build_cache().await.unwrap(), 27);
+    assert_eq!(
+        state.lock().unwrap().writes,
+        [
+            "DELETE /volumes/private-volume",
+            "DELETE /volumes/private-volume",
+            "POST /build/prune?all=true"
+        ]
     );
 }

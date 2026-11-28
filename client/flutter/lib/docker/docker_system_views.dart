@@ -1,15 +1,16 @@
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/util/formatting.dart';
+import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/docker/docker_format.dart';
 import 'package:consolecrypt/docker/docker_service.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 class DockerDiskUsage extends StatefulWidget {
-  const DockerDiskUsage({required this.service, required this.sessionId, required this.query, super.key});
+  const DockerDiskUsage({required this.service, required this.session, required this.query, super.key});
   final DockerObservationService service;
-  final String sessionId;
+  final DockerSessionInfo session;
   final String query;
 
   @override
@@ -17,25 +18,231 @@ class DockerDiskUsage extends StatefulWidget {
 }
 
 class DockerDiskUsageState extends State<DockerDiskUsage> {
+  bool _details = false;
+  bool _cleaning = false;
+  String? _feedback;
+  Future<DockerJson>? _records;
   bool _loading = false;
   late Future<DockerJson> _data = _load();
 
   Future<DockerJson> _load() async {
     _loading = true;
     try {
-      return await widget.service.diskUsage(widget.sessionId);
+      return await widget.service.diskUsage(widget.session.id);
     } finally {
       _loading = false;
     }
   }
 
   void refresh() {
-    if (!_loading) setState(() => _data = _load());
+    if (_cleaning) return;
+    if (_details) {
+      setState(() => _records = widget.service.buildCache(widget.session.id));
+    } else if (!_loading) {
+      setState(() => _data = _load());
+    }
+  }
+
+  @override
+  void didUpdateWidget(DockerDiskUsage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.session.id != oldWidget.session.id) {
+      _details = false;
+      _cleaning = false;
+      _feedback = null;
+      _records = null;
+      _data = _load();
+    }
+  }
+
+  void _openCache() => setState(() {
+    _feedback = null;
+    _details = true;
+    _records = widget.service.buildCache(widget.session.id);
+  });
+
+  Future<void> _prune(int unused, int? estimate) async {
+    if (_cleaning || unused == 0) return;
+    final session = widget.session, l = context.l10n;
+    setState(() => _cleaning = true);
+    try {
+      final confirmed = await showAppDialog<bool>(
+        context,
+        builder: (ctx) => GlassDialog(
+          title: l.dockerCacheConfirm(session.hostName),
+          icon: Icons.delete_outline,
+          iconTone: GlassTone.danger,
+          content: SingleChildScrollView(
+            child: Text(
+              [
+                l.dockerCacheUnusedCount(unused),
+                if (estimate != null) l.dockerReclaimable(formatBytes(l, estimate)),
+                '',
+                l.dockerCacheImpact,
+              ].join('\n'),
+            ),
+          ),
+          secondaryActions: [
+            GlassButton(
+              key: const ValueKey('confirm-cancel'),
+              label: l.commonCancel,
+              autofocus: true,
+              onPressed: () => closeDialog(ctx, false),
+            ),
+          ],
+          primaryAction: GlassButton.destructive(
+            key: const ValueKey('confirm-ok'),
+            label: l.dockerCacheClean,
+            onPressed: () => closeDialog(ctx, true),
+          ),
+        ),
+      );
+      if (confirmed != true || !mounted || widget.session.id != session.id) return;
+      String message;
+      try {
+        final bytes = await widget.service.pruneBuildCache(session.id);
+        message = l.dockerCacheFreed(formatBytes(l, bytes));
+      } catch (e) {
+        message = dockerErrorText(l, e);
+      }
+      if (!mounted || widget.session.id != session.id) return;
+      setState(() {
+        _feedback = message;
+        _records = widget.service.buildCache(session.id);
+      });
+    } finally {
+      if (mounted && widget.session.id == session.id) setState(() => _cleaning = false);
+    }
+  }
+
+  Widget _cacheView(BuildContext context) {
+    final l = context.l10n, t = GlassTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            GlassIconButton(
+              icon: Icons.arrow_back,
+              tooltip: l.dockerDiskUsage,
+              onPressed: _cleaning
+                  ? null
+                  : () => setState(() {
+                      _details = false;
+                      _data = _load();
+                    }),
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text('${l.dockerBuildCache} · ${widget.session.hostName}', style: t.typography.bodyEmph)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(l.dockerCacheHelp),
+        if (_feedback case final message?) Padding(padding: const EdgeInsets.only(top: 8), child: Text(message)),
+        Expanded(
+          child: FutureBuilder<DockerJson>(
+            future: _records,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                return Center(
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      Text(dockerErrorText(l, snapshot.error!)),
+                      GlassButton(label: l.dockerRetry, onPressed: refresh),
+                    ],
+                  ),
+                );
+              }
+              final data = snapshot.requireData, items = (data['items'] as List).cast<DockerJson>();
+              final estimate = data['reclaimable'] as int?;
+              final unused = items.where((r) => r['inUse'] == false).length;
+              final query = widget.query.trim().toLowerCase();
+              final rows = items
+                  .where(
+                    (r) => [
+                      l.dockerBuildCache,
+                      r['id'],
+                      r['type'],
+                      r['description'],
+                      r['inUse'] == true ? l.dockerImageUsed : l.dockerImageUnused,
+                    ].whereType<String>().any((s) => s.toLowerCase().contains(query)),
+                  )
+                  .toList();
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(l.dockerCacheUnusedCount(unused)),
+                        if (estimate != null) Text(l.dockerReclaimable(formatBytes(l, estimate))),
+                        GlassButton(
+                          key: const ValueKey('docker-cache-clean'),
+                          label: l.dockerCacheClean,
+                          icon: Icons.delete_outline,
+                          style: GlassButtonStyle.destructiveQuiet,
+                          onPressed: _cleaning || unused == 0 ? null : () => _prune(unused, estimate),
+                        ),
+                        if (_cleaning)
+                          const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: rows.isEmpty
+                        ? Center(child: Text(items.isEmpty ? l.dockerCacheEmpty : l.dockerNoMatches))
+                        : ListView.separated(
+                            itemCount: rows.length,
+                            separatorBuilder: (_, _) => const Divider(height: 1),
+                            itemBuilder: (context, i) {
+                              final r = rows[i], id = r['id'] as String;
+                              final description = r['description'] as String?;
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SelectableText(
+                                      description == null || description.isEmpty ? id : description,
+                                      style: t.typography.bodyEmph,
+                                    ),
+                                    Text(
+                                      [
+                                        if (description != null && description.isNotEmpty) id,
+                                        if (r['type'] case final String type) type,
+                                        if (r['bytes'] case final int bytes) formatBytes(l, bytes),
+                                        r['inUse'] == true ? l.dockerImageUsed : l.dockerImageUnused,
+                                      ].join(' · '),
+                                      style: t.typography.caption.copyWith(color: t.secondaryLabel),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n, t = GlassTokens.of(context);
+    if (_details) return _cacheView(context);
     final caption = t.typography.caption.copyWith(color: t.secondaryLabel);
     final query = widget.query.trim().toLowerCase();
     final categories = [
@@ -70,27 +277,35 @@ class DockerDiskUsageState extends State<DockerDiskUsage> {
                       child: ContentSurface(
                         key: ValueKey('docker-usage-$key'),
                         kind: ContentSurfaceKind.inset,
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
+                        padding: EdgeInsets.zero,
+                        child: InkWell(
+                          onTap: key == 'cache' ? _openCache : null,
+                          borderRadius: BorderRadius.circular(t.radii.md),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(icon, size: 15, color: t.secondaryLabel),
-                                const SizedBox(width: 6),
-                                Expanded(child: Text(name, style: t.typography.callout)),
+                                Row(
+                                  children: [
+                                    Icon(icon, size: 15, color: t.secondaryLabel),
+                                    const SizedBox(width: 6),
+                                    Expanded(child: Text(name, style: t.typography.callout)),
+                                    if (key == 'cache') Icon(Icons.chevron_right, size: 18, color: t.secondaryLabel),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Text(switch (data[key]?['bytes']) {
+                                  final int bytes => formatBytes(l, bytes),
+                                  _ => '—',
+                                }, style: t.typography.title2),
+                                if (data[key]?['count'] case final int count)
+                                  Text(l.dockerObjectsCount(count), style: caption),
+                                if (data[key]?['reclaimable'] case final int bytes)
+                                  Text(l.dockerReclaimable(formatBytes(l, bytes)), style: caption),
                               ],
                             ),
-                            const SizedBox(height: 6),
-                            Text(switch (data[key]?['bytes']) {
-                              final int bytes => formatBytes(l, bytes),
-                              _ => '—',
-                            }, style: t.typography.title2),
-                            if (data[key]?['count'] case final int count)
-                              Text(l.dockerObjectsCount(count), style: caption),
-                            if (data[key]?['reclaimable'] case final int bytes)
-                              Text(l.dockerReclaimable(formatBytes(l, bytes)), style: caption),
-                          ],
+                          ),
                         ),
                       ),
                     ),

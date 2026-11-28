@@ -1,4 +1,12 @@
 {
+  "dockerVolumeSelectUnused": "选择可见的未使用卷",
+  "dockerCacheHelp": "Docker 在此保存构建步骤的结果，以便后续构建复用。可回收空间为估计值。",
+  "dockerCacheClean": "清理未使用的缓存",
+  "dockerCacheConfirm": "清理 {host} 上的构建缓存？",
+  "dockerCacheImpact": "Docker 将删除清理时未使用的所有构建缓存。后续构建可能需要更长时间。镜像、容器和卷将保留。",
+  "dockerCacheUnusedCount": "未使用的记录数：{count}",
+  "dockerCacheFreed": "已释放空间：{size}",
+  "dockerCacheEmpty": "此主机上没有构建缓存",
   "monitorConnectSsh": "通过 SSH 连接到 {host}",
   "dockerExitError": "故障",
   "dockerContainerSort": "容器排序",

@@ -10,6 +10,38 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get dockerVolumeSelectUnused => 'Select visible unused volumes';
+
+  @override
+  String get dockerCacheHelp =>
+      'Docker saves the results of build steps here so later builds can reuse them. Reclaimable space is an estimate.';
+
+  @override
+  String get dockerCacheClean => 'Clear unused cache';
+
+  @override
+  String dockerCacheConfirm(String host) {
+    return 'Clear build cache on $host?';
+  }
+
+  @override
+  String get dockerCacheImpact =>
+      'Docker will remove all build cache that is unused at the time of cleanup. Subsequent builds may take longer. Images, containers and volumes are kept.';
+
+  @override
+  String dockerCacheUnusedCount(int count) {
+    return 'Unused entries: $count';
+  }
+
+  @override
+  String dockerCacheFreed(String size) {
+    return 'Space freed: $size';
+  }
+
+  @override
+  String get dockerCacheEmpty => 'No build cache on this host';
+
+  @override
   String monitorConnectSsh(String host) {
     return 'Connect to $host via SSH';
   }

@@ -162,6 +162,15 @@ Future<String> dockerImages({required String sessionId}) =>
 Future<bool> dockerRemoveImage({required String sessionId, required String imageId, String? tag}) =>
     RustLib.instance.api.crateApiDockerDockerRemoveImage(sessionId: sessionId, imageId: imageId, tag: tag);
 
+Future<bool> dockerRemoveVolume({required String sessionId, required String name, required String identity}) =>
+    RustLib.instance.api.crateApiDockerDockerRemoveVolume(sessionId: sessionId, name: name, identity: identity);
+
+Future<String> dockerBuildCache({required String sessionId}) =>
+    RustLib.instance.api.crateApiDockerDockerBuildCache(sessionId: sessionId);
+
+Future<int> dockerPruneBuildCache({required String sessionId}) =>
+    RustLib.instance.api.crateApiDockerDockerPruneBuildCache(sessionId: sessionId);
+
 Future<String> dockerVolumes({required String sessionId}) =>
     RustLib.instance.api.crateApiDockerDockerVolumes(sessionId: sessionId);
 

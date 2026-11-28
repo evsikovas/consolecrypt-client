@@ -10,6 +10,38 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get dockerVolumeSelectUnused => 'Выбрать видимые неиспользуемые тома';
+
+  @override
+  String get dockerCacheHelp =>
+      'Docker хранит здесь результаты шагов сборки, чтобы использовать их повторно. Объём, который можно освободить, указан приблизительно.';
+
+  @override
+  String get dockerCacheClean => 'Очистить неиспользуемый кэш';
+
+  @override
+  String dockerCacheConfirm(String host) {
+    return 'Очистить кэш сборки на $host?';
+  }
+
+  @override
+  String get dockerCacheImpact =>
+      'Docker удалит все записи кэша, свободные на момент очистки. Следующая сборка может занять больше времени. Образы, контейнеры и тома сохранятся.';
+
+  @override
+  String dockerCacheUnusedCount(int count) {
+    return 'Неиспользуемых записей: $count';
+  }
+
+  @override
+  String dockerCacheFreed(String size) {
+    return 'Освобождено: $size';
+  }
+
+  @override
+  String get dockerCacheEmpty => 'На этом хосте нет кэша сборки';
+
+  @override
   String monitorConnectSsh(String host) {
     return 'Подключиться к $host по SSH';
   }
