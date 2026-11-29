@@ -59,6 +59,16 @@ class VerifyReleaseTests(unittest.TestCase):
         self.assertEqual(dmg['url'], f'https://github.com/{REPO}/releases/download/v0.9.3/ConsoleCrypt-0.9.3%2B46011-macos-universal.dmg')
         self.assertFalse(verified['binaries_verified'])
 
+    def test_release_email_is_metadata_and_never_an_installer(self):
+        data, sums = release("1.3.1")
+        tag = data["tag_name"]
+        name = "ConsoleCrypt-release-email.json"
+        data["assets"].append({"name": name, "state": "uploaded", "size": 2048,
+                               "browser_download_url": f"https://github.com/{REPO}/releases/download/{tag}/{name}"})
+        report = verify.validate(data, sums)
+        self.assertEqual(len(report["installers"]), len(verify.expected_packages("1.3.1")))
+        self.assertNotIn(name, report["feeds"])
+
     def test_broken_releases_are_refused(self):
         def broken(change):
             data, sums = release()

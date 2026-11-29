@@ -103,6 +103,7 @@ void main() {
             DbEngine.mongodb => 'mongosh',
             DbEngine.sqlite => 'sqlite3',
             DbEngine.cassandra => 'cqlsh',
+            DbEngine.mssql => 'sqlcmd',
           }),
         );
       }

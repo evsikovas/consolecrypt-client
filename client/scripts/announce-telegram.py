@@ -234,13 +234,17 @@ def message(data: dict, lang: str, limit: int = LIMIT) -> str:
     return join([title, *kept, tail])
 
 
-def release_cover(tag: str) -> str | None:
+def release_cover(tag: str, language: str | None = None) -> str | None:
     if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
         return None
-    relative = f"docs/public/release-covers/{tag[1:]}.png"
-    if not (Path(__file__).resolve().parents[2] / relative).is_file():
-        return None
-    return f"https://raw.githubusercontent.com/{REPO}/refs/tags/{tag}/{relative}"
+    names = [tag[1:]]
+    if language in TEXT:
+        names.insert(0, f"{tag[1:]}-{language}")
+    for name in names:
+        relative = f"docs/public/release-covers/{name}.png"
+        if (Path(__file__).resolve().parents[2] / relative).is_file():
+            return f"https://raw.githubusercontent.com/{REPO}/refs/tags/{tag}/{relative}"
+    return None
 
 
 # --- Telegram -----------------------------------------------------------
@@ -296,6 +300,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tag", help="release tag (default: latest release)")
     parser.add_argument("--lang", choices=sorted(TEXT), default="ru")
+    parser.add_argument("--localized-cover", action="store_true", help="prefer the cover in the announcement language")
     parser.add_argument("--dry-run", action="store_true", help="print the message instead of posting")
     parser.add_argument("--force", action="store_true", help="post even if this tag was already announced")
     parser.add_argument("--check", action="store_true", help="verify the bot, proxy and channel access only")
@@ -311,7 +316,7 @@ def main() -> None:
         sys.exit(0 if can_post else 1)
 
     data = release(args.tag)
-    cover = release_cover(data["tag_name"])
+    cover = release_cover(data["tag_name"], args.lang if args.localized_cover else None)
     limit = CAPTION_LIMIT if cover else LIMIT
     text = message(data, args.lang, limit)
     if args.dry_run:

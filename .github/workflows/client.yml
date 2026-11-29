@@ -347,7 +347,7 @@ jobs:
         run: python3 client/scripts/announce-telegram.py --tag "$GITHUB_REF_NAME"
       - name: Announce the release in the personal channel (@evsikovlife)
         if: always() && steps.website.outputs.ready == 'true' && env.TELEGRAM_BOT_TOKEN != '' && env.TELEGRAM_PERSONAL_CHAT_ID != ''
-        run: TELEGRAM_CHAT_ID="$TELEGRAM_PERSONAL_CHAT_ID" python3 client/scripts/announce-telegram.py --tag "$GITHUB_REF_NAME"
+        run: TELEGRAM_CHAT_ID="$TELEGRAM_PERSONAL_CHAT_ID" python3 client/scripts/announce-telegram.py --tag "$GITHUB_REF_NAME" --localized-cover
       - name: Publish the release on evsikov.net
         if: always() && steps.website.outputs.ready == 'true' && env.EVSIKOVNET_TOKEN != ''
         run: python3 client/scripts/announce-evsikovnet.py --tag "$GITHUB_REF_NAME"

@@ -5,8 +5,8 @@ Reads the GitHub release and its SHA256SUMS file and checks: a published
 stable vX.Y.Z, exactly one of each installer, uploaded assets on this
 repository's release path, one build number per platform, sizes within the
 update mirror limit, and GitHub digests equal to the publisher checksums.
-Known signed feeds (stable.json, legacy-stable.json, linux-stable.json) may be
-present; anything else is refused. --download also streams every installer
+Known signed feeds and the release email announcement may also be present.
+Any other asset is refused. --download also streams every installer
 and compares its SHA-256. Prints the verified downloads as JSON for
 update-release-docs.py.
 
@@ -92,7 +92,7 @@ def validate(release: dict, checksum_text: str) -> dict:
         if (url.scheme != "https" or url.netloc != "github.com" or url.query or url.fragment
                 or unquote(url.path) != f"/{REPOSITORY}/releases/download/{tag}/{name}"):
             raise ReleaseError(f"Unexpected download URL for {name}")
-        if name in FEEDS or name == sums_name:
+        if name in FEEDS or name in (sums_name, "ConsoleCrypt-release-email.json"):
             if not isinstance(asset.get("size"), int) or not 0 < asset["size"] <= 65536:
                 raise ReleaseError(f"Unexpected size of {name}")
             continue

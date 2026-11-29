@@ -82,7 +82,7 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await settle(tester);
     expect(backend.inventory.currentHosts, isEmpty);
-  }, variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS}));
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS}));
 
   testWidgets('Desktop Hosts import previews, skips duplicates and imports only checked rows into nested groups', (
     tester,
@@ -135,5 +135,5 @@ void main() {
     await tapKey(tester, 'moba-apply');
     expect(backend.inventory.currentHosts.map((h) => h.name), unorderedEquals(['Old SSH', 'Desktop', 'Alias']));
     expect(container.read(groupsProvider).requireValue.length, 2);
-  }, variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS}));
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS}));
 }

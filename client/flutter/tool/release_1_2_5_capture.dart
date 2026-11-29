@@ -106,6 +106,10 @@ class _DemoTransport extends Fake implements TerminalService, TcpdumpService, Tm
 
 class _DemoEngine extends MockDockerService implements DockerObservationService {
   @override
+  Future<DockerJson> buildCache(String sessionId) async => {'items': <DockerJson>[], 'reclaimable': 0};
+  @override
+  Future<int> pruneBuildCache(String sessionId) async => 0;
+  @override
   Future<DockerJson> diskUsage(String sessionId) async => {
     'images': {'bytes': 4875878400, 'count': 14, 'reclaimable': 1386217472},
     'volumes': {'bytes': 1744830464, 'count': 6},

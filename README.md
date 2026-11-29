@@ -8,11 +8,11 @@ ConsoleCrypt is an open-source client for administering servers. Open an SSH ter
 
 ![An SSH session with CPU, memory and network monitoring alongside the terminal. The host uses demo data.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-en.png)
 
-## What changed in 1.2.5
+## What changed in 1.3.1
 
-Use TCPdump to inspect traffic between two hosts and open an individual packet. Manage tmux sessions, search output and choose server metrics in the SSH terminal. Build and publish amd64 and arm64 images for Kubernetes from a computer or an SSH host. Wide Android windows show the sidebar and workspace panes.
+ConsoleCrypt now has a built-in Editor. Open a folder on your computer or an SSH server, edit a file and check your changes in the terminal below it. This release also brings MobaXterm connection import, MSSQL support and smaller improvements throughout the server workspace.
 
-[1.2.5 release notes](docs/public/RELEASE_1_2_5.md#english) · [All releases](https://github.com/evsikovas/consolecrypt-client/releases)
+[1.3.1 release notes](docs/public/RELEASE_1_3_1.md#english) · [All releases](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## Installation
 
@@ -24,7 +24,7 @@ Use TCPdump to inspect traffic between two hosts and open an individual packet. 
 | Android 11+ · ARM64 | Install the direct APK or use [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt). The release also includes a separate APK and AAB for the store. |
 | iOS Simulator | Open the universal Simulator ZIP on a Mac with Xcode. This package runs only in Simulator. |
 
-To verify a download, compare its SHA-256 checksum with the entry for that filename. [SHA-256 checksums for 1.2.5](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.2.5/SHA256SUMS-1.2.5.txt).
+To verify a download, compare its SHA-256 checksum with the entry for that filename. [SHA-256 checksums for 1.3.1](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.1/SHA256SUMS-1.3.1.txt).
 
 ## First connection
 
