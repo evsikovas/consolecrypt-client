@@ -1899,7 +1899,12 @@ impl DbSession {
         let mut driver = self.driver.lock().await;
         let mut tx = match &mut *driver {
             crate::session::Driver::Postgres(driver) => Tx::Postgres(driver),
-            #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "linux",
+                target_os = "android"
+            ))]
             crate::session::Driver::Mssql(_) => return Err(DbError::InvalidRequest),
             crate::session::Driver::Mysql(driver) => Tx::Mysql(driver),
             crate::session::Driver::Sqlite(driver) => Tx::Sqlite(driver),

@@ -15,7 +15,12 @@ pub mod guard;
 pub mod import;
 pub mod introspect;
 mod mongo;
-#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+#[cfg(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android"
+))]
 mod mssql;
 mod mysql;
 pub mod parser;

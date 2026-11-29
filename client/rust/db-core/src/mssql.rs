@@ -588,8 +588,17 @@ mod tests {
             .await
             .unwrap(),
         );
+        let prepared = crate::parser::editor::prepare_query(
+            cc_models::database::DbEngine::Mssql,
+            "SELECT TOP (1) {{label}} AS label UNION ALL SELECT N'two' AS label;",
+            crate::parser::editor::QueryScope::Current,
+            0,
+            0,
+        )
+        .unwrap();
+        assert_eq!(prepared.parameter_names, ["label"]);
         let request = crate::DbQueryRequest {
-            text: "SELECT {{label}} AS label UNION ALL SELECT N'two' AS label".into(),
+            text: prepared.text,
             parameters: vec![DbParameter {
                 name: "label".into(),
                 value: DbCell::Text("one".into()),

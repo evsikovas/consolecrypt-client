@@ -648,7 +648,7 @@ class _DbConnectionDialogState extends ConsumerState<DbConnectionDialog> with Wi
                   label: l.dbEngine,
                   items: [
                     for (final engine in DbEngine.values)
-                      if (engine != DbEngine.mssql || !_mobile)
+                      if (engine != DbEngine.mssql || !Platform.isIOS)
                         GlassSelectItem(value: engine, label: engine.label),
                   ],
                   onChanged: _busy || widget.connection != null

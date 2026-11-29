@@ -16,6 +16,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use zeroize::Zeroizing;
 
+pub(super) fn dialect(engine: DbEngine) -> Result<Box<dyn Dialect>, DbError> {
+    Ok(match engine {
+        DbEngine::Postgresql => Box::new(PostgreSqlDialect {}),
+        DbEngine::Mysql | DbEngine::Mariadb => Box::new(MySqlDialect {}),
+        DbEngine::Clickhouse => Box::new(ClickHouseDialect {}),
+        DbEngine::Sqlite => Box::new(SQLiteDialect {}),
+        DbEngine::Mssql => Box::new(sqlparser::dialect::MsSqlDialect {}),
+        _ => return Err(DbError::InvalidRequest),
+    })
+}
+
 pub(super) fn parse(
     engine: DbEngine,
     default_schema: &str,
@@ -24,14 +35,7 @@ pub(super) fn parse(
     if default_schema.is_empty() || default_schema.len() > 256 || default_schema.contains('\0') {
         return Err(DbError::InvalidRequest);
     }
-    let dialect: Box<dyn Dialect> = match engine {
-        DbEngine::Postgresql => Box::new(PostgreSqlDialect {}),
-        DbEngine::Mysql | DbEngine::Mariadb => Box::new(MySqlDialect {}),
-        DbEngine::Clickhouse => Box::new(ClickHouseDialect {}),
-        DbEngine::Sqlite => Box::new(SQLiteDialect {}),
-        DbEngine::Mssql => Box::new(sqlparser::dialect::MsSqlDialect {}),
-        _ => return Err(DbError::InvalidRequest),
-    };
+    let dialect = dialect(engine)?;
     let (text, bindings) =
         template::sql_templates(dialect.as_ref(), &request.text, &request.parameters)?;
     let text = if engine == DbEngine::Sqlite {

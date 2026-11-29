@@ -1,11 +1,11 @@
 //! Editor scopes use UTF-16 offsets, matching Flutter TextSelection. Selection
 //! is never itself an execution permit: the resulting request still enters the
 //! native guard before any driver can execute it.
+use super::sql::dialect;
 use crate::types::{DbCell, DbError, DbParameter, MAX_QUERY_BYTES};
 use cc_models::database::DbEngine;
 use serde::Serialize;
 use sqlparser::{
-    dialect::{ClickHouseDialect, Dialect, MySqlDialect, PostgreSqlDialect, SQLiteDialect},
     parser::Parser,
     tokenizer::{Token, Tokenizer},
 };
@@ -266,16 +266,6 @@ fn utf16_offset(text: &str, wanted: usize) -> Result<usize, DbError> {
         Ok(text.len())
     } else {
         Err(DbError::InvalidRequest)
-    }
-}
-
-fn dialect(engine: DbEngine) -> Result<Box<dyn Dialect>, DbError> {
-    match engine {
-        DbEngine::Postgresql => Ok(Box::new(PostgreSqlDialect {})),
-        DbEngine::Mysql | DbEngine::Mariadb => Ok(Box::new(MySqlDialect {})),
-        DbEngine::Clickhouse => Ok(Box::new(ClickHouseDialect {})),
-        DbEngine::Sqlite => Ok(Box::new(SQLiteDialect {})),
-        _ => Err(DbError::InvalidRequest),
     }
 }
 

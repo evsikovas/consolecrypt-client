@@ -115,6 +115,22 @@ fn uri_options_cannot_override_native_security_or_driver_protocol() {
     assert!(!error.to_string().contains("secret"));
 }
 #[test]
+fn mssql_editor_prepares_and_formats_the_object_preview_query() {
+    let query = "SELECT TOP (100) * FROM [ConsoleCryptTest].[dbo].[connection_check];";
+    for scope in [
+        QueryScope::Current,
+        QueryScope::Script,
+        QueryScope::Selection,
+    ] {
+        let prepared = prepare_query(DbEngine::Mssql, query, scope, 0, query.len()).unwrap();
+        assert_eq!(prepared.text, query.trim_end_matches(';'));
+        assert!(prepared.parameter_names.is_empty());
+    }
+    let formatted = format_query(DbEngine::Mssql, query).unwrap();
+    assert!(formatted.contains("[ConsoleCryptTest].[dbo].[connection_check]"));
+}
+
+#[test]
 fn pgpass_handles_escaped_delimiters_and_never_creates_wildcard_connections() {
     let input=secret("# comment\nlocalhost:5432:app:alice:p\\:a\\\\ss\n*:5432:app:user:ignored\n/var/run/postgresql:5432:app:user:ignored\n");
     let imported = parse_pgpass(&input).unwrap();

@@ -16,7 +16,7 @@ SubRep=
 ImgNum=42
 Old SSH= #109#0%server.example%2222%ops%%-1%-1%ignored command%bastion%22%jump%0%0%0%C:\Keys\server.ppk#Terminal options
 [Bookmarks_1]
-Desktop=#91#4%desk.example%3390%LAB\alex%%%%%
+Desktop=; logout#91#4%desk.example%3390%LAB\alex%%%%%
 Alias= #38#0%SERVER.example%2222%ops
 Distro=#105#14%Ubuntu%
 Damaged=#109#0%server.example%65536%ops
@@ -82,9 +82,9 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await settle(tester);
     expect(backend.inventory.currentHosts, isEmpty);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  }, variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS}));
 
-  testWidgets('Windows Hosts import previews, skips duplicates and imports only checked rows into nested groups', (
+  testWidgets('Desktop Hosts import previews, skips duplicates and imports only checked rows into nested groups', (
     tester,
   ) async {
     final backend = testBackend(seed: false);
@@ -125,7 +125,9 @@ void main() {
     final parent = groups.singleWhere((g) => g.name == 'Lab');
     final child = groups.singleWhere((g) => g.parentId == parent.id);
     expect(child.name, 'Desktops');
-    expect(first.singleWhere((h) => h.isRdp).groupId, child.id);
+    final desktop = first.singleWhere((h) => h.isRdp);
+    expect(desktop.groupId, child.id);
+    expect((desktop.address, desktop.port, desktop.rdpDomain, desktop.username), ('desk.example', 3390, 'LAB', 'alex'));
     await preview();
     expect(row(0).value, isFalse);
     expect(row(1).value, isFalse);
@@ -133,5 +135,5 @@ void main() {
     await tapKey(tester, 'moba-apply');
     expect(backend.inventory.currentHosts.map((h) => h.name), unorderedEquals(['Old SSH', 'Desktop', 'Alias']));
     expect(container.read(groupsProvider).requireValue.length, 2);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  }, variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS}));
 }

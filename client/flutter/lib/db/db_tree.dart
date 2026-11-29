@@ -674,7 +674,7 @@ class _DbObjectTreeState extends ConsumerState<DbObjectTree> {
                         : tokens.secondaryLabel,
                   ),
                   const SizedBox(width: 6),
-                  Flexible(
+                  Expanded(
                     child: Text(
                       sqliteColumn ? '${object.name} (${node.detail})' : object.name, // l10n-ignore: name (type)
                       maxLines: 1,
@@ -711,8 +711,7 @@ class _DbObjectTreeState extends ConsumerState<DbObjectTree> {
                         style: tokens.typography.caption.copyWith(color: p.tertiary),
                       ),
                     ),
-                  ] else
-                    const Spacer(),
+                  ],
                   if (state.hovered || selected)
                     GlassMenuButton<String>(
                       key: ValueKey('db-object-menu-${object.id}'),
@@ -726,7 +725,8 @@ class _DbObjectTreeState extends ConsumerState<DbObjectTree> {
                         style: GlassIconButtonStyle.plain,
                         onPressed: open,
                       ),
-                    ),
+                    ) else
+                    const SizedBox(width: 22),
                 ],
               ),
             ),

@@ -261,7 +261,7 @@ class _InventoryBrowserState extends ConsumerState<_InventoryBrowser> {
       title: widget.initialGroups ? l.groupsTitle : l.hostsTitle,
       subtitle: l.inventoryOverview(allHosts.length, groups.length),
       actions: [
-        if (AppPlatform.isWindows && teamLocation == null && (group == null || vaultOf(group.id) == null))
+        if ((AppPlatform.isWindows || AppPlatform.isMacOS) && teamLocation == null && (group == null || vaultOf(group.id) == null))
           GlassMenuButton<_HostImport>(
             entries: [
               GlassMenuItem(value: _HostImport.sshConfig, label: l.sshConfigImportButton),

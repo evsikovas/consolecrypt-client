@@ -90,7 +90,7 @@ List<MobaSession> parseMobaSessions(String text) {
 
 MobaSession _parseBookmark(String name, List<String> folders, String value) {
   MobaSession invalid(MobaIssue issue) => MobaSession(name, folders, issue: issue);
-  final match = RegExp(r'^#\d+#([^#]+)').firstMatch(value);
+  final match = RegExp(r'^(?:;\s*logout\s*)?#\d+#([^#]+)').firstMatch(value);
   if (match == null) return invalid(MobaIssue.malformed);
   final fields = match[1]!.split('%');
   String field(int i) => fields.length > i ? fields[i].trim() : '';

@@ -29,7 +29,12 @@ use tokio_util::sync::CancellationToken;
 /// [`DbSession::tree`]; other engines browse and describe through the driver.
 pub(crate) enum Driver {
     Postgres(Postgres),
-    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "linux",
+        target_os = "android"
+    ))]
     Mssql(Box<crate::mssql::Mssql>),
     Mysql(Mysql),
     Redis(Redis),
@@ -63,7 +68,12 @@ impl Driver {
     fn version(&self) -> &str {
         match self {
             Self::Postgres(driver) => &driver.version,
-            #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "linux",
+                target_os = "android"
+            ))]
             Self::Mssql(driver) => &driver.version,
             Self::Mysql(driver) => &driver.version,
             Self::Redis(driver) => &driver.version,
@@ -132,7 +142,12 @@ impl Driver {
         cancel: CancellationToken,
     ) -> BoxFuture<'a, Result<DbTreePage, DbError>> {
         match self {
-            #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "linux",
+                target_os = "android"
+            ))]
             Self::Mssql(driver) => Box::pin(driver.browse(parent, cursor, cancel)),
             Self::Cassandra(driver) => driver.browse(parent, cancel),
             Self::Redis(driver) => driver.browse(parent, cursor),
@@ -162,7 +177,12 @@ impl Driver {
                     driver.query(sql, bindings, read_only, sink, cancel).await
                 }
                 Self::Mysql(driver) => driver.query(sql, bindings, read_only, sink, cancel).await,
-                #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+                #[cfg(any(
+                    target_os = "windows",
+                    target_os = "macos",
+                    target_os = "linux",
+                    target_os = "android"
+                ))]
                 Self::Mssql(driver) => driver.query(sql, bindings, sink, cancel).await,
                 Self::Redis(_) => Err(DbError::InvalidRequest),
                 Self::ClickHouse(driver) => {
@@ -250,10 +270,15 @@ impl DbSession {
                 Mongo::connect(connection, credentials, connector, scope.clone()).await?,
             ),
             DbEngine::Mssql => {
-                if mobile || connector.tunnelled() {
+                if connector.tunnelled() {
                     return Err(DbError::InvalidRequest);
                 }
-                #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+                #[cfg(any(
+                    target_os = "windows",
+                    target_os = "macos",
+                    target_os = "linux",
+                    target_os = "android"
+                ))]
                 {
                     Driver::Mssql(Box::new(
                         crate::mssql::Mssql::connect(connection, credentials, scope.clone())
@@ -263,7 +288,8 @@ impl DbSession {
                 #[cfg(not(any(
                     target_os = "windows",
                     target_os = "macos",
-                    target_os = "linux"
+                    target_os = "linux",
+                    target_os = "android"
                 )))]
                 return Err(DbError::InvalidRequest);
             }
@@ -358,7 +384,12 @@ impl DbSession {
             Driver::Mongo(driver) => driver.server_read_only.clone(),
             // Redis has no server switch (use a read-only ACL user); CQL has
             // no read-only session either (use a role with SELECT only).
-            #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "linux",
+                target_os = "android"
+            ))]
             Driver::Mssql(_) => DbServerReadOnly::Unverified,
             Driver::Redis(_) | Driver::Cassandra(_) => DbServerReadOnly::Unverified,
             // SQL drivers open every guarded read in a server read-only
