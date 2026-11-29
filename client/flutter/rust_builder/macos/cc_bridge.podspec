@@ -17,7 +17,8 @@ Pod::Spec.new do |s|
   s.source_files     = 'Classes/**/*'
   s.dependency 'FlutterMacOS'
   # Device unlock in the Rust core: Secure Enclave key + LAContext prompt (S5).
-  s.frameworks = 'LocalAuthentication', 'Security', 'SystemConfiguration'
+  # The SQL Server driver links Network.framework for its native macOS transport.
+  s.frameworks = 'LocalAuthentication', 'Network', 'Security', 'SystemConfiguration'
   # RDP graphics enables flate2's native zlib backend in the Rust static library.
   s.libraries = 'z'
 
