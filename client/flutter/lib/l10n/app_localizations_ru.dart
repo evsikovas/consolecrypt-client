@@ -20736,4 +20736,56 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get dockerKubeDeployAction => 'Развернуть';
+
+  @override
+  String get mobaImport => 'Импорт из MobaXterm';
+
+  @override
+  String get mobaHelp =>
+      'Выберите подключения для сохранения. Для каждого хоста можно выбрать учётные данные или ввести пароль при подключении.';
+
+  @override
+  String get mobaDuplicate => 'Дубликат. Отметьте, чтобы создать отдельное подключение.';
+
+  @override
+  String get mobaNewDuplicate => 'Список хостов изменился. Проверьте новые дубликаты перед импортом.';
+
+  @override
+  String get mobaUnsupported => 'Этот тип сессии не поддерживается';
+
+  @override
+  String get mobaMalformed => 'Некорректные параметры подключения';
+
+  @override
+  String mobaSkipped(String settings) {
+    return 'Пропущенные настройки: $settings';
+  }
+
+  @override
+  String mobaKeyPath(String path) {
+    return 'Ключ в экспорте: $path. Выберите соответствующий ключ в учётных данных.';
+  }
+
+  @override
+  String get mobaGateway => 'шлюз';
+
+  @override
+  String get mobaCommand => 'команда при входе';
+
+  @override
+  String get mobaCompression => 'сжатие';
+
+  @override
+  String get mobaCredentialRef => 'ссылка на учётные данные MobaXterm';
+
+  @override
+  String get mobaExtra => 'параметры сессии MobaXterm';
+
+  @override
+  String get mobaConfigHelp =>
+      'Откройте резервную копию .mobaconf в настройках MobaXterm и экспортируйте папку сессий в .mxtsessions.';
+
+  @override
+  String get mobaPpk =>
+      'Ключ PuTTY PPK можно импортировать напрямую. При создании учётных данных выберите локальный файл ключа.';
 }

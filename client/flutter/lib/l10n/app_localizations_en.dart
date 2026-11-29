@@ -20397,4 +20397,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dockerKubeDeployAction => 'Deploy';
+
+  @override
+  String get mobaImport => 'Import from MobaXterm';
+
+  @override
+  String get mobaHelp =>
+      'Select sessions to save. Choose credentials for each host, or enter a password when connecting.';
+
+  @override
+  String get mobaDuplicate => 'Duplicate. Select to create a separate connection.';
+
+  @override
+  String get mobaNewDuplicate => 'The host list changed. Review the new duplicates before importing them.';
+
+  @override
+  String get mobaUnsupported => 'Unsupported session type';
+
+  @override
+  String get mobaMalformed => 'Invalid connection details';
+
+  @override
+  String mobaSkipped(String settings) {
+    return 'Omitted settings: $settings';
+  }
+
+  @override
+  String mobaKeyPath(String path) {
+    return 'Key in export: $path. Select the matching key in Credentials.';
+  }
+
+  @override
+  String get mobaGateway => 'gateway';
+
+  @override
+  String get mobaCommand => 'startup command';
+
+  @override
+  String get mobaCompression => 'compression';
+
+  @override
+  String get mobaCredentialRef => 'MobaXterm credential reference';
+
+  @override
+  String get mobaExtra => 'MobaXterm session options';
+
+  @override
+  String get mobaConfigHelp =>
+      'Open the .mobaconf backup in MobaXterm settings, then export the sessions folder as .mxtsessions.';
+
+  @override
+  String get mobaPpk =>
+      'PuTTY PPK keys can be imported directly. Choose the local key file when creating a credential.';
 }

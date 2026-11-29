@@ -20562,4 +20562,56 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get dockerKubeDeployAction => 'Desplegar';
+
+  @override
+  String get mobaImport => 'Importar desde MobaXterm';
+
+  @override
+  String get mobaHelp =>
+      'Selecciona las sesiones. Puedes asignar credenciales a cada host o introducir la contraseña al conectarte.';
+
+  @override
+  String get mobaDuplicate => 'Duplicado. Selecciónalo para crear una conexión independiente.';
+
+  @override
+  String get mobaNewDuplicate => 'La lista de hosts cambió. Revisa los nuevos duplicados antes de importarlos.';
+
+  @override
+  String get mobaUnsupported => 'Tipo de sesión incompatible';
+
+  @override
+  String get mobaMalformed => 'Datos de conexión no válidos';
+
+  @override
+  String mobaSkipped(String settings) {
+    return 'Ajustes omitidos: $settings';
+  }
+
+  @override
+  String mobaKeyPath(String path) {
+    return 'Clave del archivo: $path. Selecciona la clave correspondiente en Credenciales.';
+  }
+
+  @override
+  String get mobaGateway => 'puerta de enlace';
+
+  @override
+  String get mobaCommand => 'comando de inicio';
+
+  @override
+  String get mobaCompression => 'compresión';
+
+  @override
+  String get mobaCredentialRef => 'referencia a credenciales de MobaXterm';
+
+  @override
+  String get mobaExtra => 'opciones de sesión de MobaXterm';
+
+  @override
+  String get mobaConfigHelp =>
+      'Abre la copia .mobaconf en los ajustes de MobaXterm y exporta la carpeta de sesiones como .mxtsessions.';
+
+  @override
+  String get mobaPpk =>
+      'Las claves PuTTY PPK se importan directamente. Selecciona el archivo local al crear la credencial.';
 }

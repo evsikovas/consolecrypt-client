@@ -11605,5 +11605,20 @@
   "registryBuildFailed": "Сборка или публикация не удалась. Проверьте Dockerfile, поддержку платформ в Buildx и право записи в реестр.",
   "registryBuildContextError": "Выберите папку проекта с файлом Dockerfile.",
   "registryPin": "Закрепить версию по digest",
-  "dockerKubeDeployAction": "Развернуть"
+  "dockerKubeDeployAction": "Развернуть",
+  "mobaImport": "Импорт из MobaXterm",
+  "mobaHelp": "Выберите подключения для сохранения. Для каждого хоста можно выбрать учётные данные или ввести пароль при подключении.",
+  "mobaDuplicate": "Дубликат. Отметьте, чтобы создать отдельное подключение.",
+  "mobaNewDuplicate": "Список хостов изменился. Проверьте новые дубликаты перед импортом.",
+  "mobaUnsupported": "Этот тип сессии не поддерживается",
+  "mobaMalformed": "Некорректные параметры подключения",
+  "mobaSkipped": "Пропущенные настройки: {settings}",
+  "mobaKeyPath": "Ключ в экспорте: {path}. Выберите соответствующий ключ в учётных данных.",
+  "mobaGateway": "шлюз",
+  "mobaCommand": "команда при входе",
+  "mobaCompression": "сжатие",
+  "mobaCredentialRef": "ссылка на учётные данные MobaXterm",
+  "mobaExtra": "параметры сессии MobaXterm",
+  "mobaConfigHelp": "Откройте резервную копию .mobaconf в настройках MobaXterm и экспортируйте папку сессий в .mxtsessions.",
+  "mobaPpk": "Ключ PuTTY PPK можно импортировать напрямую. При создании учётных данных выберите локальный файл ключа."
 }

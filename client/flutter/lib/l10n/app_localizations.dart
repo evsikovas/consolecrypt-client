@@ -35982,6 +35982,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Deploy'**
   String get dockerKubeDeployAction;
+
+  /// Windows host import from MobaXterm: Import from MobaXterm
+  ///
+  /// In en, this message translates to:
+  /// **'Import from MobaXterm'**
+  String get mobaImport;
+
+  /// Windows host import from MobaXterm: Select sessions to save. Choose credentials for each host, or enter a password when connecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Select sessions to save. Choose credentials for each host, or enter a password when connecting.'**
+  String get mobaHelp;
+
+  /// Windows host import from MobaXterm: Duplicate. Select to create a separate connection.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate. Select to create a separate connection.'**
+  String get mobaDuplicate;
+
+  /// Windows host import from MobaXterm: The host list changed. Review the new duplicates before importing them.
+  ///
+  /// In en, this message translates to:
+  /// **'The host list changed. Review the new duplicates before importing them.'**
+  String get mobaNewDuplicate;
+
+  /// Windows host import from MobaXterm: Unsupported session type
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported session type'**
+  String get mobaUnsupported;
+
+  /// Windows host import from MobaXterm: Invalid connection details
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid connection details'**
+  String get mobaMalformed;
+
+  /// MobaXterm connection import
+  ///
+  /// In en, this message translates to:
+  /// **'Omitted settings: {settings}'**
+  String mobaSkipped(String settings);
+
+  /// MobaXterm connection import
+  ///
+  /// In en, this message translates to:
+  /// **'Key in export: {path}. Select the matching key in Credentials.'**
+  String mobaKeyPath(String path);
+
+  /// Windows host import from MobaXterm: gateway
+  ///
+  /// In en, this message translates to:
+  /// **'gateway'**
+  String get mobaGateway;
+
+  /// Windows host import from MobaXterm: startup command
+  ///
+  /// In en, this message translates to:
+  /// **'startup command'**
+  String get mobaCommand;
+
+  /// Windows host import from MobaXterm: compression
+  ///
+  /// In en, this message translates to:
+  /// **'compression'**
+  String get mobaCompression;
+
+  /// Windows host import from MobaXterm: MobaXterm credential reference
+  ///
+  /// In en, this message translates to:
+  /// **'MobaXterm credential reference'**
+  String get mobaCredentialRef;
+
+  /// Windows host import from MobaXterm: MobaXterm session options
+  ///
+  /// In en, this message translates to:
+  /// **'MobaXterm session options'**
+  String get mobaExtra;
+
+  /// Windows host import from MobaXterm: Open the .mobaconf backup in MobaXterm settings, then export the sessions folder as .mxtsessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the .mobaconf backup in MobaXterm settings, then export the sessions folder as .mxtsessions.'**
+  String get mobaConfigHelp;
+
+  /// PuTTY key import hint in MobaXterm preview
+  ///
+  /// In en, this message translates to:
+  /// **'PuTTY PPK keys can be imported directly. Choose the local key file when creating a credential.'**
+  String get mobaPpk;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

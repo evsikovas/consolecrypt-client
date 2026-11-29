@@ -5980,5 +5980,20 @@
   "registryBuildFailed": "Falló la compilación o publicación. Revisa el Dockerfile, las plataformas de Buildx y el acceso al registro.",
   "registryBuildContextError": "Elige una carpeta de proyecto con un Dockerfile.",
   "registryPin": "Fijar esta versión por digest",
-  "dockerKubeDeployAction": "Desplegar"
+  "dockerKubeDeployAction": "Desplegar",
+  "mobaImport": "Importar desde MobaXterm",
+  "mobaHelp": "Selecciona las sesiones. Puedes asignar credenciales a cada host o introducir la contraseña al conectarte.",
+  "mobaDuplicate": "Duplicado. Selecciónalo para crear una conexión independiente.",
+  "mobaNewDuplicate": "La lista de hosts cambió. Revisa los nuevos duplicados antes de importarlos.",
+  "mobaUnsupported": "Tipo de sesión incompatible",
+  "mobaMalformed": "Datos de conexión no válidos",
+  "mobaSkipped": "Ajustes omitidos: {settings}",
+  "mobaKeyPath": "Clave del archivo: {path}. Selecciona la clave correspondiente en Credenciales.",
+  "mobaGateway": "puerta de enlace",
+  "mobaCommand": "comando de inicio",
+  "mobaCompression": "compresión",
+  "mobaCredentialRef": "referencia a credenciales de MobaXterm",
+  "mobaExtra": "opciones de sesión de MobaXterm",
+  "mobaConfigHelp": "Abre la copia .mobaconf en los ajustes de MobaXterm y exporta la carpeta de sesiones como .mxtsessions.",
+  "mobaPpk": "Las claves PuTTY PPK se importan directamente. Selecciona el archivo local al crear la credencial."
 }

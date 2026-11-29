@@ -228,7 +228,7 @@ class HostAuthSection extends ConsumerWidget {
   Future<void> _useExisting(BuildContext context) async {
     final picked = await showAppDialog<Credential>(
       context,
-      builder: (_) => _CredentialPickerDialog(passwordOnly: passwordOnly),
+      builder: (_) => HostCredentialPickerDialog(passwordOnly: passwordOnly),
     );
     if (picked != null) {
       draft.link(picked);
@@ -603,11 +603,11 @@ class _LinkedCredential extends StatelessWidget {
 class SshCredentialReferencePicker extends StatelessWidget {
   const SshCredentialReferencePicker({super.key});
   @override
-  Widget build(BuildContext context) => const _CredentialPickerDialog(referenceOnly: true);
+  Widget build(BuildContext context) => const HostCredentialPickerDialog(referenceOnly: true);
 }
 
-class _CredentialPickerDialog extends ConsumerWidget {
-  const _CredentialPickerDialog({this.passwordOnly = false, this.referenceOnly = false});
+class HostCredentialPickerDialog extends ConsumerWidget {
+  const HostCredentialPickerDialog({super.key, this.passwordOnly = false, this.referenceOnly = false});
   final bool passwordOnly, referenceOnly;
 
   @override

@@ -25246,5 +25246,75 @@
   "dockerKubeDeployAction": "Deploy",
   "@dockerKubeDeployAction": {
     "description": "Docker deployment wizard: Deploy"
+  },
+  "mobaImport": "Import from MobaXterm",
+  "mobaHelp": "Select sessions to save. Choose credentials for each host, or enter a password when connecting.",
+  "mobaDuplicate": "Duplicate. Select to create a separate connection.",
+  "mobaNewDuplicate": "The host list changed. Review the new duplicates before importing them.",
+  "mobaUnsupported": "Unsupported session type",
+  "mobaMalformed": "Invalid connection details",
+  "mobaSkipped": "Omitted settings: {settings}",
+  "mobaKeyPath": "Key in export: {path}. Select the matching key in Credentials.",
+  "mobaGateway": "gateway",
+  "mobaCommand": "startup command",
+  "mobaCompression": "compression",
+  "mobaCredentialRef": "MobaXterm credential reference",
+  "mobaExtra": "MobaXterm session options",
+  "mobaConfigHelp": "Open the .mobaconf backup in MobaXterm settings, then export the sessions folder as .mxtsessions.",
+  "@mobaSkipped": {
+    "description": "MobaXterm connection import",
+    "placeholders": {
+      "settings": {
+        "type": "String"
+      }
+    }
+  },
+  "@mobaKeyPath": {
+    "description": "MobaXterm connection import",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "@mobaImport": {
+    "description": "Windows host import from MobaXterm: Import from MobaXterm"
+  },
+  "@mobaHelp": {
+    "description": "Windows host import from MobaXterm: Select sessions to save. Choose credentials for each host, or enter a password when connecting."
+  },
+  "@mobaDuplicate": {
+    "description": "Windows host import from MobaXterm: Duplicate. Select to create a separate connection."
+  },
+  "@mobaNewDuplicate": {
+    "description": "Windows host import from MobaXterm: The host list changed. Review the new duplicates before importing them."
+  },
+  "@mobaUnsupported": {
+    "description": "Windows host import from MobaXterm: Unsupported session type"
+  },
+  "@mobaMalformed": {
+    "description": "Windows host import from MobaXterm: Invalid connection details"
+  },
+  "@mobaGateway": {
+    "description": "Windows host import from MobaXterm: gateway"
+  },
+  "@mobaCommand": {
+    "description": "Windows host import from MobaXterm: startup command"
+  },
+  "@mobaCompression": {
+    "description": "Windows host import from MobaXterm: compression"
+  },
+  "@mobaCredentialRef": {
+    "description": "Windows host import from MobaXterm: MobaXterm credential reference"
+  },
+  "@mobaExtra": {
+    "description": "Windows host import from MobaXterm: MobaXterm session options"
+  },
+  "@mobaConfigHelp": {
+    "description": "Windows host import from MobaXterm: Open the .mobaconf backup in MobaXterm settings, then export the sessions folder as .mxtsessions."
+  },
+  "mobaPpk": "PuTTY PPK keys can be imported directly. Choose the local key file when creating a credential.",
+  "@mobaPpk": {
+    "description": "PuTTY key import hint in MobaXterm preview"
   }
 }

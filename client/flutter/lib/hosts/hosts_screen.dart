@@ -13,6 +13,8 @@ import 'package:consolecrypt/core/widgets/workspace_sections.dart';
 import 'package:consolecrypt/groups/group_dialogs.dart';
 import 'package:consolecrypt/groups/group_tree.dart';
 import 'package:consolecrypt/hosts/inventory_navigation.dart';
+import 'package:consolecrypt/hosts/mobaxterm_import_dialog.dart';
+import 'package:consolecrypt/hosts/ssh_config_import_dialog.dart';
 import 'package:consolecrypt/notes/note_models.dart';
 import 'package:consolecrypt/notes/notes_providers.dart';
 import 'package:consolecrypt/rdp/rdp_launcher.dart';
@@ -81,6 +83,8 @@ class HostsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) =>
       _InventoryBrowser(key: ValueKey(ref.watch(activeProfileProvider)?.id), initialGroups: initialGroups);
 }
+
+enum _HostImport { sshConfig, mobaXterm }
 
 class _InventoryBrowser extends ConsumerStatefulWidget {
   const _InventoryBrowser({super.key, required this.initialGroups});
@@ -257,6 +261,29 @@ class _InventoryBrowserState extends ConsumerState<_InventoryBrowser> {
       title: widget.initialGroups ? l.groupsTitle : l.hostsTitle,
       subtitle: l.inventoryOverview(allHosts.length, groups.length),
       actions: [
+        if (AppPlatform.isWindows && teamLocation == null && (group == null || vaultOf(group.id) == null))
+          GlassMenuButton<_HostImport>(
+            entries: [
+              GlassMenuItem(value: _HostImport.sshConfig, label: l.sshConfigImportButton),
+              const GlassMenuItem(value: _HostImport.mobaXterm, label: 'MobaXterm', key: ValueKey('import-mobaxterm')),
+            ],
+            builder: (_, open) => GlassButton(
+              key: const ValueKey('hosts-import'),
+              icon: Icons.file_download_outlined,
+              label: l.commonImport,
+              onPressed: open,
+            ),
+            onSelected: (source) async {
+              final count = await showAppDialog<int>(
+                context,
+                barrierDismissible: false,
+                builder: (_) => source == _HostImport.mobaXterm
+                    ? MobaImportDialog(groupId: group?.id)
+                    : SshConfigImportDialog(groupId: group?.id),
+              );
+              if (context.mounted && count != null && count > 0) showSnack(context, l.hostImportSaved(count));
+            },
+          ),
         GlassButton(
           key: const ValueKey('add-group'),
           icon: Icons.create_new_folder_rounded,

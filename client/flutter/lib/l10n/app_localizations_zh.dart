@@ -19574,4 +19574,53 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get dockerKubeDeployAction => '部署';
+
+  @override
+  String get mobaImport => '从 MobaXterm 导入';
+
+  @override
+  String get mobaHelp => '选择要保存的会话。可为每个主机指定凭据，也可在连接时输入密码。';
+
+  @override
+  String get mobaDuplicate => '重复项。勾选可创建独立连接。';
+
+  @override
+  String get mobaNewDuplicate => '主机列表有变动。请在导入前检查新的重复项。';
+
+  @override
+  String get mobaUnsupported => '不支持此会话类型';
+
+  @override
+  String get mobaMalformed => '连接参数无效';
+
+  @override
+  String mobaSkipped(String settings) {
+    return '跳过的设置：$settings';
+  }
+
+  @override
+  String mobaKeyPath(String path) {
+    return '导出文件中的密钥：$path。请在凭据中选择对应的密钥。';
+  }
+
+  @override
+  String get mobaGateway => '网关';
+
+  @override
+  String get mobaCommand => '启动命令';
+
+  @override
+  String get mobaCompression => '压缩';
+
+  @override
+  String get mobaCredentialRef => 'MobaXterm 凭据引用';
+
+  @override
+  String get mobaExtra => 'MobaXterm 会话选项';
+
+  @override
+  String get mobaConfigHelp => '在 MobaXterm 设置中打开 .mobaconf 备份，再将会话文件夹导出为 .mxtsessions。';
+
+  @override
+  String get mobaPpk => '可直接导入 PuTTY PPK 密钥。创建凭据时请选择本地密钥文件。';
 }
