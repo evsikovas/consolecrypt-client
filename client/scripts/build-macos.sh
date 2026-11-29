@@ -134,7 +134,9 @@ if [[ "$CLI" == 1 ]]; then
   # Settings → Command line links it into /usr/local/bin; signed with the app.
   echo "==> consolecrypt-cli (Apple Silicon + Intel) inside the app"
   for target in aarch64-apple-darwin x86_64-apple-darwin; do
-    (cd "$SRC/client/rust" && CARGO_TARGET_DIR="$SRC/client/rust/target/dist" \
+    # Standalone Cargo does not inherit Runner's macOS 12 deployment target from Xcode.
+    (cd "$SRC/client/rust" && MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-12.0}" \
+      CARGO_TARGET_DIR="$SRC/client/rust/target/dist" \
       cargo build --release --locked -p cc-cli --target "$target")
   done
   mkdir -p "$OUT/ConsoleCrypt.app/Contents/Helpers"
