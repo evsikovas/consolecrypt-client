@@ -13,7 +13,7 @@ jobs:
     runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
     timeout-minutes: 240
     env:
-      CC_BUILD_NUMBER: '93035'
+      CC_BUILD_NUMBER: '93037'
       CC_CODESIGN_IDENTITY: ${{ vars.CC_CODESIGN_IDENTITY }}
       CARGO_BUILD_JOBS: '3'
     steps:
@@ -74,7 +74,7 @@ jobs:
           retention-days: 7
           compression-level: 0
           path: |
-            dist/macos/ConsoleCrypt-1.3.0+93035-macos-universal.dmg
+            dist/macos/ConsoleCrypt-1.3.0+93037-macos-universal.dmg
             dist/macos/SHA256SUMS-macos.txt
 
   android:
