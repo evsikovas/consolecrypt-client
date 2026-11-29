@@ -22,25 +22,44 @@ fn parse(output: &[u8], low: u16, high: u16) -> AppResult<Vec<u16>> {
     Ok(ports.into_iter().collect())
 }
 
+#[cfg(windows)]
 async fn local(low: u16, high: u16, udp: bool) -> AppResult<Vec<u16>> {
-    let mut command = if cfg!(windows) {
-        let root = std::env::var_os("SystemRoot")
-            .ok_or_else(|| AppError::Io("missing Windows system directory".into()))?;
-        let ps =
-            std::path::PathBuf::from(root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-        let method = if udp {
-            "GetActiveUdpListeners"
+    use netstat2::{
+        iterate_sockets_info, AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState,
+    };
+
+    let read = tokio::task::spawn_blocking(move || {
+        let families = AddressFamilyFlags::IPV4 | AddressFamilyFlags::IPV6;
+        let protocol = if udp {
+            ProtocolFlags::UDP
         } else {
-            "GetActiveTcpListeners"
+            ProtocolFlags::TCP
         };
-        let mut cmd = Command::new(ps);
-        cmd.args(["-NoProfile", "-NonInteractive", "-Command", &format!(
-            "$ErrorActionPreference='Stop'; [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().{method}() | ForEach-Object {{ $_.Port }} | Where-Object {{ $_ -ge {low} -and $_ -le {high} }} | Sort-Object -Unique"
-        )]);
-        #[cfg(windows)]
-        cmd.creation_flags(0x08000000);
-        cmd
-    } else if cfg!(any(
+        let error = |err: netstat2::error::Error| {
+            AppError::Io(format!("could not read local socket table: {err}"))
+        };
+        let mut ports = BTreeSet::new();
+        for socket in iterate_sockets_info(families, protocol).map_err(error)? {
+            let port = match socket.map_err(error)?.protocol_socket_info {
+                ProtocolSocketInfo::Tcp(tcp) if tcp.state == TcpState::Listen => tcp.local_port,
+                ProtocolSocketInfo::Udp(udp) => udp.local_port,
+                _ => continue,
+            };
+            if (low..=high).contains(&port) {
+                ports.insert(port);
+            }
+        }
+        Ok(ports.into_iter().collect())
+    });
+    timeout(TIMEOUT, read)
+        .await
+        .map_err(|_| AppError::Io("socket table timed out".into()))?
+        .map_err(|_| AppError::Io("could not read local socket table".into()))?
+}
+
+#[cfg(not(windows))]
+async fn local(low: u16, high: u16, udp: bool) -> AppResult<Vec<u16>> {
+    let mut command = if cfg!(any(
         target_os = "linux",
         target_os = "macos",
         target_os = "freebsd"
@@ -222,6 +241,23 @@ mod tests {
         let port = tcp.local_addr().unwrap().port();
         assert_eq!(local(port, port, false).await.unwrap(), vec![port]);
         let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let port = udp.local_addr().unwrap().port();
+        assert_eq!(local(port, port, true).await.unwrap(), vec![port]);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn includes_ipv6_listeners_but_excludes_connected_tcp_clients() {
+        let listener = tokio::net::TcpListener::bind("[::1]:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let client = tokio::net::TcpStream::connect(address).await.unwrap();
+        let (_server, _) = listener.accept().await.unwrap();
+        let client_port = client.local_addr().unwrap().port();
+        let ports = local(1, u16::MAX, false).await.unwrap();
+        assert!(ports.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(ports.contains(&address.port()));
+        assert!(!ports.contains(&client_port));
+        let udp = tokio::net::UdpSocket::bind("[::1]:0").await.unwrap();
         let port = udp.local_addr().unwrap().port();
         assert_eq!(local(port, port, true).await.unwrap(), vec![port]);
     }
