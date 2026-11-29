@@ -17,7 +17,7 @@ final mobaFilePickerProvider = Provider<Future<XFile?> Function()>(
   (ref) =>
       () => openFile(
         acceptedTypeGroups: const [
-          XTypeGroup(label: 'MobaXterm', extensions: ['mxtsessions', 'ini', 'mobaconf']),
+          XTypeGroup(label: 'MobaXterm', extensions: ['mxtsessions', 'ini', 'mobaconf']), // l10n-ignore: product name
         ],
       ),
 );

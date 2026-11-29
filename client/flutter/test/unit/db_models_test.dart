@@ -177,7 +177,7 @@ void main() {
         for (final e in DbEngine.values)
           if (e.localOnly) e,
       ],
-      [DbEngine.sqlite, DbEngine.cassandra],
+      [DbEngine.mssql, DbEngine.sqlite, DbEngine.cassandra],
     );
     expect(DbEngine.cassandra.sql, isFalse);
     expect(DbEngine.cassandra.semicolons, isTrue);

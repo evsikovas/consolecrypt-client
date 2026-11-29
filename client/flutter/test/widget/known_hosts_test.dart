@@ -40,14 +40,11 @@ void main() {
 
     await tapKey(tester, 'nav-settings');
     expect(find.byType(SettingsScreen), findsOneWidget);
-    expect(find.descendant(of: find.byType(SettingsScreen), matching: find.text('Known hosts')), findsNothing);
-    expect(
-      find.descendant(
-        of: find.byType(SettingsScreen),
-        matching: find.text('${host.keyType} ${host.fingerprintSha256}'),
-      ),
-      findsNothing,
-    );
+    // The navigation shortcut can mention Known hosts in Settings. Host keys belong to their own page.
+    expect(find.byType(KnownHostsScreen), findsNothing);
+    for (final known in before) {
+      expect(find.byKey(ValueKey('known-host-${known.id.value}')), findsNothing);
+    }
     await tapKey(tester, 'nav-knownHosts');
     expect(find.byType(KnownHostsScreen), findsOneWidget);
     expect(tester.takeException(), isNull);

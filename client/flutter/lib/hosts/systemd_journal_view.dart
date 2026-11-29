@@ -69,7 +69,7 @@ class _JournalSectionState extends State<_JournalSection> {
               (query.isEmpty || e.raw.toLowerCase().contains(query) || e.process.toLowerCase().contains(query));
         }).toList();
         final t = GlassTokens.of(context);
-        final date = DateFormat('yyyy-MM-dd HH:mm:ss', l.localeName);
+        final date = DateFormat('yyyy-MM-dd HH:mm:ss', l.localeName); // l10n-ignore: date pattern
         return SliverMainAxisGroup(
           slivers: [
             SliverToBoxAdapter(
@@ -156,7 +156,7 @@ class _JournalSectionState extends State<_JournalSection> {
                                             ),
                                           ),
                                         if (e.time case final timestamp?)
-                                          Text(
+                                          Text( // l10n-ignore: timestamp with UTC zone
                                             '${date.format(timestamp)} UTC',
                                             style: t.typography.caption.copyWith(color: t.secondaryLabel),
                                           ),

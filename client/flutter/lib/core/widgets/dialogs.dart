@@ -169,17 +169,18 @@ Future<void> copySecretWithNotice(
 /// Copies text that stays on this device and out of clipboard history, but
 /// is not cleared automatically (terminal and log selection, query
 /// results). [notify] shows the "copied" toast; failures are always shown.
-Future<void> copyPrivateWithNotice(
+Future<bool> copyPrivateWithNotice(
   BuildContext context,
   WidgetRef ref,
   String value, {
   String? what,
   bool notify = true,
 }) async {
-  if (!await _protectedCopy(context, () => ref.read(secureClipboardProvider).copyPrivate(value))) return;
+  if (!await _protectedCopy(context, () => ref.read(secureClipboardProvider).copyPrivate(value))) return false;
   if (notify && context.mounted) {
     showSnack(context, context.l10n.copiedNotice(what ?? context.l10n.copyWhatText), tone: GlassTone.success);
   }
+  return true;
 }
 
 /// Copies non-secret text (public keys, fingerprints, commands). [what] is

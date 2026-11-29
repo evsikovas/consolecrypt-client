@@ -103,6 +103,6 @@ class ServiceLogEntry {
 
   static List<ServiceLogEntry> parseOutput(String output) => [
     for (final line in const LineSplitter().convert(output))
-      if (line.isNotEmpty && line != '-- No entries --') parse(line),
+      if (line.isNotEmpty && line != '-- No entries --') parse(line), // l10n-ignore: journalctl output marker
   ];
 }

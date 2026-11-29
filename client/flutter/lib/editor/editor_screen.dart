@@ -363,7 +363,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
             (project.paths.equals(to, path) || entry.directory && project.paths.isWithin(to, path))) {
           throw AppException(
             AppErrorCode.conflict,
-            'Destination already open',
+            'Destination already open', // l10n-ignore: internal diagnostic; alreadyExists is localized
             reason: AppErrorReason.alreadyExists,
             args: {'name': project.paths.basename(path)},
           );
@@ -656,7 +656,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           ),
                         ),
                     ],
-                  if (!git.local.contains(git.current)) SelectableText('HEAD · ${git.current}'),
+                  if (!git.local.contains(git.current)) SelectableText('HEAD · ${git.current}'), // l10n-ignore: Git reference
                 ],
               );
             },
@@ -1006,15 +1006,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     controller: item.controller,
                     maxBytes: editorFileLimit,
                     limitMessage: l.editorUnsupported,
-                    onCopySelection: (value) async {
-                      try {
-                        await Clipboard.setData(ClipboardData(text: value));
-                        return true;
-                      } on PlatformException catch (error) {
-                        if (mounted) showSnack(context, _errorMessage(l, error), error: true);
-                        return false;
-                      }
-                    },
+                    onCopySelection: (value) => copyPrivateWithNotice(context, ref, value, notify: false),
                     onChanged: (value) {
                       final dirty = value != item.saved;
                       if (dirty != item.dirty) setState(() => item.dirty = dirty);

@@ -31,7 +31,7 @@ String? _usualService(int port, bool udp) {
     3389: 'RDP',
     5432: 'PostgreSQL',
     6379: 'Redis',
-    6443: 'Kubernetes API (HTTPS)',
+    6443: 'Kubernetes API (HTTPS)', // l10n-ignore: standard service name
     8080: 'HTTP',
     8443: 'HTTPS',
   }[port];
@@ -79,7 +79,7 @@ class PortResultCard extends StatelessWidget {
                 size: 18,
                 color: t.secondaryLabel,
               ),
-              title: Text('$number/${udp ? 'UDP' : 'TCP'}', style: t.typography.bodyEmph),
+              title: Text('$number/${udp ? 'UDP' : 'TCP'}', style: t.typography.bodyEmph), // l10n-ignore: port/protocol notation
               subtitle: statusLabel == null ? null : Text(statusLabel!),
               trailing: Icon(expanded ? Icons.expand_less : Icons.expand_more),
             ),
@@ -202,7 +202,7 @@ class _WebsiteDetailsState extends ConsumerState<_WebsiteDetails> {
             }),
           if (origin != null && page?.status != null) ...[
             const SizedBox(height: 6),
-            Text('${origin.uri.scheme.toUpperCase()} ${page!.status}${page.mime.isEmpty ? '' : ' · ${page.mime}'}'),
+            Text('${origin.uri.scheme.toUpperCase()} ${page!.status}${page.mime.isEmpty ? '' : ' · ${page.mime}'}'), // l10n-ignore: HTTP response metadata
             if (page.title.isNotEmpty) Text(page.title, style: GlassTokens.of(context).typography.bodyEmph),
             if (page.description.isNotEmpty) Text(page.description),
             if (widget.sourceId != null && loopback)

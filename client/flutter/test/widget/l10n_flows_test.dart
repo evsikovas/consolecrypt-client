@@ -12,7 +12,8 @@ void main() {
     await pumpApp(tester, backend);
 
     await tapKey(tester, 'nav-settings');
-    expect(find.text('Hosts'), findsOneWidget);
+    final hostNavigation = find.byKey(const ValueKey('nav-hosts'));
+    expect(find.descendant(of: hostNavigation, matching: find.text('Hosts')), findsOneWidget);
     expect(find.text('Language'), findsOneWidget);
 
     await tapKey(tester, 'app-locale');
@@ -21,7 +22,7 @@ void main() {
 
     expect(backend.services.settings.currentLocal.appLocale, AppLocale.ru);
     // Sidebar, page title and the selector itself are Russian now (no restart).
-    expect(find.text('Хосты'), findsOneWidget);
+    expect(find.descendant(of: hostNavigation, matching: find.text('Хосты')), findsOneWidget);
     expect(find.text('Hosts'), findsNothing);
     expect(find.text('Язык'), findsOneWidget);
     expect(find.text('Русский'), findsWidgets);
@@ -36,7 +37,7 @@ void main() {
       await settle(tester);
       expect(backend.services.settings.currentLocal.appLocale, locale);
       expect(find.text(languageLabel), findsOneWidget);
-      expect(find.text(passwordsLabel), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('nav-passwords')), matching: find.text(passwordsLabel)), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
 
@@ -45,7 +46,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('app-locale-en')).last);
     await settle(tester);
     expect(backend.services.settings.currentLocal.appLocale, AppLocale.en);
-    expect(find.text('Hosts'), findsOneWidget);
+    expect(find.descendant(of: hostNavigation, matching: find.text('Hosts')), findsOneWidget);
     expect(find.text('Хосты'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 

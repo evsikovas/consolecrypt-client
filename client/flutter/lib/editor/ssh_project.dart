@@ -79,7 +79,7 @@ class SshProject extends ProjectFiles {
     }
     throw AppException(
       AppErrorCode.conflict,
-      'Destination exists',
+      'Destination exists', // l10n-ignore: internal diagnostic; alreadyExists is localized
       reason: AppErrorReason.alreadyExists,
       args: {'name': paths.basename(target)},
     );

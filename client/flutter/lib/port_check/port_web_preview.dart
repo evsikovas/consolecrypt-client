@@ -58,8 +58,8 @@ PortWebPage describePortPage(int status, String mime, String charset, List<int> 
   return PortWebPage(
     status: status,
     mime: media,
-    title: title.isNotEmpty ? title : clean(metadata('og:title'), 140),
-    description: description.isNotEmpty ? description : metadata('og:description'),
+    title: title.isNotEmpty ? title : clean(metadata('og:title'), 140), // l10n-ignore: Open Graph property
+    description: description.isNotEmpty ? description : metadata('og:description'), // l10n-ignore: Open Graph property
   );
 }
 

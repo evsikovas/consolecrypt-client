@@ -77,7 +77,7 @@ class _MarkdownDocumentState extends ConsumerState<MarkdownDocument> {
             child: GlassSegmented<bool>(
               selected: preview,
               inChrome: false,
-              semanticLabel: 'Markdown',
+              semanticLabel: 'Markdown', // l10n-ignore: format name
               segments: [
                 GlassSegment(value: true, label: l.notesPreview),
                 GlassSegment(value: false, label: l.notesEdit),

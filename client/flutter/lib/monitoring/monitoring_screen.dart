@@ -61,7 +61,7 @@ class _MonitoringScreenState extends ConsumerState<MonitoringScreen> with Widget
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessage(context.l10n, error))));
+        showSnack(context, errorMessage(context.l10n, error), error: true);
       }
     }
   }

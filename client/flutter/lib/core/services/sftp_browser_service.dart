@@ -264,7 +264,7 @@ final class SftpBrowserFallback implements SftpBrowserService {
     String digest,
     Uint8List bytes, {
     SecretText? sudoPassword,
-  }) async => _unsupported('editor save');
+  }) async => _unsupported('editor save'); // l10n-ignore: internal operation name
   @override
   Future<String?> editorGitRefs(SftpSessionId session, String directory) async => _unsupported('Git');
 

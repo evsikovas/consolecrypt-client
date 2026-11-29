@@ -385,8 +385,8 @@ class _PortCheckScreenState extends ConsumerState<PortCheckScreen> {
                           semanticLabel: l.portCheckProtocol,
                           inChrome: false,
                           segments: const [
-                            GlassSegment(value: false, label: 'TCP'),
-                            GlassSegment(value: true, label: 'UDP'),
+                            GlassSegment(value: false, label: 'TCP'), // l10n-ignore: protocol name
+                            GlassSegment(value: true, label: 'UDP'), // l10n-ignore: protocol name
                           ],
                           onChanged: busy
                               ? null

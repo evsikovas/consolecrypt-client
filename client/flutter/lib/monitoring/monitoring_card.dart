@@ -150,7 +150,7 @@ class MonitoringCard extends StatelessWidget {
             ),
           if (sample == null && error == null) Text(l.hostMetricsConnecting, style: tokens.typography.caption),
           if (sample != null) ...[
-            _Metric(label: 'CPU', description: l.hostMetricsCpu, value: percentage(sample.cpu), ratio: sample.cpu),
+            _Metric(label: 'CPU', description: l.hostMetricsCpu, value: percentage(sample.cpu), ratio: sample.cpu), // l10n-ignore: metric abbreviation
             _Metric(
               label: l.monitorLoad,
               description: l.hostMetricsLoadAverage,
@@ -160,7 +160,7 @@ class MonitoringCard extends StatelessWidget {
               ].join(' '),
             ),
             _Metric(
-              label: 'RAM',
+              label: 'RAM', // l10n-ignore: metric abbreviation
               description: l.hostMetricsRam,
               value: usage(sample.memoryUsed, sample.memoryTotal, sample.memoryPercent),
               ratio: sample.memoryPercent,

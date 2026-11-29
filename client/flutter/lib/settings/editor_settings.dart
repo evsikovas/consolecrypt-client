@@ -9,6 +9,8 @@ import 'package:consolecrypt/terminal/terminal_fonts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+const _fontSample = 'def listen(port):\n    return port or 8080'; // l10n-ignore: Python sample
+
 class EditorSettingsSection extends ConsumerWidget {
   const EditorSettingsSection({super.key});
 
@@ -74,7 +76,7 @@ class EditorSettingsSection extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(color: t.surfaces.paper, borderRadius: BorderRadius.circular(8)),
               child: Text(
-                'def listen(port):\n    return port or 8080',
+                _fontSample,
                 textDirection: TextDirection.ltr,
                 style: t.typography.mono.copyWith(
                   fontFamily: font.family,
