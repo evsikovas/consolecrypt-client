@@ -38,6 +38,7 @@ jobs:
           python3 -m unittest discover -s client/scripts -p 'test_windows_file_version.py' -v
           python3 -m unittest discover -s client/scripts -p 'test_github_release.py' -v
           python3 -m unittest discover -s client/scripts -p 'test_announce_telegram.py' -v
+          python3 -m unittest discover -s client/scripts/release_mail -p 'test_release_mail.py' -v
           python3 -m unittest discover -s client/scripts -p 'test_wait_release_website.py' -v
           python3 -m unittest discover -s client/scripts -p 'test_announce_evsikovnet.py' -v
           python3 -m unittest discover -s client/scripts -p 'test_release_docs.py' -v
@@ -298,6 +299,8 @@ jobs:
           path: release-artifacts
       - name: Assemble versioned installers and checksums
         run: python3 client/scripts/prepare-github-release.py --artifacts release-artifacts --output release-out --version "$RELEASE_VERSION"
+      - name: Prepare the public server's English release email
+        run: python3 client/scripts/release_mail/manifest.py "$RELEASE_VERSION" release-out/ConsoleCrypt-release-email.json
       - name: Publish complete release without replacing an existing version
         id: release
         run: |

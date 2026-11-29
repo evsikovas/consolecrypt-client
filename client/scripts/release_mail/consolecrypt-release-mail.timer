@@ -1,0 +1,10 @@
+[Unit]
+Description=Check published ConsoleCrypt client releases for email announcements
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+Unit=consolecrypt-release-mail.service
+
+[Install]
+WantedBy=timers.target
