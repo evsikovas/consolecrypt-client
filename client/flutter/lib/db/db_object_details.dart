@@ -34,6 +34,7 @@ bool dbHasDetails(DbEngine engine, DbObjectRef object) => switch (engine) {
     DbObjectKind.view,
     DbObjectKind.indexObject,
   ].contains(object.kind),
+  DbEngine.mssql => false,
   DbEngine.cassandra => const [
     DbObjectKind.database,
     DbObjectKind.table,

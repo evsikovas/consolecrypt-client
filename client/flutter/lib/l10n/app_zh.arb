@@ -4026,6 +4026,8 @@
   "dbDesignerStatusDone": "应用",
   "dbDesignerStatusRolledBack": "回滚",
   "dbDesignerStatusSkipped": "未运行",
+  "dbSqlQueryRejected": "服务器拒绝了 SQL 查询。请检查查询和用户权限。",
+  "dbWriteOutcomeUnknown": "连接已中断或查询已取消。再次执行写入前，请先确认服务器是否已应用更改。",
   "dbDesignerStatementFailed": "在服务器上失败",
   "dbDesignFields": "字段",
   "dbDesignColumns": "列数",

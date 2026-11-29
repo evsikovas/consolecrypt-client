@@ -78,6 +78,25 @@ Future<void> _fill(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('desktop SQL Server defaults to port 1433 and verified TLS', (tester) async {
+    final service = _Service();
+    await _pump(tester, service);
+    await tapKey(tester, 'db-engine');
+    await tester.tap(find.text('Microsoft SQL Server').last);
+    await settle(tester);
+    await _fill(tester);
+    await enterKey(tester, 'db-field-username', 'integration');
+    await enterKey(tester, 'db-field-password', 'fixture-password');
+    await tapKey(tester, 'db-save');
+    final saved = service.saved.single.metadata;
+    expect(saved.engine, DbEngine.mssql);
+    expect(saved.port, 1433);
+    expect(saved.engine.localOnly, isTrue);
+    expect(saved.tls.mode, DbTlsMode.verify);
+    expect(saved.route.kind, DbRouteKind.direct);
+    expect(saved.options.toJson()['kind'], 'mssql');
+    expect(service.saved.single.password!.isWiped, isTrue);
+  });
   testWidgets('new database connections default to production and verified TLS; secrets are wiped after save', (
     tester,
   ) async {

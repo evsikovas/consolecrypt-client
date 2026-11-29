@@ -28,6 +28,15 @@ pub enum DbCell {
     Json(String),
 }
 
+pub(crate) fn binary_hex_literal(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(2 + bytes.len() * 2);
+    text.push_str("0x");
+    for byte in bytes {
+        text.push_str(&format!("{byte:02x}"));
+    }
+    text
+}
+
 impl Zeroize for DbCell {
     fn zeroize(&mut self) {
         match self {

@@ -13737,6 +13737,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dbDesignerStatusSkipped => 'not run';
 
   @override
+  String get dbSqlQueryRejected => 'The server rejected the SQL query. Check the query and your permissions.';
+
+  @override
+  String get dbWriteOutcomeUnknown =>
+      'The connection was interrupted or the query was cancelled. Check whether the changes took effect on the server before repeating the write.';
+
+  @override
   String get dbDesignerStatementFailed => 'failed on the server';
 
   @override

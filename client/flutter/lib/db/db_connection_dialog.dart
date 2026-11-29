@@ -646,7 +646,11 @@ class _DbConnectionDialogState extends ConsumerState<DbConnectionDialog> with Wi
                   key: const ValueKey('db-engine'),
                   value: _engine,
                   label: l.dbEngine,
-                  items: [for (final engine in DbEngine.values) GlassSelectItem(value: engine, label: engine.label)],
+                  items: [
+                    for (final engine in DbEngine.values)
+                      if (engine != DbEngine.mssql || !_mobile)
+                        GlassSelectItem(value: engine, label: engine.label),
+                  ],
                   onChanged: _busy || widget.connection != null
                       ? null
                       : (value) {
@@ -655,7 +659,15 @@ class _DbConnectionDialogState extends ConsumerState<DbConnectionDialog> with Wi
                             _field('port').text = '${value.port}';
                             _field('database').text = value == DbEngine.redis ? '0' : '';
                             _mechanism = DbAuthMechanism.defaultAuth;
-                            if (value.file) {
+                            if (value == DbEngine.mssql) {
+                              _route = const DbRoute();
+                              _tls = DbTlsMode.verify;
+                              _tlsAuto = false;
+                              _tlsChosen = true;
+                              for (final field in ['ca', 'certificate', 'key']) {
+                                _field(field).clear();
+                              }
+                            } else if (value.file) {
                               // Phones have no file paths: a file there is remote.
                               _route = DbRoute(kind: _mobile ? DbRouteKind.ssh : DbRouteKind.direct);
                             } else if (!const {
@@ -734,7 +746,7 @@ class _DbConnectionDialogState extends ConsumerState<DbConnectionDialog> with Wi
                         key: const ValueKey('db-tls'),
                         value: _tls,
                         items: [
-                          for (final mode in DbTlsMode.values)
+                          for (final mode in DbTlsMode.values.where((m) => _engine != DbEngine.mssql || m == DbTlsMode.require || m == DbTlsMode.verify))
                             GlassSelectItem(
                               value: mode,
                               label: switch (mode) {
@@ -766,9 +778,9 @@ class _DbConnectionDialogState extends ConsumerState<DbConnectionDialog> with Wi
                           onChanged: _busy ? null : (v) => setState(() => _allowUnbound = v!),
                         ),
                       _input('serverName', l.dbTlsServerName),
-                      _input('ca', l.dbTlsCa, lines: 3),
-                      _input('certificate', l.dbClientCertificate, lines: 3),
-                      _input('key', l.dbPrivateKey, secret: true),
+                      if (_engine != DbEngine.mssql) _input('ca', l.dbTlsCa, lines: 3),
+                      if (_engine != DbEngine.mssql) _input('certificate', l.dbClientCertificate, lines: 3),
+                      if (_engine != DbEngine.mssql) _input('key', l.dbPrivateKey, secret: true),
                       if (_engine == DbEngine.mongodb)
                         GlassDropdownField<DbAuthMechanism>(
                           value: _mechanism,
@@ -784,7 +796,7 @@ class _DbConnectionDialogState extends ConsumerState<DbConnectionDialog> with Wi
                         ),
                     ],
                   ),
-                  ExpansionTile(
+                  if (_engine != DbEngine.mssql) ExpansionTile(
                     title: Text(l.dbRoute),
                     initiallyExpanded: _route.restorable,
                     children: [

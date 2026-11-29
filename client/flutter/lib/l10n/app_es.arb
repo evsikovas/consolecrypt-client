@@ -4026,6 +4026,8 @@
   "dbDesignerStatusDone": "aplicada",
   "dbDesignerStatusRolledBack": "Volviendo",
   "dbDesignerStatusSkipped": "no corren",
+  "dbSqlQueryRejected": "El servidor rechazó la consulta SQL. Compruebe la consulta y sus permisos.",
+  "dbWriteOutcomeUnknown": "Se interrumpió la conexión o se canceló la consulta. Compruebe en el servidor si se aplicaron los cambios antes de repetir la escritura.",
   "dbDesignerStatementFailed": "falló en el servidor",
   "dbDesignFields": "Campos",
   "dbDesignColumns": "Columnas",

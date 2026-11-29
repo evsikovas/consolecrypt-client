@@ -186,6 +186,7 @@ pub(crate) fn parse(
         | DbEngine::Mysql
         | DbEngine::Mariadb
         | DbEngine::Clickhouse
+        | DbEngine::Mssql
         | DbEngine::Sqlite => sql::parse(engine, default_schema, request),
         DbEngine::Unknown => Err(DbError::InvalidRequest),
     }?;

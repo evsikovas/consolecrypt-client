@@ -133,7 +133,7 @@ pub fn has_details(engine: DbEngine, object: &DbObjectRef) -> bool {
             object.kind,
             DbObjectKind::Database | DbObjectKind::Table | DbObjectKind::MaterializedView
         ),
-        DbEngine::Unknown => false,
+        DbEngine::Mssql | DbEngine::Unknown => false,
     }
 }
 

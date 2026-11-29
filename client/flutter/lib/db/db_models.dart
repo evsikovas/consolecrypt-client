@@ -9,6 +9,7 @@ enum DbEngine {
   postgresql('postgresql', 'PostgreSQL', 5432),
   mysql('mysql', 'MySQL', 3306),
   mariadb('mariadb', 'MariaDB', 3306),
+  mssql('mssql', 'Microsoft SQL Server', 1433), // l10n-ignore: product name
   clickhouse('clickhouse', 'ClickHouse', 8443),
   redis('redis', 'Redis', 6379),
   mongodb('mongodb', 'MongoDB', 27017),
@@ -30,7 +31,7 @@ enum DbEngine {
 
   /// Engines added after 0.9.1: their connections stay on this device (never
   /// synced or shared) because older versions cannot read them.
-  bool get localOnly => this == sqlite || this == cassandra;
+  bool get localOnly => this == sqlite || this == cassandra || this == mssql;
 
   static DbEngine parse(String value) => values.firstWhere((e) => e.wireName == value);
 
@@ -310,6 +311,7 @@ final class DbDriverOptions {
         'srv': srv,
         'read_preference': readPreference.wireName,
       },
+      DbEngine.mssql => <String, dynamic>{},
       DbEngine.sqlite => {'read_only': readOnly},
       DbEngine.cassandra => {
         'contact_points': contactPoints,

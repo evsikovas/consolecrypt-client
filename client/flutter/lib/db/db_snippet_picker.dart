@@ -33,6 +33,7 @@ bool snippetMatchesEngine(Snippet snippet, DbEngine engine) {
     DbEngine.redis => snippet.snippetType == SnippetType.redisCli,
     DbEngine.mongodb => snippet.snippetType == SnippetType.shell && dialect == 'mongosh',
     DbEngine.sqlite => sql && dialect == 'sqlite' || genericSql,
+    DbEngine.mssql => sql && dialect == 'mssql' || genericSql,
     DbEngine.cassandra => snippet.snippetType == SnippetType.cql,
   };
 }

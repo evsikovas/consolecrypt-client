@@ -13231,6 +13231,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dbDesignerStatusSkipped => '未运行';
 
   @override
+  String get dbSqlQueryRejected => '服务器拒绝了 SQL 查询。请检查查询和用户权限。';
+
+  @override
+  String get dbWriteOutcomeUnknown => '连接已中断或查询已取消。再次执行写入前，请先确认服务器是否已应用更改。';
+
+  @override
   String get dbDesignerStatementFailed => '在服务器上失败';
 
   @override

@@ -152,6 +152,7 @@ fn dialect(engine: DbEngine) -> &'static str {
             "CQL for Apache Cassandra / ScyllaDB (restrict the full partition key, no joins, \
              avoid ALLOW FILTERING; batches as BEGIN BATCH … APPLY BATCH)"
         }
+        DbEngine::Mssql => "Microsoft SQL Server T-SQL",
         DbEngine::Unknown => "SQL",
     }
 }

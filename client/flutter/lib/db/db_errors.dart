@@ -8,7 +8,9 @@ String? dbFailureCode(Object error) =>
     error is AppException && error.args['field'] == 'database' ? error.args['rule'] : null; // l10n-ignore: wire field
 
 /// A message that says what went wrong and what to try.
-String dbFailureText(Object error, AppLocalizations l) => switch (dbFailureCode(error)) {
+String dbFailureText(Object error, AppLocalizations l) => dbFailureTextForCode(dbFailureCode(error), l);
+
+String dbFailureTextForCode(String? code, AppLocalizations l) => switch (code) {
   'tls_failed' => l.dbErrorTls,
   'tls_unavailable' => l.dbErrorTlsUnavailable,
   'channel_binding_unsupported' => l.dbErrorChannelBinding,

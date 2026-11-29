@@ -29,6 +29,7 @@ pub(super) fn parse(
         DbEngine::Mysql | DbEngine::Mariadb => Box::new(MySqlDialect {}),
         DbEngine::Clickhouse => Box::new(ClickHouseDialect {}),
         DbEngine::Sqlite => Box::new(SQLiteDialect {}),
+        DbEngine::Mssql => Box::new(sqlparser::dialect::MsSqlDialect {}),
         _ => return Err(DbError::InvalidRequest),
     };
     let (text, bindings) =
@@ -738,7 +739,9 @@ impl VisitorMut for GuardVisitor<'_> {
     }
 
     fn pre_visit_relation(&mut self, relation: &mut ObjectName) -> ControlFlow<DbError> {
-        if relation.0.iter().any(|part| part.as_ident().is_none()) {
+        if (self.engine == DbEngine::Mssql && relation.0.len() > 3)
+            || relation.0.iter().any(|part| part.as_ident().is_none())
+        {
             return ControlFlow::Break(DbError::PolicyDenied);
         }
         if self.engine == DbEngine::Postgresql && relation.0.len() == 1 {
@@ -763,6 +766,16 @@ impl VisitorMut for GuardVisitor<'_> {
     }
 
     fn pre_visit_table_factor(&mut self, table: &mut TableFactor) -> ControlFlow<DbError> {
+        if self.engine == DbEngine::Mssql
+            && !matches!(
+                table,
+                TableFactor::Table { args: None, .. }
+                    | TableFactor::Derived { .. }
+                    | TableFactor::NestedJoin { .. }
+            )
+        {
+            return ControlFlow::Break(DbError::PolicyDenied);
+        }
         if self.engine == DbEngine::Sqlite {
             if let TableFactor::Table {
                 name,
@@ -849,6 +862,7 @@ impl VisitorMut for GuardVisitor<'_> {
             DbEngine::Postgresql => format!("${index}"),
             DbEngine::Mysql | DbEngine::Mariadb => "?".into(),
             DbEngine::Sqlite => format!("?{index}"),
+            DbEngine::Mssql => format!("@P{index}"),
             DbEngine::Clickhouse => {
                 let Some(kind) = clickhouse_type(&parameter) else {
                     return ControlFlow::Break(DbError::InvalidRequest);

@@ -29,6 +29,8 @@ use tokio_util::sync::CancellationToken;
 /// [`DbSession::tree`]; other engines browse and describe through the driver.
 pub(crate) enum Driver {
     Postgres(Postgres),
+    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+    Mssql(Box<crate::mssql::Mssql>),
     Mysql(Mysql),
     Redis(Redis),
     ClickHouse(ClickHouse),
@@ -61,6 +63,8 @@ impl Driver {
     fn version(&self) -> &str {
         match self {
             Self::Postgres(driver) => &driver.version,
+            #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+            Self::Mssql(driver) => &driver.version,
             Self::Mysql(driver) => &driver.version,
             Self::Redis(driver) => &driver.version,
             Self::ClickHouse(driver) => &driver.version,
@@ -128,6 +132,8 @@ impl Driver {
         cancel: CancellationToken,
     ) -> BoxFuture<'a, Result<DbTreePage, DbError>> {
         match self {
+            #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+            Self::Mssql(driver) => Box::pin(driver.browse(parent, cursor, cancel)),
             Self::Cassandra(driver) => driver.browse(parent, cancel),
             Self::Redis(driver) => driver.browse(parent, cursor),
             Self::ClickHouse(driver) => driver.browse(parent, cursor),
@@ -156,6 +162,8 @@ impl Driver {
                     driver.query(sql, bindings, read_only, sink, cancel).await
                 }
                 Self::Mysql(driver) => driver.query(sql, bindings, read_only, sink, cancel).await,
+                #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+                Self::Mssql(driver) => driver.query(sql, bindings, sink, cancel).await,
                 Self::Redis(_) => Err(DbError::InvalidRequest),
                 Self::ClickHouse(driver) => {
                     driver.query(sql, bindings, read_only, sink, cancel).await
@@ -241,6 +249,24 @@ impl DbSession {
             DbEngine::Mongodb => Driver::Mongo(
                 Mongo::connect(connection, credentials, connector, scope.clone()).await?,
             ),
+            DbEngine::Mssql => {
+                if mobile || connector.tunnelled() {
+                    return Err(DbError::InvalidRequest);
+                }
+                #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+                {
+                    Driver::Mssql(Box::new(
+                        crate::mssql::Mssql::connect(connection, credentials, scope.clone())
+                            .await?,
+                    ))
+                }
+                #[cfg(not(any(
+                    target_os = "windows",
+                    target_os = "macos",
+                    target_os = "linux"
+                )))]
+                return Err(DbError::InvalidRequest);
+            }
             DbEngine::Cassandra => {
                 let driver =
                     Cassandra::connect(connection, credentials, connector, scope.clone()).await?;
@@ -308,6 +334,7 @@ impl DbSession {
                 .unwrap_or_else(|| "public".into()),
             // The path is not a schema; SQLite names the file "main".
             DbOptions::Sqlite { .. } => "main".into(),
+            DbOptions::Mssql {} => "dbo".into(),
             _ if connection.database.is_empty() => "public".into(),
             _ => connection.database.clone(),
         };
@@ -331,6 +358,8 @@ impl DbSession {
             Driver::Mongo(driver) => driver.server_read_only.clone(),
             // Redis has no server switch (use a read-only ACL user); CQL has
             // no read-only session either (use a role with SELECT only).
+            #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+            Driver::Mssql(_) => DbServerReadOnly::Unverified,
             Driver::Redis(_) | Driver::Cassandra(_) => DbServerReadOnly::Unverified,
             // SQL drivers open every guarded read in a server read-only
             // transaction; ClickHouse sends readonly=2 with every read.
@@ -391,7 +420,11 @@ impl DbSession {
                 }
             }
             let result = async {
-                let mut driver = session.driver.lock().await;
+                let mut driver = tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => return Err(DbError::Cancelled),
+                    driver = session.driver.lock() => driver,
+                };
                 for statement in &statements {
                     session.guard.validate_permit(statement)?;
                     driver.set_production_write(statement.production_write());

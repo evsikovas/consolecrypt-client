@@ -18,6 +18,18 @@ const MAX_COMPLETIONS: usize = 200;
 /// Quoted, qualified identifier: PostgreSQL/ClickHouse `"schema"."name"`
 /// (ClickHouse uses the database), MySQL `` `db`.`name` ``.
 pub fn quote_identifier(engine: DbEngine, object: &DbObjectRef) -> String {
+    if engine == DbEngine::Mssql {
+        let quote = |v: &str| format!("[{}]", v.replace(']', "]]"));
+        let mut parts = Vec::new();
+        if object.kind != DbObjectKind::Database && !object.database.is_empty() {
+            parts.push(quote(&object.database));
+        }
+        if let Some(schema) = &object.schema {
+            parts.push(quote(schema));
+        }
+        parts.push(quote(&object.name));
+        return parts.join(".");
+    }
     if engine == DbEngine::Cassandra {
         // CQL: keyspace-qualified, quoted only where a name needs it.
         return if object.kind == DbObjectKind::Database {
@@ -130,7 +142,7 @@ impl DbSession {
                 Driver::Cassandra(driver) => driver.ddl(object, &self.scope.child_token()).await,
                 _ => Err(DbError::InvalidRequest),
             },
-            DbEngine::Unknown => Err(DbError::InvalidRequest),
+            DbEngine::Mssql | DbEngine::Unknown => Err(DbError::InvalidRequest),
         }
     }
 
@@ -595,6 +607,10 @@ impl DbSession {
     pub async fn object_query(&self, object: &DbObjectRef, limit: u32) -> Result<String, DbError> {
         let limit = limit.clamp(1, 10_000);
         match (self.info.engine, object.kind) {
+            (DbEngine::Mssql, DbObjectKind::Table | DbObjectKind::View) => Ok(format!(
+                "SELECT TOP ({limit}) * FROM {};",
+                quote_identifier(self.info.engine, object)
+            )),
             // A rowid table without a primary key shows its rowid, so the
             // rows can be edited.
             (DbEngine::Sqlite, DbObjectKind::Table) => {

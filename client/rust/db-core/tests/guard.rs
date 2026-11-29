@@ -1065,3 +1065,26 @@ fn cql_parameters_are_bound_values() {
     assert_eq!(parameters.len(), 2);
     assert!(!text.contains("DROP"));
 }
+
+#[test]
+fn mssql_previews_reads_but_requires_approval_for_writes() {
+    let prod = guard(DbEngine::Mssql, true, false);
+    assert!(prod
+        .prepare(&request(
+            "SELECT TOP (10) * FROM [warehouse].[dbo].[Orders]"
+        ))
+        .unwrap()[0]
+        .is_read_only());
+    for statement in [
+        "SELECT * INTO [dbo].[new_table] FROM [dbo].[old_table]",
+        "DELETE FROM [dbo].[Orders]",
+        "EXEC sys.sp_executesql N'SELECT 1'",
+        "SELECT NEXT VALUE FOR dbo.seq",
+        "SELECT * FROM [remote].[warehouse].[dbo].[orders]",
+    ] {
+        assert!(
+            prod.prepare(&request(statement)).is_err(),
+            "unexpected read permit for {statement}"
+        );
+    }
+}

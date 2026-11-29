@@ -8,6 +8,7 @@ import 'package:consolecrypt/core/security/secret_text.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/db/db_ddl_dialog.dart';
+import 'package:consolecrypt/db/db_errors.dart';
 import 'package:consolecrypt/db/db_models.dart';
 import 'package:consolecrypt/db/db_query_dialogs.dart';
 import 'package:consolecrypt/db/db_query_service.dart';
@@ -891,6 +892,16 @@ class _DbResultPanelState extends ConsumerState<DbResultPanel> with WidgetsBindi
   Widget build(BuildContext context) {
     final l = context.l10n, tokens = GlassTokens.of(context), controller = widget.controller;
     final results = controller.results, result = _result;
+    final code = controller.errorCode;
+    final sqlServer = widget.session.engine == DbEngine.mssql;
+    final writeOutcomeUnknown = sqlServer &&
+        !controller.repeatable &&
+        (controller.cancelled || code == 'timeout' || code == 'connection_failed' || code == 'session_closed');
+    final failure = code == null
+        ? null
+        : sqlServer && code == 'query_failed'
+        ? l.dbSqlQueryRejected
+        : dbFailureTextForCode(code, l);
     final editable = result != null && _blocked(result) == null;
     final title = [
       Icon(Icons.table_rows_outlined, size: 15, color: tokens.secondaryLabel),
@@ -983,12 +994,16 @@ class _DbResultPanelState extends ConsumerState<DbResultPanel> with WidgetsBindi
             Container(height: 1, color: tokens.surfaces.separator),
           ],
           SizedBox(height: 2, child: widget.preparing || controller.running ? const LinearProgressIndicator() : null),
-          if (controller.errorCode != null || widget.stale)
+          if (failure != null || writeOutcomeUnknown || widget.stale)
             Padding(
               padding: const EdgeInsets.fromLTRB(GlassSpacing.s8, GlassSpacing.s6, GlassSpacing.s8, 0),
               child: InfoBanner(
                 tone: controller.errorCode != null ? BannerTone.danger : BannerTone.warning,
-                message: controller.errorCode != null ? l.dbOperationFailed : l.dbResultStale,
+                message: [
+                  ?failure,
+                  if (writeOutcomeUnknown) l.dbWriteOutcomeUnknown,
+                  if (failure == null && !writeOutcomeUnknown) l.dbResultStale,
+                ].join('\n'),
               ),
             ),
           Expanded(

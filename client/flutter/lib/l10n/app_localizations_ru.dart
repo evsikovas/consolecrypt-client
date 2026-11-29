@@ -14052,6 +14052,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get dbDesignerStatusSkipped => 'не выполнялся';
 
   @override
+  String get dbSqlQueryRejected => 'Сервер отклонил SQL-запрос. Проверьте запрос и права пользователя.';
+
+  @override
+  String get dbWriteOutcomeUnknown =>
+      'Соединение прервано или запрос отменён. Проверьте на сервере, применились ли изменения, прежде чем повторять запись.';
+
+  @override
   String get dbDesignerStatementFailed => 'ошибка на сервере';
 
   @override

@@ -573,7 +573,7 @@ pub fn dialect(engine: DbEngine) -> Option<&'static dyn Dialect> {
         DbEngine::Mongodb => Some(&mongo::Mongo),
         DbEngine::Sqlite => Some(&sqlite::Sqlite),
         DbEngine::Cassandra => Some(&cassandra::Cassandra),
-        DbEngine::Redis | DbEngine::Unknown => None,
+        DbEngine::Mssql | DbEngine::Redis | DbEngine::Unknown => None,
     }
 }
 
@@ -636,6 +636,7 @@ fn engine_name(engine: DbEngine) -> &'static str {
         DbEngine::Redis => "redis",
         DbEngine::Sqlite => "sqlite",
         DbEngine::Cassandra => "cassandra",
+        DbEngine::Mssql => "mssql",
         DbEngine::Unknown => "unknown",
     }
 }

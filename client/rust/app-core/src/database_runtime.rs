@@ -374,6 +374,7 @@ impl AppCore {
                 | DbEngine::Mongodb
                 | DbEngine::Sqlite
                 | DbEngine::Cassandra
+                | DbEngine::Mssql
         ) {
             return Err(invalid("engine_unavailable"));
         }

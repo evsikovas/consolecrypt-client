@@ -6,6 +6,7 @@ use crate::{
     DbError, DbObjectRef, DbQueryRequest,
 };
 use async_trait::async_trait;
+use base64::{engine::general_purpose::STANDARD, Engine};
 use cc_models::database::DbEngine;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -148,6 +149,11 @@ pub(crate) fn sql_literal(engine: DbEngine, cell: &DbCell) -> String {
     }
     match cell {
         DbCell::Null => "NULL".into(),
+        DbCell::Bool(value) if engine == DbEngine::Mssql => u8::from(*value).to_string(),
+        DbCell::Binary(v) if engine == DbEngine::Mssql => STANDARD
+            .decode(v)
+            .map(|bytes| crate::types::binary_hex_literal(&bytes))
+            .unwrap_or_else(|_| string_literal(engine, v)),
         DbCell::Bool(value) => if *value { "TRUE" } else { "FALSE" }.into(),
         DbCell::Int(v) | DbCell::Uint(v) | DbCell::Decimal(v) | DbCell::Float(v)
             if v.parse::<f64>().is_ok_and(f64::is_finite) =>
@@ -169,6 +175,7 @@ pub(crate) fn sql_literal(engine: DbEngine, cell: &DbCell) -> String {
 fn string_literal(engine: DbEngine, text: &str) -> String {
     let quoted = text.replace('\'', "''");
     match engine {
+        DbEngine::Mssql => format!("N'{quoted}'"),
         DbEngine::Mysql | DbEngine::Mariadb | DbEngine::Clickhouse => {
             format!("'{}'", quoted.replace('\\', "\\\\"))
         }
@@ -617,6 +624,20 @@ mod tests {
         assert_eq!(
             format(ExportFormat::Insert),
             "INSERT INTO exported_rows (\"id\", \"name\", \"meta\") VALUES (1, 'a,\"b\"', '{\"k\":1}');\nINSERT INTO exported_rows (\"id\", \"name\", \"meta\") VALUES (2, NULL, 'x|y');\n"
+        );
+    }
+
+    #[test]
+    fn mssql_insert_uses_tsql_literals() {
+        let engine = DbEngine::Mssql;
+        assert_eq!(
+            sql_literal(engine, &DbCell::Text("Юля's\\db".into())),
+            "N'Юля''s\\db'"
+        );
+        assert_eq!(sql_literal(engine, &DbCell::Bool(true)), "1");
+        assert_eq!(
+            sql_literal(engine, &DbCell::Binary("AP8=".into())),
+            "0x00ff"
         );
     }
 

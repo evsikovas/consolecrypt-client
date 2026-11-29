@@ -21,6 +21,7 @@ pub enum DbEngine {
     Sqlite,
     /// Apache Cassandra and ScyllaDB (CQL native protocol).
     Cassandra,
+    Mssql,
     /// An engine added by a newer version. Decoding tolerates it so a vault
     /// object of a future engine does not fail the whole object; nothing can
     /// open, create or edit such a connection here.
@@ -29,7 +30,7 @@ pub enum DbEngine {
 }
 
 impl DbEngine {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Postgresql,
         Self::Mysql,
         Self::Mariadb,
@@ -38,6 +39,7 @@ impl DbEngine {
         Self::Mongodb,
         Self::Sqlite,
         Self::Cassandra,
+        Self::Mssql,
     ];
 
     pub const fn default_port(self, tls: bool) -> u16 {
@@ -49,6 +51,7 @@ impl DbEngine {
             Self::Redis => 6379,
             Self::Mongodb => 27017,
             Self::Cassandra => 9042,
+            Self::Mssql => 1433,
             Self::Sqlite | Self::Unknown => 0,
         }
     }
@@ -394,6 +397,7 @@ pub enum DbOptions {
         #[serde(default = "cql_page_size")]
         page_size: u32,
     },
+    Mssql {},
     /// Options of an engine added by a newer version (see
     /// [`DbEngine::Unknown`]); their fields are not kept.
     #[serde(other)]
@@ -427,6 +431,7 @@ impl DbOptions {
                 write_consistency: cql_write_consistency(),
                 page_size: cql_page_size(),
             },
+            DbEngine::Mssql => Self::Mssql {},
             DbEngine::Unknown => Self::Unknown,
         }
     }
@@ -441,6 +446,7 @@ impl DbOptions {
             Self::Mongodb { .. } => DbEngine::Mongodb,
             Self::Sqlite { .. } => DbEngine::Sqlite,
             Self::Cassandra { .. } => DbEngine::Cassandra,
+            Self::Mssql {} => DbEngine::Mssql,
             Self::Unknown => DbEngine::Unknown,
         }
     }
@@ -597,6 +603,23 @@ impl DbConnection {
             return Err(invalid("options", "driver options do not match the engine"));
         }
         match &self.options {
+            DbOptions::Mssql {} => {
+                if !matches!(self.route, DbRoute::Direct) {
+                    return Err(invalid(
+                        "route",
+                        "SQL Server currently requires a direct connection",
+                    ));
+                }
+                if !matches!(self.tls.mode, DbTlsMode::Require | DbTlsMode::Verify)
+                    || self.tls.certificate_authority_pem.is_some()
+                    || self.auth.client_certificate.is_some()
+                {
+                    return Err(invalid(
+                        "tls",
+                        "SQL Server requires TLS with system trust or explicit unverified TLS",
+                    ));
+                }
+            }
             DbOptions::Postgresql {
                 application_name,
                 search_path,
@@ -1056,7 +1079,10 @@ mod tests {
         assert!(DbEngine::Cassandra.local_only());
         assert!(DbEngine::ALL
             .iter()
-            .filter(|engine| !matches!(engine, DbEngine::Cassandra | DbEngine::Sqlite))
+            .filter(|engine| !matches!(
+                engine,
+                DbEngine::Cassandra | DbEngine::Sqlite | DbEngine::Mssql
+            ))
             .all(|engine| !engine.local_only()));
         value.database = "shop_events".into();
         value.options = DbOptions::Cassandra {

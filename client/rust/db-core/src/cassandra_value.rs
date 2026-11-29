@@ -5,7 +5,7 @@
 //! map keys are strings). Bound values are converted to the exact column type
 //! the server reported for each `?` marker, so text typed into the grid is
 //! never interpreted as CQL.
-use crate::{DbCell, DbError};
+use crate::{types::binary_hex_literal as hex, DbCell, DbError};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::{DateTime, NaiveDate, NaiveTime, Timelike};
 use num_bigint::BigInt;
@@ -83,15 +83,6 @@ fn native_name(native: &NativeType) -> &'static str {
         NativeType::Varint => "varint",
         _ => "custom",
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    let mut text = String::with_capacity(2 + bytes.len() * 2);
-    text.push_str("0x");
-    for byte in bytes {
-        text.push_str(&format!("{byte:02x}"));
-    }
-    text
 }
 
 fn varint(value: &CqlVarint) -> String {

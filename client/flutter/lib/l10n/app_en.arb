@@ -17807,6 +17807,14 @@
   "@dbDesignerStatusSkipped": {
     "description": "Statement result"
   },
+  "dbSqlQueryRejected": "The server rejected the SQL query. Check the query and your permissions.",
+  "dbWriteOutcomeUnknown": "The connection was interrupted or the query was cancelled. Check whether the changes took effect on the server before repeating the write.",
+  "@dbSqlQueryRejected": {
+    "description": "SQL Server rejected a query"
+  },
+  "@dbWriteOutcomeUnknown": {
+    "description": "Outcome of a submitted write after cancellation or connection loss"
+  },
   "dbDesignerStatementFailed": "failed on the server",
   "@dbDesignerStatementFailed": {
     "description": "Statement result: the server refused it"

@@ -49,6 +49,10 @@ hex.workspace = true
 scylla = { version = "1.9.0", default-features = false, features = ["rustls-023"] }
 num-bigint = "0.4"
 
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+mssql-rs = "=0.5.0"
+mssql-tds = { version = "=0.5.0", default-features = false }
+
 [dev-dependencies]
 tempfile.workspace = true
 rcgen = "0.14"

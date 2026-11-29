@@ -24244,6 +24244,18 @@ abstract class AppLocalizations {
   /// **'not run'**
   String get dbDesignerStatusSkipped;
 
+  /// SQL Server rejected a query
+  ///
+  /// In en, this message translates to:
+  /// **'The server rejected the SQL query. Check the query and your permissions.'**
+  String get dbSqlQueryRejected;
+
+  /// Outcome of a submitted write after cancellation or connection loss
+  ///
+  /// In en, this message translates to:
+  /// **'The connection was interrupted or the query was cancelled. Check whether the changes took effect on the server before repeating the write.'**
+  String get dbWriteOutcomeUnknown;
+
   /// Statement result: the server refused it
   ///
   /// In en, this message translates to:
