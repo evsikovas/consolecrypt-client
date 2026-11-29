@@ -60,11 +60,16 @@ license-files = []
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
-# TLS is rustls-only. OpenSSL is linked solely as SQLCipher's crypto backend.
+# Only the MSSQL driver can use platform TLS. SQLCipher uses OpenSSL for
+# encryption at rest. Restrict every intermediate crate so another client
+# cannot obtain native TLS by depending on an allowed wrapper directly.
 deny = [
-    { crate = "native-tls", reason = "TLS uses rustls" },
-    { crate = "openssl", reason = "TLS uses rustls" },
-    { crate = "openssl-sys", wrappers = ["libsqlite3-sys"], reason = "only SQLCipher (bundled-sqlcipher-vendored-openssl) may link OpenSSL" },
+    { crate = "mssql-rs", wrappers = ["cc-db-core"], reason = "MSSQL connections belong to the database client" },
+    { crate = "mssql-tds", wrappers = ["cc-db-core", "mssql-rs"], reason = "TDS transport and database wire types" },
+    { crate = "tokio-native-tls", wrappers = ["mssql-tds"], reason = "only the MSSQL driver uses asynchronous platform TLS" },
+    { crate = "native-tls", wrappers = ["mssql-tds", "tokio-native-tls"], reason = "only the MSSQL driver uses platform TLS" },
+    { crate = "openssl", wrappers = ["mssql-tds", "native-tls"], reason = "MSSQL platform TLS on Linux and Android" },
+    { crate = "openssl-sys", wrappers = ["libsqlite3-sys", "native-tls", "openssl"], reason = "SQLCipher encryption and MSSQL platform TLS" },
 ]
 
 [sources]

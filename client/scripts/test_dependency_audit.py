@@ -60,6 +60,31 @@ class OwnCrateTests(unittest.TestCase):
         self.assertIsNone(audit.OWN_GIT.match(evil))
 
 
+class ClientTlsPolicyTests(unittest.TestCase):
+    def test_native_tls_has_only_the_mssql_path(self):
+        import tomllib
+        root = audit.ROOT / 'client/rust'
+        policy = tomllib.loads((root / 'deny.toml').read_text(encoding='utf-8'))
+        parents = {item['crate']: set(item.get('wrappers', [])) for item in policy['bans']['deny']}
+        restricted = {
+            'mssql-rs': {'cc-db-core'},
+            'mssql-tds': {'cc-db-core', 'mssql-rs'},
+            'tokio-native-tls': {'mssql-tds'},
+            'native-tls': {'mssql-tds', 'tokio-native-tls'},
+            'openssl': {'mssql-tds', 'native-tls'},
+            'openssl-sys': {'libsqlite3-sys', 'native-tls', 'openssl'},
+        }
+        for crate, approved in restricted.items():
+            with self.subTest(crate=crate):
+                self.assertEqual(parents[crate], approved)
+        lock = tomllib.loads((root / 'Cargo.lock').read_text(encoding='utf-8'))
+        for package in lock['package']:
+            for dependency in package.get('dependencies', []):
+                name = dependency.split()[0]
+                if name in restricted:
+                    self.assertIn(package['name'], restricted[name], f"{package['name']} -> {name}")
+
+
 class OsvTests(unittest.TestCase):
     def test_groups_aliases(self):
         report = {'results': [{'source': {'path': str(audit.ROOT / 'client/flutter/pubspec.lock')}, 'packages': [{
