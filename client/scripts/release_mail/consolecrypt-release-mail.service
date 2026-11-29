@@ -1,0 +1,14 @@
+[Unit]
+Description=Deliver published ConsoleCrypt client release announcements
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /opt/consolecrypt/release-mail/worker.py poll
+StateDirectory=consolecrypt-release-mail
+StateDirectoryMode=0700
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
