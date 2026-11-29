@@ -5,6 +5,7 @@ import 'package:consolecrypt/core/glass/glass_tab_strip.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/mock/mock_cloud.dart';
 import 'package:consolecrypt/core/models/models.dart';
+import 'package:consolecrypt/core/security/secure_clipboard.dart';
 import 'package:consolecrypt/core/widgets/native_drag_drop.dart';
 import 'package:consolecrypt/editor/editor_language.dart';
 import 'package:consolecrypt/editor/editor_screen.dart';
@@ -489,10 +490,11 @@ void main() {
     expect(find.descendant(of: preview, matching: find.byType(Table)), findsOneWidget);
     expect(find.descendant(of: preview, matching: find.text('echo ok', findRichText: true)), findsWidgets);
     String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SecureClipboard.channel, (call) async {
+      if (call.method == 'copyPrivate') copied = (call.arguments as Map)['text'] as String;
       return null;
     });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SecureClipboard.channel, null));
     final copies = find.descendant(of: preview, matching: find.byTooltip('Копировать'));
     expect(copies, findsNWidgets(2));
     await tester.tap(copies.first);
