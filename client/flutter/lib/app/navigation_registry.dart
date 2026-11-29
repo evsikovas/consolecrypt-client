@@ -134,4 +134,4 @@ String navigationBranchRoute(ShellBranch branch) => switch (branch) {
 };
 
 final availableNavigationSectionsProvider = Provider<List<NavigationSection>>((ref) =>
-    navigationSections.where((item) => item.branch != ShellBranch.editor || !AppPlatform.isMobile).toList());
+    navigationSections.where((item) => item.branch != ShellBranch.editor || !AppPlatform.isIOS).toList());

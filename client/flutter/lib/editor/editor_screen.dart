@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/app/gate.dart';
+import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/core/bridge/mapping.dart' show hostFromJson, hostToJson;
 import 'package:consolecrypt/core/glass/glass_tab_strip.dart';
@@ -529,11 +530,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   Future<void> _newFile(_Folder folder) => _run(() async {
     final current = folder.project;
     final String path;
-    if (current is SshProject) {
+    if (current is SshProject || AppPlatform.isAndroid) {
       final name = await showTextInputDialog(context, title: context.l10n.editorNew, label: context.l10n.commonName);
       if (!mounted || name == null) return;
-      if (name.isEmpty || name.contains('/') || name == '.' || name == '..') throw EditorIssue.outside;
-      path = current.paths.join(current.root, name);
+      path = current.namedChild(current.root, name);
     } else {
       final location = await getSaveLocation(initialDirectory: current.root);
       if (!mounted || location == null) return;

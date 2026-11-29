@@ -16,6 +16,7 @@ import 'package:consolecrypt/editor/ssh_folder_picker.dart';
 import 'package:consolecrypt/editor/workspace_code_editor.dart';
 import 'package:consolecrypt/terminal/terminal_pane.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -152,13 +153,37 @@ void main() {
     expect(tree, findsOneWidget);
   }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS}));
 
+  testWidgets('Android tablet opens Editor from the sidebar', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    await pumpApp(tester, backend, size: const Size(1280, 800));
+    await tapKey(tester, 'nav-editor');
+    final editor = find.byType(EditorScreen);
+    expect(find.descendant(of: editor, matching: find.text('Open folder')), findsOneWidget);
+    expect(find.descendant(of: editor, matching: find.text('Open SSH folder')), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('opens a saved SSH host, saves a file and starts a terminal for its directory', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);
     await backend.debugSignInDemoAndUnlock();
     final host = backend.inventory.currentHosts.firstWhere((h) => h.name == 'prod-web-1');
-    await pumpApp(tester, backend);
-    await tapKey(tester, 'nav-editor');
+    final phone = defaultTargetPlatform == TargetPlatform.android;
+    await pumpApp(tester, backend, size: phone ? const Size(390, 844) : const Size(1600, 1000));
+    if (phone) {
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('More')));
+      await settle(tester);
+      final more = find.byKey(const ValueKey('mobile-more-page'));
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('mobile-nav-editor')),
+        200,
+        scrollable: find.descendant(of: more, matching: find.byType(Scrollable)),
+      );
+      await tapKey(tester, 'mobile-nav-editor');
+    } else {
+      await tapKey(tester, 'nav-editor');
+    }
     await tester.tap(find.text('Open SSH folder'));
     await settle(tester);
     expect(find.byKey(const ValueKey('host-picker')), findsOneWidget);
@@ -206,7 +231,7 @@ void main() {
     await settle(tester);
     expect(backend.sftp.isConnected(picker.session), isFalse);
     expect(find.descendant(of: scope, matching: find.byType(TerminalPane)), findsNothing);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.android}));
   testWidgets('tree context actions keep dirty buffers during rename and move, confirm before deleting', (
     tester,
   ) async {
