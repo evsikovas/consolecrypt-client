@@ -15691,6 +15691,63 @@ class AppLocalizationsEs extends AppLocalizations {
   String get navigationAllSections => 'Todas las secciones';
 
   @override
+  String get navigationNewFolder => 'Nueva carpeta';
+
+  @override
+  String get navigationEditFolder => 'Editar carpeta';
+
+  @override
+  String get navigationFolderIcon => 'Icono de la carpeta';
+
+  @override
+  String get navigationMoveToFolder => 'Mover a carpeta';
+
+  @override
+  String get navigationUngrouped => 'Fuera de las carpetas';
+
+  @override
+  String get navigationDeleteFolder => 'Eliminar carpeta';
+
+  @override
+  String get navigationDeleteFolderHint => 'Las secciones de esta carpeta volverán a la lista principal.';
+
+  @override
+  String get navigationMoveUp => 'Subir';
+
+  @override
+  String get navigationMoveDown => 'Bajar';
+
+  @override
+  String get navigationIconServer => 'Servidor';
+
+  @override
+  String get navigationIconTerminal => 'Terminal';
+
+  @override
+  String get navigationIconCode => 'Código';
+
+  @override
+  String get navigationIconNetwork => 'Red';
+
+  @override
+  String get navigationIconDatabase => 'Base de datos';
+
+  @override
+  String get navigationIconShield => 'Escudo';
+
+  @override
+  String get navigationIconTools => 'Herramientas';
+
+  @override
+  String get navigationIconStar => 'Estrella';
+
+  @override
+  String get navigationIconCloud => 'Nube';
+
+  @override
+  String get navigationIconFolder => 'Carpeta';
+
+  @override
   String get navigationCustomize => 'Personalizar la barra lateral';
 
   @override
@@ -18685,7 +18742,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get navigationDragHint =>
-      'Arrastre secciones para reordenarlos. Utilice las casillas de verificación para mostrar o ocultarlas.';
+      'Arrastre las secciones para reordenarlas o moverlas a carpetas. Marque las que quiera mostrar.';
 
   @override
   String get keepassNerdIconSearch => 'Buscar iconos por nombre';

@@ -27490,6 +27490,120 @@ abstract class AppLocalizations {
   /// **'All sections'**
   String get navigationAllSections;
 
+  /// Sidebar folder customization: New folder
+  ///
+  /// In en, this message translates to:
+  /// **'New folder'**
+  String get navigationNewFolder;
+
+  /// Sidebar folder customization: Edit folder
+  ///
+  /// In en, this message translates to:
+  /// **'Edit folder'**
+  String get navigationEditFolder;
+
+  /// Sidebar folder customization: Folder icon
+  ///
+  /// In en, this message translates to:
+  /// **'Folder icon'**
+  String get navigationFolderIcon;
+
+  /// Sidebar folder customization: Move to folder
+  ///
+  /// In en, this message translates to:
+  /// **'Move to folder'**
+  String get navigationMoveToFolder;
+
+  /// Sidebar folder customization: Outside folders
+  ///
+  /// In en, this message translates to:
+  /// **'Outside folders'**
+  String get navigationUngrouped;
+
+  /// Sidebar folder customization: Delete folder
+  ///
+  /// In en, this message translates to:
+  /// **'Delete folder'**
+  String get navigationDeleteFolder;
+
+  /// Sidebar folder customization: Sections in this folder will return to the sidebar.
+  ///
+  /// In en, this message translates to:
+  /// **'Sections in this folder will return to the sidebar.'**
+  String get navigationDeleteFolderHint;
+
+  /// Sidebar folder customization: Move up
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get navigationMoveUp;
+
+  /// Sidebar folder customization: Move down
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get navigationMoveDown;
+
+  /// Sidebar folder customization: Server
+  ///
+  /// In en, this message translates to:
+  /// **'Server'**
+  String get navigationIconServer;
+
+  /// Sidebar folder customization: Terminal
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal'**
+  String get navigationIconTerminal;
+
+  /// Sidebar folder customization: Code
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get navigationIconCode;
+
+  /// Sidebar folder customization: Network
+  ///
+  /// In en, this message translates to:
+  /// **'Network'**
+  String get navigationIconNetwork;
+
+  /// Sidebar folder customization: Database
+  ///
+  /// In en, this message translates to:
+  /// **'Database'**
+  String get navigationIconDatabase;
+
+  /// Sidebar folder customization: Shield
+  ///
+  /// In en, this message translates to:
+  /// **'Shield'**
+  String get navigationIconShield;
+
+  /// Sidebar folder customization: Tools
+  ///
+  /// In en, this message translates to:
+  /// **'Tools'**
+  String get navigationIconTools;
+
+  /// Sidebar folder customization: Star
+  ///
+  /// In en, this message translates to:
+  /// **'Star'**
+  String get navigationIconStar;
+
+  /// Sidebar folder customization: Cloud
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get navigationIconCloud;
+
+  /// Sidebar folder customization: Folder
+  ///
+  /// In en, this message translates to:
+  /// **'Folder'**
+  String get navigationIconFolder;
+
   /// Device-local sidebar customization: navigationCustomize
   ///
   /// In en, this message translates to:
@@ -32791,7 +32905,7 @@ abstract class AppLocalizations {
   /// Label for a desktop interface control.
   ///
   /// In en, this message translates to:
-  /// **'Drag sections to reorder them. Use the checkboxes to show or hide them.'**
+  /// **'Drag sections to reorder them or move them into folders. Use the checkboxes to choose which sections appear.'**
   String get navigationDragHint;
 
   /// Label for a desktop interface control.

@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:consolecrypt/app/gate.dart';
+import 'package:consolecrypt/app/navigation_folder_icons.dart';
 import 'package:consolecrypt/app/navigation_registry.dart';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/models/ids.dart';
 import 'package:consolecrypt/core/models/navigation.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
@@ -13,6 +15,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+part 'navigation_group_editor.dart';
 
 final navigationPreferencesProvider = Provider<NavigationPreferences?>((ref) {
   final profile = ref.watch(activeProfileProvider)?.id.value;
@@ -27,70 +31,66 @@ final class NavigationPreferencesController {
   NavigationPreferencesController(this.ref);
   final Ref ref;
 
-  Future<void> setVisible(String profileId, String id, bool visible) async {
-    if (ref.read(appStageProvider) != AppStage.unlocked ||
-        ref.read(activeProfileProvider)?.id.value != profileId ||
-        !navigationSections.any((item) => item.id == id)) {
-      return;
-    }
-    final settings = ref.read(settingsServiceProvider);
-    final current = settings.currentLocal;
-    final preferences = current.navigationByProfile[profileId] ?? _defaults();
-    if (!preferences.supported) return;
-    await settings.updateLocal(
-      current.copyWith(
-        navigationByProfile: {...current.navigationByProfile, profileId: preferences.withVisibility(id, visible)},
-      ),
-    );
-  }
-
-  Future<void> restore(String profileId) async {
+  Future<void> _change(String profileId, NavigationPreferences Function(NavigationPreferences) edit) async {
     if (ref.read(appStageProvider) != AppStage.unlocked || ref.read(activeProfileProvider)?.id.value != profileId) {
       return;
     }
     final settings = ref.read(settingsServiceProvider);
     final current = settings.currentLocal;
-    if (current.navigationByProfile[profileId]?.supported == false) return;
-    // Retain unknown IDs for a later compatible client; they cannot add routes.
-    final visibility = {
-      ...?current.navigationByProfile[profileId]?.visibility,
-      for (final item in navigationSections) item.id: item.defaultPinned,
-    };
+    final prefs =
+        current.navigationByProfile[profileId] ??
+        NavigationPreferences(
+          visibility: {for (final section in navigationSections) section.id: section.defaultPinned},
+        );
+    if (!prefs.supported) return;
+    final next = edit(prefs);
+    if (identical(prefs, next)) return;
+    // The settings service updates currentLocal synchronously and serializes
+    // writes to disk. Always merge against its latest value before awaiting.
     await settings.updateLocal(
-      current.copyWith(
-        navigationByProfile: {
-          ...current.navigationByProfile,
-          profileId: NavigationPreferences(visibility: visibility),
-        },
-      ),
+      current.copyWith(navigationByProfile: {...current.navigationByProfile, profileId: next}),
     );
   }
 
-  Future<void> reorder(String profileId, List<String> arranged) async {
-    if (ref.read(appStageProvider) != AppStage.unlocked || ref.read(activeProfileProvider)?.id.value != profileId) {
-      return;
-    }
-    final available = ref.read(availableNavigationSectionsProvider).map((item) => item.id).toSet();
-    if (arranged.any((id) => !available.contains(id)) || arranged.toSet().length != arranged.length) return;
-    final settings = ref.read(settingsServiceProvider);
-    final current = settings.currentLocal;
-    final preferences = current.navigationByProfile[profileId] ?? _defaults();
-    if (!preferences.supported) return;
-    await settings.updateLocal(
-      current.copyWith(
-        navigationByProfile: {
-          ...current.navigationByProfile,
-          profileId: NavigationPreferences(
-            visibility: preferences.visibility,
-            order: [...arranged, ...preferences.order.where((id) => !arranged.contains(id))],
-          ),
-        },
-      ),
-    );
-  }
+  Iterable<String> get _sectionIds => navigationSections.map((item) => item.id);
+  Set<String> get _availableIds => ref.read(availableNavigationSectionsProvider).map((item) => item.id).toSet();
 
-  NavigationPreferences _defaults() =>
-      NavigationPreferences(visibility: {for (final item in navigationSections) item.id: item.defaultPinned});
+  Future<void> setVisible(String profileId, String id, bool visible) =>
+      _change(profileId, (prefs) => _sectionIds.contains(id) ? prefs.withVisibility(id, visible) : prefs);
+
+  Future<void> restore(String profileId) => _change(
+    profileId,
+    (prefs) => NavigationPreferences(
+      visibility: {...prefs.visibility, for (final item in navigationSections) item.id: item.defaultPinned},
+    ),
+  );
+
+  Future<void> reorder(String profileId, List<String> arranged) => _change(profileId, (prefs) {
+    if (!arranged.every(_availableIds.contains)) return prefs;
+    return prefs.reorder(arranged, _sectionIds);
+  });
+
+  Future<void> createGroup(String profileId, String name, String icon) =>
+      _change(profileId, (prefs) => prefs.addGroup(NavigationGroup(id: generateUuidV4(), name: name, icon: icon)));
+
+  Future<void> updateGroup(String profileId, String groupId, String name, String icon) =>
+      _change(profileId, (prefs) => prefs.updateGroup(groupId, name: name, icon: icon));
+
+  Future<void> deleteGroup(String profileId, String groupId) =>
+      _change(profileId, (prefs) => prefs.removeGroup(groupId));
+
+  Future<void> moveToGroup(String profileId, String sectionId, String? groupId, {String? beforeId}) =>
+      _change(profileId, (prefs) {
+        final available = _availableIds;
+        if (!available.contains(sectionId) || (beforeId != null && !available.contains(beforeId))) return prefs;
+        return prefs.moveToGroup(sectionId, groupId, _sectionIds, beforeId: beforeId);
+      });
+
+  Future<void> reorderGroups(String profileId, List<String> groupIds) =>
+      _change(profileId, (prefs) => prefs.reorderGroups(groupIds));
+
+  Future<void> setGroupCollapsed(String profileId, String groupId, bool collapsed) =>
+      _change(profileId, (prefs) => prefs.updateGroup(groupId, collapsed: collapsed));
 }
 
 /// Only wraps the navigation list, preserving profile/footer context actions.
@@ -196,100 +196,4 @@ void _closeOnProfileChange(BuildContext context, WidgetRef ref, String profileId
   ref.listen(appStageProvider, (_, next) {
     if (next != AppStage.unlocked) close();
   });
-}
-
-class _NavigationCustomization extends ConsumerWidget {
-  const _NavigationCustomization({required this.profileId});
-  final String profileId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    _closeOnProfileChange(context, ref, profileId);
-    final l = context.l10n;
-    final preferences = ref.watch(navigationPreferencesProvider);
-    final synced = ref.watch(activeProfileProvider)?.isSynced ?? false;
-    final editable = preferences?.supported ?? true;
-    final available = ref.watch(availableNavigationSectionsProvider).where((item) => !item.syncedOnly || synced);
-    final items = preferences?.ordered(available, (item) => item.id) ?? available.toList();
-    return GlassDialog(
-      key: const ValueKey('navigation-customization'),
-      title: l.navigationCustomize,
-      content: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .68),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(editable ? l.navigationDragHint : l.navigationFutureVersion),
-            const SizedBox(height: 8),
-            Flexible(
-              child: ReorderableListView.builder(
-                buildDefaultDragHandles: false,
-                shrinkWrap: true,
-                itemCount: items.length,
-                onReorderItem: (oldIndex, newIndex) {
-                  if (!editable || oldIndex == newIndex) return;
-                  final ids = [for (final item in items) item.id];
-                  ids.insert(newIndex, ids.removeAt(oldIndex));
-                  unawaited(
-                    runWithFeedback(
-                      context,
-                      () => ref.read(navigationPreferencesControllerProvider).reorder(profileId, ids),
-                    ),
-                  );
-                },
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  return Row(
-                    key: ValueKey('order-nav-${item.id}'),
-                    children: [
-                      if (editable)
-                        ReorderableDragStartListener(
-                          key: ValueKey('drag-nav-${item.id}'),
-                          index: index,
-                          child: const Padding(padding: EdgeInsets.all(10), child: Icon(Icons.drag_indicator_rounded)),
-                        ),
-                      Expanded(
-                        child: CheckboxListTile(
-                          key: ValueKey('pin-nav-${item.id}'),
-                          secondary: navigationSectionIcon(item),
-                          title: Text(shellBranchLabel(item.branch, l)),
-                          value:
-                              preferences?.visible(item.id, defaultVisible: item.defaultPinned) ?? item.defaultPinned,
-                          onChanged: !editable
-                              ? null
-                              : (value) => runWithFeedback(
-                                  context,
-                                  () => ref
-                                      .read(navigationPreferencesControllerProvider)
-                                      .setVisible(profileId, item.id, value!),
-                                ),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-      primaryAction: GlassButton(
-        label: MaterialLocalizations.of(context).closeButtonLabel,
-        onPressed: () => Navigator.of(context).pop(),
-      ),
-      secondaryActions: [
-        GlassButton(
-          key: const ValueKey('navigation-restore-defaults'),
-          label: l.navigationRestore,
-          icon: Icons.restore_rounded,
-          onPressed: !editable
-              ? null
-              : () => runWithFeedback(
-                  context,
-                  () => ref.read(navigationPreferencesControllerProvider).restore(profileId),
-                ),
-        ),
-      ],
-    );
-  }
 }

@@ -14995,6 +14995,63 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navigationAllSections => '所有功能';
 
   @override
+  String get navigationNewFolder => '新建文件夹';
+
+  @override
+  String get navigationEditFolder => '编辑文件夹';
+
+  @override
+  String get navigationFolderIcon => '文件夹图标';
+
+  @override
+  String get navigationMoveToFolder => '移至文件夹';
+
+  @override
+  String get navigationUngrouped => '文件夹外';
+
+  @override
+  String get navigationDeleteFolder => '删除文件夹';
+
+  @override
+  String get navigationDeleteFolderHint => '此文件夹中的分区将返回侧边栏主列表。';
+
+  @override
+  String get navigationMoveUp => '上移';
+
+  @override
+  String get navigationMoveDown => '下移';
+
+  @override
+  String get navigationIconServer => '服务器';
+
+  @override
+  String get navigationIconTerminal => '终端';
+
+  @override
+  String get navigationIconCode => '代码';
+
+  @override
+  String get navigationIconNetwork => '网络';
+
+  @override
+  String get navigationIconDatabase => '数据库';
+
+  @override
+  String get navigationIconShield => '盾牌';
+
+  @override
+  String get navigationIconTools => '工具';
+
+  @override
+  String get navigationIconStar => '星形';
+
+  @override
+  String get navigationIconCloud => '云';
+
+  @override
+  String get navigationIconFolder => '文件夹';
+
+  @override
   String get navigationCustomize => '自定义侧边栏';
 
   @override
@@ -17753,7 +17810,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get terminalLocalShellNoMatch => '没有匹配的贝壳';
 
   @override
-  String get navigationDragHint => '拖曳区域来重新排序它们。使用复选框来显示或隐藏它们。';
+  String get navigationDragHint => '拖动分区可调整顺序或移入文件夹。勾选要显示的分区。';
 
   @override
   String get keepassNerdIconSearch => '按名称搜索图标';

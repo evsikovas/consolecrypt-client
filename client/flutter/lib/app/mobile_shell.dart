@@ -132,18 +132,27 @@ class _MobileShellState extends ConsumerState<_MobileShell> {
                             label: l.navigationCustomize,
                             onPressed: () => showNavigationCustomization(context),
                           ),
-                          for (final item in ref.watch(availableNavigationSectionsProvider))
-                            if (!item.syncedOnly || profile?.isLocal == false)
-                              ListTile(
-                                key: ValueKey('mobile-nav-${item.branch.name}'),
-                                minVerticalPadding: 14,
-                                leading: Icon(item.icon),
-                                title: Text(shellBranchLabel(item.branch, l)),
-                                trailing: item.branch == ShellBranch.kubernetes && kubeAlerts > 0
-                                    ? GlassBadge(label: '$kubeAlerts', tone: GlassTone.warning, dense: true)
-                                    : const Icon(Icons.chevron_right_rounded),
-                                onTap: () => _go(item.branch),
-                              ),
+                          ..._navigationTree(
+                            context,
+                            ref,
+                            profileId: profile?.id.value,
+                            preferences: preferences,
+                            available: ref
+                                .watch(availableNavigationSectionsProvider)
+                                .where((item) => !item.syncedOnly || profile?.isLocal == false),
+                            active: _navigationBranch(branch),
+                            mobile: true,
+                            buildItem: (item) => ListTile(
+                              key: ValueKey('mobile-nav-${item.branch.name}'),
+                              minVerticalPadding: 14,
+                              leading: Icon(item.icon),
+                              title: Text(shellBranchLabel(item.branch, l)),
+                              trailing: item.branch == ShellBranch.kubernetes && kubeAlerts > 0
+                                  ? GlassBadge(label: '$kubeAlerts', tone: GlassTone.warning, dense: true)
+                                  : const Icon(Icons.chevron_right_rounded),
+                              onTap: () => _go(item.branch),
+                            ),
+                          ),
                           const SizedBox(height: 16),
                           GlassButton(
                             icon: Icons.lock_outline_rounded,

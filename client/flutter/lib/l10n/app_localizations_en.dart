@@ -15563,6 +15563,63 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navigationAllSections => 'All sections';
 
   @override
+  String get navigationNewFolder => 'New folder';
+
+  @override
+  String get navigationEditFolder => 'Edit folder';
+
+  @override
+  String get navigationFolderIcon => 'Folder icon';
+
+  @override
+  String get navigationMoveToFolder => 'Move to folder';
+
+  @override
+  String get navigationUngrouped => 'Outside folders';
+
+  @override
+  String get navigationDeleteFolder => 'Delete folder';
+
+  @override
+  String get navigationDeleteFolderHint => 'Sections in this folder will return to the sidebar.';
+
+  @override
+  String get navigationMoveUp => 'Move up';
+
+  @override
+  String get navigationMoveDown => 'Move down';
+
+  @override
+  String get navigationIconServer => 'Server';
+
+  @override
+  String get navigationIconTerminal => 'Terminal';
+
+  @override
+  String get navigationIconCode => 'Code';
+
+  @override
+  String get navigationIconNetwork => 'Network';
+
+  @override
+  String get navigationIconDatabase => 'Database';
+
+  @override
+  String get navigationIconShield => 'Shield';
+
+  @override
+  String get navigationIconTools => 'Tools';
+
+  @override
+  String get navigationIconStar => 'Star';
+
+  @override
+  String get navigationIconCloud => 'Cloud';
+
+  @override
+  String get navigationIconFolder => 'Folder';
+
+  @override
   String get navigationCustomize => 'Customize sidebar';
 
   @override
@@ -18529,7 +18586,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get terminalLocalShellNoMatch => 'No matching shells';
 
   @override
-  String get navigationDragHint => 'Drag sections to reorder them. Use the checkboxes to show or hide them.';
+  String get navigationDragHint =>
+      'Drag sections to reorder them or move them into folders. Use the checkboxes to choose which sections appear.';
 
   @override
   String get keepassNerdIconSearch => 'Search icons by name';

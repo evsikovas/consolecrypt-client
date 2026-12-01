@@ -20296,6 +20296,82 @@
     "description": "Settings section heading for the default SFTP editor."
   },
   "navigationAllSections": "All sections",
+  "navigationNewFolder": "New folder",
+  "@navigationNewFolder": {
+    "description": "Sidebar folder customization: New folder"
+  },
+  "navigationEditFolder": "Edit folder",
+  "@navigationEditFolder": {
+    "description": "Sidebar folder customization: Edit folder"
+  },
+  "navigationFolderIcon": "Folder icon",
+  "@navigationFolderIcon": {
+    "description": "Sidebar folder customization: Folder icon"
+  },
+  "navigationMoveToFolder": "Move to folder",
+  "@navigationMoveToFolder": {
+    "description": "Sidebar folder customization: Move to folder"
+  },
+  "navigationUngrouped": "Outside folders",
+  "@navigationUngrouped": {
+    "description": "Sidebar folder customization: Outside folders"
+  },
+  "navigationDeleteFolder": "Delete folder",
+  "@navigationDeleteFolder": {
+    "description": "Sidebar folder customization: Delete folder"
+  },
+  "navigationDeleteFolderHint": "Sections in this folder will return to the sidebar.",
+  "@navigationDeleteFolderHint": {
+    "description": "Sidebar folder customization: Sections in this folder will return to the sidebar."
+  },
+  "navigationMoveUp": "Move up",
+  "@navigationMoveUp": {
+    "description": "Sidebar folder customization: Move up"
+  },
+  "navigationMoveDown": "Move down",
+  "@navigationMoveDown": {
+    "description": "Sidebar folder customization: Move down"
+  },
+  "navigationIconServer": "Server",
+  "@navigationIconServer": {
+    "description": "Sidebar folder customization: Server"
+  },
+  "navigationIconTerminal": "Terminal",
+  "@navigationIconTerminal": {
+    "description": "Sidebar folder customization: Terminal"
+  },
+  "navigationIconCode": "Code",
+  "@navigationIconCode": {
+    "description": "Sidebar folder customization: Code"
+  },
+  "navigationIconNetwork": "Network",
+  "@navigationIconNetwork": {
+    "description": "Sidebar folder customization: Network"
+  },
+  "navigationIconDatabase": "Database",
+  "@navigationIconDatabase": {
+    "description": "Sidebar folder customization: Database"
+  },
+  "navigationIconShield": "Shield",
+  "@navigationIconShield": {
+    "description": "Sidebar folder customization: Shield"
+  },
+  "navigationIconTools": "Tools",
+  "@navigationIconTools": {
+    "description": "Sidebar folder customization: Tools"
+  },
+  "navigationIconStar": "Star",
+  "@navigationIconStar": {
+    "description": "Sidebar folder customization: Star"
+  },
+  "navigationIconCloud": "Cloud",
+  "@navigationIconCloud": {
+    "description": "Sidebar folder customization: Cloud"
+  },
+  "navigationIconFolder": "Folder",
+  "@navigationIconFolder": {
+    "description": "Sidebar folder customization: Folder"
+  },
   "navigationCustomize": "Customize sidebar",
   "navigationCustomizeHint": "Pinned sections on this device for the current profile. Hidden sections remain available in All sections.",
   "navigationRestore": "Restore default sidebar",
@@ -23976,7 +24052,7 @@
   "@terminalLocalShellNoMatch": {
     "description": "Label for a desktop interface control."
   },
-  "navigationDragHint": "Drag sections to reorder them. Use the checkboxes to show or hide them.",
+  "navigationDragHint": "Drag sections to reorder them or move them into folders. Use the checkboxes to choose which sections appear.",
   "@navigationDragHint": {
     "description": "Label for a desktop interface control."
   },

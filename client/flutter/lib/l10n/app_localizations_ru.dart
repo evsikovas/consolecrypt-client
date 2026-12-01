@@ -15894,6 +15894,63 @@ class AppLocalizationsRu extends AppLocalizations {
   String get navigationAllSections => 'Все разделы';
 
   @override
+  String get navigationNewFolder => 'Новая папка';
+
+  @override
+  String get navigationEditFolder => 'Изменить папку';
+
+  @override
+  String get navigationFolderIcon => 'Значок папки';
+
+  @override
+  String get navigationMoveToFolder => 'Переместить в папку';
+
+  @override
+  String get navigationUngrouped => 'Вне папок';
+
+  @override
+  String get navigationDeleteFolder => 'Удалить папку';
+
+  @override
+  String get navigationDeleteFolderHint => 'Разделы из этой папки вернутся в основной список.';
+
+  @override
+  String get navigationMoveUp => 'Переместить выше';
+
+  @override
+  String get navigationMoveDown => 'Переместить ниже';
+
+  @override
+  String get navigationIconServer => 'Сервер';
+
+  @override
+  String get navigationIconTerminal => 'Терминал';
+
+  @override
+  String get navigationIconCode => 'Код';
+
+  @override
+  String get navigationIconNetwork => 'Сеть';
+
+  @override
+  String get navigationIconDatabase => 'База данных';
+
+  @override
+  String get navigationIconShield => 'Щит';
+
+  @override
+  String get navigationIconTools => 'Инструменты';
+
+  @override
+  String get navigationIconStar => 'Звезда';
+
+  @override
+  String get navigationIconCloud => 'Облако';
+
+  @override
+  String get navigationIconFolder => 'Папка';
+
+  @override
   String get navigationCustomize => 'Настроить панель';
 
   @override
@@ -18875,7 +18932,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get terminalLocalShellNoMatch => 'Подходящих оболочек нет';
 
   @override
-  String get navigationDragHint => 'Перетаскивайте разделы, чтобы менять порядок. Галочки управляют видимостью.';
+  String get navigationDragHint =>
+      'Перетаскивайте разделы, чтобы менять их порядок или переносить в папки. Галочками отмечайте разделы, которые хотите видеть.';
 
   @override
   String get keepassNerdIconSearch => 'Поиск значков по названию';
