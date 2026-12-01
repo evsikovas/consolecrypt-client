@@ -20746,4 +20746,73 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get queuesError => 'Error';
+
+  @override
+  String get remoteFilesTitle => 'Storage';
+
+  @override
+  String get remoteFilesService => 'Storage type';
+
+  @override
+  String get remoteFilesEndpoint => 'Endpoint URL';
+
+  @override
+  String get remoteFilesBucket => 'Bucket';
+
+  @override
+  String get remoteFilesRegion => 'Region';
+
+  @override
+  String get remoteFilesAccess => 'Access key ID';
+
+  @override
+  String get remoteFilesSecret => 'Secret access key';
+
+  @override
+  String get remoteFilesExport => 'Export path';
+
+  @override
+  String get remoteFilesMountPort => 'Mount port (optional)';
+
+  @override
+  String get remoteFilesNfsPort => 'NFS port (optional)';
+
+  @override
+  String get remoteFilesParent => 'Parent folder';
+
+  @override
+  String get remoteFilesUpload => 'Upload files';
+
+  @override
+  String get remoteFilesDownload => 'Download';
+
+  @override
+  String get remoteFilesDrop => 'Drop files here to upload';
+
+  @override
+  String get remoteFilesNetwork => 'Could not connect to storage. Check the endpoint, port and network.';
+
+  @override
+  String get remoteFilesTimeout => 'Storage did not respond in time.';
+
+  @override
+  String get remoteFilesFailed => 'Storage could not complete the operation.';
+
+  @override
+  String get remoteFilesLocal => 'Could not read or write the local file.';
+
+  @override
+  String get remoteFilesMissing => 'File or location no longer exists.';
+
+  @override
+  String get remoteFilesLarge => 'Single-file S3 uploads support up to 5 GiB.';
+
+  @override
+  String get remoteFilesPreviewLimit => 'Preview supports UTF-8 text up to 64 KiB. Download this file to open it.';
+
+  @override
+  String get remoteFilesNotEmpty => 'Only empty folders can be deleted.';
+
+  @override
+  String get remoteFilesExists => 'An item with this name already exists.';
 }

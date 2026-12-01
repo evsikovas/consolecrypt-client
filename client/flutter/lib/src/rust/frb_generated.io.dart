@@ -27,6 +27,7 @@ import 'api/project_settings_sync.dart';
 import 'api/queues.dart';
 import 'api/rdp.dart';
 import 'api/rdp_hosts.dart';
+import 'api/remote_files.dart';
 import 'api/sftp.dart';
 import 'api/sharing.dart';
 import 'api/ssh.dart';

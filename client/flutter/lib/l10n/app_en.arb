@@ -25708,5 +25708,97 @@
   },
   "@queuesError": {
     "description": "Queue manager: Error"
+  },
+  "remoteFilesTitle": "Storage",
+  "remoteFilesService": "Storage type",
+  "remoteFilesEndpoint": "Endpoint URL",
+  "remoteFilesBucket": "Bucket",
+  "remoteFilesRegion": "Region",
+  "remoteFilesAccess": "Access key ID",
+  "remoteFilesSecret": "Secret access key",
+  "remoteFilesExport": "Export path",
+  "remoteFilesMountPort": "Mount port (optional)",
+  "remoteFilesNfsPort": "NFS port (optional)",
+  "remoteFilesParent": "Parent folder",
+  "remoteFilesUpload": "Upload files",
+  "remoteFilesDownload": "Download",
+  "remoteFilesDrop": "Drop files here to upload",
+  "remoteFilesNetwork": "Could not connect to storage. Check the endpoint, port and network.",
+  "remoteFilesTimeout": "Storage did not respond in time.",
+  "remoteFilesFailed": "Storage could not complete the operation.",
+  "remoteFilesLocal": "Could not read or write the local file.",
+  "remoteFilesMissing": "File or location no longer exists.",
+  "remoteFilesLarge": "Single-file S3 uploads support up to 5 GiB.",
+  "remoteFilesPreviewLimit": "Preview supports UTF-8 text up to 64 KiB. Download this file to open it.",
+  "remoteFilesNotEmpty": "Only empty folders can be deleted.",
+  "remoteFilesExists": "An item with this name already exists.",
+  "@remoteFilesTitle": {
+    "description": "Remote storage browser: Storage"
+  },
+  "@remoteFilesService": {
+    "description": "Remote storage browser: Storage type"
+  },
+  "@remoteFilesEndpoint": {
+    "description": "Remote storage browser: Endpoint URL"
+  },
+  "@remoteFilesBucket": {
+    "description": "Remote storage browser: Bucket"
+  },
+  "@remoteFilesRegion": {
+    "description": "Remote storage browser: Region"
+  },
+  "@remoteFilesAccess": {
+    "description": "Remote storage browser: Access key ID"
+  },
+  "@remoteFilesSecret": {
+    "description": "Remote storage browser: Secret access key"
+  },
+  "@remoteFilesExport": {
+    "description": "Remote storage browser: Export path"
+  },
+  "@remoteFilesMountPort": {
+    "description": "Remote storage browser: Mount port (optional)"
+  },
+  "@remoteFilesNfsPort": {
+    "description": "Remote storage browser: NFS port (optional)"
+  },
+  "@remoteFilesParent": {
+    "description": "Remote storage browser: Parent folder"
+  },
+  "@remoteFilesUpload": {
+    "description": "Remote storage browser: Upload files"
+  },
+  "@remoteFilesDownload": {
+    "description": "Remote storage browser: Download"
+  },
+  "@remoteFilesDrop": {
+    "description": "Remote storage browser: Drop files here to upload"
+  },
+  "@remoteFilesNetwork": {
+    "description": "Remote storage browser: Could not connect to storage. Check the endpoint, port and network."
+  },
+  "@remoteFilesTimeout": {
+    "description": "Remote storage browser: Storage did not respond in time."
+  },
+  "@remoteFilesFailed": {
+    "description": "Remote storage browser: Storage could not complete the operation."
+  },
+  "@remoteFilesLocal": {
+    "description": "Remote storage browser: Could not read or write the local file."
+  },
+  "@remoteFilesMissing": {
+    "description": "Remote storage browser: File or location no longer exists."
+  },
+  "@remoteFilesLarge": {
+    "description": "Remote storage browser: Single-file S3 uploads support up to 5 GiB."
+  },
+  "@remoteFilesPreviewLimit": {
+    "description": "Remote storage browser: Preview supports UTF-8 text up to 64 KiB. Download this file to open it."
+  },
+  "@remoteFilesNotEmpty": {
+    "description": "Remote storage browser: Only empty folders can be deleted."
+  },
+  "@remoteFilesExists": {
+    "description": "Remote storage browser: An item with this name already exists."
   }
 }

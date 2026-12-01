@@ -19917,4 +19917,73 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get queuesError => '错误';
+
+  @override
+  String get remoteFilesTitle => '存储';
+
+  @override
+  String get remoteFilesService => '存储类型';
+
+  @override
+  String get remoteFilesEndpoint => '服务端点 URL';
+
+  @override
+  String get remoteFilesBucket => '存储桶';
+
+  @override
+  String get remoteFilesRegion => '区域';
+
+  @override
+  String get remoteFilesAccess => '访问密钥 ID';
+
+  @override
+  String get remoteFilesSecret => '访问密钥';
+
+  @override
+  String get remoteFilesExport => '导出路径';
+
+  @override
+  String get remoteFilesMountPort => 'mountd 端口（可选）';
+
+  @override
+  String get remoteFilesNfsPort => 'NFS 端口（可选）';
+
+  @override
+  String get remoteFilesParent => '上一级文件夹';
+
+  @override
+  String get remoteFilesUpload => '上传文件';
+
+  @override
+  String get remoteFilesDownload => '下载';
+
+  @override
+  String get remoteFilesDrop => '将文件拖到此处上传';
+
+  @override
+  String get remoteFilesNetwork => '无法连接到存储。请检查地址、端口和网络。';
+
+  @override
+  String get remoteFilesTimeout => '存储响应超时。';
+
+  @override
+  String get remoteFilesFailed => '存储无法完成操作。';
+
+  @override
+  String get remoteFilesLocal => '无法读取或写入本地文件。';
+
+  @override
+  String get remoteFilesMissing => '文件或位置已不存在。';
+
+  @override
+  String get remoteFilesLarge => '单次上传到 S3 的文件最大为 5 GiB。';
+
+  @override
+  String get remoteFilesPreviewLimit => '预览支持最大 64 KiB 的 UTF-8 文本。请下载文件后打开。';
+
+  @override
+  String get remoteFilesNotEmpty => '只能删除空文件夹。';
+
+  @override
+  String get remoteFilesExists => '已存在同名项目。';
 }

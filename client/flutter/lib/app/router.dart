@@ -26,6 +26,7 @@ import 'package:consolecrypt/monitoring/monitoring_screen.dart';
 import 'package:consolecrypt/port_check/port_check_screen.dart';
 import 'package:consolecrypt/queues/queues_screen.dart';
 import 'package:consolecrypt/rdp/rdp_screen.dart';
+import 'package:consolecrypt/remote_files/remote_files_screen.dart';
 import 'package:consolecrypt/settings/settings_screen.dart';
 import 'package:consolecrypt/sftp/sftp_screen.dart';
 import 'package:consolecrypt/sharing/sharing_screen.dart';
@@ -70,6 +71,7 @@ enum ShellBranch {
   monitoring,
   editor,
   queues,
+  remoteFiles,
 }
 
 Page<void> _page(Widget child) => NoTransitionPage<void>(
@@ -198,6 +200,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
           _branch(AppRoutes.queues, const QueuesScreen()),
+          _branch(AppRoutes.remoteFiles, const RemoteFilesScreen()),
         ],
       ),
     ],

@@ -21085,4 +21085,74 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get queuesError => 'Ошибка';
+
+  @override
+  String get remoteFilesTitle => 'Хранилища';
+
+  @override
+  String get remoteFilesService => 'Тип хранилища';
+
+  @override
+  String get remoteFilesEndpoint => 'Адрес сервиса (URL)';
+
+  @override
+  String get remoteFilesBucket => 'Бакет';
+
+  @override
+  String get remoteFilesRegion => 'Регион';
+
+  @override
+  String get remoteFilesAccess => 'ID ключа доступа';
+
+  @override
+  String get remoteFilesSecret => 'Секретный ключ';
+
+  @override
+  String get remoteFilesExport => 'Путь экспорта';
+
+  @override
+  String get remoteFilesMountPort => 'Порт mountd (необязательно)';
+
+  @override
+  String get remoteFilesNfsPort => 'Порт NFS (необязательно)';
+
+  @override
+  String get remoteFilesParent => 'На уровень выше';
+
+  @override
+  String get remoteFilesUpload => 'Загрузить файлы';
+
+  @override
+  String get remoteFilesDownload => 'Скачать';
+
+  @override
+  String get remoteFilesDrop => 'Перетащите сюда файлы для загрузки';
+
+  @override
+  String get remoteFilesNetwork => 'Не удалось подключиться к хранилищу. Проверьте адрес, порт и сеть.';
+
+  @override
+  String get remoteFilesTimeout => 'Хранилище не ответило вовремя.';
+
+  @override
+  String get remoteFilesFailed => 'Хранилище не смогло выполнить операцию.';
+
+  @override
+  String get remoteFilesLocal => 'Не удалось прочитать или записать локальный файл.';
+
+  @override
+  String get remoteFilesMissing => 'Файл или каталог больше не существует.';
+
+  @override
+  String get remoteFilesLarge => 'В S3 можно загрузить файл размером до 5 ГиБ.';
+
+  @override
+  String get remoteFilesPreviewLimit =>
+      'Предпросмотр доступен для текста UTF-8 до 64 КиБ. Скачайте файл, чтобы открыть его.';
+
+  @override
+  String get remoteFilesNotEmpty => 'Можно удалить только пустую папку.';
+
+  @override
+  String get remoteFilesExists => 'Элемент с таким именем уже существует.';
 }

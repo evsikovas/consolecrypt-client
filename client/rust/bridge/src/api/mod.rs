@@ -25,6 +25,7 @@ pub mod kubernetes;
 pub mod password_vault;
 pub mod profiles;
 pub mod queues;
+pub mod remote_files;
 pub mod project_settings_sync;
 pub mod rdp;
 pub mod rdp_hosts;

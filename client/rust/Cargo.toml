@@ -21,6 +21,7 @@ members = [
     "db-core",
     "docker-core",
     "queue-core",
+    "remote-files",
     "wslc-core",
     "automation-core",
     "app-core",
@@ -72,6 +73,7 @@ cc-k8s-core = { path = "k8s-core" }
 cc-db-core = { path = "db-core" }
 cc-docker-core = { path = "docker-core" }
 cc-queue-core = { path = "queue-core" }
+cc-remote-files = { path = "remote-files" }
 cc-wslc-core = { path = "wslc-core" }
 cc-app-core = { path = "app-core" }
 

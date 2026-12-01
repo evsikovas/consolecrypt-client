@@ -36660,6 +36660,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Error'**
   String get queuesError;
+
+  /// Remote storage browser: Storage
+  ///
+  /// In en, this message translates to:
+  /// **'Storage'**
+  String get remoteFilesTitle;
+
+  /// Remote storage browser: Storage type
+  ///
+  /// In en, this message translates to:
+  /// **'Storage type'**
+  String get remoteFilesService;
+
+  /// Remote storage browser: Endpoint URL
+  ///
+  /// In en, this message translates to:
+  /// **'Endpoint URL'**
+  String get remoteFilesEndpoint;
+
+  /// Remote storage browser: Bucket
+  ///
+  /// In en, this message translates to:
+  /// **'Bucket'**
+  String get remoteFilesBucket;
+
+  /// Remote storage browser: Region
+  ///
+  /// In en, this message translates to:
+  /// **'Region'**
+  String get remoteFilesRegion;
+
+  /// Remote storage browser: Access key ID
+  ///
+  /// In en, this message translates to:
+  /// **'Access key ID'**
+  String get remoteFilesAccess;
+
+  /// Remote storage browser: Secret access key
+  ///
+  /// In en, this message translates to:
+  /// **'Secret access key'**
+  String get remoteFilesSecret;
+
+  /// Remote storage browser: Export path
+  ///
+  /// In en, this message translates to:
+  /// **'Export path'**
+  String get remoteFilesExport;
+
+  /// Remote storage browser: Mount port (optional)
+  ///
+  /// In en, this message translates to:
+  /// **'Mount port (optional)'**
+  String get remoteFilesMountPort;
+
+  /// Remote storage browser: NFS port (optional)
+  ///
+  /// In en, this message translates to:
+  /// **'NFS port (optional)'**
+  String get remoteFilesNfsPort;
+
+  /// Remote storage browser: Parent folder
+  ///
+  /// In en, this message translates to:
+  /// **'Parent folder'**
+  String get remoteFilesParent;
+
+  /// Remote storage browser: Upload files
+  ///
+  /// In en, this message translates to:
+  /// **'Upload files'**
+  String get remoteFilesUpload;
+
+  /// Remote storage browser: Download
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get remoteFilesDownload;
+
+  /// Remote storage browser: Drop files here to upload
+  ///
+  /// In en, this message translates to:
+  /// **'Drop files here to upload'**
+  String get remoteFilesDrop;
+
+  /// Remote storage browser: Could not connect to storage. Check the endpoint, port and network.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to storage. Check the endpoint, port and network.'**
+  String get remoteFilesNetwork;
+
+  /// Remote storage browser: Storage did not respond in time.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage did not respond in time.'**
+  String get remoteFilesTimeout;
+
+  /// Remote storage browser: Storage could not complete the operation.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage could not complete the operation.'**
+  String get remoteFilesFailed;
+
+  /// Remote storage browser: Could not read or write the local file.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read or write the local file.'**
+  String get remoteFilesLocal;
+
+  /// Remote storage browser: File or location no longer exists.
+  ///
+  /// In en, this message translates to:
+  /// **'File or location no longer exists.'**
+  String get remoteFilesMissing;
+
+  /// Remote storage browser: Single-file S3 uploads support up to 5 GiB.
+  ///
+  /// In en, this message translates to:
+  /// **'Single-file S3 uploads support up to 5 GiB.'**
+  String get remoteFilesLarge;
+
+  /// Remote storage browser: Preview supports UTF-8 text up to 64 KiB. Download this file to open it.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview supports UTF-8 text up to 64 KiB. Download this file to open it.'**
+  String get remoteFilesPreviewLimit;
+
+  /// Remote storage browser: Only empty folders can be deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Only empty folders can be deleted.'**
+  String get remoteFilesNotEmpty;
+
+  /// Remote storage browser: An item with this name already exists.
+  ///
+  /// In en, this message translates to:
+  /// **'An item with this name already exists.'**
+  String get remoteFilesExists;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

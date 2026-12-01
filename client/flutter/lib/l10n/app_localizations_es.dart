@@ -20910,4 +20910,74 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get queuesError => 'Error';
+
+  @override
+  String get remoteFilesTitle => 'Almacenamiento';
+
+  @override
+  String get remoteFilesService => 'Tipo de almacenamiento';
+
+  @override
+  String get remoteFilesEndpoint => 'URL del servicio';
+
+  @override
+  String get remoteFilesBucket => 'Bucket';
+
+  @override
+  String get remoteFilesRegion => 'Región';
+
+  @override
+  String get remoteFilesAccess => 'ID de clave de acceso';
+
+  @override
+  String get remoteFilesSecret => 'Clave de acceso secreta';
+
+  @override
+  String get remoteFilesExport => 'Ruta de exportación';
+
+  @override
+  String get remoteFilesMountPort => 'Puerto de mountd (opcional)';
+
+  @override
+  String get remoteFilesNfsPort => 'Puerto NFS (opcional)';
+
+  @override
+  String get remoteFilesParent => 'Carpeta superior';
+
+  @override
+  String get remoteFilesUpload => 'Subir archivos';
+
+  @override
+  String get remoteFilesDownload => 'Descargar';
+
+  @override
+  String get remoteFilesDrop => 'Suelte aquí los archivos para subirlos';
+
+  @override
+  String get remoteFilesNetwork => 'No se pudo conectar. Compruebe la dirección, el puerto y la red.';
+
+  @override
+  String get remoteFilesTimeout => 'El almacenamiento tardó demasiado en responder.';
+
+  @override
+  String get remoteFilesFailed => 'El almacenamiento no pudo completar la operación.';
+
+  @override
+  String get remoteFilesLocal => 'No se pudo leer o escribir el archivo local.';
+
+  @override
+  String get remoteFilesMissing => 'El archivo o la ubicación ya no existe.';
+
+  @override
+  String get remoteFilesLarge => 'La carga de un archivo S3 admite hasta 5 GiB.';
+
+  @override
+  String get remoteFilesPreviewLimit =>
+      'La vista previa admite texto UTF-8 de hasta 64 KiB. Descargue el archivo para abrirlo.';
+
+  @override
+  String get remoteFilesNotEmpty => 'Solo se pueden eliminar carpetas vacías.';
+
+  @override
+  String get remoteFilesExists => 'Ya existe un elemento con este nombre.';
 }

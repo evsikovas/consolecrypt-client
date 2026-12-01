@@ -250,6 +250,7 @@ pub(crate) struct Unlocked {
     pub(crate) settings_reviews: crate::settings_review_runtime::SettingsReviewRuntime,
     pub(crate) host_metrics: crate::host_metrics::HostMetricsRuntime,
     pub(crate) queues: crate::queues::QueueSessions,
+    pub(crate) remote_files: crate::remote_files::FileSessions,
     pub(crate) notices: Arc<critical_notices::RuntimeNoticeEmitter>,
     pub enrollment: crate::sharing_api::enrollment::EnrollmentRuntime,
     pub kube_imports: Arc<crate::kubernetes_import::ImportRuntime>,
@@ -406,6 +407,7 @@ impl Unlocked {
         self.settings_reviews.close();
         self.host_metrics.close();
         self.queues.close();
+        self.remote_files.close();
         self.edit.begin_shutdown();
         self.enrollment.clear();
         self.kube_imports.close();
@@ -1132,6 +1134,7 @@ impl Session {
             settings_reviews: Default::default(),
             host_metrics: Default::default(),
             queues: Default::default(),
+            remote_files: Default::default(),
             notices,
             enrollment: crate::sharing_api::enrollment::EnrollmentRuntime::default(),
             kube_imports: Arc::new(crate::kubernetes_import::ImportRuntime::default()),

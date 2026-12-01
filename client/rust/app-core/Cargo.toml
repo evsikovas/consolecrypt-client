@@ -36,6 +36,7 @@ cc-ssh-core.workspace = true
 cc-db-core.workspace = true
 cc-docker-core.workspace = true
 cc-queue-core.workspace = true
+cc-remote-files.workspace = true
 cc-automation-core.workspace = true
 cc-ssh-agent-core.workspace = true
 cc-terminal-core.workspace = true

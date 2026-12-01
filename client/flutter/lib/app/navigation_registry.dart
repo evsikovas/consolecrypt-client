@@ -48,6 +48,7 @@ String shellBranchLabel(ShellBranch branch, AppLocalizations l) => switch (branc
   ShellBranch.monitoring => l.hostMetricsTitle,
   ShellBranch.editor => l.editorTitle,
   ShellBranch.queues => l.queuesTitle,
+  ShellBranch.remoteFiles => l.remoteFilesTitle,
 };
 
 const navigationSections = [
@@ -68,6 +69,7 @@ const navigationSections = [
   NavigationSection(ShellBranch.tcpdump, ToolIcons.tcpdump),
   NavigationSection(ShellBranch.portCheck, Icons.settings_ethernet_rounded),
   NavigationSection(ShellBranch.sftp, Icons.folder_copy_rounded),
+  NavigationSection(ShellBranch.remoteFiles, Icons.cloud_outlined),
   NavigationSection(ShellBranch.tunnels, Icons.swap_horiz_rounded),
   NavigationSection(ShellBranch.devices, Icons.devices_rounded, syncedOnly: true),
   NavigationSection(ShellBranch.sync, Icons.sync_rounded),
@@ -107,6 +109,7 @@ Widget navigationSectionIcon(NavigationSection item) =>
       ShellBranch.monitoring,
       ShellBranch.editor,
       ShellBranch.queues,
+      ShellBranch.remoteFiles,
     }.contains(item.branch)
     ? Icon(item.icon)
     : AppSymbolIcon(AppSymbol.values.byName(item.branch.name));
@@ -129,6 +132,7 @@ String navigationBranchRoute(ShellBranch branch) => switch (branch) {
   ShellBranch.monitoring => AppRoutes.monitoring,
   ShellBranch.editor => AppRoutes.editor,
   ShellBranch.queues => AppRoutes.queues,
+  ShellBranch.remoteFiles => AppRoutes.remoteFiles,
   ShellBranch.sftp => AppRoutes.sftp,
   ShellBranch.tunnels => AppRoutes.tunnels,
   ShellBranch.devices => AppRoutes.devices,

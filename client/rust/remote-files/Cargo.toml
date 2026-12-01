@@ -1,0 +1,22 @@
+[package]
+name = "cc-remote-files"
+description = "ConsoleCrypt remote file browser for NFS and S3-compatible storage"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.95"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nfs = { version = "=0.1.0", default-features = false, features = ["tokio"] }
+rusty-s3 = "=0.12.0"
+reqwest = { workspace = true, features = ["stream"] }
+secrecy.workspace = true
+tokio.workspace = true
+tokio-util = { version = "0.7", features = ["io"] }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+hex.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
