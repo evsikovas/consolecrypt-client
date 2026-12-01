@@ -10,6 +10,7 @@ import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/docker/docker_providers.dart';
 import 'package:consolecrypt/docker/docker_service.dart';
+import 'package:consolecrypt/hosts/cron_panel.dart';
 import 'package:consolecrypt/hosts/systemd_services.dart';
 import 'package:consolecrypt/kubernetes/kube_ai_host.dart';
 import 'package:consolecrypt/kubernetes/kube_ai_panel.dart';
@@ -31,6 +32,7 @@ List<WorkspaceTool> get _generalTools => [
     if (!const {
           WorkspaceTool.server,
           WorkspaceTool.systemd,
+          WorkspaceTool.scheduler,
           WorkspaceTool.docker,
           WorkspaceTool.tmux,
           WorkspaceTool.history,
@@ -46,6 +48,7 @@ String workspaceToolLabel(AppLocalizations l, WorkspaceTool tool) => switch (too
   WorkspaceTool.forwards => l.navPortForwards,
   WorkspaceTool.server => l.hostMetricsTitle,
   WorkspaceTool.systemd => l.systemdTitle,
+  WorkspaceTool.scheduler => l.cronTitle,
   WorkspaceTool.history => l.settingsCommandHistoryLabel,
   WorkspaceTool.docker => l.dockerTitle,
   WorkspaceTool.tmux => l.tmuxTitle,
@@ -57,7 +60,7 @@ List<WorkspaceTool> _sessionTools(WidgetRef ref) {
     if (ref.watch(terminalTabsProvider).active?.hasCommandHistory == true) WorkspaceTool.history,
     if (tab != null && dockerEnabled && ref.watch(sessionHasDockerProvider(tab)).value == true) WorkspaceTool.docker,
     if (tab != null && ref.watch(tmuxVersionProvider(tab.tmuxParent ?? tab)).value != null) WorkspaceTool.tmux,
-    if (tab != null) ...[WorkspaceTool.server, WorkspaceTool.systemd],
+    if (tab != null) ...[WorkspaceTool.server, WorkspaceTool.systemd, WorkspaceTool.scheduler],
   ];
 }
 
@@ -88,6 +91,7 @@ class SessionToolButton extends ConsumerWidget {
       WorkspaceTool.tmux => Icons.layers_outlined,
       WorkspaceTool.history => Icons.history_rounded,
       WorkspaceTool.systemd => Icons.settings_applications_outlined,
+      WorkspaceTool.scheduler => Icons.schedule_outlined,
       _ => Icons.show_chart_rounded,
     },
     tooltip: workspaceToolLabel(context.l10n, tool),
@@ -107,6 +111,7 @@ Widget _toolIcon(WorkspaceTool tool) => switch (tool) {
   WorkspaceTool.tmux => const Icon(Icons.layers_outlined, size: 18),
   WorkspaceTool.docker => const Icon(ToolIcons.docker, size: 18),
   WorkspaceTool.server => const Icon(Icons.show_chart_rounded, size: GlassSizes.iconToolbar),
+  WorkspaceTool.scheduler => const Icon(Icons.schedule_outlined, size: GlassSizes.iconToolbar),
   WorkspaceTool.systemd => const Icon(Icons.settings_applications_outlined, size: GlassSizes.iconToolbar),
 };
 
@@ -309,6 +314,7 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
                                             WorkspaceTool.forwards => const WorkspaceForwardsPanel(),
                                             WorkspaceTool.server ||
                                             WorkspaceTool.systemd ||
+                                            WorkspaceTool.scheduler ||
                                             WorkspaceTool.history ||
                                             WorkspaceTool.tmux ||
                                             WorkspaceTool.docker => const SizedBox.shrink(),
@@ -326,6 +332,8 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
                               ),
                             if (selected == WorkspaceTool.history && active != null && tools.contains(selected))
                               SessionHistoryPanel(key: ValueKey(active.sessionId), tab: active.tmuxParent ?? active),
+                            if (selected == WorkspaceTool.scheduler && tab != null)
+                              CronPanel(key: ValueKey(tab.sessionId), tab: tab),
                             if (selected == WorkspaceTool.systemd && tab != null)
                               SystemServicesPanel(key: ValueKey(tab.sessionId), host: tab.host!),
                             if (selected == WorkspaceTool.tmux && tab != null && tools.contains(selected))

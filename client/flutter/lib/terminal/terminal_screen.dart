@@ -584,6 +584,7 @@ class _SessionToolbar extends ConsumerWidget {
         if (minimal && ref.watch(activeSshTerminalProvider) != null) ...[
           const _ServerMetricsButton(),
           const SessionToolButton(tool: WorkspaceTool.systemd, inTerminal: true),
+          const SessionToolButton(tool: WorkspaceTool.scheduler, inTerminal: true),
         ],
         if (!minimal) ...[
           GlassIconButton(

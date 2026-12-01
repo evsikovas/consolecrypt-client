@@ -17,6 +17,49 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cron_edits_the_selected_users_real_crontab() {
+    if !testing::enabled() { return; }
+    use serde_json::{Value, json};
+    let tb = tokio::task::spawn_blocking(|| SshTestbed::start(false)).await.unwrap().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let app = app_with(tmp.path(), memory_store(), false);
+    app.create_local_profile("Scheduler IT".into(), PASSPHRASE.into()).await.unwrap();
+    let mut source = host("cron", "127.0.0.1", None);
+    source.port = Some(tb.bastion1_port);
+    source.username = Some(tb.secrets.user.clone());
+    source.host_key_policy = HostKeyPolicy::AcceptNew;
+    let host = app.save_host_with_auth(source, HostAuth::InlinePassword {
+        password: Some(tb.secrets.password.expose_secret().to_owned()),
+    }).await.unwrap();
+    let tab = app.open_terminal(host.id, 80, 24).await.unwrap();
+    let call = |r:Value| app.terminal_cron(tab.id.clone(), r.to_string());
+    let list = json!({"action":"list"});
+    let first = call(list.clone()).await.unwrap();
+    assert_eq!(first["user"], "tester", "{first}");
+    assert_eq!(first["jobs"], json!([]));
+    let apply = |s:&Value, change:Value| json!({"action":"apply","revision":s["revision"],"change":change});
+    let save = apply(&first, json!({"kind":"save","name":"Fixture","expression":"0 1 * * *","command":"echo cron-ok"}));
+    assert_eq!(call(save.clone()).await.unwrap(),json!({"saved":true}));
+    assert_eq!(call(save).await.unwrap()["error"],"conflict");
+    let second = call(list.clone()).await.unwrap();
+    let job=&second["jobs"][0];
+    assert_eq!(job["name"],"Fixture");
+    let manual=call(json!({"action":"run","revision":second["revision"],"line":job["line"]})).await.unwrap();
+    assert_eq!(manual["stdout"], "cron-ok\n");
+    assert_eq!(manual["exit"],0);
+    assert_eq!(call(apply(&second,json!({"kind":"toggle","line":job["line"]}))).await.unwrap()["saved"],true);
+    let paused = call(list.clone()).await.unwrap();
+    assert_eq!(paused["jobs"][0]["enabled"],false);
+    tb.exec_in(&tb.bastion1,"mkdir -p /etc/cron.d && echo '0 * * * * root true' >/etc/cron.d/cc-fixture").unwrap();
+    let system=call(json!({"action":"system"})).await.unwrap();
+    assert!(system["jobs"].as_array().unwrap().iter().any(|j|j["source"]=="/etc/cron.d/cc-fixture" && j["user"]=="root"));
+    assert_eq!(call(apply(&paused,json!({"kind":"delete","line":job["line"]}))).await.unwrap()["saved"],true);
+    assert_eq!(call(list.clone()).await.unwrap()["jobs"], json!([]));
+    app.close_terminal(tab.id.clone()).await.unwrap();
+    assert!(call(list).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn systemd_requests_reach_only_the_selected_test_service() {
     if !testing::enabled() {
         return;

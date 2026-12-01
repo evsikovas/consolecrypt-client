@@ -376,6 +376,216 @@ abstract class AppLocalizations {
   /// **'No matching journal entries'**
   String get systemdNoMatchingLogs;
 
+  /// Initial activation of a new cron job
+  ///
+  /// In en, this message translates to:
+  /// **'Enable task after adding'**
+  String get cronStartEnabled;
+
+  /// SSH scheduler: Scheduler
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduler'**
+  String get cronTitle;
+
+  /// SSH scheduler: User crontab
+  ///
+  /// In en, this message translates to:
+  /// **'User crontab'**
+  String get cronUser;
+
+  /// SSH scheduler: System tasks
+  ///
+  /// In en, this message translates to:
+  /// **'System tasks'**
+  String get cronSystem;
+
+  /// SSH scheduler: New task
+  ///
+  /// In en, this message translates to:
+  /// **'New task'**
+  String get cronNew;
+
+  /// SSH scheduler: No tasks in this crontab.
+  ///
+  /// In en, this message translates to:
+  /// **'No tasks in this crontab.'**
+  String get cronEmpty;
+
+  /// SSH scheduler: Cron expression
+  ///
+  /// In en, this message translates to:
+  /// **'Cron expression'**
+  String get cronExpression;
+
+  /// SSH scheduler: Upcoming runs
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming runs'**
+  String get cronNext;
+
+  /// SSH scheduler: The server time zone is unknown. A forecast is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The server time zone is unknown. A forecast is unavailable.'**
+  String get cronZoneUnknown;
+
+  /// SSH scheduler: No upcoming date matches this schedule.
+  ///
+  /// In en, this message translates to:
+  /// **'No upcoming date matches this schedule.'**
+  String get cronNoDate;
+
+  /// SSH scheduler: At server startup
+  ///
+  /// In en, this message translates to:
+  /// **'At server startup'**
+  String get cronReboot;
+
+  /// SSH scheduler: Custom schedule
+  ///
+  /// In en, this message translates to:
+  /// **'Custom schedule'**
+  String get cronCustom;
+
+  /// SSH scheduler: Daily
+  ///
+  /// In en, this message translates to:
+  /// **'Daily'**
+  String get cronDaily;
+
+  /// SSH scheduler: Hourly
+  ///
+  /// In en, this message translates to:
+  /// **'Hourly'**
+  String get cronHourly;
+
+  /// SSH scheduler: Weekly
+  ///
+  /// In en, this message translates to:
+  /// **'Weekly'**
+  String get cronWeekly;
+
+  /// SSH scheduler: Every 5 minutes
+  ///
+  /// In en, this message translates to:
+  /// **'Every 5 minutes'**
+  String get cronMinutes;
+
+  /// SSH scheduler: Paused
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get cronPaused;
+
+  /// SSH scheduler: Pause task
+  ///
+  /// In en, this message translates to:
+  /// **'Pause task'**
+  String get cronPause;
+
+  /// SSH scheduler: Enable task
+  ///
+  /// In en, this message translates to:
+  /// **'Enable task'**
+  String get cronResume;
+
+  /// SSH scheduler: Run now
+  ///
+  /// In en, this message translates to:
+  /// **'Run now'**
+  String get cronRun;
+
+  /// SSH scheduler: The server does not have crontab.
+  ///
+  /// In en, this message translates to:
+  /// **'The server does not have crontab.'**
+  String get cronUnavailable;
+
+  /// SSH scheduler: The crontab changed on the server. Refresh it before saving.
+  ///
+  /// In en, this message translates to:
+  /// **'The crontab changed on the server. Refresh it before saving.'**
+  String get cronConflict;
+
+  /// SSH scheduler: The server could not complete the operation.
+  ///
+  /// In en, this message translates to:
+  /// **'The server could not complete the operation.'**
+  String get cronFailed;
+
+  /// SSH scheduler: The SSH user does not have access to this crontab.
+  ///
+  /// In en, this message translates to:
+  /// **'The SSH user does not have access to this crontab.'**
+  String get cronDenied;
+
+  /// SSH scheduler: The server did not confirm the result in time. Refresh before retrying.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not confirm the result in time. Refresh before retrying.'**
+  String get cronTimeout;
+
+  /// SSH scheduler: Check the five schedule fields or use a cron shortcut such as @daily.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the five schedule fields or use a cron shortcut such as @daily.'**
+  String get cronInvalid;
+
+  /// SSH scheduler: Check the task name, schedule and command length.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the task name, schedule and command length.'**
+  String get cronInvalidJob;
+
+  /// SSH scheduler: Before
+  ///
+  /// In en, this message translates to:
+  /// **'Before'**
+  String get cronBefore;
+
+  /// SSH scheduler: After
+  ///
+  /// In en, this message translates to:
+  /// **'After'**
+  String get cronAfter;
+
+  /// SSH scheduler: Read only
+  ///
+  /// In en, this message translates to:
+  /// **'Read only'**
+  String get cronReadOnly;
+
+  /// SSH scheduler: Some entries use a format the scheduler cannot display.
+  ///
+  /// In en, this message translates to:
+  /// **'Some entries use a format the scheduler cannot display.'**
+  String get cronUnparsed;
+
+  /// SSH scheduler: Open a session with the built-in SSH client to manage cron.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a session with the built-in SSH client to manage cron.'**
+  String get cronNative;
+
+  /// SSH scheduler: Review changes
+  ///
+  /// In en, this message translates to:
+  /// **'Review changes'**
+  String get cronReview;
+
+  /// SSH scheduler: Run this saved command on the server?
+  ///
+  /// In en, this message translates to:
+  /// **'Run this saved command on the server?'**
+  String get cronConfirmRun;
+
+  /// SSH scheduler: Exit status
+  ///
+  /// In en, this message translates to:
+  /// **'Exit status'**
+  String get cronExit;
+
   /// Host action that opens systemd services
   ///
   /// In en, this message translates to:

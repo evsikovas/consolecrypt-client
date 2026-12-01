@@ -93,6 +93,146 @@
   "@systemdDebug": {"description": "SSH systemd panel: Debug"},
   "systemdNoMatchingLogs": "No matching journal entries",
   "@systemdNoMatchingLogs": {"description": "SSH systemd panel: No matching journal entries"},
+  "cronStartEnabled": "Enable task after adding",
+  "@cronStartEnabled": {
+    "description": "Initial activation of a new cron job"
+  },
+  "cronTitle": "Scheduler",
+  "@cronTitle": {
+    "description": "SSH scheduler: Scheduler"
+  },
+  "cronUser": "User crontab",
+  "@cronUser": {
+    "description": "SSH scheduler: User crontab"
+  },
+  "cronSystem": "System tasks",
+  "@cronSystem": {
+    "description": "SSH scheduler: System tasks"
+  },
+  "cronNew": "New task",
+  "@cronNew": {
+    "description": "SSH scheduler: New task"
+  },
+  "cronEmpty": "No tasks in this crontab.",
+  "@cronEmpty": {
+    "description": "SSH scheduler: No tasks in this crontab."
+  },
+  "cronExpression": "Cron expression",
+  "@cronExpression": {
+    "description": "SSH scheduler: Cron expression"
+  },
+  "cronNext": "Upcoming runs",
+  "@cronNext": {
+    "description": "SSH scheduler: Upcoming runs"
+  },
+  "cronZoneUnknown": "The server time zone is unknown. A forecast is unavailable.",
+  "@cronZoneUnknown": {
+    "description": "SSH scheduler: The server time zone is unknown. A forecast is unavailable."
+  },
+  "cronNoDate": "No upcoming date matches this schedule.",
+  "@cronNoDate": {
+    "description": "SSH scheduler: No upcoming date matches this schedule."
+  },
+  "cronReboot": "At server startup",
+  "@cronReboot": {
+    "description": "SSH scheduler: At server startup"
+  },
+  "cronCustom": "Custom schedule",
+  "@cronCustom": {
+    "description": "SSH scheduler: Custom schedule"
+  },
+  "cronDaily": "Daily",
+  "@cronDaily": {
+    "description": "SSH scheduler: Daily"
+  },
+  "cronHourly": "Hourly",
+  "@cronHourly": {
+    "description": "SSH scheduler: Hourly"
+  },
+  "cronWeekly": "Weekly",
+  "@cronWeekly": {
+    "description": "SSH scheduler: Weekly"
+  },
+  "cronMinutes": "Every 5 minutes",
+  "@cronMinutes": {
+    "description": "SSH scheduler: Every 5 minutes"
+  },
+  "cronPaused": "Paused",
+  "@cronPaused": {
+    "description": "SSH scheduler: Paused"
+  },
+  "cronPause": "Pause task",
+  "@cronPause": {
+    "description": "SSH scheduler: Pause task"
+  },
+  "cronResume": "Enable task",
+  "@cronResume": {
+    "description": "SSH scheduler: Enable task"
+  },
+  "cronRun": "Run now",
+  "@cronRun": {
+    "description": "SSH scheduler: Run now"
+  },
+  "cronUnavailable": "The server does not have crontab.",
+  "@cronUnavailable": {
+    "description": "SSH scheduler: The server does not have crontab."
+  },
+  "cronConflict": "The crontab changed on the server. Refresh it before saving.",
+  "@cronConflict": {
+    "description": "SSH scheduler: The crontab changed on the server. Refresh it before saving."
+  },
+  "cronFailed": "The server could not complete the operation.",
+  "@cronFailed": {
+    "description": "SSH scheduler: The server could not complete the operation."
+  },
+  "cronDenied": "The SSH user does not have access to this crontab.",
+  "@cronDenied": {
+    "description": "SSH scheduler: The SSH user does not have access to this crontab."
+  },
+  "cronTimeout": "The server did not confirm the result in time. Refresh before retrying.",
+  "@cronTimeout": {
+    "description": "SSH scheduler: The server did not confirm the result in time. Refresh before retrying."
+  },
+  "cronInvalid": "Check the five schedule fields or use a cron shortcut such as @daily.",
+  "@cronInvalid": {
+    "description": "SSH scheduler: Check the five schedule fields or use a cron shortcut such as @daily."
+  },
+  "cronInvalidJob": "Check the task name, schedule and command length.",
+  "@cronInvalidJob": {
+    "description": "SSH scheduler: Check the task name, schedule and command length."
+  },
+  "cronBefore": "Before",
+  "@cronBefore": {
+    "description": "SSH scheduler: Before"
+  },
+  "cronAfter": "After",
+  "@cronAfter": {
+    "description": "SSH scheduler: After"
+  },
+  "cronReadOnly": "Read only",
+  "@cronReadOnly": {
+    "description": "SSH scheduler: Read only"
+  },
+  "cronUnparsed": "Some entries use a format the scheduler cannot display.",
+  "@cronUnparsed": {
+    "description": "SSH scheduler: Some entries use a format the scheduler cannot display."
+  },
+  "cronNative": "Open a session with the built-in SSH client to manage cron.",
+  "@cronNative": {
+    "description": "SSH scheduler: Open a session with the built-in SSH client to manage cron."
+  },
+  "cronReview": "Review changes",
+  "@cronReview": {
+    "description": "SSH scheduler: Review changes"
+  },
+  "cronConfirmRun": "Run this saved command on the server?",
+  "@cronConfirmRun": {
+    "description": "SSH scheduler: Run this saved command on the server?"
+  },
+  "cronExit": "Exit status",
+  "@cronExit": {
+    "description": "SSH scheduler: Exit status"
+  },
   "systemdTitle": "systemd services",
   "systemdSearch": "Find a service",
   "systemdEmpty": "No matching services",

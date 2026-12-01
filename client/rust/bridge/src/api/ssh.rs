@@ -124,6 +124,11 @@ pub async fn host_systemd(host_id: String, host_updated_at_ms: i64, request_json
     with_core(move |core| async move { to_json(&core.host_systemd(host_id, host_updated_at_ms, request_json).await?) }).await
 }
 
+/// Manage the current user's cron schedule on a connected SSH session.
+pub async fn terminal_cron(terminal_id: String, request_json: String) -> Result<String, BridgeError> {
+    with_core(move |core| async move { to_json(&core.terminal_cron(terminal_id, request_json).await?) }).await
+}
+
 /// Check one service from this device or from a saved SSH host.
 pub async fn port_check(source_id: Option<String>, host: String, port: u16, udp: bool) -> Result<String, BridgeError> {
     with_core(move |core| async move { Ok(core.port_check(source_id, host, port, udp).await?.to_owned()) }).await

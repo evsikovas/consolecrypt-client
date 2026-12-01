@@ -163,6 +163,111 @@ class AppLocalizationsEs extends AppLocalizations {
   String get systemdNoMatchingLogs => 'No hay entradas que coincidan';
 
   @override
+  String get cronStartEnabled => 'Activar la tarea al añadirla';
+
+  @override
+  String get cronTitle => 'Programador';
+
+  @override
+  String get cronUser => 'Crontab del usuario';
+
+  @override
+  String get cronSystem => 'Tareas del sistema';
+
+  @override
+  String get cronNew => 'Nueva tarea';
+
+  @override
+  String get cronEmpty => 'No hay tareas en este crontab.';
+
+  @override
+  String get cronExpression => 'Expresión cron';
+
+  @override
+  String get cronNext => 'Próximas ejecuciones';
+
+  @override
+  String get cronZoneUnknown => 'Se desconoce la zona horaria del servidor. No hay previsión.';
+
+  @override
+  String get cronNoDate => 'Ninguna fecha próxima coincide con este horario.';
+
+  @override
+  String get cronReboot => 'Al iniciar el servidor';
+
+  @override
+  String get cronCustom => 'Horario personalizado';
+
+  @override
+  String get cronDaily => 'Cada día';
+
+  @override
+  String get cronHourly => 'Cada hora';
+
+  @override
+  String get cronWeekly => 'Cada semana';
+
+  @override
+  String get cronMinutes => 'Cada 5 minutos';
+
+  @override
+  String get cronPaused => 'En pausa';
+
+  @override
+  String get cronPause => 'Pausar tarea';
+
+  @override
+  String get cronResume => 'Activar tarea';
+
+  @override
+  String get cronRun => 'Ejecutar ahora';
+
+  @override
+  String get cronUnavailable => 'El servidor no tiene crontab.';
+
+  @override
+  String get cronConflict => 'El crontab cambió en el servidor. Actualícelo antes de guardar.';
+
+  @override
+  String get cronFailed => 'El servidor no pudo completar la operación.';
+
+  @override
+  String get cronDenied => 'El usuario SSH no tiene acceso a este crontab.';
+
+  @override
+  String get cronTimeout => 'El servidor no confirmó el resultado a tiempo. Actualice antes de reintentar.';
+
+  @override
+  String get cronInvalid => 'Revise los cinco campos o use un atajo como @daily.';
+
+  @override
+  String get cronInvalidJob => 'Revise el nombre, el horario y la longitud del comando.';
+
+  @override
+  String get cronBefore => 'Antes';
+
+  @override
+  String get cronAfter => 'Después';
+
+  @override
+  String get cronReadOnly => 'Solo lectura';
+
+  @override
+  String get cronUnparsed => 'Algunas entradas tienen un formato que no se puede mostrar.';
+
+  @override
+  String get cronNative => 'Abra una sesión con el cliente SSH integrado para gestionar cron.';
+
+  @override
+  String get cronReview => 'Revisar cambios';
+
+  @override
+  String get cronConfirmRun => '¿Ejecutar este comando guardado en el servidor?';
+
+  @override
+  String get cronExit => 'Código de salida';
+
+  @override
   String get systemdTitle => 'Servicios de systemd';
 
   @override

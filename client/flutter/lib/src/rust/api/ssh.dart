@@ -33,6 +33,10 @@ Future<String> hostSystemd({required String hostId, required int hostUpdatedAtMs
       requestJson: requestJson,
     );
 
+/// Manage the current user's cron schedule on a connected SSH session.
+Future<String> terminalCron({required String terminalId, required String requestJson}) =>
+    RustLib.instance.api.crateApiSshTerminalCron(terminalId: terminalId, requestJson: requestJson);
+
 /// Check one service from this device or from a saved SSH host.
 Future<String> portCheck({String? sourceId, required String host, required int port, required bool udp}) =>
     RustLib.instance.api.crateApiSshPortCheck(sourceId: sourceId, host: host, port: port, udp: udp);

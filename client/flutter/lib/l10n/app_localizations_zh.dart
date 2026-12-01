@@ -161,6 +161,111 @@ class AppLocalizationsZh extends AppLocalizations {
   String get systemdNoMatchingLogs => '没有匹配的日志记录';
 
   @override
+  String get cronStartEnabled => '添加后启用任务';
+
+  @override
+  String get cronTitle => '计划任务';
+
+  @override
+  String get cronUser => '用户任务';
+
+  @override
+  String get cronSystem => '系统任务';
+
+  @override
+  String get cronNew => '新建任务';
+
+  @override
+  String get cronEmpty => '此计划表中没有任务。';
+
+  @override
+  String get cronExpression => 'Cron 表达式';
+
+  @override
+  String get cronNext => '下次运行';
+
+  @override
+  String get cronZoneUnknown => '服务器时区未知，无法预测运行时间。';
+
+  @override
+  String get cronNoDate => '近期没有匹配的运行日期。';
+
+  @override
+  String get cronReboot => '服务器启动时';
+
+  @override
+  String get cronCustom => '自定义计划';
+
+  @override
+  String get cronDaily => '每天';
+
+  @override
+  String get cronHourly => '每小时';
+
+  @override
+  String get cronWeekly => '每周';
+
+  @override
+  String get cronMinutes => '每 5 分钟';
+
+  @override
+  String get cronPaused => '已暂停';
+
+  @override
+  String get cronPause => '暂停任务';
+
+  @override
+  String get cronResume => '启用任务';
+
+  @override
+  String get cronRun => '立即运行';
+
+  @override
+  String get cronUnavailable => '服务器未安装 crontab。';
+
+  @override
+  String get cronConflict => '服务器计划表已更改，请刷新后再保存。';
+
+  @override
+  String get cronFailed => '服务器未能完成操作。';
+
+  @override
+  String get cronDenied => 'SSH 用户无权访问此计划表。';
+
+  @override
+  String get cronTimeout => '服务器未及时确认结果，请刷新后重试。';
+
+  @override
+  String get cronInvalid => '请检查五个时间字段，或使用 @daily 等简写。';
+
+  @override
+  String get cronInvalidJob => '请检查任务名称、计划和命令长度。';
+
+  @override
+  String get cronBefore => '更改前';
+
+  @override
+  String get cronAfter => '更改后';
+
+  @override
+  String get cronReadOnly => '只读';
+
+  @override
+  String get cronUnparsed => '部分条目的格式暂不支持显示。';
+
+  @override
+  String get cronNative => '请使用内置 SSH 客户端打开会话以管理 cron。';
+
+  @override
+  String get cronReview => '检查更改';
+
+  @override
+  String get cronConfirmRun => '在服务器上运行此已保存的命令？';
+
+  @override
+  String get cronExit => '退出状态';
+
+  @override
   String get systemdTitle => 'systemd 服务';
 
   @override

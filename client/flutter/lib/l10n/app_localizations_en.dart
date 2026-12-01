@@ -163,6 +163,111 @@ class AppLocalizationsEn extends AppLocalizations {
   String get systemdNoMatchingLogs => 'No matching journal entries';
 
   @override
+  String get cronStartEnabled => 'Enable task after adding';
+
+  @override
+  String get cronTitle => 'Scheduler';
+
+  @override
+  String get cronUser => 'User crontab';
+
+  @override
+  String get cronSystem => 'System tasks';
+
+  @override
+  String get cronNew => 'New task';
+
+  @override
+  String get cronEmpty => 'No tasks in this crontab.';
+
+  @override
+  String get cronExpression => 'Cron expression';
+
+  @override
+  String get cronNext => 'Upcoming runs';
+
+  @override
+  String get cronZoneUnknown => 'The server time zone is unknown. A forecast is unavailable.';
+
+  @override
+  String get cronNoDate => 'No upcoming date matches this schedule.';
+
+  @override
+  String get cronReboot => 'At server startup';
+
+  @override
+  String get cronCustom => 'Custom schedule';
+
+  @override
+  String get cronDaily => 'Daily';
+
+  @override
+  String get cronHourly => 'Hourly';
+
+  @override
+  String get cronWeekly => 'Weekly';
+
+  @override
+  String get cronMinutes => 'Every 5 minutes';
+
+  @override
+  String get cronPaused => 'Paused';
+
+  @override
+  String get cronPause => 'Pause task';
+
+  @override
+  String get cronResume => 'Enable task';
+
+  @override
+  String get cronRun => 'Run now';
+
+  @override
+  String get cronUnavailable => 'The server does not have crontab.';
+
+  @override
+  String get cronConflict => 'The crontab changed on the server. Refresh it before saving.';
+
+  @override
+  String get cronFailed => 'The server could not complete the operation.';
+
+  @override
+  String get cronDenied => 'The SSH user does not have access to this crontab.';
+
+  @override
+  String get cronTimeout => 'The server did not confirm the result in time. Refresh before retrying.';
+
+  @override
+  String get cronInvalid => 'Check the five schedule fields or use a cron shortcut such as @daily.';
+
+  @override
+  String get cronInvalidJob => 'Check the task name, schedule and command length.';
+
+  @override
+  String get cronBefore => 'Before';
+
+  @override
+  String get cronAfter => 'After';
+
+  @override
+  String get cronReadOnly => 'Read only';
+
+  @override
+  String get cronUnparsed => 'Some entries use a format the scheduler cannot display.';
+
+  @override
+  String get cronNative => 'Open a session with the built-in SSH client to manage cron.';
+
+  @override
+  String get cronReview => 'Review changes';
+
+  @override
+  String get cronConfirmRun => 'Run this saved command on the server?';
+
+  @override
+  String get cronExit => 'Exit status';
+
+  @override
   String get systemdTitle => 'systemd services';
 
   @override

@@ -1414,6 +1414,17 @@ impl SshSession {
         output_limit: usize,
         stopped: impl Future<Output = ()>,
     ) -> Result<Option<ExecOutput>, SshError> {
+        self.exec_bounded_input(command, &[], output_limit, stopped).await
+    }
+
+    /// Run one cancellable command with an explicit stdin payload on its own channel.
+    pub async fn exec_bounded_input(
+        &self,
+        command: &str,
+        input: &[u8],
+        output_limit: usize,
+        stopped: impl Future<Output = ()>,
+    ) -> Result<Option<ExecOutput>, SshError> {
         self.ensure_open()?;
         tokio::pin!(stopped);
         let started = std::time::Instant::now();
@@ -1426,6 +1437,9 @@ impl SshSession {
             _ = &mut stopped => Ok(None),
             out = async {
                 ch.exec(true, command).await?;
+                if !input.is_empty() {
+                    ch.data(input).await?;
+                }
                 ch.eof().await?;
                 let mut output = Self::collect_exec(&mut ch, output_limit).await?;
                 output.channel_latency = Some(latency);

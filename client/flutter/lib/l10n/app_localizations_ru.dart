@@ -163,6 +163,111 @@ class AppLocalizationsRu extends AppLocalizations {
   String get systemdNoMatchingLogs => 'Нет записей по этому фильтру';
 
   @override
+  String get cronStartEnabled => 'Включить задачу после добавления';
+
+  @override
+  String get cronTitle => 'Планировщик';
+
+  @override
+  String get cronUser => 'Задачи пользователя';
+
+  @override
+  String get cronSystem => 'Системные задачи';
+
+  @override
+  String get cronNew => 'Новая задача';
+
+  @override
+  String get cronEmpty => 'В этом расписании пока нет задач.';
+
+  @override
+  String get cronExpression => 'Cron-выражение';
+
+  @override
+  String get cronNext => 'Ближайшие запуски';
+
+  @override
+  String get cronZoneUnknown => 'Часовой пояс сервера неизвестен. Рассчитать время запуска не удалось.';
+
+  @override
+  String get cronNoDate => 'Для этого расписания не найдена ближайшая дата.';
+
+  @override
+  String get cronReboot => 'При загрузке сервера';
+
+  @override
+  String get cronCustom => 'Своё расписание';
+
+  @override
+  String get cronDaily => 'Ежедневно';
+
+  @override
+  String get cronHourly => 'Каждый час';
+
+  @override
+  String get cronWeekly => 'Каждую неделю';
+
+  @override
+  String get cronMinutes => 'Каждые 5 минут';
+
+  @override
+  String get cronPaused => 'Приостановлена';
+
+  @override
+  String get cronPause => 'Приостановить задачу';
+
+  @override
+  String get cronResume => 'Включить задачу';
+
+  @override
+  String get cronRun => 'Запустить сейчас';
+
+  @override
+  String get cronUnavailable => 'На сервере нет команды crontab.';
+
+  @override
+  String get cronConflict => 'Расписание на сервере изменилось. Обновите список перед сохранением.';
+
+  @override
+  String get cronFailed => 'Сервер не смог выполнить операцию.';
+
+  @override
+  String get cronDenied => 'У пользователя SSH нет доступа к этому расписанию.';
+
+  @override
+  String get cronTimeout => 'Сервер не успел подтвердить результат. Обновите список перед повтором.';
+
+  @override
+  String get cronInvalid => 'Проверьте пять полей расписания или используйте сокращение, например @daily.';
+
+  @override
+  String get cronInvalidJob => 'Проверьте название, расписание и длину команды.';
+
+  @override
+  String get cronBefore => 'До изменения';
+
+  @override
+  String get cronAfter => 'После изменения';
+
+  @override
+  String get cronReadOnly => 'Только просмотр';
+
+  @override
+  String get cronUnparsed => 'Часть записей имеет формат, который планировщик не может показать.';
+
+  @override
+  String get cronNative => 'Для работы с cron откройте сессию через встроенный SSH-клиент.';
+
+  @override
+  String get cronReview => 'Проверить изменения';
+
+  @override
+  String get cronConfirmRun => 'Запустить эту сохранённую команду на сервере?';
+
+  @override
+  String get cronExit => 'Код завершения';
+
+  @override
   String get systemdTitle => 'Службы systemd';
 
   @override
