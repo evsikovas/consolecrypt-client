@@ -20795,4 +20795,131 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get mobaPpk =>
       'Ключ PuTTY PPK можно импортировать напрямую. При создании учётных данных выберите локальный файл ключа.';
+
+  @override
+  String get queuesTitle => 'Очереди';
+
+  @override
+  String get queuesBroker => 'Брокер';
+
+  @override
+  String get queuesAdd => 'Добавить подключение';
+
+  @override
+  String get queuesSaved => 'Сохранённые подключения';
+
+  @override
+  String get queuesName => 'Название подключения';
+
+  @override
+  String get queuesHost => 'Хост';
+
+  @override
+  String get queuesPort => 'Порт';
+
+  @override
+  String get queuesPrefix => 'Префикс BullMQ';
+
+  @override
+  String get queuesDatabase => 'База Redis';
+
+  @override
+  String get queuesMgmt => 'Укажите порт HTTP(S) API управления RabbitMQ.';
+
+  @override
+  String get queuesNoAuth => 'Без SASL';
+
+  @override
+  String get queuesTopics => 'Топики';
+
+  @override
+  String get queuesSelect => 'Выберите топик или очередь.';
+
+  @override
+  String get queuesEmpty => 'Ничего не найдено.';
+
+  @override
+  String get queuesGroups => 'Группы потребителей';
+
+  @override
+  String get queuesPartitions => 'Партиции';
+
+  @override
+  String get queuesLag => 'Отставание потребителя';
+
+  @override
+  String get queuesMessages => 'Прочитать первые сообщения';
+
+  @override
+  String get queuesSample => 'Посмотреть одно сообщение';
+
+  @override
+  String get queuesConfirm =>
+      'RabbitMQ выдаст одно сообщение и вернёт его в очередь. Его позиция или признак повторной доставки могут измениться.';
+
+  @override
+  String get queuesJobs => 'Задания';
+
+  @override
+  String get queuesPartition => 'Партиция';
+
+  @override
+  String get queuesRead => 'Прочитать';
+
+  @override
+  String get queuesInvalid => 'Проверьте параметры подключения.';
+
+  @override
+  String get queuesDenied => 'Проверьте учётные данные и права доступа.';
+
+  @override
+  String get queuesNetwork => 'Не удалось подключиться к брокеру. Проверьте адрес, порт и TLS.';
+
+  @override
+  String get queuesTimeout => 'Брокер не ответил вовремя.';
+
+  @override
+  String get queuesLimit => 'Превышен лимит просмотра.';
+
+  @override
+  String get queuesProtocol => 'Брокер не смог выполнить запрос.';
+
+  @override
+  String get queuesReady => 'Готовы';
+
+  @override
+  String get queuesUnacked => 'Без подтверждения';
+
+  @override
+  String get queuesConsumers => 'Потребители';
+
+  @override
+  String get queuesState => 'Состояние';
+
+  @override
+  String get queuesCount => 'Заданий';
+
+  @override
+  String get queuesValue => 'Значение';
+
+  @override
+  String get queuesEnd => 'Конечное смещение';
+
+  @override
+  String get queuesCommitted => 'Сохранённое смещение';
+
+  @override
+  String get queuesReason => 'Причина ошибки';
+
+  @override
+  String get queuesOpening => 'Подключение…';
+
+  @override
+  String get queuesForget => 'Забыть подключение';
+
+  @override
+  String get queuesFirst => 'Начальное смещение';
+
+  @override
+  String get queuesError => 'Ошибка';
 }

@@ -208,6 +208,7 @@ final class LocalSettings {
     this.passwordVaultFiles = const [],
     this.passwordVaultRecentByProfile = const {},
     this.externalVaultConnections = const [],
+    this.queueConnections = const {},
     this.themeMode = AppThemeMode.system,
     this.uiFontScale = 1,
     this.uiAccentColor,
@@ -280,6 +281,8 @@ final class LocalSettings {
   static const passwordVaultRecentLimit = 5;
   final Map<String, List<String>> passwordVaultRecentByProfile;
   final List<Map<String, String>> externalVaultConnections;
+  /// Broker connection metadata per profile and vault (device only, without passwords).
+  final Map<String, String> queueConnections;
   final List<SavedForward> savedForwards;
   static const editorMinFontSize = 8.0, editorMaxFontSize = 32.0;
   final bool editorSoftWrap;
@@ -382,6 +385,7 @@ final class LocalSettings {
     List<Map<String, String>>? passwordVaultFiles,
     Map<String, List<String>>? passwordVaultRecentByProfile,
     List<Map<String, String>>? externalVaultConnections,
+    Map<String, String>? queueConnections,
     AppThemeMode? themeMode,
     double? uiFontScale,
     int? uiAccentColor,
@@ -435,6 +439,7 @@ final class LocalSettings {
     passwordVaultFiles: passwordVaultFiles ?? this.passwordVaultFiles,
     passwordVaultRecentByProfile: passwordVaultRecentByProfile ?? this.passwordVaultRecentByProfile,
     externalVaultConnections: externalVaultConnections ?? this.externalVaultConnections,
+    queueConnections: queueConnections ?? this.queueConnections,
     themeMode: themeMode ?? this.themeMode,
     uiFontScale: uiFontScale ?? this.uiFontScale,
     uiAccentColor: resetUiColors ? null : (uiAccentColor ?? this.uiAccentColor),

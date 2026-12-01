@@ -24,6 +24,7 @@ import 'api/kubernetes.dart';
 import 'api/password_vault.dart';
 import 'api/profiles.dart';
 import 'api/project_settings_sync.dart';
+import 'api/queues.dart';
 import 'api/rdp.dart';
 import 'api/rdp_hosts.dart';
 import 'api/sftp.dart';

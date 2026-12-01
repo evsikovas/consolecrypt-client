@@ -92,6 +92,7 @@ abstract final class AppRoutes {
   static const tcpdump = '/tcpdump';
   static const portCheck = '/port-check';
   static const editor = '/editor';
+  static const queues = '/queues';
   static const monitoring = '/monitoring';
   static const docker = '/docker';
 
@@ -123,6 +124,7 @@ abstract final class AppRoutes {
     portCheck,
     monitoring,
     editor,
+    queues,
   ];
 }
 

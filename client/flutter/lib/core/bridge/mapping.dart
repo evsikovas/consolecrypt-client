@@ -854,6 +854,7 @@ Json localSettingsToJson(LocalSettings s) => {
   'password_vault_files': s.passwordVaultFiles,
   'password_vault_recent_by_profile': s.passwordVaultRecentByProfile,
   'external_vault_connections': s.externalVaultConnections,
+  'queue_connections': s.queueConnections,
   'theme_mode': s.themeMode.name,
   'ui_font_scale': s.uiFontScale,
   'ui_font_scale_version': 2,
@@ -931,6 +932,11 @@ LocalSettings localSettingsFromJson(Json j) {
                 .toSet()
                 .take(LocalSettings.passwordVaultRecentLimit)
                 .toList(),
+    },
+    queueConnections: {
+      if (j['queue_connections'] case final Map<Object?, Object?> gateways)
+        for (final item in gateways.entries)
+          if (item.key is String && item.value is String) item.key as String: item.value as String,
     },
     externalVaultConnections: [
       for (final row

@@ -19629,4 +19629,130 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mobaPpk => '可直接导入 PuTTY PPK 密钥。创建凭据时请选择本地密钥文件。';
+
+  @override
+  String get queuesTitle => '队列';
+
+  @override
+  String get queuesBroker => '代理';
+
+  @override
+  String get queuesAdd => '添加连接';
+
+  @override
+  String get queuesSaved => '已保存的连接';
+
+  @override
+  String get queuesName => '连接名称';
+
+  @override
+  String get queuesHost => '主机';
+
+  @override
+  String get queuesPort => '端口';
+
+  @override
+  String get queuesPrefix => 'BullMQ 前缀';
+
+  @override
+  String get queuesDatabase => 'Redis 数据库';
+
+  @override
+  String get queuesMgmt => '请输入 RabbitMQ 管理 HTTP(S) 端口。';
+
+  @override
+  String get queuesNoAuth => '无';
+
+  @override
+  String get queuesTopics => '主题';
+
+  @override
+  String get queuesSelect => '请选择主题或队列。';
+
+  @override
+  String get queuesEmpty => '没有找到记录。';
+
+  @override
+  String get queuesGroups => '消费组';
+
+  @override
+  String get queuesPartitions => '分区';
+
+  @override
+  String get queuesLag => '消费滞后';
+
+  @override
+  String get queuesMessages => '读取最早的消息';
+
+  @override
+  String get queuesSample => '预览一条消息';
+
+  @override
+  String get queuesConfirm => 'RabbitMQ 会取出一条消息并重新入队，其顺序或重投标记可能改变。';
+
+  @override
+  String get queuesJobs => '任务';
+
+  @override
+  String get queuesPartition => '分区';
+
+  @override
+  String get queuesRead => '读取';
+
+  @override
+  String get queuesInvalid => '请检查连接设置。';
+
+  @override
+  String get queuesDenied => '请检查凭据与权限。';
+
+  @override
+  String get queuesNetwork => '无法连接代理。请检查地址、端口和 TLS。';
+
+  @override
+  String get queuesTimeout => '代理响应超时。';
+
+  @override
+  String get queuesLimit => '请求超出查看限制。';
+
+  @override
+  String get queuesProtocol => '代理无法完成此请求。';
+
+  @override
+  String get queuesReady => '就绪';
+
+  @override
+  String get queuesUnacked => '未确认';
+
+  @override
+  String get queuesConsumers => '消费者';
+
+  @override
+  String get queuesState => '状态';
+
+  @override
+  String get queuesCount => '任务数';
+
+  @override
+  String get queuesValue => '值';
+
+  @override
+  String get queuesEnd => '末尾偏移量';
+
+  @override
+  String get queuesCommitted => '已提交偏移量';
+
+  @override
+  String get queuesReason => '失败原因';
+
+  @override
+  String get queuesOpening => '正在连接…';
+
+  @override
+  String get queuesForget => '忘记连接';
+
+  @override
+  String get queuesFirst => '起始偏移量';
+
+  @override
+  String get queuesError => '错误';
 }

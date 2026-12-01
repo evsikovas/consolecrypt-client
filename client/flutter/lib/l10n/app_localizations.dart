@@ -36084,6 +36084,258 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'PuTTY PPK keys can be imported directly. Choose the local key file when creating a credential.'**
   String get mobaPpk;
+
+  /// Queue manager: Queues
+  ///
+  /// In en, this message translates to:
+  /// **'Queues'**
+  String get queuesTitle;
+
+  /// Queue manager: Broker
+  ///
+  /// In en, this message translates to:
+  /// **'Broker'**
+  String get queuesBroker;
+
+  /// Queue manager: Add connection
+  ///
+  /// In en, this message translates to:
+  /// **'Add connection'**
+  String get queuesAdd;
+
+  /// Queue manager: Saved connections
+  ///
+  /// In en, this message translates to:
+  /// **'Saved connections'**
+  String get queuesSaved;
+
+  /// Queue manager: Connection name
+  ///
+  /// In en, this message translates to:
+  /// **'Connection name'**
+  String get queuesName;
+
+  /// Queue manager: Host
+  ///
+  /// In en, this message translates to:
+  /// **'Host'**
+  String get queuesHost;
+
+  /// Queue manager: Port
+  ///
+  /// In en, this message translates to:
+  /// **'Port'**
+  String get queuesPort;
+
+  /// Queue manager: BullMQ prefix
+  ///
+  /// In en, this message translates to:
+  /// **'BullMQ prefix'**
+  String get queuesPrefix;
+
+  /// Queue manager: Redis database
+  ///
+  /// In en, this message translates to:
+  /// **'Redis database'**
+  String get queuesDatabase;
+
+  /// Queue manager: Use the RabbitMQ management HTTP(S) port.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the RabbitMQ management HTTP(S) port.'**
+  String get queuesMgmt;
+
+  /// Queue manager: None
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get queuesNoAuth;
+
+  /// Queue manager: Topics
+  ///
+  /// In en, this message translates to:
+  /// **'Topics'**
+  String get queuesTopics;
+
+  /// Queue manager: Select an item to inspect it.
+  ///
+  /// In en, this message translates to:
+  /// **'Select an item to inspect it.'**
+  String get queuesSelect;
+
+  /// Queue manager: No items found.
+  ///
+  /// In en, this message translates to:
+  /// **'No items found.'**
+  String get queuesEmpty;
+
+  /// Queue manager: Consumer groups
+  ///
+  /// In en, this message translates to:
+  /// **'Consumer groups'**
+  String get queuesGroups;
+
+  /// Queue manager: Partitions
+  ///
+  /// In en, this message translates to:
+  /// **'Partitions'**
+  String get queuesPartitions;
+
+  /// Queue manager: Consumer lag
+  ///
+  /// In en, this message translates to:
+  /// **'Consumer lag'**
+  String get queuesLag;
+
+  /// Queue manager: Read first messages
+  ///
+  /// In en, this message translates to:
+  /// **'Read first messages'**
+  String get queuesMessages;
+
+  /// Queue manager: Preview one message
+  ///
+  /// In en, this message translates to:
+  /// **'Preview one message'**
+  String get queuesSample;
+
+  /// Queue manager: RabbitMQ will deliver one message and requeue it. Its position or redelivery flag may change.
+  ///
+  /// In en, this message translates to:
+  /// **'RabbitMQ will deliver one message and requeue it. Its position or redelivery flag may change.'**
+  String get queuesConfirm;
+
+  /// Queue manager: Jobs
+  ///
+  /// In en, this message translates to:
+  /// **'Jobs'**
+  String get queuesJobs;
+
+  /// Queue manager: Partition
+  ///
+  /// In en, this message translates to:
+  /// **'Partition'**
+  String get queuesPartition;
+
+  /// Queue manager: Read
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get queuesRead;
+
+  /// Queue manager: Check the connection settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the connection settings.'**
+  String get queuesInvalid;
+
+  /// Queue manager: Check credentials and access permissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Check credentials and access permissions.'**
+  String get queuesDenied;
+
+  /// Queue manager: Could not reach the broker. Check the address, port and TLS.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the broker. Check the address, port and TLS.'**
+  String get queuesNetwork;
+
+  /// Queue manager: Broker timed out.
+  ///
+  /// In en, this message translates to:
+  /// **'Broker timed out.'**
+  String get queuesTimeout;
+
+  /// Queue manager: The request exceeded the inspection limit.
+  ///
+  /// In en, this message translates to:
+  /// **'The request exceeded the inspection limit.'**
+  String get queuesLimit;
+
+  /// Queue manager: The broker could not complete this request.
+  ///
+  /// In en, this message translates to:
+  /// **'The broker could not complete this request.'**
+  String get queuesProtocol;
+
+  /// Queue manager: Ready
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get queuesReady;
+
+  /// Queue manager: Unacknowledged
+  ///
+  /// In en, this message translates to:
+  /// **'Unacknowledged'**
+  String get queuesUnacked;
+
+  /// Queue manager: Consumers
+  ///
+  /// In en, this message translates to:
+  /// **'Consumers'**
+  String get queuesConsumers;
+
+  /// Queue manager: State
+  ///
+  /// In en, this message translates to:
+  /// **'State'**
+  String get queuesState;
+
+  /// Queue manager: Jobs
+  ///
+  /// In en, this message translates to:
+  /// **'Jobs'**
+  String get queuesCount;
+
+  /// Queue manager: Value
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get queuesValue;
+
+  /// Queue manager: End offset
+  ///
+  /// In en, this message translates to:
+  /// **'End offset'**
+  String get queuesEnd;
+
+  /// Queue manager: Committed offset
+  ///
+  /// In en, this message translates to:
+  /// **'Committed offset'**
+  String get queuesCommitted;
+
+  /// Queue manager: Failure reason
+  ///
+  /// In en, this message translates to:
+  /// **'Failure reason'**
+  String get queuesReason;
+
+  /// Queue manager: Connecting…
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get queuesOpening;
+
+  /// Queue manager: Forget connection
+  ///
+  /// In en, this message translates to:
+  /// **'Forget connection'**
+  String get queuesForget;
+
+  /// Queue manager: First offset
+  ///
+  /// In en, this message translates to:
+  /// **'First offset'**
+  String get queuesFirst;
+
+  /// Queue manager: Error
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get queuesError;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -1,0 +1,235 @@
+part of 'queues_screen.dart';
+
+class _QueueDetail extends StatefulWidget {
+  const _QueueDetail({super.key, required this.api, required this.id, required this.kind, required this.row});
+  final QueueBridge api;
+  final String id, kind;
+  final _Row row;
+  @override
+  State<_QueueDetail> createState() => _QueueDetailState();
+}
+
+class _QueueDetailState extends State<_QueueDetail> {
+  late Future<List<_Row>> rows;
+  String view = 'detail', jobState = 'failed';
+  String? group;
+  int? partition;
+  bool get kafka => widget.kind == 'kafka' || widget.kind == 'redpanda';
+  String get name => widget.row['name'] as String;
+  Future<List<_Row>> _read(String op) => widget.api.inspect(widget.id, {
+    'op': op,
+    if (op != 'groups') 'name': name,
+    if (widget.kind == 'rabbitmq') 'vhost': widget.row['vhost'],
+    if (op == 'lag') 'group': group,
+    if (op == 'messages') 'partition': partition,
+    if (op == 'jobs') 'state': jobState,
+    if (op == 'sample') 'confirmed': true,
+  });
+  @override
+  void initState() {
+    super.initState();
+    rows = _read('detail');
+  }
+
+  void _show(String op) {
+    setState(() {
+      view = op;
+      rows = _read(op);
+    });
+  }
+
+  Future<void> _sample() async {
+    final l = context.l10n;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l.queuesSample),
+        content: Text(l.queuesConfirm),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.commonCancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l.queuesRead)),
+        ],
+      ),
+    );
+    if (yes == true && mounted) _show('sample');
+  }
+
+  String _field(AppLocalizations l, String key) => switch (key) {
+    'partition' => l.queuesPartition,
+    'first' => l.queuesFirst,
+    'end' => l.queuesEnd,
+    'committed' => l.queuesCommitted,
+    'lag' => l.queuesLag,
+    'ready' => l.queuesReady,
+    'unacked' => l.queuesUnacked,
+    'consumers' => l.queuesConsumers,
+    'value' => l.queuesValue,
+    'failedReason' => l.queuesReason,
+    'state' => l.queuesState,
+    'count' => l.queuesCount,
+    _ => key,
+  };
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(name, style: theme.textTheme.titleMedium, overflow: TextOverflow.ellipsis),
+              ),
+              if (view != 'sample')
+                IconButton(tooltip: l.dbRefresh, onPressed: () => _show(view), icon: const Icon(Icons.refresh)),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              ChoiceChip(
+                label: Text(kafka ? l.queuesPartitions : l.queuesState),
+                selected: view == 'detail',
+                onSelected: (_) => _show('detail'),
+              ),
+              if (kafka)
+                ChoiceChip(
+                  label: Text(l.queuesGroups),
+                  selected: view == 'groups' || view == 'lag',
+                  onSelected: (_) => _show('groups'),
+                ),
+              if (widget.kind == 'bullmq')
+                ChoiceChip(label: Text(l.queuesJobs), selected: view == 'jobs', onSelected: (_) => _show('jobs')),
+              if (widget.kind == 'rabbitmq') ActionChip(label: Text(l.queuesSample), onPressed: _sample),
+            ],
+          ),
+        ),
+        if (view == 'jobs')
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: DropdownButton<String>(
+              value: jobState,
+              isExpanded: true,
+              items: const [
+                'failed',
+                'wait',
+                'active',
+                'paused',
+                'delayed',
+                'completed',
+                'prioritized',
+                'waiting-children',
+              ].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+              onChanged: (s) {
+                if (s != null) {
+                  jobState = s;
+                  _show('jobs');
+                }
+              },
+            ),
+          ),
+        if (view == 'messages' || view == 'lag')
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Text(
+              view == 'lag' ? '${l.queuesLag} · $group' : '${l.queuesPartition} $partition · ${l.queuesMessages}',
+            ),
+          ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: FutureBuilder<List<_Row>>(
+            future: rows,
+            builder: (ctx, snap) {
+              if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+              if (snap.hasError) {
+                return Center(
+                  child: Padding(padding: const EdgeInsets.all(16), child: Text(_error(l, snap.error))),
+                );
+              }
+              final records = snap.requireData;
+              if (records.isEmpty) return Center(child: Text(l.queuesEmpty));
+              return ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                itemCount: records.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (ctx, i) {
+                  final row = records[i];
+                  if (view == 'groups') {
+                    return ListTile(
+                      title: Text(row['name'] as String),
+                      subtitle: Text('${row['state'] ?? '—'}'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        group = row['name'] as String;
+                        _show('lag');
+                      },
+                    );
+                  }
+                  if (view == 'detail' && widget.kind == 'bullmq') {
+                    return ListTile(
+                      title: Text('${row['state']}'),
+                      trailing: Text('${row['count']}'),
+                      onTap: () {
+                        jobState = row['state'] as String;
+                        _show('jobs');
+                      },
+                    );
+                  }
+                  if (view == 'detail' && kafka) {
+                    return ListTile(
+                      title: Text('${l.queuesPartition} ${row['partition']}'),
+                      subtitle: Text(
+                        "${l.queuesFirst}  ${row['first'] ?? '—'}   ·   ${l.queuesEnd}  ${row['end'] ?? '—'}\nLeader  ${row['leader'] ?? '—'}   ·   ISR  ${row['isr']}",
+                      ),
+                      trailing: IconButton(
+                        tooltip: l.queuesMessages,
+                        icon: const Icon(Icons.subject),
+                        onPressed: () {
+                          partition = row['partition'] as int;
+                          _show('messages');
+                        },
+                      ),
+                    );
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final entry in row.entries)
+                          if (entry.value != null || view == 'lag')
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: SelectableText.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: '${_field(l, entry.key)}  ',
+                                      style: theme.textTheme.labelMedium?.copyWith(
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    TextSpan(text: "${entry.value ?? '—'}"),
+                                  ],
+                                ),
+                              ),
+                            ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}

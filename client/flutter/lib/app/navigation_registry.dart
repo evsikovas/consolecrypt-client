@@ -47,6 +47,7 @@ String shellBranchLabel(ShellBranch branch, AppLocalizations l) => switch (branc
   ShellBranch.portCheck => l.portCheckTitle,
   ShellBranch.monitoring => l.hostMetricsTitle,
   ShellBranch.editor => l.editorTitle,
+  ShellBranch.queues => l.queuesTitle,
 };
 
 const navigationSections = [
@@ -61,6 +62,7 @@ const navigationSections = [
   NavigationSection(ShellBranch.rdp, ToolIcons.rdp),
   if (kubernetesEnabled) NavigationSection(ShellBranch.kubernetes, ToolIcons.kubernetes),
   if (databasesEnabled) NavigationSection(ShellBranch.databases, Icons.storage_rounded),
+  NavigationSection(ShellBranch.queues, Icons.layers_outlined),
   if (dockerEnabled) NavigationSection(ShellBranch.docker, ToolIcons.docker),
   NavigationSection(ShellBranch.monitoring, Icons.monitor_heart_outlined),
   NavigationSection(ShellBranch.tcpdump, ToolIcons.tcpdump),
@@ -104,6 +106,7 @@ Widget navigationSectionIcon(NavigationSection item) =>
       ShellBranch.portCheck,
       ShellBranch.monitoring,
       ShellBranch.editor,
+      ShellBranch.queues,
     }.contains(item.branch)
     ? Icon(item.icon)
     : AppSymbolIcon(AppSymbol.values.byName(item.branch.name));
@@ -125,6 +128,7 @@ String navigationBranchRoute(ShellBranch branch) => switch (branch) {
   ShellBranch.portCheck => AppRoutes.portCheck,
   ShellBranch.monitoring => AppRoutes.monitoring,
   ShellBranch.editor => AppRoutes.editor,
+  ShellBranch.queues => AppRoutes.queues,
   ShellBranch.sftp => AppRoutes.sftp,
   ShellBranch.tunnels => AppRoutes.tunnels,
   ShellBranch.devices => AppRoutes.devices,

@@ -20456,4 +20456,131 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mobaPpk =>
       'PuTTY PPK keys can be imported directly. Choose the local key file when creating a credential.';
+
+  @override
+  String get queuesTitle => 'Queues';
+
+  @override
+  String get queuesBroker => 'Broker';
+
+  @override
+  String get queuesAdd => 'Add connection';
+
+  @override
+  String get queuesSaved => 'Saved connections';
+
+  @override
+  String get queuesName => 'Connection name';
+
+  @override
+  String get queuesHost => 'Host';
+
+  @override
+  String get queuesPort => 'Port';
+
+  @override
+  String get queuesPrefix => 'BullMQ prefix';
+
+  @override
+  String get queuesDatabase => 'Redis database';
+
+  @override
+  String get queuesMgmt => 'Use the RabbitMQ management HTTP(S) port.';
+
+  @override
+  String get queuesNoAuth => 'None';
+
+  @override
+  String get queuesTopics => 'Topics';
+
+  @override
+  String get queuesSelect => 'Select an item to inspect it.';
+
+  @override
+  String get queuesEmpty => 'No items found.';
+
+  @override
+  String get queuesGroups => 'Consumer groups';
+
+  @override
+  String get queuesPartitions => 'Partitions';
+
+  @override
+  String get queuesLag => 'Consumer lag';
+
+  @override
+  String get queuesMessages => 'Read first messages';
+
+  @override
+  String get queuesSample => 'Preview one message';
+
+  @override
+  String get queuesConfirm =>
+      'RabbitMQ will deliver one message and requeue it. Its position or redelivery flag may change.';
+
+  @override
+  String get queuesJobs => 'Jobs';
+
+  @override
+  String get queuesPartition => 'Partition';
+
+  @override
+  String get queuesRead => 'Read';
+
+  @override
+  String get queuesInvalid => 'Check the connection settings.';
+
+  @override
+  String get queuesDenied => 'Check credentials and access permissions.';
+
+  @override
+  String get queuesNetwork => 'Could not reach the broker. Check the address, port and TLS.';
+
+  @override
+  String get queuesTimeout => 'Broker timed out.';
+
+  @override
+  String get queuesLimit => 'The request exceeded the inspection limit.';
+
+  @override
+  String get queuesProtocol => 'The broker could not complete this request.';
+
+  @override
+  String get queuesReady => 'Ready';
+
+  @override
+  String get queuesUnacked => 'Unacknowledged';
+
+  @override
+  String get queuesConsumers => 'Consumers';
+
+  @override
+  String get queuesState => 'State';
+
+  @override
+  String get queuesCount => 'Jobs';
+
+  @override
+  String get queuesValue => 'Value';
+
+  @override
+  String get queuesEnd => 'End offset';
+
+  @override
+  String get queuesCommitted => 'Committed offset';
+
+  @override
+  String get queuesReason => 'Failure reason';
+
+  @override
+  String get queuesOpening => 'Connecting…';
+
+  @override
+  String get queuesForget => 'Forget connection';
+
+  @override
+  String get queuesFirst => 'First offset';
+
+  @override
+  String get queuesError => 'Error';
 }

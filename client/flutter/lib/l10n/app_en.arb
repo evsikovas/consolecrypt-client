@@ -25324,5 +25324,173 @@
   "mobaPpk": "PuTTY PPK keys can be imported directly. Choose the local key file when creating a credential.",
   "@mobaPpk": {
     "description": "PuTTY key import hint in MobaXterm preview"
+  },
+  "queuesTitle": "Queues",
+  "queuesBroker": "Broker",
+  "queuesAdd": "Add connection",
+  "queuesSaved": "Saved connections",
+  "queuesName": "Connection name",
+  "queuesHost": "Host",
+  "queuesPort": "Port",
+  "queuesPrefix": "BullMQ prefix",
+  "queuesDatabase": "Redis database",
+  "queuesMgmt": "Use the RabbitMQ management HTTP(S) port.",
+  "queuesNoAuth": "None",
+  "queuesTopics": "Topics",
+  "queuesSelect": "Select an item to inspect it.",
+  "queuesEmpty": "No items found.",
+  "queuesGroups": "Consumer groups",
+  "queuesPartitions": "Partitions",
+  "queuesLag": "Consumer lag",
+  "queuesMessages": "Read first messages",
+  "queuesSample": "Preview one message",
+  "queuesConfirm": "RabbitMQ will deliver one message and requeue it. Its position or redelivery flag may change.",
+  "queuesJobs": "Jobs",
+  "queuesPartition": "Partition",
+  "queuesRead": "Read",
+  "queuesInvalid": "Check the connection settings.",
+  "queuesDenied": "Check credentials and access permissions.",
+  "queuesNetwork": "Could not reach the broker. Check the address, port and TLS.",
+  "queuesTimeout": "Broker timed out.",
+  "queuesLimit": "The request exceeded the inspection limit.",
+  "queuesProtocol": "The broker could not complete this request.",
+  "queuesReady": "Ready",
+  "queuesUnacked": "Unacknowledged",
+  "queuesConsumers": "Consumers",
+  "queuesState": "State",
+  "queuesCount": "Jobs",
+  "queuesValue": "Value",
+  "queuesEnd": "End offset",
+  "queuesCommitted": "Committed offset",
+  "queuesReason": "Failure reason",
+  "queuesOpening": "Connecting…",
+  "queuesForget": "Forget connection",
+  "queuesFirst": "First offset",
+  "queuesError": "Error",
+  "@queuesTitle": {
+    "description": "Queue manager: Queues"
+  },
+  "@queuesBroker": {
+    "description": "Queue manager: Broker"
+  },
+  "@queuesAdd": {
+    "description": "Queue manager: Add connection"
+  },
+  "@queuesSaved": {
+    "description": "Queue manager: Saved connections"
+  },
+  "@queuesName": {
+    "description": "Queue manager: Connection name"
+  },
+  "@queuesHost": {
+    "description": "Queue manager: Host"
+  },
+  "@queuesPort": {
+    "description": "Queue manager: Port"
+  },
+  "@queuesPrefix": {
+    "description": "Queue manager: BullMQ prefix"
+  },
+  "@queuesDatabase": {
+    "description": "Queue manager: Redis database"
+  },
+  "@queuesMgmt": {
+    "description": "Queue manager: Use the RabbitMQ management HTTP(S) port."
+  },
+  "@queuesNoAuth": {
+    "description": "Queue manager: None"
+  },
+  "@queuesTopics": {
+    "description": "Queue manager: Topics"
+  },
+  "@queuesSelect": {
+    "description": "Queue manager: Select an item to inspect it."
+  },
+  "@queuesEmpty": {
+    "description": "Queue manager: No items found."
+  },
+  "@queuesGroups": {
+    "description": "Queue manager: Consumer groups"
+  },
+  "@queuesPartitions": {
+    "description": "Queue manager: Partitions"
+  },
+  "@queuesLag": {
+    "description": "Queue manager: Consumer lag"
+  },
+  "@queuesMessages": {
+    "description": "Queue manager: Read first messages"
+  },
+  "@queuesSample": {
+    "description": "Queue manager: Preview one message"
+  },
+  "@queuesConfirm": {
+    "description": "Queue manager: RabbitMQ will deliver one message and requeue it. Its position or redelivery flag may change."
+  },
+  "@queuesJobs": {
+    "description": "Queue manager: Jobs"
+  },
+  "@queuesPartition": {
+    "description": "Queue manager: Partition"
+  },
+  "@queuesRead": {
+    "description": "Queue manager: Read"
+  },
+  "@queuesInvalid": {
+    "description": "Queue manager: Check the connection settings."
+  },
+  "@queuesDenied": {
+    "description": "Queue manager: Check credentials and access permissions."
+  },
+  "@queuesNetwork": {
+    "description": "Queue manager: Could not reach the broker. Check the address, port and TLS."
+  },
+  "@queuesTimeout": {
+    "description": "Queue manager: Broker timed out."
+  },
+  "@queuesLimit": {
+    "description": "Queue manager: The request exceeded the inspection limit."
+  },
+  "@queuesProtocol": {
+    "description": "Queue manager: The broker could not complete this request."
+  },
+  "@queuesReady": {
+    "description": "Queue manager: Ready"
+  },
+  "@queuesUnacked": {
+    "description": "Queue manager: Unacknowledged"
+  },
+  "@queuesConsumers": {
+    "description": "Queue manager: Consumers"
+  },
+  "@queuesState": {
+    "description": "Queue manager: State"
+  },
+  "@queuesCount": {
+    "description": "Queue manager: Jobs"
+  },
+  "@queuesValue": {
+    "description": "Queue manager: Value"
+  },
+  "@queuesEnd": {
+    "description": "Queue manager: End offset"
+  },
+  "@queuesCommitted": {
+    "description": "Queue manager: Committed offset"
+  },
+  "@queuesReason": {
+    "description": "Queue manager: Failure reason"
+  },
+  "@queuesOpening": {
+    "description": "Queue manager: Connecting…"
+  },
+  "@queuesForget": {
+    "description": "Queue manager: Forget connection"
+  },
+  "@queuesFirst": {
+    "description": "Queue manager: First offset"
+  },
+  "@queuesError": {
+    "description": "Queue manager: Error"
   }
 }

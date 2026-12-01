@@ -20621,4 +20621,131 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get mobaPpk =>
       'Las claves PuTTY PPK se importan directamente. Selecciona el archivo local al crear la credencial.';
+
+  @override
+  String get queuesTitle => 'Colas';
+
+  @override
+  String get queuesBroker => 'Broker';
+
+  @override
+  String get queuesAdd => 'Añadir conexión';
+
+  @override
+  String get queuesSaved => 'Conexiones guardadas';
+
+  @override
+  String get queuesName => 'Nombre de la conexión';
+
+  @override
+  String get queuesHost => 'Servidor';
+
+  @override
+  String get queuesPort => 'Puerto';
+
+  @override
+  String get queuesPrefix => 'Prefijo BullMQ';
+
+  @override
+  String get queuesDatabase => 'Base de Redis';
+
+  @override
+  String get queuesMgmt => 'Use el puerto HTTP(S) de administración de RabbitMQ.';
+
+  @override
+  String get queuesNoAuth => 'Ninguno';
+
+  @override
+  String get queuesTopics => 'Temas';
+
+  @override
+  String get queuesSelect => 'Seleccione un elemento.';
+
+  @override
+  String get queuesEmpty => 'No se han encontrado elementos.';
+
+  @override
+  String get queuesGroups => 'Grupos de consumidores';
+
+  @override
+  String get queuesPartitions => 'Particiones';
+
+  @override
+  String get queuesLag => 'Retraso del consumidor';
+
+  @override
+  String get queuesMessages => 'Leer primeros mensajes';
+
+  @override
+  String get queuesSample => 'Ver un mensaje';
+
+  @override
+  String get queuesConfirm =>
+      'RabbitMQ entregará un mensaje y lo devolverá a la cola. Su posición o marca de reentrega puede cambiar.';
+
+  @override
+  String get queuesJobs => 'Trabajos';
+
+  @override
+  String get queuesPartition => 'Partición';
+
+  @override
+  String get queuesRead => 'Leer';
+
+  @override
+  String get queuesInvalid => 'Revise los ajustes de conexión.';
+
+  @override
+  String get queuesDenied => 'Revise las credenciales y los permisos.';
+
+  @override
+  String get queuesNetwork => 'No se pudo conectar. Revise dirección, puerto y TLS.';
+
+  @override
+  String get queuesTimeout => 'Se agotó el tiempo de espera del broker.';
+
+  @override
+  String get queuesLimit => 'La solicitud superó el límite de inspección.';
+
+  @override
+  String get queuesProtocol => 'El broker no pudo completar la solicitud.';
+
+  @override
+  String get queuesReady => 'Listos';
+
+  @override
+  String get queuesUnacked => 'Sin confirmar';
+
+  @override
+  String get queuesConsumers => 'Consumidores';
+
+  @override
+  String get queuesState => 'Estado';
+
+  @override
+  String get queuesCount => 'Trabajos';
+
+  @override
+  String get queuesValue => 'Valor';
+
+  @override
+  String get queuesEnd => 'Offset final';
+
+  @override
+  String get queuesCommitted => 'Offset confirmado';
+
+  @override
+  String get queuesReason => 'Motivo del fallo';
+
+  @override
+  String get queuesOpening => 'Conectando…';
+
+  @override
+  String get queuesForget => 'Olvidar conexión';
+
+  @override
+  String get queuesFirst => 'Offset inicial';
+
+  @override
+  String get queuesError => 'Error';
 }

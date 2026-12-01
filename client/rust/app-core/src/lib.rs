@@ -211,6 +211,7 @@ pub use settings_sync::SettingsSyncConsent as ProjectSettingsSyncConsent;
 
 mod settings_review_runtime;
 mod host_metrics;
+mod queues;
 
 mod plan;
 
