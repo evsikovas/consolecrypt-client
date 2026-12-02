@@ -128,7 +128,7 @@ class _MutationRecorder extends RabbitManagementBridge {
   }
 }
 
-Finder _savedRow(String name) => find.widgetWithText(SavedConnectionRow, name);
+Finder _savedRow(String name) => find.byWidgetPredicate((w) => w is SavedConnectionRow && w.name == name);
 
 Future<void> _openSaved(WidgetTester tester, String name) async {
   final row = _savedRow(name);
