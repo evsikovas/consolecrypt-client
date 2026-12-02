@@ -118,16 +118,28 @@ impl AppCore {
             if let Some(current) = &existing {
                 if current.name != name
                     || current.storage.as_ref() != Some(&endpoint)
-                    || current.secret_id.is_some()
                     || legacy_sealed_key.is_none()
                 {
                     return Ok(());
                 }
             }
             if let Some(raw) = legacy_sealed_key {
-                password = Some(crate::remote_files::unseal_storage_key(
-                    &u, scope, &endpoint, raw,
-                )?);
+                let imported = crate::remote_files::unseal_storage_key(&u, scope, &endpoint, raw)?;
+                if let Some(id) = existing.as_ref().and_then(|c| c.secret_id) {
+                    if u.working().vault_of(id).is_some() {
+                        return Err(invalid("invalid"));
+                    }
+                    let stored = u.writer.read_secret(id).await?;
+                    if stored.kind != SecretKind::Password
+                        || stored.value.expose_secret() != imported.expose_secret()
+                    {
+                        // Leave the legacy entry intact instead of discarding a
+                        // different key saved on this device for the same target.
+                        return Err(invalid("duplicate"));
+                    }
+                    return Ok(());
+                }
+                password = Some(imported);
             }
             existing.unwrap_or_else(|| {
                 let mut c = Credential::new(name, CredentialKind::Password);

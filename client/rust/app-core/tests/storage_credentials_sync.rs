@@ -109,6 +109,27 @@ async fn check_storage_sync(target: Value, password: String, live: bool) {
     b.open_profile(account_b.profile.id.clone()).await.unwrap();
     b.unlock_with_passphrase(PASSPHRASE.into()).await.unwrap();
     migrate(&b, &scope_b, "Reports", &target, None).await;
+    let another = b
+        .remote_files_seal_access_key(
+            &json!({"scope":scope_b,"connection":target}).to_string(),
+            "different local key".into(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        b.save_storage_credential(
+            &scope_b,
+            None,
+            "Reports".into(),
+            &target.to_string(),
+            None,
+            true,
+            Some(&another)
+        )
+        .await
+        .is_err(),
+        "a conflicting legacy key must remain available for retry"
+    );
     let rows = b.list_credentials().await.unwrap();
     assert_eq!(rows.iter().filter(|c| c.storage.is_some()).count(), 3);
     let files = rows.iter().find(|c| c.name == "Reports").unwrap();
