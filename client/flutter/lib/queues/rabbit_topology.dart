@@ -287,7 +287,7 @@ class _RabbitTopologyState extends ConsumerState<_RabbitTopology> {
                 children: [
                   toolbar,
                   Expanded(child: content),
-                  if (footer != null) footer,
+                  ?footer,
                 ],
               );
             },

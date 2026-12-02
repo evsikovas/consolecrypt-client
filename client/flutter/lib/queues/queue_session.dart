@@ -161,8 +161,9 @@ class _QueueSessionState extends State<_QueueSession> with SingleTickerProviderS
                         (r) => '${r['name']} ${r['vhost'] ?? ''}'.toLowerCase().contains(search.text.toLowerCase()),
                       )
                       .toList();
-                  if (rows.isEmpty)
+                  if (rows.isEmpty) {
                     return SliverFillRemaining(hasScrollBody: false, child: Center(child: Text(l.queuesEmpty)));
+                  }
                   return SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     sliver: SliverList.builder(
