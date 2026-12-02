@@ -13,6 +13,7 @@ import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/security/secure_clipboard.dart';
 import 'package:consolecrypt/core/services/app_services.dart';
+import 'package:consolecrypt/core/widgets/common.dart' show PageScaffold;
 import 'package:consolecrypt/core/widgets/secret_exposure.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:flutter/services.dart';
@@ -888,6 +889,21 @@ void main() {
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         await _open(tester, _MenuProjects(), size: scenario.size, locale: AppLocale.ru);
         final toolbar = find.byKey(const ValueKey('automation-project-toolbar'));
+        final title = tester
+            .widget<PageScaffold>(find.ancestor(of: toolbar, matching: find.byType(PageScaffold)).first)
+            .title;
+        final workspace = find.byWidgetPredicate((w) => w is PageScaffold && w.title == title);
+        final heading = find.descendant(of: workspace, matching: find.text(title));
+        final header = find.ancestor(of: heading, matching: find.byType(ContentSurface)).first;
+        final libraryTab = find.byKey(const ValueKey('automation-workspace-projects'));
+        final tabs = find.ancestor(of: libraryTab, matching: find.byType(ContentSurface)).first;
+        expect(find.descendant(of: header, matching: toolbar), findsOneWidget);
+        expect(tester.getRect(tabs).top, greaterThan(tester.getRect(header).bottom));
+        expect(tester.getRect(tabs).left, closeTo(tester.getRect(header).left, 1));
+        if (scenario.size.width >= 1000) {
+          expect(tester.getRect(toolbar).left, greaterThan(tester.getRect(heading).right));
+          expect(tester.getRect(header).right - tester.getRect(toolbar).right, lessThanOrEqualTo(20));
+        }
         expect(find.descendant(of: toolbar, matching: find.byType(GlassButton)), findsNWidgets(3));
         expect(
           tester.widget<GlassButton>(find.byKey(const ValueKey('automation-project-actions'))).label,
@@ -949,6 +965,12 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await settle(tester);
           expect(find.byKey(ValueKey(entry.rows.first)), findsNothing);
+          expect(tester.takeException(), isNull);
+        }
+        for (final section in ['jobs', 'schedules', 'projects']) {
+          await tapKey(tester, 'automation-workspace-$section');
+          expect(heading, findsOneWidget);
+          expect(toolbar, section == 'projects' ? findsOneWidget : findsNothing);
           expect(tester.takeException(), isNull);
         }
         await tester.pumpWidget(const SizedBox());

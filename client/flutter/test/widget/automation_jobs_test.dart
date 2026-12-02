@@ -1843,9 +1843,12 @@ void main() {
     expect(tester.widget<TextField>(field(l.automationTags)).controller!.text, 'fixture_tag');
     expect(tester.widget<TextField>(field(l.automationTimeout)).controller!.text, '617');
     expect(tester.widget<CheckboxListTile>(find.byKey(ValueKey('automation-target-${service.host.id}'))).value, true);
-    final selectors = tester.widgetList<GlassSelect<String?>>(find.byType(GlassSelect<String?>)).toList();
-    expect(selectors[0].value, 'runner');
-    expect(selectors[1].value, 'playbook.yml');
+    final runner = find.byKey(const ValueKey('automation-run-runner'));
+    final form = find.byKey(const ValueKey('automation-run-scroll'));
+    await tester.dragUntilVisible(runner, form, const Offset(0, 250));
+    expect(tester.widget<GlassSelect<String?>>(runner).value, 'runner');
+    final playbook = find.byWidgetPredicate((w) => w is GlassSelect<String?> && w.semanticLabel == l.automationPlaybook);
+    expect(tester.widget<GlassSelect<String?>>(playbook).value, 'playbook.yml');
     expect(service.catalogs, greaterThanOrEqualTo(2));
     expect(service.setupCalls, isEmpty);
     expect(service.requests.length, 1);

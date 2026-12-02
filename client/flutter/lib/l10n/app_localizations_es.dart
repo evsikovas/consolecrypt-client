@@ -21063,6 +21063,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get remoteFilesLarge => 'La carga de un archivo S3 admite hasta 5 GiB.';
 
   @override
+  String get remoteFilesSessionLimit =>
+      'Demasiadas conexiones o solicitudes de almacenamiento activas. Cierra una pestaña de almacenamiento o espera a que termine una operación.';
+
+  @override
   String get remoteFilesPreviewLimit =>
       'La vista previa admite texto UTF-8 de hasta 64 KiB. Descargue el archivo para abrirlo.';
 

@@ -6143,6 +6143,7 @@
   "remoteFilesLocal": "No se pudo leer o escribir el archivo local.",
   "remoteFilesMissing": "El archivo o la ubicación ya no existe.",
   "remoteFilesLarge": "La carga de un archivo S3 admite hasta 5 GiB.",
+  "remoteFilesSessionLimit": "Demasiadas conexiones o solicitudes de almacenamiento activas. Cierra una pestaña de almacenamiento o espera a que termine una operación.",
   "remoteFilesPreviewLimit": "La vista previa admite texto UTF-8 de hasta 64 KiB. Descargue el archivo para abrirlo.",
   "remoteFilesNotEmpty": "Solo se pueden eliminar carpetas vacías.",
   "remoteFilesExists": "Ya existe un elemento con este nombre.",

@@ -36955,6 +36955,12 @@ abstract class AppLocalizations {
   /// **'Single-file S3 uploads support up to 5 GiB.'**
   String get remoteFilesLarge;
 
+  /// Shown when the storage service reaches its simultaneous connection or request limit
+  ///
+  /// In en, this message translates to:
+  /// **'Too many active storage connections or requests. Close a storage tab or wait for a file operation to finish.'**
+  String get remoteFilesSessionLimit;
+
   /// Remote storage browser: Preview supports UTF-8 text up to 64 KiB. Download this file to open it.
   ///
   /// In en, this message translates to:

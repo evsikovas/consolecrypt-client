@@ -20899,6 +20899,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remoteFilesLarge => 'Single-file S3 uploads support up to 5 GiB.';
 
   @override
+  String get remoteFilesSessionLimit =>
+      'Too many active storage connections or requests. Close a storage tab or wait for a file operation to finish.';
+
+  @override
   String get remoteFilesPreviewLimit => 'Preview supports UTF-8 text up to 64 KiB. Download this file to open it.';
 
   @override

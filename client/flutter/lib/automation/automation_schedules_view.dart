@@ -182,8 +182,9 @@ class _AutomationSchedulesViewState extends ConsumerState<AutomationSchedulesVie
           const SizedBox(height: 8),
         ],
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          alignment: WrapAlignment.end,
+          spacing: GlassSpacing.s8,
+          runSpacing: GlassSpacing.s8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             GlassButton(

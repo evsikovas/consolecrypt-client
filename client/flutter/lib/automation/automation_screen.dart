@@ -49,6 +49,7 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/errors.dart';
+import 'package:consolecrypt/core/widgets/common.dart' show PageScaffold;
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/editor/project_files.dart' show EditorIssue, resolveMarkdownFile;
 import 'package:consolecrypt/editor/workspace_code_editor.dart';
@@ -67,7 +68,12 @@ class AutomationScreen extends ConsumerWidget {
     final scope = ref.watch(automationScopeProvider);
     final service = ref.watch(automationServiceProvider);
     if (!scope.unlocked) return const SizedBox.shrink();
-    if (service == null) return Center(child: Text(context.l10n.automationUnavailable));
+    if (service == null) {
+      return PageScaffold(
+        title: context.l10n.automationTitle,
+        body: Center(child: Text(context.l10n.automationUnavailable)),
+      );
+    }
     // Replacing this subtree disposes plaintext editors and invalidates pending
     // reads on every profile/unlock generation, including a rapid lock/unlock.
     return _ProjectWorkspace(key: ObjectKey(scope), scope: scope, service: service);
@@ -2188,151 +2194,162 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
         onPressed: select,
       ),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              navigation(
-                'automation-workspace-projects',
-                0,
-                Icons.folder_open,
-                l.automationLibrary,
-                _phoneWorkspace && visiblePage == 0 && _showPhoneEditor ? _backToPhoneFiles : _showProjects,
-              ),
-              if (jobs != null)
-                navigation(
-                  'automation-workspace-jobs',
-                  1,
-                  Icons.history,
-                  l.automationJobs,
-                  () => setState(() => workspacePage = 1),
-                ),
-              navigation(
-                'automation-workspace-schedules',
-                3,
-                Icons.schedule_outlined,
-                l.automationSchedulesTitle,
-                () => setState(() => workspacePage = 3),
-              ),
-              if (runComposer != null)
-                navigation(
-                  'automation-workspace-run',
-                  2,
-                  Icons.play_arrow,
-                  l.automationRunSetup,
-                  () => setState(() => workspacePage = 2),
-                ),
-              if (executionJob != null && fullConsole && jobs != null)
-                navigation(
-                  'automation-mobile-execution-open',
-                  _executionPage,
-                  Icons.terminal,
-                  l.automationExecutionOutput,
-                  () => setState(() => workspacePage = _executionPage),
-                ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final maxHeight = math.max(120.0, math.min(420.0, box.maxHeight * .55));
-              final panelHeight = consoleCollapsed
-                  ? AutomationExecutionConsole.collapsedHeight
-                  : consoleHeight.clamp(120.0, maxHeight);
-              return Column(
+    final library = _buildProjects(context);
+    return PageScaffold(
+      title: l.automationTitle,
+      actions: visiblePage == 0 ? library.actions : const [],
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ContentSurface(
+              kind: ContentSurfaceKind.inset,
+              padding: const EdgeInsets.all(GlassSpacing.s4),
+              child: Wrap(
+                spacing: GlassSpacing.s4,
+                runSpacing: GlassSpacing.s4,
                 children: [
-                  Expanded(
-                    child: IndexedStack(
-                      index: visiblePage,
-                      children: [
-                        _buildProjects(context),
-                        if (jobs != null)
-                          AutomationJobsDialog(
-                            key: const ValueKey('automation-history'),
-                            scope: widget.scope,
-                            service: jobs,
-                            embedded: true,
-                            active: workspacePage == 1,
-                            reviewEpoch: jobsReviewEpoch,
-                            onClose: _showProjects,
-                            onJobSelected: _openExecution,
-                            onJobSubmitted: _acceptedJob,
-                            onRepairRequested: widget.service is AutomationAiService ? _repairJob : null,
-                          )
-                        else
-                          const SizedBox.shrink(),
-                        runComposer ?? const SizedBox.shrink(),
-                        AutomationSchedulesView(
-                          active: workspacePage == 3,
-                          scope: widget.scope,
-                          service: widget.service,
-                          onCreate: (item) async {
-                            await _select(item);
-                            final service = widget.service;
-                            if (current && project?.id == item.id && service is AutomationJobService) {
-                              await _run(service as AutomationJobService, scheduleOnly: true);
-                            }
-                          },
-                        ),
-                        if (executionJob != null && fullConsole && jobs != null)
-                          TickerMode(
-                            enabled: visiblePage == _executionPage,
-                            child: Padding(padding: const EdgeInsets.all(12), child: execution(fullPage: true)),
-                          )
-                        else
-                          const SizedBox.shrink(),
-                      ],
-                    ),
+                  navigation(
+                    'automation-workspace-projects',
+                    0,
+                    Icons.folder_open,
+                    l.automationLibrary,
+                    _phoneWorkspace && visiblePage == 0 && _showPhoneEditor ? _backToPhoneFiles : _showProjects,
                   ),
-                  if (executionJob != null && jobs != null && !fullConsole) ...[
-                    if (!consoleCollapsed)
-                      Semantics(
-                        label: l.automationExecutionResize,
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.resizeRow,
-                          child: GestureDetector(
-                            key: const ValueKey('automation-console-resize'),
-                            behavior: HitTestBehavior.opaque,
-                            onVerticalDragUpdate: (details) =>
-                                setState(() => consoleHeight = (panelHeight - details.delta.dy).clamp(120, maxHeight)),
-                            child: SizedBox(
-                              height: 8,
-                              child: Center(
-                                child: Container(
-                                  width: 36,
-                                  height: 3,
-                                  decoration: BoxDecoration(
-                                    color: Theme.of(context).colorScheme.outline,
-                                    borderRadius: BorderRadius.circular(2),
+                  if (jobs != null)
+                    navigation(
+                      'automation-workspace-jobs',
+                      1,
+                      Icons.history,
+                      l.automationJobs,
+                      () => setState(() => workspacePage = 1),
+                    ),
+                  navigation(
+                    'automation-workspace-schedules',
+                    3,
+                    Icons.schedule_outlined,
+                    l.automationSchedulesTitle,
+                    () => setState(() => workspacePage = 3),
+                  ),
+                  if (runComposer != null)
+                    navigation(
+                      'automation-workspace-run',
+                      2,
+                      Icons.play_arrow,
+                      l.automationRunSetup,
+                      () => setState(() => workspacePage = 2),
+                    ),
+                  if (executionJob != null && fullConsole && jobs != null)
+                    navigation(
+                      'automation-mobile-execution-open',
+                      _executionPage,
+                      Icons.terminal,
+                      l.automationExecutionOutput,
+                      () => setState(() => workspacePage = _executionPage),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: GlassSpacing.s8),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final maxHeight = math.max(120.0, math.min(420.0, box.maxHeight * .55));
+                final panelHeight = consoleCollapsed
+                    ? AutomationExecutionConsole.collapsedHeight
+                    : consoleHeight.clamp(120.0, maxHeight);
+                return Column(
+                  children: [
+                    Expanded(
+                      child: IndexedStack(
+                        index: visiblePage,
+                        children: [
+                          library.body,
+                          if (jobs != null)
+                            AutomationJobsDialog(
+                              key: const ValueKey('automation-history'),
+                              scope: widget.scope,
+                              service: jobs,
+                              embedded: true,
+                              active: workspacePage == 1,
+                              reviewEpoch: jobsReviewEpoch,
+                              onClose: _showProjects,
+                              onJobSelected: _openExecution,
+                              onJobSubmitted: _acceptedJob,
+                              onRepairRequested: widget.service is AutomationAiService ? _repairJob : null,
+                            )
+                          else
+                            const SizedBox.shrink(),
+                          runComposer ?? const SizedBox.shrink(),
+                          AutomationSchedulesView(
+                            active: workspacePage == 3,
+                            scope: widget.scope,
+                            service: widget.service,
+                            onCreate: (item) async {
+                              await _select(item);
+                              final service = widget.service;
+                              if (current && project?.id == item.id && service is AutomationJobService) {
+                                await _run(service as AutomationJobService, scheduleOnly: true);
+                              }
+                            },
+                          ),
+                          if (executionJob != null && fullConsole && jobs != null)
+                            TickerMode(
+                              enabled: visiblePage == _executionPage,
+                              child: Padding(padding: const EdgeInsets.all(12), child: execution(fullPage: true)),
+                            )
+                          else
+                            const SizedBox.shrink(),
+                        ],
+                      ),
+                    ),
+                    if (executionJob != null && jobs != null && !fullConsole) ...[
+                      if (!consoleCollapsed)
+                        Semantics(
+                          label: l.automationExecutionResize,
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.resizeRow,
+                            child: GestureDetector(
+                              key: const ValueKey('automation-console-resize'),
+                              behavior: HitTestBehavior.opaque,
+                              onVerticalDragUpdate: (details) => setState(
+                                () => consoleHeight = (panelHeight - details.delta.dy).clamp(120, maxHeight),
+                              ),
+                              child: SizedBox(
+                                height: 8,
+                                child: Center(
+                                  child: Container(
+                                    width: 36,
+                                    height: 3,
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context).colorScheme.outline,
+                                      borderRadius: BorderRadius.circular(2),
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
+                      SizedBox(
+                        key: const ValueKey('automation-execution-panel'),
+                        height: panelHeight,
+                        child: execution(fullPage: false),
                       ),
-                    SizedBox(
-                      key: const ValueKey('automation-execution-panel'),
-                      height: panelHeight,
-                      child: execution(fullPage: false),
-                    ),
+                    ],
                   ],
-                ],
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _buildProjects(BuildContext context) {
+  ({List<Widget> actions, Widget body}) _buildProjects(BuildContext context) {
     final l = context.l10n;
     final catalog = ref.watch(automationProjectsProvider);
     final runnerService = ref.watch(automationRunnerServiceProvider);
@@ -2348,202 +2365,196 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
         project?.id == menuProject?.id &&
         project?.revision == menuProject?.revision &&
         request == menuRequest;
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!editingOnPhone)
-            Wrap(
-              key: const ValueKey('automation-project-toolbar'),
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(l.automationTitle, style: Theme.of(context).textTheme.titleLarge),
-                if (ref.watch(automationJobServiceProvider) case final jobService?) ...[
-                  GlassButton.prominent(
-                    key: const ValueKey('automation-open-run'),
-                    label: l.automationRun,
-                    icon: Icons.play_arrow,
-                    size: _automationControlSize(context),
-                    onPressed: busy || project == null ? null : () => _run(jobService),
+    final actions = <Widget>[
+      if (!editingOnPhone)
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Wrap(
+            key: const ValueKey('automation-project-toolbar'),
+            spacing: GlassSpacing.s8,
+            runSpacing: GlassSpacing.s4,
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (ref.watch(automationJobServiceProvider) case final jobService?) ...[
+                GlassButton.prominent(
+                  key: const ValueKey('automation-open-run'),
+                  label: l.automationRun,
+                  icon: Icons.play_arrow,
+                  size: _automationControlSize(context),
+                  onPressed: busy || project == null ? null : () => _run(jobService),
+                ),
+              ],
+              _AutomationActionMenu(
+                triggerKey: const ValueKey('automation-project-actions'),
+                label: l.automationProjectMenu,
+                icon: Icons.expand_more,
+                enabled: !busy && catalog.asData?.value?.readOnly != true,
+                entries: [
+                  _automationMenuItem(
+                    key: const ValueKey('automation-new-project'),
+                    value: 'new',
+                    label: l.automationNewProject,
+                    icon: Icons.add,
                   ),
+                  _automationMenuItem(
+                    key: const ValueKey('automation-open-folder'),
+                    value: 'folder',
+                    label: l.automationOpenFolder,
+                    icon: Icons.folder_open,
+                  ),
+                  if (AppPlatform.isMobile)
+                    _automationMenuItem(
+                      key: const ValueKey('automation-import-playbook'),
+                      value: 'import-playbook',
+                      label: l.automationImportPlaybook,
+                      icon: Icons.file_open_outlined,
+                      enabled: projectMenuCurrent() && revision != null,
+                    ),
+                  if (portableAvailable)
+                    _automationMenuItem(
+                      key: const ValueKey('automation-portable-inspect-open'),
+                      value: 'portable-inspect',
+                      label: l.automationPortableInspectAction,
+                      icon: Icons.inventory_2_outlined,
+                    ),
+                  if (portableAvailable && widget.service is AutomationPortableImportReviewCapability)
+                    _automationMenuItem(
+                      key: const ValueKey('automation-portable-import-open'),
+                      value: 'portable-import',
+                      label: l.automationLibraryImportArchive,
+                      icon: Icons.create_new_folder_outlined,
+                    ),
+                  if (widget.service is AutomationGitService)
+                    _automationMenuItem(
+                      key: const ValueKey('automation-git-open'),
+                      value: 'git',
+                      label: l.automationGitImport,
+                      icon: Icons.download_outlined,
+                    ),
                 ],
+                onSelected: (value) {
+                  if (!current || busy || ref.read(automationProjectsProvider).value?.readOnly == true) return;
+                  if (value == 'new') _create();
+                  if (value == 'folder') _create(folder: true);
+                  if (value == 'import-playbook' && projectMenuCurrent()) unawaited(_importPlaybook());
+                  if (value == 'portable-inspect') _portablePackage(inspect: true);
+                  if (value == 'portable-import') _portablePackage(inspect: true, createProject: true);
+                  if (value == 'git' && widget.service is AutomationGitService) {
+                    _git(widget.service as AutomationGitService);
+                  }
+                },
+              ),
+              if (runnerService != null ||
+                  widget.service is AutomationInventoryService ||
+                  widget.service is AutomationDependencyService ||
+                  widget.service is AutomationSourceInventoryService)
                 _AutomationActionMenu(
-                  triggerKey: const ValueKey('automation-project-actions'),
-                  label: l.automationProjectMenu,
+                  triggerKey: const ValueKey('automation-settings-menu'),
+                  label: l.settingsTitle,
                   icon: Icons.expand_more,
-                  enabled: !busy && catalog.asData?.value?.readOnly != true,
                   entries: [
-                    _automationMenuItem(
-                      key: const ValueKey('automation-new-project'),
-                      value: 'new',
-                      label: l.automationNewProject,
-                      icon: Icons.add,
-                    ),
-                    _automationMenuItem(
-                      key: const ValueKey('automation-open-folder'),
-                      value: 'folder',
-                      label: l.automationOpenFolder,
-                      icon: Icons.folder_open,
-                    ),
-                    if (AppPlatform.isMobile)
+                    if (runnerService != null)
                       _automationMenuItem(
-                        key: const ValueKey('automation-import-playbook'),
-                        value: 'import-playbook',
-                        label: l.automationImportPlaybook,
-                        icon: Icons.file_open_outlined,
-                        enabled: projectMenuCurrent() && revision != null,
+                        key: const ValueKey('automation-runners-open'),
+                        value: 'runners',
+                        label: l.automationRunners,
+                        icon: Icons.settings_ethernet,
                       ),
-                    if (portableAvailable)
+                    if (widget.service is AutomationDependencyService)
                       _automationMenuItem(
-                        key: const ValueKey('automation-portable-inspect-open'),
-                        value: 'portable-inspect',
-                        label: l.automationPortableInspectAction,
-                        icon: Icons.inventory_2_outlined,
+                        key: const ValueKey('automation-dependencies-open'),
+                        value: 'dependencies',
+                        label: l.automationDependencyTitle,
+                        icon: Icons.extension_outlined,
+                        enabled: projectMenuCurrent(),
                       ),
-                    if (portableAvailable && widget.service is AutomationPortableImportReviewCapability)
+                    if (widget.service is AutomationProjectCredentialsService)
                       _automationMenuItem(
-                        key: const ValueKey('automation-portable-import-open'),
-                        value: 'portable-import',
-                        label: l.automationLibraryImportArchive,
-                        icon: Icons.create_new_folder_outlined,
+                        key: const ValueKey('automation-project-credentials-open'),
+                        value: 'credentials',
+                        label: l.automationDeploymentTitle,
+                        icon: Icons.key_outlined,
+                        enabled: projectMenuCurrent(),
                       ),
-                    if (widget.service is AutomationGitService)
+                    if (widget.service is AutomationProjectMetadataService)
                       _automationMenuItem(
-                        key: const ValueKey('automation-git-open'),
-                        value: 'git',
-                        label: l.automationGitImport,
-                        icon: Icons.download_outlined,
+                        key: const ValueKey('automation-project-metadata-open'),
+                        value: 'metadata',
+                        label: l.automationMetadataTitle,
+                        icon: Icons.sync_outlined,
+                        enabled: projectMenuCurrent(),
+                      ),
+                    if (widget.service is AutomationSourceInventoryService)
+                      _automationMenuItem(
+                        key: const ValueKey('automation-inventory-open'),
+                        value: 'inventory',
+                        label: l.automationInventorySources,
+                        icon: Icons.playlist_add_check,
+                        enabled: projectMenuCurrent(),
                       ),
                   ],
                   onSelected: (value) {
-                    if (!current || busy || ref.read(automationProjectsProvider).value?.readOnly == true) return;
-                    if (value == 'new') _create();
-                    if (value == 'folder') _create(folder: true);
-                    if (value == 'import-playbook' && projectMenuCurrent()) unawaited(_importPlaybook());
-                    if (value == 'portable-inspect') _portablePackage(inspect: true);
-                    if (value == 'portable-import') _portablePackage(inspect: true, createProject: true);
-                    if (value == 'git' && widget.service is AutomationGitService) {
-                      _git(widget.service as AutomationGitService);
+                    if (!current) return;
+                    if (value == 'runners' && runnerService != null) {
+                      _dialog<void>((_) => AutomationRunnersDialog(scope: widget.scope, service: runnerService));
+                    }
+                    if (!projectMenuCurrent()) return;
+                    if (value == 'dependencies' && widget.service is AutomationDependencyService) {
+                      _dependencies(widget.service as AutomationDependencyService);
+                    }
+                    if (value == 'credentials' && widget.service is AutomationProjectCredentialsService) {
+                      _credentials(widget.service as AutomationProjectCredentialsService);
+                    }
+                    if (value == 'metadata' && widget.service is AutomationProjectMetadataService) {
+                      _metadata(widget.service as AutomationProjectMetadataService);
+                    }
+                    if (value == 'inventory' && widget.service is AutomationSourceInventoryService) {
+                      _inventory(widget.service as AutomationSourceInventoryService);
                     }
                   },
                 ),
-                if (runnerService != null ||
-                    widget.service is AutomationInventoryService ||
-                    widget.service is AutomationDependencyService ||
-                    widget.service is AutomationSourceInventoryService)
-                  _AutomationActionMenu(
-                    triggerKey: const ValueKey('automation-settings-menu'),
-                    label: l.settingsTitle,
-                    icon: Icons.expand_more,
-                    entries: [
-                      if (runnerService != null)
-                        _automationMenuItem(
-                          key: const ValueKey('automation-runners-open'),
-                          value: 'runners',
-                          label: l.automationRunners,
-                          icon: Icons.settings_ethernet,
-                        ),
-                      if (widget.service is AutomationDependencyService)
-                        _automationMenuItem(
-                          key: const ValueKey('automation-dependencies-open'),
-                          value: 'dependencies',
-                          label: l.automationDependencyTitle,
-                          icon: Icons.extension_outlined,
-                          enabled: projectMenuCurrent(),
-                        ),
-                      if (widget.service is AutomationProjectCredentialsService)
-                        _automationMenuItem(
-                          key: const ValueKey('automation-project-credentials-open'),
-                          value: 'credentials',
-                          label: l.automationDeploymentTitle,
-                          icon: Icons.key_outlined,
-                          enabled: projectMenuCurrent(),
-                        ),
-                      if (widget.service is AutomationProjectMetadataService)
-                        _automationMenuItem(
-                          key: const ValueKey('automation-project-metadata-open'),
-                          value: 'metadata',
-                          label: l.automationMetadataTitle,
-                          icon: Icons.sync_outlined,
-                          enabled: projectMenuCurrent(),
-                        ),
-                      if (widget.service is AutomationSourceInventoryService)
-                        _automationMenuItem(
-                          key: const ValueKey('automation-inventory-open'),
-                          value: 'inventory',
-                          label: l.automationInventorySources,
-                          icon: Icons.playlist_add_check,
-                          enabled: projectMenuCurrent(),
-                        ),
-                    ],
-                    onSelected: (value) {
-                      if (!current) return;
-                      if (value == 'runners' && runnerService != null) {
-                        _dialog<void>((_) => AutomationRunnersDialog(scope: widget.scope, service: runnerService));
-                      }
-                      if (!projectMenuCurrent()) return;
-                      if (value == 'dependencies' && widget.service is AutomationDependencyService) {
-                        _dependencies(widget.service as AutomationDependencyService);
-                      }
-                      if (value == 'credentials' && widget.service is AutomationProjectCredentialsService) {
-                        _credentials(widget.service as AutomationProjectCredentialsService);
-                      }
-                      if (value == 'metadata' && widget.service is AutomationProjectMetadataService) {
-                        _metadata(widget.service as AutomationProjectMetadataService);
-                      }
-                      if (value == 'inventory' && widget.service is AutomationSourceInventoryService) {
-                        _inventory(widget.service as AutomationSourceInventoryService);
-                      }
-                    },
+              if (widget.service is AutomationProjectVersionService)
+                GlassButton(
+                  key: const ValueKey('automation-library-versions'),
+                  label: l.automationVersionsTitle,
+                  icon: Icons.history,
+                  size: _automationControlSize(context),
+                  onPressed: projectMenuCurrent() && revision != null
+                      ? () => _versions(widget.service as AutomationProjectVersionService)
+                      : null,
+                ),
+              if (portableAvailable) ...[
+                GlassButton(
+                  key: const ValueKey('automation-library-export-version'),
+                  label: l.automationLibraryExportVersion,
+                  icon: Icons.ios_share_outlined,
+                  size: _automationControlSize(context),
+                  onPressed: projectMenuCurrent() && project?.revision != null
+                      ? () => _portablePackage(inspect: false)
+                      : null,
+                ),
+                if (widget.service is AutomationPortableImportReviewCapability)
+                  GlassButton(
+                    key: const ValueKey('automation-library-import-archive'),
+                    label: l.automationLibraryImportArchive,
+                    tooltip: l.automationLibraryExchangeHint,
+                    icon: Icons.unarchive_outlined,
+                    size: _automationControlSize(context),
+                    onPressed: busy || catalog.asData?.value?.readOnly == true
+                        ? null
+                        : () => _portablePackage(inspect: true, createProject: true),
                   ),
               ],
-            ),
-          if (!editingOnPhone && (widget.service is AutomationProjectVersionService || portableAvailable))
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (widget.service is AutomationProjectVersionService)
-                    GlassButton(
-                      key: const ValueKey('automation-library-versions'),
-                      label: l.automationVersionsTitle,
-                      icon: Icons.history,
-                      size: _automationControlSize(context),
-                      onPressed: projectMenuCurrent() && revision != null
-                          ? () => _versions(widget.service as AutomationProjectVersionService)
-                          : null,
-                    ),
-                  if (portableAvailable) ...[
-                    GlassButton(
-                      key: const ValueKey('automation-library-export-version'),
-                      label: l.automationLibraryExportVersion,
-                      icon: Icons.ios_share_outlined,
-                      size: _automationControlSize(context),
-                      onPressed: projectMenuCurrent() && project?.revision != null
-                          ? () => _portablePackage(inspect: false)
-                          : null,
-                    ),
-                    if (widget.service is AutomationPortableImportReviewCapability)
-                      GlassButton(
-                        key: const ValueKey('automation-library-import-archive'),
-                        label: l.automationLibraryImportArchive,
-                        tooltip: l.automationLibraryExchangeHint,
-                        icon: Icons.unarchive_outlined,
-                        size: _automationControlSize(context),
-                        onPressed: busy || catalog.asData?.value?.readOnly == true
-                            ? null
-                            : () => _portablePackage(inspect: true, createProject: true),
-                      ),
-                  ],
-                ],
-              ),
-            ),
+            ],
+          ),
+        ),
+    ];
+    return (
+      actions: actions,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           if (project?.gitSource case final Map<String, dynamic> source when !editingOnPhone)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,

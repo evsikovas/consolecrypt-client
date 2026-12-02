@@ -25828,6 +25828,8 @@
   "remoteFilesLocal": "Could not read or write the local file.",
   "remoteFilesMissing": "File or location no longer exists.",
   "remoteFilesLarge": "Single-file S3 uploads support up to 5 GiB.",
+  "remoteFilesSessionLimit": "Too many active storage connections or requests. Close a storage tab or wait for a file operation to finish.",
+  "@remoteFilesSessionLimit": {"description":"Shown when the storage service reaches its simultaneous connection or request limit"},
   "remoteFilesPreviewLimit": "Preview supports UTF-8 text up to 64 KiB. Download this file to open it.",
   "remoteFilesNotEmpty": "Only empty folders can be deleted.",
   "remoteFilesExists": "An item with this name already exists.",

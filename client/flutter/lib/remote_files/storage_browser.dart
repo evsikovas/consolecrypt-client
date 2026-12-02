@@ -5,26 +5,28 @@ enum _Action { open, preview, download, copy, delete }
 class _Browser extends ConsumerStatefulWidget {
   const _Browser({
     required super.key,
-    required this.name,
+    required this.active,
     required this.nfs,
     required this.session,
     required this.api,
     required this.firstPage,
-    required this.onClose,
+    required this.sessionBar,
   });
-  final String name, session;
-  final bool nfs;
+  final String session;
+  final bool active, nfs;
   final RemoteFileBridge api;
   final _Json firstPage;
-  final VoidCallback onClose;
+  final Widget sessionBar;
   @override
   ConsumerState<_Browser> createState() => _BrowserState();
 }
 
 class _BrowserState extends ConsumerState<_Browser> {
-  String path = '', filter = '';
+  String path = '';
+  final search = TextEditingController();
   String? next, activity;
-  bool busy = false, hover = false;
+  Route<dynamic>? _dialogRoute;
+  bool busy = false, hover = false, _tickerEnabled = false;
   List<_Json> entries = [];
   String _join(String name) => path.isEmpty ? name : '$path/$name';
   Future<dynamic> _request(_Json request) => widget.api.execute(widget.session, request);
@@ -52,7 +54,7 @@ class _BrowserState extends ConsumerState<_Browser> {
     final data = await _request({'op': 'list', 'path': target, 'cursor': ?cursor}) as _Json;
     if (mounted) {
       setState(() {
-        if (path != target) filter = '';
+        if (path != target) search.clear();
         path = target;
         _apply(data, append: cursor != null);
       });
@@ -60,11 +62,11 @@ class _BrowserState extends ConsumerState<_Browser> {
   }
 
   void _notice(String text) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    if (_foreground) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _run(Future<void> Function() task) async {
-    if (busy) return;
+    if (busy || !_foreground) return;
     setState(() {
       busy = true;
       hover = false;
@@ -83,10 +85,34 @@ class _BrowserState extends ConsumerState<_Browser> {
     }
   }
 
+  Future<T?> _dialog<T>(WidgetBuilder builder) async {
+    if (!_foreground) return null;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<T>(
+      context: context,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      builder: builder,
+    );
+    _dialogRoute = route;
+    try {
+      return await navigator.push(route);
+    } finally {
+      if (identical(_dialogRoute, route)) _dialogRoute = null;
+    }
+  }
+
+  void _dismissDialog() {
+    final route = _dialogRoute;
+    if (route == null) return;
+    _dialogRoute = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+
   Future<bool> _confirm(String title, String message, String action) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
+      await _dialog<bool>(
+        (ctx) => AlertDialog(
           title: Text(title),
           content: Text(message),
           actions: [
@@ -98,13 +124,13 @@ class _BrowserState extends ConsumerState<_Browser> {
       false;
 
   Future<void> _transfer(_Json req, String label) async {
+    final l = context.l10n;
     try {
       await _request(req);
     } on BridgeError catch (e) {
       if (e.details['rule'] != 'exists') rethrow;
-      if (!mounted) return;
-      final l = context.l10n;
-      if (await _confirm(l.wslcReplaceFile, label, l.dbReplace) && mounted) {
+      if (!_foreground) return;
+      if (await _confirm(l.wslcReplaceFile, label, l.dbReplace) && _foreground) {
         await _request({...req, 'replace': true});
       }
     }
@@ -137,10 +163,10 @@ class _BrowserState extends ConsumerState<_Browser> {
     final local = await dialogs.chooseSaveFile(suggestedName: _suggestedName(name));
     if (local == null) return;
     try {
-      if (!mounted) return;
+      if (!_foreground) return;
       // The desktop save chooser confirms replacement; mobile uses private staging.
       await _request({'op': 'download', 'path': key, 'local': local, 'replace': true});
-      if (mounted) await dialogs.finishSaveFile(local);
+      if (_foreground) await dialogs.finishSaveFile(local);
     } finally {
       if (Platform.isAndroid || Platform.isIOS) {
         final file = File(local), folder = File(local).parent;
@@ -156,9 +182,8 @@ class _BrowserState extends ConsumerState<_Browser> {
   Future<void> _newFolder() async {
     var name = '';
     final l = context.l10n;
-    final value = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
+    final value = await _dialog<String>(
+      (ctx) => AlertDialog(
         title: Text(l.sftpNewFolder),
         content: TextField(
           autofocus: true,
@@ -172,7 +197,7 @@ class _BrowserState extends ConsumerState<_Browser> {
         ],
       ),
     );
-    if (value == null || !mounted) return;
+    if (value == null || !_foreground) return;
     if (value.trim().isEmpty || value == '.' || value == '..' || value.contains(RegExp(r'[/\\\x00-\x1f]'))) {
       _notice(l.sftpNameInvalid);
       return;
@@ -193,10 +218,9 @@ class _BrowserState extends ConsumerState<_Browser> {
         await _download(key, name);
       case _Action.preview:
         final text = await _request({'op': 'preview', 'path': key}) as String;
-        if (!mounted) return;
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
+        if (!_foreground) return;
+        await _dialog<void>(
+          (ctx) => AlertDialog(
             title: Text(name),
             content: SizedBox(
               width: 640,
@@ -213,7 +237,7 @@ class _BrowserState extends ConsumerState<_Browser> {
               folder ? l.remoteFilesNotEmpty : l.sftpDeleteFileMessage,
               l.commonDelete,
             ) ||
-            !mounted) {
+            !_foreground) {
           return;
         }
         await _request({'op': 'delete', 'path': key, 'directory': folder});
@@ -356,102 +380,150 @@ class _BrowserState extends ConsumerState<_Browser> {
     );
   }
 
+  bool get _foreground => mounted && widget.active && _tickerEnabled;
+  bool get _acceptsDrop => !busy && _foreground;
+
   @override
-  Widget build(BuildContext context) {
-    final l = context.l10n, rows = entries.where((r) => (r['name'] as String).toLowerCase().contains(filter)).toList();
-    final tokens = GlassTokens.of(context);
-    final icons = ref.watch(localSettingsProvider).value?.storageFilesView == CollectionView.cards;
-    Widget button(IconData icon, String label, VoidCallback? onTap) => GlassIconButton(
-      icon: icon,
-      tooltip: label,
-      size: 30,
-      iconSize: 17,
-      style: GlassIconButtonStyle.plain,
-      onPressed: busy ? null : onTap,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  void didUpdateWidget(_Browser oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.active) {
+      hover = false;
+      _dismissDialog();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    if (!_tickerEnabled) {
+      hover = false;
+      _dismissDialog();
+    }
+  }
+
+  @override
+  void dispose() {
+    _dismissDialog();
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggleView(bool icons) async {
+    final settings = ref.read(settingsServiceProvider);
+    try {
+      await settings.updateLocal(
+        settings.currentLocal.copyWith(storageFilesView: icons ? CollectionView.list : CollectionView.cards),
+      );
+    } catch (_) {
+      if (mounted) _notice(context.l10n.remoteFilesFailed);
+    }
+  }
+
+  Widget _header(bool icons) {
+    final l = context.l10n, tokens = GlassTokens.of(context);
+    Widget button(IconData icon, String label, VoidCallback? onTap) =>
+        GlassIconButton(icon: icon, tooltip: label, style: GlassIconButtonStyle.plain, onPressed: busy ? null : onTap);
+    final actions = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 4,
+      runSpacing: 4,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
-          child: Row(
-            children: [
-              button(Icons.arrow_back_rounded, l.commonBack, widget.onClose),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  widget.name,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-            ],
-          ),
+        button(
+          Icons.upload_file,
+          l.remoteFilesUpload,
+          () => _run(() async {
+            final files = await fs.openFiles();
+            if (files.isNotEmpty && _foreground) await _upload(files.map((f) => f.path).toList());
+          }),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            children: [
-              button(
-                Icons.arrow_upward,
-                l.remoteFilesParent,
-                path.isEmpty
-                    ? null
-                    : () => _run(() => _read(path.split('/').take(path.split('/').length - 1).join('/'))),
-              ),
-              Expanded(
-                child: Tooltip(
-                  message: '/$path',
-                  child: Text('/$path', maxLines: 1, overflow: TextOverflow.ellipsis),
-                ),
-              ),
-              button(
-                Icons.upload_file,
-                l.remoteFilesUpload,
-                () => _run(() async {
-                  final files = await fs.openFiles();
-                  if (files.isNotEmpty && mounted) await _upload(files.map((f) => f.path).toList());
-                }),
-              ),
-              button(Icons.create_new_folder_outlined, l.sftpNewFolder, () => _run(_newFolder)),
-              button(Icons.refresh, l.sftpRefresh, () => _run(() => _read(path))),
-              ViewModeToggle(
-                key: const ValueKey('storage-files-view'),
-                detailedLabel: l.remoteFilesIcons,
-                compactLabel: l.inventoryList,
-                compact: !icons,
-                onPressed: () async {
-                  final settings = ref.read(settingsServiceProvider);
-                  try {
-                    await settings.updateLocal(
-                      settings.currentLocal.copyWith(
-                        storageFilesView: icons ? CollectionView.list : CollectionView.cards,
-                      ),
-                    );
-                  } catch (_) {
-                    if (mounted) _notice(l.remoteFilesFailed);
-                  }
-                },
-              ),
-            ],
-          ),
+        button(Icons.create_new_folder_outlined, l.sftpNewFolder, () => _run(_newFolder)),
+        button(Icons.refresh, l.sftpRefresh, () => _run(() => _read(path))),
+        ViewModeToggle(
+          key: const ValueKey('storage-files-view'),
+          detailedLabel: l.remoteFilesIcons,
+          compactLabel: l.inventoryList,
+          compact: !icons,
+          onPressed: () => _toggleView(icons),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 320),
-              child: GlassField(
-                key: ValueKey(path),
-                placeholder: l.commonSearch,
-                search: true,
-                leadingIcon: Icons.search,
-                onChanged: (v) => setState(() => filter = v.toLowerCase()),
-              ),
+      ],
+    );
+    final location = Row(
+      children: [
+        button(
+          Icons.arrow_upward,
+          l.remoteFilesParent,
+          path.isEmpty ? null : () => _run(() => _read(p.posix.dirname('/$path').substring(1))),
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Tooltip(
+            message: '/$path',
+            child: Text(
+              '/$path',
+              key: const ValueKey('storage-browser-path'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tokens.typography.mono,
             ),
           ),
         ),
+      ],
+    );
+    final filterField = GlassField(
+      key: const ValueKey('storage-browser-search'),
+      controller: search,
+      placeholder: l.commonSearch,
+      search: true,
+      leadingIcon: Icons.search,
+      onChanged: (_) => setState(() {}),
+    );
+    return ContentSurface(
+      key: const ValueKey('storage-browser-header'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final narrow = box.maxWidth < 600;
+          final stackActions = box.maxWidth < 280;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 4,
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  Expanded(child: widget.sessionBar),
+                  if (!narrow) actions,
+                ],
+              ),
+              Row(
+                spacing: 8,
+                children: [
+                  Expanded(child: location),
+                  if (narrow && !stackActions) actions,
+                  if (!narrow) SizedBox(width: 248, child: filterField),
+                  if (stackActions) Expanded(child: filterField),
+                ],
+              ),
+              if (stackActions) actions else if (narrow) filterField,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n, filter = search.text.toLowerCase();
+    final rows = entries.where((r) => (r['name'] as String).toLowerCase().contains(filter)).toList();
+    final tokens = GlassTokens.of(context);
+    final icons = ref.watch(localSettingsProvider).value?.storageFilesView == CollectionView.cards;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 6), child: _header(icons)),
         if (busy) const LinearProgressIndicator(),
         if (activity != null)
           Padding(
@@ -462,14 +534,18 @@ class _BrowserState extends ConsumerState<_Browser> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
             child: OsFileDropTarget(
-              enabled: !busy,
+              key: ValueKey('storage-drop-${widget.session}'),
+              enabled: _acceptsDrop,
               onHover: (_) {
-                if (!hover) setState(() => hover = true);
+                if (_acceptsDrop && !hover) setState(() => hover = true);
               },
               onExit: () {
-                if (hover) setState(() => hover = false);
+                if (mounted && hover) setState(() => hover = false);
               },
-              onDrop: (paths, _) => _run(() => _upload(paths)),
+              onDrop: (paths, _) {
+                // A native drop can finish reading file URLs after a tab switch.
+                if (_acceptsDrop) _run(() => _upload(paths));
+              },
               child: ContentSurface(
                 key: const ValueKey('storage-file-panel'),
                 kind: ContentSurfaceKind.solid,
@@ -484,7 +560,7 @@ class _BrowserState extends ConsumerState<_Browser> {
                           ? Center(child: Text(filter.isEmpty ? l.sftpEmptyFolder : l.queuesEmpty))
                           : icons
                           ? GridView.builder(
-                              key: PageStorageKey(('storage-grid', path)),
+                              key: PageStorageKey(('storage-grid', widget.session, path)),
                               padding: const EdgeInsets.all(2),
                               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                                 maxCrossAxisExtent: 120,
@@ -496,7 +572,7 @@ class _BrowserState extends ConsumerState<_Browser> {
                               itemBuilder: (_, i) => _tile(rows[i], icons: true),
                             )
                           : ListView.separated(
-                              key: PageStorageKey(('storage-list', path)),
+                              key: PageStorageKey(('storage-list', widget.session, path)),
                               padding: EdgeInsets.zero,
                               separatorBuilder: (_, _) => Divider(
                                 height: 3,

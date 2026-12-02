@@ -6143,6 +6143,7 @@
   "remoteFilesLocal": "无法读取或写入本地文件。",
   "remoteFilesMissing": "文件或位置已不存在。",
   "remoteFilesLarge": "单次上传到 S3 的文件最大为 5 GiB。",
+  "remoteFilesSessionLimit": "存储连接或请求过多。请关闭一个存储标签页，或等待文件操作完成。",
   "remoteFilesPreviewLimit": "预览支持最大 64 KiB 的 UTF-8 文本。请下载文件后打开。",
   "remoteFilesNotEmpty": "只能删除空文件夹。",
   "remoteFilesExists": "已存在同名项目。",

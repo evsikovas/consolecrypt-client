@@ -21238,6 +21238,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get remoteFilesLarge => 'В S3 можно загрузить файл размером до 5 ГиБ.';
 
   @override
+  String get remoteFilesSessionLimit =>
+      'Достигнут лимит подключений или запросов. Закройте вкладку хранилища или дождитесь завершения операции с файлами.';
+
+  @override
   String get remoteFilesPreviewLimit =>
       'Предпросмотр доступен для текста UTF-8 до 64 КиБ. Скачайте файл, чтобы открыть его.';
 

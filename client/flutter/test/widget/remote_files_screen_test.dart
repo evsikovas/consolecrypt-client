@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -20,6 +21,9 @@ import '../helpers/test_app.dart';
 class _Storage extends RemoteFileBridge {
   String? kind;
   final calls = <String>[];
+  final opened = <String>[];
+  final closed = <String>[];
+  Completer<void>? pendingUpload;
   Uint8List? lastInput;
   String? usedId;
   @override
@@ -38,7 +42,9 @@ class _Storage extends RemoteFileBridge {
     if (secret.isNotEmpty) expect(utf8.decode(secret), 'fixture');
     lastInput = secret;
     kind = location['kind'] as String;
-    return 'session';
+    final id = 'session${opened.length + 1}';
+    opened.add(id);
+    return id;
   }
 
   @override
@@ -57,6 +63,7 @@ class _Storage extends RemoteFileBridge {
     }
     if (request['op'] == 'preview') return 'example';
     if (request['op'] == 'upload') {
+      if (pendingUpload case final pending?) await pending.future;
       if (request['replace'] == true) {
         calls.add('confirmed overwrite');
         return null;
@@ -68,11 +75,94 @@ class _Storage extends RemoteFileBridge {
 
   @override
   Future<void> disconnect(String session) async {
+    closed.add(session);
     calls.add('disconnect');
   }
 }
 
 void main() {
+  for (final width in [390.0, 1440.0]) {
+    testWidgets('storage tabs retain their folder and search independently at $width', (tester) async {
+      final backend = testBackend(seed: false);
+      addTearDown(backend.dispose);
+      await backend.debugCreateUnlockedLocalProfile();
+      final scope = '${backend.profiles.currentProfiles.activeId!.value}/${backend.vault.currentStatus.vaultId!.value}';
+      for (final name in ['Archive', 'Projects']) {
+        await backend.inventory.saveStorageCredential(
+          scope: scope,
+          name: name,
+          storage: {'kind': 'nfs', 'host': 'nas', 'export': '/$name', 'uid': 1000, 'gid': 1000},
+        );
+      }
+      final api = _Storage();
+      await pumpApp(
+        tester,
+        backend,
+        size: Size(width, 844),
+        overrides: [remoteFileBridgeProvider.overrideWithValue(api)],
+      );
+      final router = ProviderScope.containerOf(tester.element(find.byType(ConsoleCryptApp))).read(routerProvider);
+      router.go(AppRoutes.remoteFiles);
+      await settle(tester);
+      await tapKey(tester, 'storage-row-Archive');
+      await tester.tap(find.text('reports'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'notes');
+      await settle(tester);
+      final previousDrop = tester.widget<OsFileDropTarget>(find.byType(OsFileDropTarget).last);
+      await tester.tap(find.byTooltip('New tab'));
+      await settle(tester);
+      await tapKey(tester, 'storage-row-Projects');
+      expect(find.text('reports'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+      final header = tester.getRect(find.byKey(const ValueKey('storage-browser-header')));
+      final tabStrip = tester.getRect(find.byType(GlassTabStrip));
+      expect(tabStrip.intersect(header), tabStrip);
+      for (final key in ['storage-browser-path', 'storage-browser-search', 'storage-files-view']) {
+        final item = tester.getRect(find.byKey(ValueKey(key)));
+        expect(item.intersect(header), item, reason: '$key must fit inside the storage header at $width');
+      }
+      expect(tester.getRect(find.byKey(const ValueKey('storage-file-panel'))).top, greaterThan(header.bottom));
+      previousDrop.onDrop(['/local/ignored.txt'], Offset.zero);
+      await settle(tester);
+      expect(api.calls.any((call) => call.startsWith('upload ')), isFalse);
+      await tapKey(tester, 'storage-tab-session1');
+      expect(find.text('notes.txt'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'notes');
+      api.pendingUpload = Completer<void>();
+      previousDrop.onDrop(['/local/collision.txt'], Offset.zero);
+      await settle(tester);
+      expect(api.calls, contains('upload reports/collision.txt'));
+      await tapKey(tester, 'storage-tab-session2');
+      api.pendingUpload!.complete();
+      await settle(tester);
+      expect(find.text('Replace'), findsNothing);
+      expect(api.calls, isNot(contains('confirmed overwrite')));
+      await tapKey(tester, 'storage-tab-session1');
+      await tester.tap(find.byTooltip('Back').last);
+      await settle(tester);
+      expect(api.closed, isEmpty);
+      await tapKey(tester, 'storage-row-Archive');
+      expect(api.opened, ['session1', 'session2']);
+      expect(find.text('notes.txt'), findsOneWidget);
+      router.go(AppRoutes.monitoring);
+      await settle(tester);
+      router.go(AppRoutes.remoteFiles);
+      await settle(tester);
+      expect(find.text('notes.txt'), findsOneWidget);
+      final tab = find.byKey(const ValueKey('storage-tab-session1'));
+      await tester.tap(find.descendant(of: tab, matching: find.byIcon(Icons.close_rounded)));
+      await settle(tester);
+      expect(api.closed, ['session1']);
+      expect(find.text('reports'), findsOneWidget);
+      expect(api.calls.where((call) => call == 'list '), hasLength(2));
+      await backend.vault.lock();
+      await settle(tester);
+      expect(api.closed, ['session1', 'session2']);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('S3 keeps its vault key on rename, replaces it on retarget, and forgets the credential on confirmation', (
     tester,
   ) async {
@@ -264,7 +354,8 @@ void main() {
         await settle(tester);
         expect(api.calls, containsAllInOrder(['upload reports/notes.txt', 'confirmed overwrite']));
       }
-      await tester.tap(find.byTooltip('Back').last);
+      final tab = find.byKey(const ValueKey('storage-tab-session1'));
+      await tester.tap(find.descendant(of: tab, matching: find.byIcon(Icons.close_rounded)));
       await settle(tester);
       expect(api.calls, containsAllInOrder(['list ', 'list reports', 'preview reports/notes.txt', 'disconnect']));
       await tapKey(tester, 'storage-row-Project files');

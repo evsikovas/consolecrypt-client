@@ -50,6 +50,7 @@ String _error(AppLocalizations l, Object error, {bool nfs = false}) {
     'local' => l.remoteFilesLocal,
     'missing' => l.remoteFilesMissing,
     'preview' => l.remoteFilesPreviewLimit,
+    'limit' => l.remoteFilesSessionLimit,
     'large' => l.remoteFilesLarge,
     'not_empty' => l.remoteFilesNotEmpty,
     _ => l.remoteFilesFailed,
@@ -77,10 +78,13 @@ class _Workspace extends ConsumerStatefulWidget {
   ConsumerState<_Workspace> createState() => _WorkspaceState();
 }
 
+typedef _StorageTab = ({String session, Credential row, _Json firstPage});
+
 class _WorkspaceState extends ConsumerState<_Workspace> {
   late final api = ref.read(remoteFileBridgeProvider);
-  String? session;
-  String name = '', filter = '', kind = '';
+  final tabs = <_StorageTab>[];
+  String? selected;
+  String filter = '';
   String? opening;
   ModalRoute<dynamic>? ownedDialog;
   Future<T?> dialog<T>(WidgetBuilder builder) async {
@@ -98,7 +102,20 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
     }
   }
 
-  _Json firstPage = {};
+  _StorageTab? _tabFor(Credential row) =>
+      tabs.where((tab) => tab.row.id == row.id && mapEquals(tab.row.storage, row.storage)).firstOrNull;
+
+  void _select(String? id) => setState(() => selected = id);
+
+  void _close(String id) {
+    final index = tabs.indexWhere((tab) => tab.session == id);
+    if (index < 0) return;
+    setState(() {
+      tabs.removeAt(index);
+      if (selected == id) selected = tabs.isEmpty ? null : tabs[index.clamp(0, tabs.length - 1)].session;
+    });
+    unawaited(_drop(id));
+  }
 
   bool _isCurrent(Credential original) {
     final activeProfile = ref.read(activeProfileProvider)?.id.value;
@@ -151,6 +168,10 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
 
   Future<void> _connect(Credential row) async {
     if (opening != null) return;
+    if (_tabFor(row) case final tab?) {
+      _select(tab.session);
+      return;
+    }
     setState(() => opening = row.id.value);
     Uint8List? secret;
     try {
@@ -166,7 +187,7 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
       if (!mounted) return;
       if (!_isCurrent(row)) throw StateError('Storage profile changed');
       await _open(row, secret);
-      if (mounted && remember && session != null) {
+      if (mounted && remember && _tabFor(row) != null) {
         if (!_isCurrent(row)) throw StateError('Storage profile changed');
         final password = SecretText.fromBytes(secret);
         try {
@@ -205,19 +226,20 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
       'credential_id': row.id.value,
       'connection': row.storage!,
     }, secret);
+    var attached = false;
     try {
       if (!mounted) return;
       final page = await api.execute(id, {'op': 'list', 'path': ''}) as _Json;
       if (!mounted) return;
+      if (!_isCurrent(row)) throw StateError('Storage profile changed');
 
       setState(() {
-        session = id;
-        firstPage = page;
-        name = row.name;
-        kind = row.storage!['kind'] as String;
+        tabs.add((session: id, row: row, firstPage: page));
+        selected ??= id;
+        attached = true;
       });
     } finally {
-      if (session != id) await _drop(id);
+      if (!attached) await _drop(id);
     }
   }
 
@@ -229,29 +251,93 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
         if (route.isActive) route.navigator?.removeRoute(route);
       });
     }
-    if (session case final String id) unawaited(_drop(id));
+    for (final tab in tabs) {
+      unawaited(_drop(tab.session));
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (session case final String id) {
-      return _Browser(
-        key: ValueKey(id),
-        name: name,
-        nfs: kind == 'nfs',
-        session: id,
-        api: api,
-        firstPage: firstPage,
-        onClose: () {
-          setState(() {
-            session = null;
-            firstPage = {};
-          });
-          unawaited(_drop(id));
-        },
-      );
-    }
+    ref.listen(credentialsProvider, (_, next) {
+      final credentials = next.asData?.value;
+      if (credentials == null) return;
+      for (final tab in tabs.toList()) {
+        final current = credentials.where((c) => c.id == tab.row.id).firstOrNull;
+        if (current == null || !mapEquals(current.storage, tab.row.storage)) {
+          _close(tab.session);
+        } else if (current.name != tab.row.name) {
+          setState(() => tabs[tabs.indexOf(tab)] = (session: tab.session, row: current, firstPage: tab.firstPage));
+        }
+      }
+    });
+    final picker = _picker();
+    final active = selected == null ? null : tabs.indexWhere((tab) => tab.session == selected);
+    final sessionBar = Row(
+      children: [
+        if (selected != null) ...[
+          GlassIconButton(
+            icon: Icons.arrow_back_rounded,
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            style: GlassIconButtonStyle.plain,
+            onPressed: () => _select(null),
+          ),
+          const SizedBox(width: GlassSpacing.s8),
+        ],
+        Expanded(
+          child: GlassTabStrip(
+            tabs: [
+              for (final tab in tabs)
+                GlassTab(
+                  key: ValueKey('storage-tab-${tab.session}'),
+                  title: tab.row.name,
+                  state: GlassTabState.connected,
+                  tooltip: storageLocation(tab.row.storage!),
+                ),
+            ],
+            activeIndex: active,
+            onSelect: (index) => _select(tabs[index].session),
+            onClose: (index) => _close(tabs[index].session),
+            onAdd: selected == null ? null : () => _select(null),
+          ),
+        ),
+      ],
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Visibility(
+          visible: selected == null,
+          maintainState: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (tabs.isNotEmpty && selected == null)
+                Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: sessionBar),
+              Expanded(child: picker),
+            ],
+          ),
+        ),
+        for (final tab in tabs)
+          Visibility(
+            key: ValueKey(tab.session),
+            visible: selected == tab.session,
+            maintainState: true,
+            child: _Browser(
+              key: ValueKey(tab.session),
+              nfs: tab.row.storage!['kind'] == 'nfs',
+              session: tab.session,
+              api: api,
+              firstPage: tab.firstPage,
+              active: selected == tab.session,
+              sessionBar: selected == tab.session ? sessionBar : const SizedBox.shrink(),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _picker() {
     final l = context.l10n;
     final migration = ref.watch(storageMigrationProvider);
     final picker = ref
@@ -287,6 +373,7 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
                         ? Icons.folder_shared_outlined
                         : Icons.cloud_outlined,
                     compact: compact,
+                    open: _tabFor(row) != null,
                     busy: opening == row.id.value,
                     onOpen: opening == null ? () => _connect(row) : null,
                     menu: SavedConnectionMenu(

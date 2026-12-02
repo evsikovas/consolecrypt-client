@@ -20068,6 +20068,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteFilesLarge => '单次上传到 S3 的文件最大为 5 GiB。';
 
   @override
+  String get remoteFilesSessionLimit => '存储连接或请求过多。请关闭一个存储标签页，或等待文件操作完成。';
+
+  @override
   String get remoteFilesPreviewLimit => '预览支持最大 64 KiB 的 UTF-8 文本。请下载文件后打开。';
 
   @override
