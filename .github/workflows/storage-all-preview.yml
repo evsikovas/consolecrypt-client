@@ -24,14 +24,25 @@ jobs:
         run: |
           set -euo pipefail
           git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
-          df -h .
-          caffeinate -i bash client/scripts/build-macos.sh
+          if [[ "${{ contains(github.event.head_commit.message, '[mac-verify]') }}" != true || ! -f dist/macos/ConsoleCrypt.dmg || "$(cat dist/macos/ConsoleCrypt.version 2>/dev/null)" != "1.3.1+$CC_BUILD_NUMBER" ]]; then
+            caffeinate -i bash client/scripts/build-macos.sh
+          fi
           cd dist/macos
           test "$(cat ConsoleCrypt.version)" = "1.3.1+$CC_BUILD_NUMBER"
+          shasum -a 256 -c ConsoleCrypt.dmg.sha256
           hdiutil verify ConsoleCrypt.dmg
-          codesign --verify --deep --strict ConsoleCrypt.app
-          lipo -verify_arch arm64 x86_64 ConsoleCrypt.app/Contents/MacOS/ConsoleCrypt
-          lipo -verify_arch arm64 x86_64 ConsoleCrypt.app/Contents/Frameworks/cc_bridge.framework/Versions/A/cc_bridge
+          mount_dir="$(mktemp -d "$RUNNER_TEMP/preview-dmg.XXXXXX")"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" ConsoleCrypt.dmg
+          trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
+          app="$mount_dir/ConsoleCrypt.app/Contents"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = 1.3.1
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = "$CC_BUILD_NUMBER"
+          codesign --verify --deep --strict "$mount_dir/ConsoleCrypt.app"
+          for binary in "$app/MacOS/ConsoleCrypt" "$app/Frameworks/cc_bridge.framework/Versions/A/cc_bridge" "$app/Helpers/consolecrypt-cli"; do
+            archs=" $(lipo -archs "$binary") "
+            echo "$binary:$archs"
+            [[ "$archs" == *' arm64 '* && "$archs" == *' x86_64 '* ]]
+          done
           cp ConsoleCrypt.dmg "ConsoleCrypt-1.3.1+$CC_BUILD_NUMBER-macos-universal.dmg"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -42,6 +53,7 @@ jobs:
           path: dist/macos/ConsoleCrypt-1.3.1+96021-macos-universal.dmg
 
   windows:
+    if: "!contains(github.event.head_commit.message, '[mac-verify]')"
     runs-on: windows-2025
     timeout-minutes: 240
     defaults:
@@ -73,6 +85,7 @@ jobs:
             dist/windows/ConsoleCrypt.version
 
   linux:
+    if: "!contains(github.event.head_commit.message, '[mac-verify]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
@@ -104,6 +117,7 @@ jobs:
             dist/linux/*.rpm
 
   android:
+    if: "!contains(github.event.head_commit.message, '[mac-verify]')"
     runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
     timeout-minutes: 180
     env:
@@ -133,6 +147,7 @@ jobs:
           path: dist/android/ConsoleCrypt-1.3.1+96024-android-arm64.apk
 
   ios:
+    if: "!contains(github.event.head_commit.message, '[mac-verify]')"
     runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
     timeout-minutes: 180
     env:
