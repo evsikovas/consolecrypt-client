@@ -52,25 +52,22 @@ List<Widget> _navigationTree(
         ),
         if (!entry.key.collapsed)
           for (final item in entry.value)
-            Padding(
-              key: ValueKey('navigation-child-${item.id}'),
-              padding: EdgeInsetsDirectional.only(
-                start: compact
-                    ? 0
-                    : mobile
-                    ? GlassSpacing.s12
-                    : GlassSpacing.s24,
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: BorderDirectional(start: BorderSide(color: tokens.surfaces.separator)),
+            if (mobile || compact)
+              Padding(
+                key: ValueKey('navigation-child-${item.id}'),
+                padding: EdgeInsetsDirectional.only(start: mobile ? GlassSpacing.s12 : 0),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: BorderDirectional(start: BorderSide(color: tokens.surfaces.separator)),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(start: mobile ? GlassSpacing.s8 : 0),
+                    child: buildItem(item),
+                  ),
                 ),
-                child: Padding(
-                  padding: EdgeInsetsDirectional.only(start: compact ? 0 : GlassSpacing.s8),
-                  child: buildItem(item),
-                ),
-              ),
-            ),
+              )
+            else
+              buildItem(item),
       ],
     for (final (index, item) in root.indexed) ...[
       if (starts[index] case final area? when showAreas)
@@ -83,21 +80,43 @@ List<Widget> _navigationTree(
           else
             const SizedBox(height: GlassSpacing.s4)
         else
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              GlassSpacing.s8,
-              GlassSpacing.s12,
-              GlassSpacing.s4,
-              GlassSpacing.s4,
-            ),
-            child: Text(
-              navigationAreaLabel(area, context.l10n),
-              style: tokens.typography.caption.copyWith(color: tokens.secondaryLabel),
-            ),
-          ),
+          _NavigationSectionHeading(label: navigationAreaLabel(area, context.l10n)),
       buildItem(item),
     ],
   ];
+}
+
+class _NavigationSectionHeading extends StatelessWidget {
+  const _NavigationSectionHeading({required this.label, this.trailing});
+
+  final String label;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = GlassTokens.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        GlassSpacing.s8,
+        GlassSpacing.s12,
+        GlassSpacing.s4,
+        GlassSpacing.s4,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tokens.typography.caption.copyWith(color: tokens.secondaryLabel),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
 }
 
 class _NavigationFolderHeader extends StatelessWidget {
@@ -118,6 +137,40 @@ class _NavigationFolderHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final icon = navigationFolderIcon(folder.icon);
     final disclosure = folder.collapsed ? Icons.chevron_right_rounded : Icons.expand_more_rounded;
+    if (!mobile && !compact) {
+      final tokens = GlassTokens.of(context);
+      return Semantics(
+        header: true,
+        expanded: !folder.collapsed,
+        child: GlassInteractive(
+          onPressed: onToggle,
+          selected: selected,
+          builder: (_, state) => GlassFocusRing(
+            visible: state.focusVisible,
+            shape: GlassRadii.shape(tokens.radii.row),
+            child: _NavigationSectionHeading(
+              label: folder.name,
+              trailing: IconTheme(
+                data: IconThemeData(
+                  size: 14,
+                  color: selected || state.hovered || state.focusVisible
+                      ? tokens.palette.accent
+                      : tokens.secondaryLabel,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon),
+                    const SizedBox(width: GlassSpacing.s4),
+                    Icon(disclosure),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Semantics(
       expanded: !folder.collapsed,
       child: mobile
@@ -134,22 +187,13 @@ class _NavigationFolderHeader extends StatelessWidget {
               label: folder.name,
               compact: compact,
               selected: selected,
-              leading: compact
-                  ? Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Icon(icon),
-                        PositionedDirectional(end: -5, bottom: -3, child: Icon(disclosure, size: 10)),
-                      ],
-                    )
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(disclosure, size: 14),
-                        const SizedBox(width: GlassSpacing.s4),
-                        Icon(icon),
-                      ],
-                    ),
+              leading: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(icon),
+                  PositionedDirectional(end: -5, bottom: -3, child: Icon(disclosure, size: 10)),
+                ],
+              ),
               onPressed: onToggle,
             ),
     );

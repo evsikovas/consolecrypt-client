@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:consolecrypt/app/navigation_customization.dart';
 import 'package:consolecrypt/app/navigation_folder_icons.dart';
 import 'package:consolecrypt/app/router.dart';
+import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/navigation.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
@@ -69,11 +70,13 @@ void main() {
     await openCustomization(tester);
     await tapKey(tester, 'create-nav-folder');
     await enterKey(tester, 'name-nav-folder', 'Production');
-    await tapKey(tester, 'icon-nav-folder-server');
+    final docker = keyed('icon-nav-folder-docker');
+    expect(find.descendant(of: docker, matching: find.byTooltip('Docker')), findsOneWidget);
+    await tapKey(tester, 'icon-nav-folder-docker');
     await tapKey(tester, 'save-nav-folder');
     final folder = backend.services.settings.currentLocal.navigationByProfile[profile]!.groups.single;
     expect(folder.name, 'Production');
-    expect(folder.icon, 'server');
+    expect(folder.icon, 'docker');
     await tapKey(tester, 'move-nav-hosts');
     await tapKey(tester, 'move-dest-nav-folder-${folder.id}');
     expect(container.read(navigationPreferencesProvider)!.groupFor('hosts')?.id, folder.id);
@@ -82,6 +85,11 @@ void main() {
 
     final header = keyed('nav-folder-${folder.id}');
     expect(header, findsOneWidget);
+    final name = find.descendant(of: header, matching: find.text(folder.name));
+    final area = find.text(tester.element(header).l10n.navAreaAccess);
+    expect(tester.widget<Text>(name).style, tester.widget<Text>(area).style);
+    expect(tester.getTopLeft(name).dx, tester.getTopLeft(area).dx);
+    expect(tester.getTopLeft(keyed('nav-hosts')).dx, tester.getTopLeft(keyed('nav-credentials')).dx);
     expect(keyed('nav-hosts'), findsOneWidget);
     await tapKey(tester, 'nav-folder-${folder.id}');
     expect(keyed('nav-hosts'), findsNothing);
