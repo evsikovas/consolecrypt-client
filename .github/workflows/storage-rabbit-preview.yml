@@ -1,0 +1,148 @@
+name: Storage credentials test builds
+on:
+  push:
+    branches: ['preview/storage-creds-96034']
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    timeout-minutes: 240
+    env:
+      CC_BUILD_NUMBER: '96034'
+      CC_CODESIGN_IDENTITY: ${{ vars.CC_CODESIGN_IDENTITY }}
+      CARGO_BUILD_JOBS: '3'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          persist-credentials: false
+      - run: source client/scripts/ci-macos-tools.sh --xcode
+      - name: Package and verify the universal app
+        run: |
+          set -euo pipefail
+          git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
+          caffeinate -i bash client/scripts/build-macos.sh
+          cd dist/macos
+          test "$(cat ConsoleCrypt.version)" = "1.3.1+$CC_BUILD_NUMBER"
+          shasum -a 256 -c ConsoleCrypt.dmg.sha256
+          hdiutil verify ConsoleCrypt.dmg
+          mount_dir="$(mktemp -d "$RUNNER_TEMP/preview-dmg.XXXXXX")"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" ConsoleCrypt.dmg
+          trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
+          app="$mount_dir/ConsoleCrypt.app/Contents"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = 1.3.1
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = "$CC_BUILD_NUMBER"
+          codesign --verify --deep --strict "$mount_dir/ConsoleCrypt.app"
+          for binary in "$app/MacOS/ConsoleCrypt" "$app/Frameworks/cc_bridge.framework/Versions/A/cc_bridge" "$app/Helpers/consolecrypt-cli"; do
+            archs=" $(lipo -archs "$binary") "
+            echo "$binary:$archs"
+            [[ "$archs" == *' arm64 '* && "$archs" == *' x86_64 '* ]]
+          done
+          cp ConsoleCrypt.dmg "ConsoleCrypt-1.3.1+$CC_BUILD_NUMBER-macos-universal.dmg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macos-preview
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+          path: dist/macos/ConsoleCrypt-1.3.1+96034-macos-universal.dmg
+
+  windows:
+    runs-on: [self-hosted, Windows, X64, consolecrypt, client]
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
+    env:
+      CC_BUILD_NUMBER: '96034'
+      CC_CARGO_TARGET_ROOT: D:\cc-target
+      CARGO_BUILD_JOBS: '3'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Load verified Microsoft ATL for the notifications plugin
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $atl = Join-Path $env:RUNNER_TEMP ('cc-atl-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $atl | Out-Null
+          $packages = @(
+            @('Microsoft.VC.14.44.17.14.ATL.Headers.base.vsix', 'f8d375a254b6cfdbe0e7dc4fe7342d6212052068eb6394070dd932c815adb500', 'd2fa077f-a814-4fb2-b903-1fca7658d17e'),
+            @('Microsoft.VC.14.44.17.14.ATL.X64.base.vsix', '6dd0b7f8079c654db2b8fdaebc74900e8418b5204914a77bde93a5b01ac0998c', 'd2fa077f-a814-4fb2-b903-1fca7658d17e')
+          )
+          foreach ($package in $packages) {
+            $name, $hash, $source = $package
+            $archive = Join-Path 'D:\Vibecode\ConsoleCrypt\Tasks\atl-sdk' $name
+            if (!(Test-Path -LiteralPath $archive)) {
+              $archive = Join-Path $atl $name
+              Invoke-WebRequest -UseBasicParsing -Uri "https://download.visualstudio.microsoft.com/download/pr/$source/$hash/$name" -OutFile $archive
+            }
+            if ((Get-FileHash -LiteralPath $archive).Hash -ne $hash) { throw "Microsoft ATL archive failed verification: $name" }
+            [IO.Compression.ZipFile]::ExtractToDirectory($archive, (Join-Path $atl $name.Replace('.vsix','')))
+          }
+          $inc = (Get-ChildItem -LiteralPath $atl -Recurse -Filter atlbase.h | Select-Object -First 1).DirectoryName
+          $lib = (Get-ChildItem -LiteralPath $atl -Recurse -Filter atls.lib | Select-Object -First 1).DirectoryName
+          if (!$inc -or !$lib) { throw 'ATL headers or library not found' }
+          $props = Join-Path $atl 'notifications.targets'
+          $xml = @"
+          <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+            <ItemDefinitionGroup Condition="'`$(MSBuildProjectName)'=='flutter_local_notifications_windows'">
+              <ClCompile><AdditionalIncludeDirectories>$inc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile>
+              <Link><AdditionalLibraryDirectories>$lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories></Link>
+            </ItemDefinitionGroup>
+          </Project>
+          "@
+          Set-Content -LiteralPath $props -Value $xml -Encoding UTF8
+          "ForceImportAfterCppTargets=$props" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Package the native installer and portable ZIP
+        run: |
+          git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
+          if ($LASTEXITCODE -ne 0) { throw 'Windows checkout failed' }
+          & client/scripts/ci-windows.ps1 -PackageOnly
+          if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-preview
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            dist/windows/*-setup.exe
+            dist/windows/ConsoleCrypt-windows.zip
+            dist/windows/*.sha256
+            dist/windows/ConsoleCrypt.version
+
+  android:
+    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    timeout-minutes: 180
+    env:
+      CC_BUILD_NUMBER: '96034'
+      CARGO_BUILD_JOBS: '3'
+      ANDROID_HOME: ${{ vars.ANDROID_HOME }}
+      JAVA_HOME: ${{ vars.JAVA_HOME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          persist-credentials: false
+      - run: source client/scripts/ci-macos-tools.sh
+      - name: Package and verify the direct APK
+        run: |
+          git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
+          caffeinate -i bash client/scripts/build-android.sh
+          cd dist/android
+          test "$(cat ConsoleCrypt.version)" = "1.3.1+$CC_BUILD_NUMBER"
+          cp ConsoleCrypt-android-arm64.apk "ConsoleCrypt-1.3.1+$CC_BUILD_NUMBER-android-arm64.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-preview
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+          path: dist/android/ConsoleCrypt-1.3.1+96034-android-arm64.apk
