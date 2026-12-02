@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:consolecrypt/app/app.dart';
 import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/router.dart';
+import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/native_drag_drop.dart';
@@ -198,6 +199,13 @@ void main() {
       }
       await tapKey(tester, 'storage-save');
       expect(api.kind, isNull);
+      final savedRow = find.byKey(const ValueKey('storage-row-Project files'));
+      final play = find.descendant(of: savedRow, matching: find.byIcon(Icons.play_arrow_rounded));
+      final connectButton = find
+          .ancestor(of: play, matching: find.byWidgetPredicate((w) => w is GlassButton || w is GlassIconButton))
+          .first;
+      final more = find.byKey(const ValueKey('storage-menu-Project files'));
+      expect(tester.getRect(more).left - tester.getRect(connectButton).right, 8);
       await tapKey(tester, 'storage-row-Project files');
       if (kind != 'nfs') {
         final secret = find.byType(EditableText).evaluate().singleWhere((e) => (e.widget as EditableText).obscureText);

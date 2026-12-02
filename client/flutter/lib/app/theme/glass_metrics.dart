@@ -118,6 +118,8 @@ enum GlassControlSize {
 
 /// Fixed component heights and icon sizes (§2.6, §4).
 abstract final class GlassSizes {
+  /// Room for a section title and one line of supporting text in a wide header.
+  static const double pageHeaderContent = 56;
   static const double toolbarBand = 52;
   static const double standardButton = 28;
   static const double toolbarButton = standardButton;

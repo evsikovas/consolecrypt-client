@@ -26,6 +26,39 @@ Future<List<int>> _edgeAlpha(WidgetTester tester) async {
 }
 
 void main() {
+  for (final (width, scale) in [(1600.0, 1.0), (1024.0, 1.4), (390.0, 1.0)]) {
+    testWidgets('section titles share a position at width $width and text scale $scale', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final backend = testBackend();
+      addTearDown(backend.dispose);
+      await backend.debugSignInDemoAndUnlock();
+      await pumpApp(tester, backend, locale: AppLocale.ru, size: Size(width, 844));
+      final router = ProviderScope.containerOf(tester.element(find.byType(Navigator).first)).read(routerProvider);
+      Offset? titlePosition;
+      double? panelHeight;
+      for (final route in [AppRoutes.monitoring, AppRoutes.sftp, AppRoutes.remoteFiles, AppRoutes.queues]) {
+        router.go(route);
+        await settle(tester);
+        final page = find.byType(PageScaffold);
+        final section = tester.widget<PageScaffold>(page);
+        final title = find.descendant(of: page, matching: find.text(section.title)).first;
+        final style = tester.widget<Text>(title).style!;
+        expect(style.fontSize, GlassTokens.of(tester.element(title)).typography.title1.fontSize);
+        final position = tester.getTopLeft(title);
+        titlePosition ??= position;
+        expect(position, titlePosition, reason: route);
+        if (width == 1600 && scale == 1) {
+          final card = find.ancestor(of: title, matching: find.byType(ContentSurface)).first;
+          final height = tester.getSize(card).height;
+          panelHeight ??= height;
+          expect(height, panelHeight, reason: route);
+        }
+        expect(tester.takeException(), isNull, reason: route);
+      }
+    });
+  }
+
   testWidgets('main desktop sections fit a compact window', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);

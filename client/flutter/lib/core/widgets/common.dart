@@ -72,6 +72,7 @@ class PageScaffold extends StatelessWidget {
           spacing: GlassSpacing.s8,
           runSpacing: GlassSpacing.s8,
           alignment: wide ? WrapAlignment.end : WrapAlignment.start,
+          runAlignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: actions,
         );
@@ -88,12 +89,18 @@ class PageScaffold extends StatelessWidget {
           );
         }
         return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: heading),
+            Expanded(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: GlassSizes.pageHeaderContent),
+                child: heading,
+              ),
+            ),
             if (actions.isNotEmpty) ...[
               const SizedBox(width: GlassSpacing.s12),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: constraints.maxWidth * .6),
+                constraints: BoxConstraints(minHeight: GlassSizes.pageHeaderContent, maxWidth: constraints.maxWidth * .6),
                 child: actionRow,
               ),
             ],

@@ -207,6 +207,7 @@ class SavedConnectionRow extends StatelessWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(width: GlassSpacing.s8),
                   if (busy)
                     const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   else if (compact || bounds.maxWidth < 440)
@@ -218,6 +219,7 @@ class SavedConnectionRow extends StatelessWidget {
                     )
                   else
                     GlassButton.prominent(label: l.commonConnect, icon: Icons.play_arrow_rounded, onPressed: onOpen),
+                  const SizedBox(width: GlassSpacing.s8),
                   menu,
                 ],
               ),
