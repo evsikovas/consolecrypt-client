@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/queues/queues_screen.dart' show QueueBridge;
 import 'package:consolecrypt/queues/rabbit_management_api.dart';
 import 'package:consolecrypt/src/rust/api/error.dart';
@@ -119,6 +120,8 @@ class _SessionState extends ConsumerState<_Session> {
   _Row? selected;
   int page = 1;
   bool removing = false;
+  bool openingUserDialog = false;
+  ModalRoute<bool>? userDialog;
   Object? removeError;
   late Future<_Row> result = _read();
 
@@ -141,11 +144,64 @@ class _SessionState extends ConsumerState<_Session> {
     result = _read();
   });
 
-  void _open(_View target, [_Row? row]) => setState(() {
-    view = target;
-    selected = row;
-    removeError = null;
-  });
+  Future<void> _open(_View target, [_Row? row]) async {
+    if (target == _View.edit && resource == _Resource.users) {
+      if (openingUserDialog) return;
+      openingUserDialog = true;
+      try {
+        final saved = await showAppDialog<bool>(
+          context,
+          secure: true,
+          builder: (context) {
+            final route = ModalRoute.of<bool>(context)!;
+            if (!mounted) {
+              _removeDialog(route);
+              return const SizedBox.shrink();
+            }
+            userDialog = route;
+            void finish(bool saved) {
+              if (route.isCurrent) {
+                closeDialog(context, saved);
+              } else if (route.isActive) {
+                route.navigator?.removeRoute(route, saved);
+              }
+            }
+
+            return _AdminForm(
+              resource: _Resource.users,
+              existing: row,
+              onCancel: () => finish(false),
+              onSave: _mutate,
+              onSaved: () => finish(true),
+            );
+          },
+        );
+        if (mounted && saved == true) _reload();
+      } finally {
+        openingUserDialog = false;
+        userDialog = null;
+      }
+      return;
+    }
+    setState(() {
+      view = target;
+      selected = row;
+      removeError = null;
+    });
+  }
+
+  void _removeDialog(ModalRoute<dynamic> route) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+
+  @override
+  void dispose() {
+    final dialog = userDialog;
+    if (dialog != null) _removeDialog(dialog);
+    super.dispose();
+  }
 
   Future<void> _mutate(_Row request, {Uint8List? password}) async {
     await ref.read(rabbitManagementProvider).mutate(widget.sessionId, request, password: password);
@@ -224,7 +280,7 @@ class _SessionState extends ConsumerState<_Session> {
         ),
       );
     }
-    return Padding(
+    final browser = Padding(
       padding: const EdgeInsets.all(10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -249,24 +305,26 @@ class _SessionState extends ConsumerState<_Session> {
               ],
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: GlassButton(
-                    key: const ValueKey('rabbit-admin-new'),
-                    label: resource.action(l, edit: false),
-                    icon: Icons.add,
-                    onPressed: () => _open(_View.edit),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: GlassButton(
+                      key: const ValueKey('rabbit-admin-new'),
+                      label: resource.action(l, edit: false),
+                      icon: Icons.add,
+                      onPressed: () => _open(_View.edit),
+                    ),
                   ),
                 ),
-              ),
-              GlassIconButton(icon: Icons.refresh_rounded, tooltip: l.dbRefresh, onPressed: () => _reload()),
-            ],
+                GlassIconButton(icon: Icons.refresh_rounded, tooltip: l.dbRefresh, onPressed: () => _reload()),
+              ],
+            ),
           ),
-          const Divider(),
+          const Divider(key: ValueKey('rabbit-admin-divider'), height: 1),
           Expanded(
             child: FutureBuilder<_Row>(
               future: result,
@@ -333,6 +391,16 @@ class _SessionState extends ConsumerState<_Session> {
           ),
         ],
       ),
+    );
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        // Keep the tabs, toolbar, list and pager reachable on a short viewport.
+        final minimumHeight = MediaQuery.textScalerOf(context).scale(240);
+        if (constraints.maxHeight >= minimumHeight) return browser;
+        return SingleChildScrollView(
+          child: SizedBox(height: minimumHeight, child: browser),
+        );
+      },
     );
   }
 }

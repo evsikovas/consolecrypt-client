@@ -77,7 +77,7 @@ class _QueueDetailState extends State<_QueueDetail> {
     final l = context.l10n;
     final t = GlassTokens.of(context);
     return CustomScrollView(
-      key: PageStorageKey((widget.id, name, view, partition, group, jobState)),
+      key: PageStorageKey((widget.id, widget.row['vhost'], name, view, partition, group, jobState)),
       slivers: [
         SliverToBoxAdapter(
           child: Column(
@@ -88,7 +88,19 @@ class _QueueDetailState extends State<_QueueDetail> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(name, maxLines: 1, style: t.typography.title2, overflow: TextOverflow.ellipsis),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name, maxLines: 1, style: t.typography.title2, overflow: TextOverflow.ellipsis),
+                          if (widget.row['vhost'] case final String vhost when widget.kind == 'rabbitmq')
+                            Text(
+                              '${l.queuesVhost} · $vhost',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: t.typography.caption.copyWith(color: t.secondaryLabel),
+                            ),
+                        ],
+                      ),
                     ),
                     if (view != 'sample')
                       IconButton(tooltip: l.dbRefresh, onPressed: () => _show(view), icon: const Icon(Icons.refresh)),

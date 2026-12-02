@@ -3,30 +3,33 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
-import 'package:consolecrypt/core/widgets/dialogs.dart';
-import 'package:consolecrypt/core/widgets/connection_picker.dart';
-import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/models.dart' show CollectionView;
-import 'package:consolecrypt/core/widgets/view_mode_toggle.dart';
+import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/util/formatting.dart';
+import 'package:consolecrypt/core/widgets/connection_picker.dart';
+import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/core/widgets/native_drag_drop.dart';
+import 'package:consolecrypt/core/widgets/view_mode_toggle.dart';
 import 'package:consolecrypt/src/rust/api/error.dart';
 import 'package:consolecrypt/src/rust/api/remote_files.dart' as native;
 import 'package:file_selector/file_selector.dart' as fs;
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
-part 'storage_connection_form.dart';
 part 'storage_browser.dart';
+part 'storage_connection_form.dart';
 
 typedef _Json = Map<String, dynamic>;
 
 class RemoteFileBridge {
   const RemoteFileBridge();
+  Future<String> sealAccessKey(Map<String, dynamic> config, Uint8List secret) =>
+      native.remoteFilesSealAccessKey(configJson: jsonEncode(config), password: secret);
   Future<String> connect(Map<String, dynamic> config, Uint8List secret) =>
       native.remoteFilesConnect(configJson: jsonEncode(config), password: secret);
   Future<dynamic> execute(String session, Map<String, dynamic> request) async =>
@@ -111,6 +114,7 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
     final service = ref.read(settingsServiceProvider), settings = service.currentLocal;
     final saved = _saved(settings.remoteFileConnections[widget.scope]);
     final index = original == null ? -1 : saved.indexWhere((r) => r['name'] == original['name']);
+    if (original != null && (index < 0 || !mapEquals(saved[index], original))) return;
     if (row == null) {
       if (index < 0) return;
       saved.removeAt(index);
@@ -138,8 +142,17 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
     }
   }
 
+  Map<String, dynamic> _config(_Json row) => {
+    'scope': widget.scope,
+    'connection': {...row}
+      ..remove('name')
+      ..remove('sealed_access_key'),
+  };
+
+  Future<String> _seal(_Json row, Uint8List secret) => api.sealAccessKey(_config(row), secret);
+
   Future<void> _edit(List<_Json> saved, [_Json? original]) async {
-    final row = await dialog<_Json>((_) => _ConnectionForm(original: original, saved: saved));
+    final row = await dialog<_Json>((_) => _ConnectionForm(original: original, saved: saved, seal: _seal));
     if (mounted && row != null) await _store(row, original);
   }
 
@@ -160,8 +173,21 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
     setState(() => opening = row['name'] as String);
     Uint8List? secret;
     try {
-      secret = row['kind'] == 'nfs' ? Uint8List(0) : await dialog<Uint8List>((ctx) => _StorageSecret(row: row));
-      if (secret != null && mounted) await _open(row, secret);
+      var remember = false;
+      if (row['kind'] == 'nfs' || row['sealed_access_key'] is String) {
+        secret = Uint8List(0);
+      } else {
+        final entered = await dialog<_EnteredSecret>((ctx) => _StorageSecret(row: row));
+        if (entered == null) return;
+        secret = entered.bytes;
+        remember = entered.remember;
+      }
+      if (!mounted) return;
+      await _open(row, secret);
+      if (mounted && remember && session != null) {
+        final sealed = await _seal(row, secret);
+        if (mounted) await _store({...row, 'sealed_access_key': sealed}, row);
+      }
     } catch (e) {
       if (mounted) showSnack(context, _error(context.l10n, e, nfs: row['kind'] == 'nfs'), error: true);
     } finally {
@@ -179,8 +205,9 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
   }
 
   Future<void> _open(_Json row, Uint8List secret) async {
-    final wire = {...row}..remove('name');
-    final id = await api.connect({'scope': widget.scope, 'connection': wire}, secret);
+    final config = _config(row);
+    if (row['sealed_access_key'] case final String key) config['sealed_access_key'] = key;
+    final id = await api.connect(config, secret);
     try {
       if (!mounted) return;
       final page = await api.execute(id, {'op': 'list', 'path': ''}) as _Json;
@@ -200,10 +227,11 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
   @override
   void dispose() {
     final route = ownedDialog;
-    if (route != null)
+    if (route != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (route.isActive) route.navigator?.removeRoute(route);
       });
+    }
     if (session case final String id) unawaited(_drop(id));
     super.dispose();
   }
@@ -214,7 +242,7 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
       return _Browser(
         key: ValueKey(id),
         name: name,
-        nfs: kind == "nfs",
+        nfs: kind == 'nfs',
         session: id,
         api: api,
         firstPage: firstPage,
@@ -287,8 +315,11 @@ class _StorageSecret extends StatefulWidget {
   State<_StorageSecret> createState() => _StorageSecretState();
 }
 
+typedef _EnteredSecret = ({Uint8List bytes, bool remember});
+
 class _StorageSecretState extends State<_StorageSecret> {
   final password = TextEditingController();
+  bool remember = true;
   @override
   void dispose() {
     password.dispose();
@@ -296,7 +327,12 @@ class _StorageSecretState extends State<_StorageSecret> {
   }
 
   void submit() {
-    if (password.text.isNotEmpty) closeDialog(context, Uint8List.fromList(utf8.encode(password.text)));
+    if (password.text.isNotEmpty) {
+      closeDialog<_EnteredSecret>(context, (
+        bytes: Uint8List.fromList(utf8.encode(password.text)),
+        remember: remember && widget.row['kind'] != 'smb',
+      ));
+    }
   }
 
   @override
@@ -312,10 +348,17 @@ class _StorageSecretState extends State<_StorageSecret> {
           Text("${smb ? row['username'] : row['access_key']} · ${_location(row)}"),
           const SizedBox(height: 8),
           GlassField(controller: password, secret: true, autofocus: true, placeholder: label, semanticLabel: label),
+          if (!smb)
+            CheckboxListTile(
+              value: remember,
+              contentPadding: EdgeInsets.zero,
+              onChanged: (value) => setState(() => remember = value == true),
+              title: Text(l.remoteFilesRememberAccessKey),
+            ),
         ],
       ),
       onSubmit: submit,
-      secondaryActions: [GlassButton(label: l.commonCancel, onPressed: () => closeDialog<Uint8List>(context))],
+      secondaryActions: [GlassButton(label: l.commonCancel, onPressed: () => closeDialog<_EnteredSecret>(context))],
       primaryAction: GlassButton.prominent(label: l.commonConnect, onPressed: submit),
     );
   }

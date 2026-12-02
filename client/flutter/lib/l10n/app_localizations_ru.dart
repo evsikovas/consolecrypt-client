@@ -21181,6 +21181,18 @@ class AppLocalizationsRu extends AppLocalizations {
   String get remoteFilesSecret => 'Секретный ключ';
 
   @override
+  String get remoteFilesEnterKeyAtConnect => 'Можно ввести ключ при подключении.';
+
+  @override
+  String get remoteFilesKeepAccessKey => 'Оставьте поле пустым, чтобы сохранить текущий ключ.';
+
+  @override
+  String get remoteFilesNewAccessKey => 'Введите новый ключ для изменённого подключения.';
+
+  @override
+  String get remoteFilesRememberAccessKey => 'Запомнить ключ на этом устройстве';
+
+  @override
   String get remoteFilesExport => 'Путь экспорта';
 
   @override

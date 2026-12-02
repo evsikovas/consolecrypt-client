@@ -1,14 +1,24 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:consolecrypt/app/app.dart';
+import 'package:consolecrypt/app/gate.dart';
+import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/app/theme.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/models/models.dart';
+import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/core/security/secret_text.dart';
+import 'package:consolecrypt/core/widgets/connection_picker.dart';
 import 'package:consolecrypt/queues/queues_screen.dart';
 import 'package:consolecrypt/queues/rabbit_admin_panel.dart';
 import 'package:consolecrypt/queues/rabbit_management_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../helpers/automation_ui_proof.dart';
+import '../helpers/test_app.dart' show pumpApp, settle, tapKey, testBackend;
 
 typedef _Row = Map<String, dynamic>;
 
@@ -42,6 +52,7 @@ class _Endpoint extends RabbitManagementBridge implements QueueBridge {
   @override
   Future<List<_Row>> inspect(String id, _Row req) async {
     expect(id, 'session');
+    if (req['op'] == 'list') return [];
     expect(req['op'], 'rabbit_list');
     reads.add(req);
     return [
@@ -61,12 +72,16 @@ class _Endpoint extends RabbitManagementBridge implements QueueBridge {
   }
 
   @override
-  Future<String> connect(_Row config, Uint8List password) => throw UnimplementedError();
+  Future<String> connect(_Row config, Uint8List password) async => 'session';
   @override
-  Future<void> disconnect(String id) => throw UnimplementedError();
+  Future<void> disconnect(String id) async {}
 }
 
-Future<_Endpoint> _mount(WidgetTester tester, {Size size = const Size(950, 640)}) async {
+Future<_Endpoint> _mount(
+  WidgetTester tester, {
+  Size size = const Size(950, 640),
+  ValueNotifier<bool>? connected,
+}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -79,7 +94,13 @@ Future<_Endpoint> _mount(WidgetTester tester, {Size size = const Size(950, 640)}
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: RabbitAdminPanel(sessionId: 'session', api: endpoint),
+          body: connected == null
+              ? RabbitAdminPanel(sessionId: 'session', api: endpoint)
+              : ValueListenableBuilder<bool>(
+                  valueListenable: connected,
+                  builder: (_, value, _) =>
+                      value ? RabbitAdminPanel(sessionId: 'session', api: endpoint) : const SizedBox.shrink(),
+                ),
         ),
       ),
     ),
@@ -103,9 +124,82 @@ Future<void> _enter(WidgetTester t, String key, String value) async {
 }
 
 void main() {
+  testWidgets('a user opens over the list in the connected RabbitMQ workspace', (t) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final settings = backend.services.settings;
+    await settings.updateLocal(settings.currentLocal.copyWith(themeMode: AppThemeMode.dark, uiAccentColor: 0xff9b78ed));
+    for (final request in backend.devices.currentSnapshot.pendingRequests) {
+      await backend.devices.reject(request.requestId);
+    }
+    await loadAutomationProofFonts(t);
+    final endpoint = _Endpoint();
+    endpoint.objects.removeWhere((r) => r['type'] == 'users');
+    endpoint.objects.addAll([
+      for (final (name, tag) in [
+        ('audit-reader', 'monitoring'),
+        ('console-admin', 'administrator'),
+        ('mail-dispatcher', 'management'),
+        ('queue-monitor', 'monitoring'),
+      ])
+        {
+          'type': 'users',
+          'name': name,
+          'tags': [tag],
+        },
+    ]);
+    await pumpApp(
+      t,
+      backend,
+      locale: AppLocale.ru,
+      size: const Size(1440, 900),
+      captureBoundary: true,
+      overrides: [
+        queueBridgeProvider.overrideWithValue(endpoint),
+        rabbitManagementProvider.overrideWithValue(endpoint),
+      ],
+    );
+    final container = ProviderScope.containerOf(t.element(find.byType(ConsoleCryptApp)));
+    final profile = container.read(activeProfileProvider)!.id.value;
+    final vault = container.read(vaultStatusProvider).value!.vaultId!.value;
+    final dummy = SecretText('test-only');
+    try {
+      await backend.services.inventory.saveQueueCredential(
+        scope: '$profile/$vault',
+        name: 'RabbitMQ · Sandbox',
+        password: dummy,
+        broker: {'kind': 'rabbitmq', 'host': 'mq.lab.test', 'port': 15671, 'tls': true, 'username': 'console-admin'},
+      );
+    } finally {
+      dummy.wipe();
+    }
+    container.read(routerProvider).go(AppRoutes.queues);
+    await settle(t);
+    final saved = find.byWidgetPredicate((w) => w is SavedConnectionRow && w.name == 'RabbitMQ · Sandbox');
+    await t.ensureVisible(saved);
+    await t.tap(saved);
+    await settle(t);
+    await tapKey(t, 'rabbit-page-admin');
+    await t.tap(find.text('mail-dispatcher'));
+    await settle(t);
+    expect(_key('user-dialog'), findsOneWidget);
+    expect(_key('new').hitTestable(), findsNothing);
+    expect(t.widget<TextField>(_key('name')).controller!.text, 'mail-dispatcher');
+    await captureAutomationWorkspace(t, 'rabbit-user-dialog-96033');
+  });
+
   testWidgets('a user password goes through a separate field and its buffer is wiped', (t) async {
     final api = await _mount(t, size: const Size(360, 640));
+    final createRect = t.getRect(_key('new'));
+    expect(createRect.top - t.getRect(_key('tab-users')).bottom, greaterThanOrEqualTo(12));
+    expect(t.getRect(_key('divider')).top - createRect.bottom, greaterThanOrEqualTo(12));
     await _tap(t, _key('new'));
+    expect(_key('user-dialog'), findsOneWidget);
+    expect(find.text('example').hitTestable(), findsNothing);
+    t.view.viewInsets = const FakeViewPadding(bottom: 220);
+    await t.pumpAndSettle();
+    expect(t.getRect(_key('save')).bottom, lessThan(640 - 220));
     await _enter(t, 'name', 'new-user');
     await _enter(t, 'tags', 'monitoring');
     await _tap(t, _key('save'));
@@ -116,6 +210,64 @@ void main() {
     expect(api.writes.single, {'op': 'put_user', 'name': 'new-user', 'tags': 'monitoring', 'create_only': true});
     expect(api.passwordWasCorrect, isTrue);
     expect(api.sentBuffer, everyElement(0));
+    expect(_key('user-dialog'), findsNothing);
+    expect(find.text('example').hitTestable(), findsOneWidget);
+    expect(api.reads.length, 2);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('the user row opens a centered editor over the list, cancel and save restore the list', (t) async {
+    final api = await _mount(t);
+    await _tap(t, find.text('example'));
+    final dialog = t.getRect(_key('user-dialog'));
+    expect(dialog.width, 480);
+    expect(dialog.center.dx, closeTo(475, 1));
+    expect(dialog.center.dy, closeTo(320, 1));
+    expect(_key('new'), findsOneWidget);
+    expect(_key('new').hitTestable(), findsNothing);
+    expect(t.widget<TextField>(_key('name')).enabled, false);
+    expect(t.widget<TextField>(_key('tags')).controller!.text, 'monitoring');
+    await _enter(t, 'password', 'cancelled');
+    final cancelledPassword = t.widget<TextField>(_key('password')).controller!;
+    await _tap(t, _key('cancel'));
+    expect(cancelledPassword.text, isEmpty);
+    expect(api.writes, isEmpty);
+    expect(api.reads.length, 1);
+    expect(find.text('example').hitTestable(), findsOneWidget);
+    await _tap(t, _key('actions-0'));
+    await _tap(t, find.text('Edit'));
+    await _enter(t, 'tags', 'management');
+    await _enter(t, 'password', 'unit-test-secret');
+    await _tap(t, _key('save'));
+    expect(api.writes.single, {'op': 'put_user', 'name': 'example', 'tags': 'management'});
+    expect(api.sentBuffer, everyElement(0));
+    expect(api.reads.length, 2);
+    expect(find.text('example').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('the user form scrolls its actions above the landscape keyboard', (t) async {
+    final api = await _mount(t, size: const Size(720, 360));
+    await _tap(t, _key('new'));
+    t.view.viewInsets = const FakeViewPadding(bottom: 215);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    await _tap(t, _key('cancel'));
+    expect(_key('user-dialog'), findsNothing);
+    expect(api.writes, isEmpty);
+  });
+
+  testWidgets('closing the broker session discards the open password editor', (t) async {
+    final connected = ValueNotifier(true);
+    addTearDown(connected.dispose);
+    final api = await _mount(t, connected: connected);
+    await _tap(t, find.text('example'));
+    await _enter(t, 'password', 'unsaved');
+    final password = t.widget<TextField>(_key('password')).controller!;
+    connected.value = false;
+    await t.pumpAndSettle();
+    expect(_key('user-dialog'), findsNothing);
+    expect(password.text, isEmpty);
+    expect(api.writes, isEmpty);
     expect(t.takeException(), isNull);
   });
 

@@ -20842,6 +20842,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remoteFilesSecret => 'Secret access key';
 
   @override
+  String get remoteFilesEnterKeyAtConnect => 'Leave blank to enter the key when connecting.';
+
+  @override
+  String get remoteFilesKeepAccessKey => 'Leave blank to keep the saved key.';
+
+  @override
+  String get remoteFilesNewAccessKey => 'Enter a new key for the changed connection.';
+
+  @override
+  String get remoteFilesRememberAccessKey => 'Remember the key on this device';
+
+  @override
   String get remoteFilesExport => 'Export path';
 
   @override

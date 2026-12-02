@@ -1,10 +1,18 @@
 part of 'queues_screen.dart';
 
 class _RabbitTopology extends ConsumerStatefulWidget {
-  const _RabbitTopology({required this.sessionId, required this.api, required this.onChanged});
+  const _RabbitTopology({
+    required this.sessionId,
+    required this.api,
+    required this.selected,
+    required this.onOpenQueue,
+    required this.onChanged,
+  });
   final String sessionId;
   final QueueBridge api;
-  final VoidCallback onChanged;
+  final ValueChanged<_Row> onChanged;
+  final _Row? selected;
+  final ValueChanged<_Row> onOpenQueue;
 
   @override
   ConsumerState<_RabbitTopology> createState() => _RabbitTopologyState();
@@ -82,7 +90,7 @@ class _RabbitTopologyState extends ConsumerState<_RabbitTopology> {
           error: response['routed'] != true,
         );
       }
-      widget.onChanged();
+      widget.onChanged(request);
       _reload(number: op.startsWith('delete_') ? 1 : page);
     } catch (e) {
       if (mounted) showSnack(context, _rabbitMutationError(l, e), error: true);
@@ -93,14 +101,51 @@ class _RabbitTopologyState extends ConsumerState<_RabbitTopology> {
 
   @override
   Widget build(BuildContext context) {
-    final l = context.l10n;
+    final l = context.l10n, t = GlassTokens.of(context);
     final labels = {'queues': l.queuesTitle, 'exchanges': l.rabbitTopoExchanges, 'bindings': l.rabbitTopoBindings};
-    return Padding(
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
+    final actions = [
+      GlassIconButton(
+        icon: Icons.add_rounded,
+        tooltip: l.commonCreate,
+        onPressed: pending ? null : () => _act('put_$singular'),
+      ),
+      GlassIconButton(icon: Icons.refresh_rounded, tooltip: l.dbRefresh, onPressed: pending ? null : () => _reload()),
+    ];
+    final toolbar = Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          if (bounds.maxWidth < MediaQuery.textScalerOf(context).scale(500)) {
+            return Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      key: const ValueKey('rabbit-topology-resource-picker'),
+                      isExpanded: true,
+                      isDense: true,
+                      value: resource,
+                      items: [
+                        for (final section in labels.entries)
+                          DropdownMenuItem(
+                            value: section.key,
+                            child: Text(section.value, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: pending
+                          ? null
+                          : (value) {
+                              if (value != null) _reload(section: value);
+                            },
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: actions),
+              ],
+            );
+          }
+          return Wrap(
             spacing: 6,
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -112,108 +157,142 @@ class _RabbitTopologyState extends ConsumerState<_RabbitTopology> {
                   selected: resource == section.key,
                   onSelected: pending ? null : (_) => _reload(section: section.key),
                 ),
-              GlassIconButton(
-                icon: Icons.add_rounded,
-                tooltip: l.commonCreate,
-                onPressed: pending ? null : () => _act('put_$singular'),
-              ),
-              GlassIconButton(
-                icon: Icons.refresh_rounded,
-                tooltip: l.dbRefresh,
-                onPressed: pending ? null : () => _reload(),
-              ),
+              ...actions,
             ],
-          ),
-          Expanded(
-            child: FutureBuilder<_Row>(
-              future: result,
-              builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snap.hasError) return Center(child: Text(_error(l, snap.error)));
-                final data = snap.requireData;
-                final items = (data['items'] as List).cast<_Row>();
-                final pages = (data['page_count'] as num?)?.toInt() ?? 1;
-                return Column(
-                  children: [
-                    Expanded(
-                      child: items.isEmpty
-                          ? Center(child: Text(l.queuesEmpty))
-                          : ListView.separated(
-                              itemCount: items.length,
-                              separatorBuilder: (_, _) => const Divider(height: 1),
-                              itemBuilder: (_, i) {
-                                final r = items[i];
-                                final binding = resource == 'bindings';
-                                final defaultExchange = resource == 'exchanges' && r['name'] == '';
-                                final implicitBinding = binding && r['source'] == '';
-                                final name = binding
-                                    ? "${r['source'] == '' ? l.rabbitTopoDefault : r['source']} → ${r['destination']}"
-                                    : defaultExchange
-                                    ? l.rabbitTopoDefault
-                                    : r['name'] as String;
-                                return ListTile(
-                                  dense: true,
-                                  leading: Icon(
-                                    binding
-                                        ? Icons.route_outlined
-                                        : resource == 'queues'
-                                        ? Icons.inbox_outlined
-                                        : Icons.call_split_rounded,
-                                    size: 19,
-                                  ),
-                                  title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                  subtitle: Text(
-                                    [
-                                      r['vhost'],
-                                      if (binding) r['routing_key'] else r['type'],
-                                    ].whereType<String>().join('  ·  '),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  trailing: implicitBinding
-                                      ? null
-                                      : PopupMenuButton<String>(
-                                          enabled: !pending,
-                                          tooltip: l.rabbitTopoActions,
-                                          onSelected: (op) => _act(op, r),
-                                          itemBuilder: (_) => [
-                                            if (resource != 'bindings')
-                                              PopupMenuItem(value: 'publish', child: Text(l.rabbitTopoPublish)),
-                                            if (resource == 'queues')
-                                              PopupMenuItem(value: 'purge_queue', child: Text(l.rabbitTopoPurge)),
-                                            if (!defaultExchange)
-                                              PopupMenuItem(value: 'delete_$singular', child: Text(l.commonDelete)),
-                                          ],
-                                        ),
-                                );
-                              },
-                            ),
-                    ),
-                    if (pages > 1)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          IconButton(
-                            tooltip: l.commonBack,
-                            onPressed: !pending && page > 1 ? () => _reload(number: page - 1) : null,
-                            icon: const Icon(Icons.chevron_left),
-                          ),
-                          Text('$page / $pages'),
-                          IconButton(
-                            tooltip: l.commonNext,
-                            onPressed: !pending && page < pages ? () => _reload(number: page + 1) : null,
-                            icon: const Icon(Icons.chevron_right),
-                          ),
-                        ],
+          );
+        },
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.all(10),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final short = bounds.maxHeight < 220;
+          return FutureBuilder<_Row>(
+            future: result,
+            builder: (context, snap) {
+              final ready = snap.connectionState == ConnectionState.done;
+              final data = ready && !snap.hasError ? snap.data : null;
+              final items = (data?['items'] as List?)?.cast<_Row>() ?? const <_Row>[];
+              final pages = (data?['page_count'] as num?)?.toInt() ?? 1;
+              final footer = pages > 1
+                  ? Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        IconButton(
+                          tooltip: l.commonBack,
+                          onPressed: !pending && page > 1 ? () => _reload(number: page - 1) : null,
+                          icon: const Icon(Icons.chevron_left),
+                        ),
+                        Text('$page / $pages'),
+                        IconButton(
+                          tooltip: l.commonNext,
+                          onPressed: !pending && page < pages ? () => _reload(number: page + 1) : null,
+                          icon: const Icon(Icons.chevron_right),
+                        ),
+                      ],
+                    )
+                  : null;
+              final content = CustomScrollView(
+                key: ValueKey(('rabbit-topology-list', resource)),
+                slivers: [
+                  if (short) SliverToBoxAdapter(child: toolbar),
+                  if (!ready || snap.hasError || items.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: !ready
+                            ? const CircularProgressIndicator()
+                            : Text(snap.hasError ? _error(l, snap.error) : l.queuesEmpty),
                       ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
+                    )
+                  else
+                    SliverList.separated(
+                      itemCount: items.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final r = items[i];
+                        final binding = resource == 'bindings';
+                        final defaultExchange = resource == 'exchanges' && r['name'] == '';
+                        final implicitBinding = binding && r['source'] == '';
+                        final name = binding
+                            ? "${r['source'] == '' ? l.rabbitTopoDefault : r['source']} → ${r['destination']}"
+                            : defaultExchange
+                            ? l.rabbitTopoDefault
+                            : r['name'] as String;
+                        final queue = resource == 'queues' && r['vhost'] is String;
+                        return Material(
+                          type: MaterialType.transparency,
+                          child: ListTile(
+                            key: queue ? ValueKey(('rabbit-topology-queue', r['vhost'] as String, name)) : null,
+                            dense: true,
+                            onTap: queue && !pending ? () => widget.onOpenQueue(r) : null,
+                            selected: queue && _sameQueue(widget.selected, r),
+                            selectedTileColor: t.rowSelection,
+                            hoverColor: t.surfaces.fillHover,
+                            leading: Icon(
+                              binding
+                                  ? Icons.route_outlined
+                                  : resource == 'queues'
+                                  ? Icons.inbox_outlined
+                                  : Icons.call_split_rounded,
+                              size: 19,
+                              color: queue ? Theme.of(context).colorScheme.primary : null,
+                            ),
+                            title: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: queue ? const TextStyle(fontWeight: FontWeight.w600) : null,
+                            ),
+                            subtitle: Text(
+                              [
+                                r['vhost'],
+                                if (binding) r['routing_key'] else r['type'],
+                              ].whereType<String>().join('  ·  '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: implicitBinding
+                                ? null
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (queue) Icon(Icons.chevron_right_rounded, size: 18, color: t.secondaryLabel),
+                                      PopupMenuButton<String>(
+                                        enabled: !pending,
+                                        tooltip: l.rabbitTopoActions,
+                                        onSelected: (op) => _act(op, r),
+                                        itemBuilder: (_) => [
+                                          if (resource != 'bindings')
+                                            PopupMenuItem(value: 'publish', child: Text(l.rabbitTopoPublish)),
+                                          if (resource == 'queues')
+                                            PopupMenuItem(value: 'purge_queue', child: Text(l.rabbitTopoPurge)),
+                                          if (!defaultExchange)
+                                            PopupMenuItem(value: 'delete_$singular', child: Text(l.commonDelete)),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        );
+                      },
+                    ),
+                  if (short && footer != null) SliverToBoxAdapter(child: footer),
+                ],
+              );
+              if (short) return content;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  toolbar,
+                  Expanded(child: content),
+                  if (footer != null) footer,
+                ],
+              );
+            },
+          );
+        },
       ),
     );
   }

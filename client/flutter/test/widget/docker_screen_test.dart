@@ -806,10 +806,12 @@ void main() {
     final backend = testBackend();
     await backend.debugSignInDemoAndUnlock();
     await _pump(tester, signedIn: backend);
-    expect(
-      find.byKey(const ValueKey('docker-open-wslc')),
-      defaultTargetPlatform == TargetPlatform.windows ? findsOneWidget : findsNothing,
-    );
+    final launcher = find.byKey(const ValueKey('docker-open-wslc'));
+    if (defaultTargetPlatform == TargetPlatform.windows) {
+      expect(tester.widget<GlassButton>(launcher).style, GlassButtonStyle.prominent);
+    } else {
+      expect(launcher, findsNothing);
+    }
   }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS, TargetPlatform.linux}));
 
   testWidgets('picking a host lists containers grouped by compose project', (tester) async {

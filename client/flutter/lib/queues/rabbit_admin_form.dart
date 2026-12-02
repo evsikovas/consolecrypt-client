@@ -169,11 +169,12 @@ class _AdminFormState extends State<_AdminForm> {
       );
     }
 
+    final title = widget.resource.action(l, edit: editing);
     final content = Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        Text(widget.resource.action(l, edit: editing), style: GlassTokens.of(context).typography.title2),
         if (widget.resource == _Resource.permissions)
           field('user', l.dbUsername)
         else
@@ -217,29 +218,56 @@ class _AdminFormState extends State<_AdminForm> {
             liveRegion: true,
             child: Text(_adminError(l, failure!), style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            GlassButton.prominent(
-              key: const ValueKey('rabbit-admin-save'),
-              label: editing ? l.commonSave : l.commonCreate,
-              onPressed: saving ? null : _submit,
-            ),
-            GlassButton(label: l.commonCancel, onPressed: saving ? null : widget.onCancel),
-          ],
-        ),
       ],
     );
+    final submit = GlassButton.prominent(
+      key: const ValueKey('rabbit-admin-save'),
+      label: editing ? l.commonSave : l.commonCreate,
+      onPressed: saving ? null : _submit,
+    );
+    final cancel = GlassButton(
+      key: const ValueKey('rabbit-admin-cancel'),
+      label: l.commonCancel,
+      onPressed: saving ? null : widget.onCancel,
+    );
+    final fullForm = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        Semantics(header: true, child: Text(title, style: GlassTokens.of(context).typography.title2)),
+        content,
+        Wrap(spacing: 8, runSpacing: 8, children: [submit, cancel]),
+      ],
+    );
+    if (widget.resource == _Resource.users) {
+      return PopScope(
+        canPop: !saving,
+        child: Padding(
+          padding: MediaQuery.viewInsetsOf(context),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final scrollActions = constraints.maxHeight < MediaQuery.textScalerOf(context).scale(240);
+              return GlassDialog(
+                key: const ValueKey('rabbit-admin-user-dialog'),
+                width: 480,
+                title: scrollActions ? null : title,
+                content: SingleChildScrollView(child: scrollActions ? fullForm : content),
+                primaryAction: scrollActions ? null : submit,
+                secondaryActions: scrollActions ? const [] : [cancel],
+              );
+            },
+          ),
+        ),
+      );
+    }
     return SingleChildScrollView(
       padding: const EdgeInsets.all(12),
       child: Align(
         alignment: AlignmentDirectional.topStart,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
-          child: widget.resource == _Resource.users
-              ? SecureSurface(opaque: true, shadow: false, child: content)
-              : ContentSurface(child: content),
+          child: ContentSurface(child: fullForm),
         ),
       ),
     );

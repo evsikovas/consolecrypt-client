@@ -20011,6 +20011,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteFilesSecret => '访问密钥';
 
   @override
+  String get remoteFilesEnterKeyAtConnect => '留空可在连接时输入密钥。';
+
+  @override
+  String get remoteFilesKeepAccessKey => '留空以保留已保存的密钥。';
+
+  @override
+  String get remoteFilesNewAccessKey => '请为已更改的连接输入新密钥。';
+
+  @override
+  String get remoteFilesRememberAccessKey => '在此设备上记住密钥';
+
+  @override
   String get remoteFilesExport => '导出路径';
 
   @override

@@ -8,6 +8,10 @@ import 'error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// Seal an S3 access key for the specified profile and destination.
+Future<String> remoteFilesSealAccessKey({required String configJson, required List<int> password}) =>
+    RustLib.instance.api.crateApiRemoteFilesRemoteFilesSealAccessKey(configJson: configJson, password: password);
+
 Future<String> remoteFilesConnect({required String configJson, required List<int> password}) =>
     RustLib.instance.api.crateApiRemoteFilesRemoteFilesConnect(configJson: configJson, password: password);
 

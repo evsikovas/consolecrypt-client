@@ -352,6 +352,7 @@ class _BrowserState extends ConsumerState<_Browser> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n, rows = entries.where((r) => (r['name'] as String).toLowerCase().contains(filter)).toList();
+    final tokens = GlassTokens.of(context);
     final icons = ref.watch(localSettingsProvider).value?.storageFilesView == CollectionView.cards;
     Widget button(IconData icon, String label, VoidCallback? onTap) => GlassIconButton(
       icon: icon,
@@ -451,53 +452,73 @@ class _BrowserState extends ConsumerState<_Browser> {
             child: Text(activity!, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         Expanded(
-          child: OsFileDropTarget(
-            enabled: !busy,
-            onHover: (_) {
-              if (!hover) setState(() => hover = true);
-            },
-            onExit: () {
-              if (hover) setState(() => hover = false);
-            },
-            onDrop: (paths, _) => _run(() => _upload(paths)),
-            child: ColoredBox(
-              color: hover ? Theme.of(context).colorScheme.primaryContainer : Colors.transparent,
-              child: Column(
-                children: [
-                  Expanded(
-                    child: rows.isEmpty
-                        ? Center(child: Text(filter.isEmpty ? l.sftpEmptyFolder : l.queuesEmpty))
-                        : icons
-                        ? GridView.builder(
-                            key: PageStorageKey(('storage-grid', path)),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                              maxCrossAxisExtent: 120,
-                              mainAxisExtent: 54 + MediaQuery.textScalerOf(context).scale(24),
-                              crossAxisSpacing: 4,
-                              mainAxisSpacing: 4,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
+            child: OsFileDropTarget(
+              enabled: !busy,
+              onHover: (_) {
+                if (!hover) setState(() => hover = true);
+              },
+              onExit: () {
+                if (hover) setState(() => hover = false);
+              },
+              onDrop: (paths, _) => _run(() => _upload(paths)),
+              child: ContentSurface(
+                key: const ValueKey('storage-file-panel'),
+                kind: ContentSurfaceKind.solid,
+                padding: const EdgeInsets.all(6),
+                color: hover
+                    ? Color.alphaBlend(tokens.palette.accent.withValues(alpha: 0.14), tokens.surfaces.contentSolid)
+                    : null,
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: rows.isEmpty
+                          ? Center(child: Text(filter.isEmpty ? l.sftpEmptyFolder : l.queuesEmpty))
+                          : icons
+                          ? GridView.builder(
+                              key: PageStorageKey(('storage-grid', path)),
+                              padding: const EdgeInsets.all(2),
+                              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 120,
+                                mainAxisExtent: 54 + MediaQuery.textScalerOf(context).scale(24),
+                                crossAxisSpacing: 4,
+                                mainAxisSpacing: 4,
+                              ),
+                              itemCount: rows.length,
+                              itemBuilder: (_, i) => _tile(rows[i], icons: true),
+                            )
+                          : ListView.separated(
+                              key: PageStorageKey(('storage-list', path)),
+                              padding: EdgeInsets.zero,
+                              separatorBuilder: (_, _) => Divider(
+                                height: 3,
+                                thickness: 1,
+                                indent: 8,
+                                endIndent: 8,
+                                color: tokens.surfaces.separator,
+                              ),
+                              itemCount: rows.length,
+                              itemBuilder: (_, i) => _tile(rows[i], icons: false),
                             ),
-                            itemCount: rows.length,
-                            itemBuilder: (_, i) => _tile(rows[i], icons: true),
-                          )
-                        : ListView.builder(
-                            key: PageStorageKey(('storage-list', path)),
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            itemCount: rows.length,
-                            itemBuilder: (_, i) => _tile(rows[i], icons: false),
-                          ),
-                  ),
-                  if (next != null)
-                    TextButton(
-                      onPressed: busy ? null : () => _run(() => _read(path, cursor: next)),
-                      child: Text(l.dbLoadMore),
                     ),
-                  if (nativeDragDrop)
-                    Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Text(l.remoteFilesDrop, style: Theme.of(context).textTheme.bodySmall),
-                    ),
-                ],
+                    if (next != null)
+                      TextButton(
+                        onPressed: busy ? null : () => _run(() => _read(path, cursor: next)),
+                        child: Text(l.dbLoadMore),
+                      ),
+                    if (nativeDragDrop) ...[
+                      Divider(height: 1, color: tokens.surfaces.separator),
+                      Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text(
+                          l.remoteFilesDrop,
+                          style: tokens.typography.caption.copyWith(color: tokens.secondaryLabel),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),

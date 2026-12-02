@@ -168,7 +168,7 @@ class _DockerHostPickerState extends ConsumerState<DockerHostPicker> {
       subtitle: l.dockerSubtitle,
       actions: [
         if (widget.onWslc != null)
-          GlassButton(
+          GlassButton.prominent(
             key: const ValueKey('docker-open-wslc'),
             label: 'WSLc', // l10n-ignore: product name
             icon: Icons.window_rounded,

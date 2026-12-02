@@ -36841,6 +36841,30 @@ abstract class AppLocalizations {
   /// **'Secret access key'**
   String get remoteFilesSecret;
 
+  /// S3 access key form guidance or action
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank to enter the key when connecting.'**
+  String get remoteFilesEnterKeyAtConnect;
+
+  /// S3 access key form guidance or action
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank to keep the saved key.'**
+  String get remoteFilesKeepAccessKey;
+
+  /// S3 access key form guidance or action
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a new key for the changed connection.'**
+  String get remoteFilesNewAccessKey;
+
+  /// S3 access key form guidance or action
+  ///
+  /// In en, this message translates to:
+  /// **'Remember the key on this device'**
+  String get remoteFilesRememberAccessKey;
+
   /// Remote storage browser: Export path
   ///
   /// In en, this message translates to:

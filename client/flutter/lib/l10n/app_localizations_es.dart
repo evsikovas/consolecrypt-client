@@ -21006,6 +21006,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get remoteFilesSecret => 'Clave de acceso secreta';
 
   @override
+  String get remoteFilesEnterKeyAtConnect => 'Déjela en blanco para introducir la clave al conectar.';
+
+  @override
+  String get remoteFilesKeepAccessKey => 'Déjela en blanco para conservar la clave guardada.';
+
+  @override
+  String get remoteFilesNewAccessKey => 'Introduzca una clave nueva para la conexión modificada.';
+
+  @override
+  String get remoteFilesRememberAccessKey => 'Recordar la clave en este dispositivo';
+
+  @override
   String get remoteFilesExport => 'Ruta de exportación';
 
   @override
