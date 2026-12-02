@@ -1,0 +1,158 @@
+name: Storage workspace test packages
+on:
+  push:
+    branches: ['preview/storage-all-96020']
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    timeout-minutes: 240
+    env:
+      CC_BUILD_NUMBER: '96021'
+      CC_CODESIGN_IDENTITY: ${{ vars.CC_CODESIGN_IDENTITY }}
+      CARGO_BUILD_JOBS: '3'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          persist-credentials: false
+      - run: source client/scripts/ci-macos-tools.sh --xcode
+      - name: Package and verify the universal app
+        run: |
+          set -euo pipefail
+          git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
+          df -h .
+          caffeinate -i bash client/scripts/build-macos.sh
+          cd dist/macos
+          test "$(cat ConsoleCrypt.version)" = "1.3.1+$CC_BUILD_NUMBER"
+          hdiutil verify ConsoleCrypt.dmg
+          codesign --verify --deep --strict ConsoleCrypt.app
+          lipo -verify_arch arm64 x86_64 ConsoleCrypt.app/Contents/MacOS/ConsoleCrypt
+          lipo -verify_arch arm64 x86_64 ConsoleCrypt.app/Contents/Frameworks/cc_bridge.framework/Versions/A/cc_bridge
+          cp ConsoleCrypt.dmg "ConsoleCrypt-1.3.1+$CC_BUILD_NUMBER-macos-universal.dmg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macos-preview
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+          path: dist/macos/ConsoleCrypt-1.3.1+96021-macos-universal.dmg
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
+    env:
+      CC_BUILD_NUMBER: '96022'
+      CC_CARGO_TARGET_ROOT: D:\cc-target
+      CC_CI_TOOLS_DIR: D:\cc-tools
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Package the native installer and portable ZIP
+        run: |
+          & client/scripts/ci-windows.ps1 -PackageOnly
+          if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-preview
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            dist/windows/*-setup.exe
+            dist/windows/ConsoleCrypt-windows.zip
+            dist/windows/*.sha256
+            dist/windows/ConsoleCrypt.version
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      CC_BUILD_NUMBER: '96023'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare disposable Linux builder
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker image prune --all --force > /dev/null
+          python3 client/scripts/stage-linux-source.py --output "$RUNNER_TEMP/preview-source"
+          docker build --platform linux/amd64 -t cc-preview-linux:96023 client/ci/linux
+      - name: Build native DEB and RPM
+        run: |
+          docker run --rm --platform linux/amd64 -e CC_BUILD_NUMBER -e CARGO_BUILD_JOBS=3 --mount "type=bind,source=$RUNNER_TEMP/preview-source,target=/work" cc-preview-linux:96023 bash client/scripts/build-linux.sh
+          mkdir -p dist/linux
+          cp "$RUNNER_TEMP"/preview-source/dist/linux/*.{deb,rpm} dist/linux/
+          dpkg-deb --info dist/linux/*.deb
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: linux-preview
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            dist/linux/*.deb
+            dist/linux/*.rpm
+
+  android:
+    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    timeout-minutes: 180
+    env:
+      CC_BUILD_NUMBER: '96024'
+      CARGO_BUILD_JOBS: '3'
+      ANDROID_HOME: ${{ vars.ANDROID_HOME }}
+      JAVA_HOME: ${{ vars.JAVA_HOME }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          persist-credentials: false
+      - run: source client/scripts/ci-macos-tools.sh
+      - name: Package and verify the direct APK
+        run: |
+          git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
+          caffeinate -i bash client/scripts/build-android.sh
+          cd dist/android
+          test "$(cat ConsoleCrypt.version)" = "1.3.1+$CC_BUILD_NUMBER"
+          cp ConsoleCrypt-android-arm64.apk "ConsoleCrypt-1.3.1+$CC_BUILD_NUMBER-android-arm64.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-preview
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+          path: dist/android/ConsoleCrypt-1.3.1+96024-android-arm64.apk
+
+  ios:
+    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    timeout-minutes: 180
+    env:
+      CC_BUILD_NUMBER: '96025'
+      CARGO_BUILD_JOBS: '3'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          persist-credentials: false
+      - run: source client/scripts/ci-macos-tools.sh --xcode
+      - name: Package and launch the universal iOS Simulator preview
+        run: |
+          git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
+          caffeinate -i bash client/scripts/ci-ios.sh --build-only
+          test "$(cat dist/ios/ConsoleCrypt-simulator-universal.version)" = "1.3.1+$CC_BUILD_NUMBER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ios-preview
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+          path: dist/ios/ConsoleCrypt-1.3.1+96025-ios-simulator-universal.zip
