@@ -36,7 +36,7 @@ async fn folders_sync_between_distinct_profiles_and_survive_legacy_settings_edit
     // Retrying an accepted migration has the same result.
     a.save_vault_settings(first.clone()).await.unwrap();
     a.sync_now().await.unwrap();
-    b.join_vault_with_passphrase(kit.vault_id, PASSPHRASE.into())
+    b.join_vault_with_passphrase(kit.vault_id.clone(), PASSPHRASE.into())
         .await
         .unwrap();
     b.sync_now().await.unwrap();

@@ -54,7 +54,7 @@ async fn queue_logins_travel_with_the_vault_and_stay_bound_to_the_broker() {
     .await
     .unwrap();
     a.sync_now().await.unwrap();
-    b.join_vault_with_passphrase(kit.vault_id, PASSPHRASE.into())
+    b.join_vault_with_passphrase(kit.vault_id.clone(), PASSPHRASE.into())
         .await
         .unwrap();
     b.sync_now().await.unwrap();
@@ -135,7 +135,7 @@ async fn migrated_login_is_remembered_after_authentication_and_used_on_reconnect
         .create_local_profile("Queue test".into(), PASSPHRASE.into())
         .await
         .unwrap();
-    let vault = local.recovery_kit.unwrap().vault_id;
+    let vault = local.recovery_kit.unwrap().vault_id.clone();
     let scope = format!("{}/{}", local.profile.id, vault);
     let broker = json!({
         "kind":"rabbitmq","host":"127.0.0.1","tls":false,
