@@ -17,6 +17,23 @@ Future<String> credentialsList() => RustLib.instance.api.crateApiCredentialsCred
 Future<String> credentialsAddPassword({required String name, String? username, required List<int> password}) =>
     RustLib.instance.api.crateApiCredentialsCredentialsAddPassword(name: name, username: username, password: password);
 
+/// Store a personal broker credential, keeping its password inside the vault.
+Future<void> credentialsSaveQueue({
+  required String scope,
+  String? id,
+  required String name,
+  required String brokerJson,
+  Uint8List? password,
+  required bool migrate,
+}) => RustLib.instance.api.crateApiCredentialsCredentialsSaveQueue(
+  scope: scope,
+  id: id,
+  name: name,
+  brokerJson: brokerJson,
+  password: password,
+  migrate: migrate,
+);
+
 Future<String> credentialsAddRegistry({
   required String name,
   required String registry,

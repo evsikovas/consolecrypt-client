@@ -56,6 +56,7 @@ final class Credential {
     required this.updatedAt,
     this.username,
     this.registry,
+    this.queue,
     this.secretId,
     this.passphraseSecretId,
     this.keyEncrypted = false,
@@ -75,6 +76,7 @@ final class Credential {
 
   /// Registry host bound to this login for Docker image publication.
   final String? registry;
+  final Map<String, dynamic>? queue;
 
   /// `Secret` holding the password or the OpenSSH private key.
   final ObjectId? secretId;
@@ -107,6 +109,7 @@ final class Credential {
     name: name ?? this.name,
     kind: kind,
     registry: registry,
+    queue: queue,
     username: clearUsername ? null : (username ?? this.username),
     secretId: secretId,
     passphraseSecretId: passphraseSecretId,

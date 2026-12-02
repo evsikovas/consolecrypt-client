@@ -2,7 +2,7 @@ part of 'navigation_customization.dart';
 
 typedef _NavDrag = ({bool folder, String id});
 
-enum _SidebarEditorPage { sections, folder, deleteFolder, moveSection }
+enum _SidebarEditorPage { sections, folder, symbols, deleteFolder, moveSection }
 
 class _NavigationCustomization extends ConsumerStatefulWidget {
   const _NavigationCustomization({required this.profileId});
@@ -91,6 +91,24 @@ class _NavigationCustomizationState extends ConsumerState<_NavigationCustomizati
     final groups = editable ? preferences?.groups ?? const <NavigationGroup>[] : const <NavigationGroup>[];
     if (editable) {
       switch (_page) {
+        case _SidebarEditorPage.symbols:
+          return GlassDialog(
+            title: context.l10n.keepassNerdIconTitle,
+            content: SizedBox(
+              height: 360,
+              child: NerdSymbolGrid(
+                selected: navigationNerdCodePoint(_icon),
+                onSelected: (code) => setState(() {
+                  _icon = navigationNerdIconKey(code);
+                  _page = _SidebarEditorPage.folder;
+                }),
+              ),
+            ),
+            primaryAction: GlassButton(
+              label: context.l10n.commonBack,
+              onPressed: () => setState(() => _page = _SidebarEditorPage.folder),
+            ),
+          );
         case _SidebarEditorPage.folder:
         case _SidebarEditorPage.deleteFolder:
           return _folderPage(groups);
@@ -190,7 +208,7 @@ class _NavigationCustomizationState extends ConsumerState<_NavigationCustomizati
             label: label,
             enabled: enabled,
           ),
-          Icon(navigationFolderIcon(group.icon), size: 19),
+          navigationFolderGlyph(group.icon, size: 19),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -326,7 +344,20 @@ class _NavigationCustomizationState extends ConsumerState<_NavigationCustomizati
                 if (canSave) unawaited(_saveFolder());
               },
             ),
-            Text(l.navigationFolderIcon),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(l.navigationFolderIcon),
+                navigationFolderGlyph(_icon, size: 18),
+                GlassButton.plain(
+                  key: const ValueKey('choose-nav-folder-symbol'),
+                  label: l.keepassNerdIconTitle,
+                  icon: Icons.search_rounded,
+                  onPressed: _saving ? null : () => setState(() => _page = _SidebarEditorPage.symbols),
+                ),
+              ],
+            ),
             Wrap(
               spacing: 4,
               runSpacing: 4,
@@ -388,9 +419,9 @@ class _NavigationCustomizationState extends ConsumerState<_NavigationCustomizati
     final origin = preferences?.groupFor(section.id)?.id;
     final siblings = items.where((item) => preferences?.groupFor(item.id)?.id == origin).map((i) => i.id).toList();
     final index = siblings.indexOf(section.id);
-    Widget destination(String? id, String name, IconData icon) => ListTile(
+    Widget destination(String? id, String name, Widget icon) => ListTile(
       key: ValueKey(id == null ? 'move-dest-nav-ungrouped' : 'move-dest-nav-folder-$id'),
-      leading: Icon(icon),
+      leading: icon,
       title: Text(name),
       trailing: id == origin ? const Icon(Icons.check_rounded) : null,
       onTap: _saving
@@ -437,8 +468,8 @@ class _NavigationCustomizationState extends ConsumerState<_NavigationCustomizati
                   ),
                 ],
               ),
-              destination(null, l.navigationUngrouped, Icons.view_list_outlined),
-              for (final group in groups) destination(group.id, group.name, navigationFolderIcon(group.icon)),
+              destination(null, l.navigationUngrouped, const Icon(Icons.view_list_outlined)),
+              for (final group in groups) destination(group.id, group.name, navigationFolderGlyph(group.icon)),
             ],
           ),
         ),

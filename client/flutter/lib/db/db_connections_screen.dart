@@ -5,8 +5,8 @@ import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
-import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
+import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/core/widgets/view_mode_toggle.dart';
 import 'package:consolecrypt/db/db_connection_dialog.dart';
 import 'package:consolecrypt/db/db_errors.dart';
@@ -145,7 +145,7 @@ class _DbConnectionsScreenState extends ConsumerState<DbConnectionsScreen> {
     if (service == null) return Center(child: Text(l.dbUnavailable));
     final inventory = ref.watch(dbConnectionsProvider(scope));
     final cards =
-        (_view ?? ref.watch(localSettingsProvider.select((s) => s.value?.databasesView)) ?? CollectionView.cards) ==
+        (_view ?? ref.watch(localSettingsProvider.select((s) => s.value?.databasesView)) ?? CollectionView.list) ==
         CollectionView.cards;
     return PageScaffold(
       title: l.dbTitle,
@@ -163,39 +163,41 @@ class _DbConnectionsScreenState extends ConsumerState<DbConnectionsScreen> {
           icon: Icons.file_download_outlined,
           onPressed: () => showAppDialog<bool>(context, secure: true, builder: (_) => const DbImportDialog()),
         ),
-        GlassIconButton(
-          icon: Icons.refresh,
-          tooltip: l.dbRefresh,
-          onPressed: () => ref.invalidate(dbConnectionsProvider(scope)),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GlassIconButton(
+              key: const ValueKey('db-refresh'),
+              icon: Icons.refresh,
+              tooltip: l.dbRefresh,
+              onPressed: () => ref.invalidate(dbConnectionsProvider(scope)),
+            ),
+            const SizedBox(width: GlassSpacing.s8),
+            ViewModeToggle(
+              key: const ValueKey('db-view'),
+              compact: !cards,
+              compactLabel: l.inventoryList,
+              detailedLabel: l.inventoryCards,
+              onPressed: () => unawaited(_setView(cards ? CollectionView.list : CollectionView.cards)),
+            ),
+          ],
         ),
       ],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 320),
-                    child: GlassField(
-                      key: const ValueKey('db-search'),
-                      search: true,
-                      leadingIcon: Icons.search_rounded,
-                      placeholder: l.commonSearch,
-                      onChanged: (v) => setState(() => _search = v.toLowerCase()),
-                    ),
-                  ),
-                ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: GlassField(
+                key: const ValueKey('db-search'),
+                search: true,
+                leadingIcon: Icons.search_rounded,
+                placeholder: l.commonSearch,
+                onChanged: (v) => setState(() => _search = v.toLowerCase()),
               ),
-              const SizedBox(width: 8),
-              ViewModeToggle(
-                keyPrefix: 'db-view',
-                cards: cards,
-                onChanged: (cards) => unawaited(_setView(cards ? CollectionView.cards : CollectionView.list)),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 12),
           Expanded(
@@ -473,7 +475,7 @@ class _DbConnectionEntry extends StatelessWidget {
     );
     final badge = c.production
         ? Padding(
-            padding: const EdgeInsets.only(left: 8),
+            padding: const EdgeInsetsDirectional.only(start: 8),
             child: GlassBadge(label: l.dbProd, tone: GlassTone.danger, dense: true),
           )
         : null;
@@ -494,37 +496,44 @@ class _DbConnectionEntry extends StatelessWidget {
               : state.hovered
               ? Color.alphaBlend(tokens.surfaces.fillHover, tokens.surfaces.content)
               : null,
-          child: cards
-              ? Row(
-                  children: [
-                    avatar,
-                    const SizedBox(width: 10),
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final stacked = cards || bounds.maxWidth < 600;
+              return Row(
+                children: [
+                  avatar,
+                  const SizedBox(width: 10),
+                  if (stacked)
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [name, const SizedBox(height: 4), captionText],
                       ),
-                    ),
-                    ?badge,
-                    const SizedBox(width: 4),
-                    menu,
-                  ],
-                )
-              : Row(
-                  children: [
-                    avatar,
-                    const SizedBox(width: 10),
+                    )
+                  else ...[
                     Expanded(flex: 2, child: name),
                     const SizedBox(width: 12),
                     Expanded(flex: 3, child: captionText),
-                    ?badge,
-                    if (MediaQuery.sizeOf(context).width >= 840)
-                      GlassButton.prominent(label:l.commonConnect,icon:Icons.play_arrow_rounded,onPressed:onOpen)
-                    else GlassIconButton(icon:Icons.play_arrow_rounded,tooltip:l.commonConnect,onPressed:onOpen,style:GlassIconButtonStyle.plain),
-                    const SizedBox(width: 4),
-                    menu,
                   ],
-                ),
+                  ?badge,
+                  if (!cards) ...[
+                    if (badge != null) const SizedBox(width: GlassSpacing.s12),
+                    if (stacked)
+                      GlassIconButton(
+                        icon: Icons.play_arrow_rounded,
+                        tooltip: l.commonConnect,
+                        onPressed: onOpen,
+                        style: GlassIconButtonStyle.plain,
+                      )
+                    else
+                      GlassButton.prominent(label: l.commonConnect, icon: Icons.play_arrow_rounded, onPressed: onOpen),
+                  ],
+                  const SizedBox(width: 4),
+                  menu,
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

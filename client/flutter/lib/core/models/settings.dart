@@ -109,6 +109,10 @@ final class VaultSettings {
     this.passwordVaults = const [],
     this.externalVaults = const [],
     this.originalExternalVaults,
+    this.navigationLayout,
+    this.navigationProfile,
+    this.navigationRevision,
+    this.editNavigation = false,
   });
 
   final ObjectId id;
@@ -121,6 +125,10 @@ final class VaultSettings {
 
   /// Snapshot of the catalog that an explicit edit was based on.
   final List<SyncedExternalVault>? originalExternalVaults;
+  final NavigationPreferences? navigationLayout;
+  final String? navigationProfile;
+  final String? navigationRevision;
+  final bool editNavigation;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -131,6 +139,9 @@ final class VaultSettings {
     bool? syncAiConversations,
     List<PasswordVaultConnection>? passwordVaults,
     List<SyncedExternalVault>? externalVaults,
+    NavigationPreferences? navigationLayout,
+    String? navigationProfile,
+    String? navigationRevision,
   }) => VaultSettings(
     id: id,
     vaultName: vaultName ?? this.vaultName,
@@ -140,6 +151,10 @@ final class VaultSettings {
     passwordVaults: passwordVaults ?? this.passwordVaults,
     externalVaults: externalVaults ?? this.externalVaults,
     originalExternalVaults: externalVaults == null ? null : this.externalVaults,
+    navigationLayout: navigationLayout ?? this.navigationLayout,
+    navigationProfile: navigationProfile ?? this.navigationProfile,
+    navigationRevision: navigationRevision ?? this.navigationRevision,
+    editNavigation: navigationLayout != null,
     createdAt: createdAt,
     updatedAt: DateTime.now().toUtc(),
   );
@@ -318,10 +333,12 @@ final class LocalSettings {
   /// The tab column is folded to icons.
   final bool terminalTabColumnCollapsed;
 
-  /// The user folded the app sidebar to icons (desktop).
+  /// Older installations stored their layout here. An unlocked profile imports
+  /// its own entry into the vault before removing the device-local copy.
   final Map<String, NavigationPreferences> navigationByProfile;
   final Map<String, MonitoringPreferences> monitoringByProfile;
 
+  /// The user folded the app sidebar to icons (desktop).
   final bool sidebarCollapsed;
 
   /// The user's sidebar choice next to the terminal tab column; `null`

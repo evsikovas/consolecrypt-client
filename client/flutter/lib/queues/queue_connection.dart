@@ -1,5 +1,11 @@
 part of 'queues_screen.dart';
 
+class _QueueDraft {
+  const _QueueDraft(this.row, this.password);
+  final _Row row;
+  final SecretText? password;
+}
+
 class _ConnectionForm extends StatefulWidget {
   const _ConnectionForm({required this.original, required this.saved});
   final _Row? original;
@@ -13,6 +19,7 @@ class _ConnectionFormState extends State<_ConnectionForm> {
       host = TextEditingController(),
       port = TextEditingController(text: '9093'),
       user = TextEditingController(),
+      password = TextEditingController(),
       prefix = TextEditingController(text: 'bull'),
       db = TextEditingController(text: '0');
   String kind = 'kafka', sasl = 'none';
@@ -27,7 +34,7 @@ class _ConnectionFormState extends State<_ConnectionForm> {
   };
   @override
   void dispose() {
-    for (final c in [name, host, port, user, prefix, db]) {
+    for (final c in [name, host, port, user, password, prefix, db]) {
       c.dispose();
     }
     super.dispose();
@@ -73,11 +80,12 @@ class _ConnectionFormState extends State<_ConnectionForm> {
       if (kafka) 'sasl': sasl,
       if (kind == 'bullmq') ...{'database': index, 'prefix': prefix.text.trim()},
     };
-    if (widget.saved.any((r) => r['name'] == config['name'] && r['name'] != widget.original?['name'])) {
+    if (widget.saved.any((r) => r['name'] == config['name'] && r['id'] != widget.original?['id'])) {
       setState(() => duplicate = config['name'] as String);
       return;
     }
-    closeDialog(context, config);
+    final secret = (!kafka || sasl != 'none') && password.text.isNotEmpty ? SecretText(password.text) : null;
+    closeDialog(context, _QueueDraft(config, secret));
   }
 
   @override
@@ -145,7 +153,20 @@ class _ConnectionFormState extends State<_ConnectionForm> {
                 }.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
                 onChanged: (v) => setState(() => sasl = v ?? 'none'),
               ),
-            if (!kafka || sasl != 'none') ...[field(l.dbUsername, user)],
+            if (!kafka || sasl != 'none') ...[
+              field(l.dbUsername, user),
+              TextField(
+                controller: password,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: l.dbPassword,
+                  isDense: true,
+                  hintText: widget.original?['hasPassword'] == true ? '••••••••' : null,
+                ),
+              ),
+            ],
             if (kind == 'bullmq') ...[field(l.queuesPrefix, prefix), field(l.queuesDatabase, db, numeric: true)],
             if (invalid || duplicate != null)
               Text(
@@ -156,7 +177,7 @@ class _ConnectionFormState extends State<_ConnectionForm> {
         ),
       ),
       onSubmit: _submit,
-      secondaryActions: [GlassButton(label: l.commonCancel, onPressed: () => closeDialog<_Row>(context))],
+      secondaryActions: [GlassButton(label: l.commonCancel, onPressed: () => closeDialog<_QueueDraft>(context))],
       primaryAction: GlassButton.prominent(key: const ValueKey('queue-save'), label: l.commonSave, onPressed: _submit),
     );
   }

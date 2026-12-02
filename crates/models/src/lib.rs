@@ -16,6 +16,7 @@
 pub mod ai;
 pub mod automation;
 pub mod credential;
+pub mod queue;
 pub mod database;
 pub mod group;
 pub mod history;

@@ -2,45 +2,30 @@ import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Cards grid / compact list switch shown next to a collection search field
-/// (hosts, databases). Buttons are keyed `<keyPrefix>-cards` / `<keyPrefix>-list`.
+/// Shows the layout that pressing the button will switch to.
 class ViewModeToggle extends StatelessWidget {
   const ViewModeToggle({
-    required this.cards,
-    required this.onChanged,
-    required this.keyPrefix,
-    this.cardsLabel,
+    required this.compact,
+    required this.onPressed,
+    this.compactLabel,
+    this.detailedLabel,
     super.key,
   });
 
-  final bool cards;
-  final ValueChanged<bool> onChanged;
-  final String keyPrefix;
-  final String? cardsLabel;
+  final bool compact;
+  final VoidCallback onPressed;
+  final String? compactLabel;
+  final String? detailedLabel;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        GlassIconButton(
-          key: ValueKey('$keyPrefix-cards'),
-          tooltip: cardsLabel ?? l.inventoryCards,
-          selected: cards,
-          style: GlassIconButtonStyle.plain,
-          icon: Icons.grid_view_rounded,
-          onPressed: () => onChanged(true),
-        ),
-        GlassIconButton(
-          key: ValueKey('$keyPrefix-list'),
-          tooltip: l.inventoryList,
-          selected: !cards,
-          style: GlassIconButtonStyle.plain,
-          icon: Icons.view_list_rounded,
-          onPressed: () => onChanged(false),
-        ),
-      ],
+    return GlassIconButton(
+      selected: compact,
+      style: GlassIconButtonStyle.plain,
+      icon: compact ? Icons.view_agenda_outlined : Icons.view_headline_rounded,
+      tooltip: compact ? (detailedLabel ?? l.monitorDetailed) : (compactLabel ?? l.monitorMinimal),
+      onPressed: onPressed,
     );
   }
 }

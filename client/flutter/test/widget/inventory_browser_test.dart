@@ -29,14 +29,14 @@ void main() {
     await enterKey(tester, 'hosts-search', 'primary');
     expect(find.byKey(const ValueKey('host-prod-db-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('host-prod-db-2')), findsNothing);
-    await tapKey(tester, 'inventory-view-list');
+    expect(find.byKey(const ValueKey('inventory-view')), findsOneWidget);
     expect(find.byKey(const ValueKey('inspect-prod-db-1')).hitTestable(), findsOneWidget);
     await tapKey(tester, 'host-menu-prod-db-1');
     expect(find.text('Open SFTP'), findsOneWidget);
     expect(find.byKey(const ValueKey('host-group-menu-prod-db-1')), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(tester);
-    await tapKey(tester, 'inventory-view-cards');
+    await tapKey(tester, 'inventory-view');
     await tapKey(tester, 'host-prod-db-1');
     final c = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
     expect(c.read(terminalTabsProvider).tabs, hasLength(1));
@@ -121,7 +121,7 @@ void main() {
     await enterKey(tester, 'hosts-search', 'prod-db-1');
     expect(find.byKey(const ValueKey('host-prod-db-1')), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tapKey(tester, 'inventory-view-list');
+    await tapKey(tester, 'inventory-view');
     expect(tester.takeException(), isNull);
     await tapKey(tester, 'inventory-group-settings');
     expect(find.byKey(const ValueKey('group-dialog')), findsOneWidget);

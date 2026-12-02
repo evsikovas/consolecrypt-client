@@ -38,6 +38,15 @@ abstract interface class InventoryService {
   // Credentials (metadata only; secret material stays in core)
   Stream<List<Credential>> watchCredentials();
 
+  Future<void> saveQueueCredential({
+    required String scope,
+    required String name,
+    required Map<String, dynamic> broker,
+    ObjectId? id,
+    SecretText? password,
+    bool migrate = false,
+  });
+
   Future<Credential> createPasswordCredential({
     required String name,
     required SecretText password,

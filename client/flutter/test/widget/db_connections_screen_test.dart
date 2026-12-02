@@ -110,7 +110,7 @@ void main() {
     final backend = testBackend();
     addTearDown(backend.dispose);
     final opened = await _pump(tester, backend);
-    await tapKey(tester,'db-view-cards');
+    await tapKey(tester, 'db-view');
     expect(find.byKey(const ValueKey('db-connection-prod')), findsOneWidget);
     expect(find.text('PostgreSQL · 127.0.0.1:12432 · umami'), findsOneWidget);
     expect(find.text('Redis · redis.local:6379'), findsOneWidget);
@@ -135,25 +135,49 @@ void main() {
     final backend = testBackend();
     addTearDown(backend.dispose);
     await _pump(tester, backend);
-    await tapKey(tester,'db-view-cards');
-    expect(tester.widget<GlassIconButton>(find.byKey(const ValueKey('db-view-cards'))).selected, isTrue);
+    await tapKey(tester, 'db-view');
+    final toggle = find.byKey(const ValueKey('db-view'));
+    final icon = find.descendant(of: toggle, matching: find.byType(GlassIconButton));
+    expect(tester.widget<GlassIconButton>(icon).icon, Icons.view_headline_rounded);
+    final refresh = find.byKey(const ValueKey('db-refresh'));
+    expect(tester.getCenter(toggle).dy, closeTo(tester.getCenter(refresh).dy, 1));
+    expect(tester.getCenter(toggle).dx, greaterThan(tester.getCenter(refresh).dx));
     final cardHeight = tester.getSize(find.byKey(const ValueKey('db-connection-prod'))).height;
 
-    await tapKey(tester, 'db-view-list');
-    expect(tester.widget<GlassIconButton>(find.byKey(const ValueKey('db-view-list'))).selected, isTrue);
+    await tapKey(tester, 'db-view');
+    expect(tester.widget<GlassIconButton>(icon).icon, Icons.view_agenda_outlined);
     expect(backend.services.settings.currentLocal.databasesView, CollectionView.list);
     final cache = tester.getTopLeft(find.byKey(const ValueKey('db-connection-cache')));
     final prod = tester.getTopLeft(find.byKey(const ValueKey('db-connection-prod')));
+    final badge = tester.getRect(find.widgetWithText(GlassBadge, 'PROD'));
+    final connect = find.descendant(
+      of: find.byKey(const ValueKey('db-connection-prod')),
+      matching: find.widgetWithText(GlassButton, 'Connect'),
+    );
+    expect(tester.getRect(connect).left - badge.right, greaterThanOrEqualTo(GlassSpacing.s12));
     expect(prod.dy, greaterThan(cache.dy), reason: 'list mode stacks one connection per row');
     expect(tester.getSize(find.byKey(const ValueKey('db-connection-prod'))).height, lessThan(cardHeight));
 
     // A fresh screen starts from the saved preference.
     await tester.pumpWidget(const SizedBox());
     await _pump(tester, backend);
-    expect(tester.widget<GlassIconButton>(find.byKey(const ValueKey('db-view-list'))).selected, isTrue);
+    expect(tester.widget<GlassIconButton>(icon).icon, Icons.view_agenda_outlined);
 
-    await tapKey(tester, 'db-view-cards');
+    await tapKey(tester, 'db-view');
     expect(backend.services.settings.currentLocal.databasesView, CollectionView.cards);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('narrow database rows keep the production badge clear of the connect control', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await _pump(tester, backend);
+    tester.view.physicalSize = const Size(390, 844);
+    await settle(tester);
+    final row = find.byKey(const ValueKey('db-connection-prod'));
+    final connect = find.descendant(of: row, matching: find.byTooltip('Connect'));
+    final badge = tester.getRect(find.widgetWithText(GlassBadge, 'PROD'));
+    expect(tester.getRect(connect).left - badge.right, greaterThanOrEqualTo(GlassSpacing.s12));
     expect(tester.takeException(), isNull);
   });
 

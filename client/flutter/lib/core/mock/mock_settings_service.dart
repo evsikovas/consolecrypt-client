@@ -14,7 +14,9 @@ final class MockSettingsService extends VaultScopedMock implements SettingsServi
   final ValueStreamController<VaultSettings?> _vault = ValueStreamController(null);
 
   @override
-  void onDataChanged(MockVaultData? data) => _vault.value = data?.settings;
+  void onDataChanged(MockVaultData? data) {
+    _vault.value = data?.settings.copyWith(navigationProfile: cloud.profiles.value.activeId?.value);
+  }
 
   @override
   Stream<LocalSettings> watchLocal() => _local.stream;
@@ -29,12 +31,32 @@ final class MockSettingsService extends VaultScopedMock implements SettingsServi
   Stream<VaultSettings?> watchVault() => _vault.stream;
 
   @override
+  VaultSettings? get currentVault => _vault.value;
+
+  @override
   Future<void> updateVault(VaultSettings settings) async {
     await mockDelay(cloud.config.latency);
-    final d = data..settings = settings;
+    final d = data;
+    final profileId = cloud.profiles.value.activeId?.value;
+    if (settings.editNavigation) {
+      if (settings.id != d.settings.id ||
+          settings.navigationProfile != profileId ||
+          settings.navigationRevision != d.settings.navigationRevision) {
+        throw StateError('Sidebar layout changed');
+      }
+      d.settings = d.settings.copyWith(
+        navigationLayout: settings.navigationLayout,
+        navigationRevision: generateUuidV4(),
+      );
+    } else {
+      d.settings = settings.copyWith(
+        navigationLayout: d.settings.navigationLayout,
+        navigationRevision: d.settings.navigationRevision,
+      );
+    }
     final keys = cloud.activeRecord?.vault;
     if (keys != null) keys.name = settings.vaultName;
-    _vault.value = d.settings;
+    onDataChanged(d);
     cloud.recordMutation();
     cloud.notifyChanged();
   }

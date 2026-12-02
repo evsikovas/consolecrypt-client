@@ -43,13 +43,13 @@ class _SavedQueues extends StatelessWidget {
       itemBuilder: (context, i, compact) {
         final row = rows[i], name = row['name'] as String;
         return SavedConnectionRow(
-          key: ValueKey('queue-row-$name'),
+          key: ValueKey(row['id']),
           name: name,
           detail: "${_brokers[row['kind']]} · ${row['host']}:${row['port']}",
           icon: _brokerIcon(row['kind'] as String),
           compact: compact,
           open: connected(row),
-          busy: opening == name,
+          busy: opening == row['id'],
           onOpen: opening == null ? () => onOpen(row) : null,
           menu: PopupMenuButton<String>(
             enabled: opening == null,

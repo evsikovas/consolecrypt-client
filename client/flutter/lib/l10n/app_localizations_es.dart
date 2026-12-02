@@ -21053,4 +21053,277 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get remoteFilesExists => 'Ya existe un elemento con este nombre.';
+
+  @override
+  String get rabbitOverviewConnections => 'Conexiones';
+
+  @override
+  String get rabbitOverviewChannels => 'Canales';
+
+  @override
+  String get rabbitOverviewNodes => 'Nodos';
+
+  @override
+  String get rabbitOverviewExchanges => 'Intercambios';
+
+  @override
+  String get rabbitOverviewQueued => 'Mensajes en cola';
+
+  @override
+  String get rabbitOverviewRates => 'Tasas de mensajes (mensajes/s)';
+
+  @override
+  String get rabbitOverviewTotal => 'Total';
+
+  @override
+  String get rabbitOverviewPublish => 'Publicados';
+
+  @override
+  String get rabbitOverviewDeliver => 'Entregados';
+
+  @override
+  String get rabbitOverviewAck => 'Confirmados';
+
+  @override
+  String get rabbitOverviewNoSamples => 'No hay muestras históricas disponibles';
+
+  @override
+  String get rabbitOverviewEmpty => 'No hay entradas en esta página';
+
+  @override
+  String get rabbitOverviewPrefetch => 'Prelectura';
+
+  @override
+  String get rabbitOverviewAckRequired => 'Requiere confirmación';
+
+  @override
+  String get rabbitOverviewDiskFree => 'Disco libre';
+
+  @override
+  String get rabbitOverviewOnline => 'En línea';
+
+  @override
+  String get rabbitOverviewOffline => 'Sin conexión';
+
+  @override
+  String get rabbitOverviewPrevious => 'Página anterior';
+
+  @override
+  String get rabbitOverviewNext => 'Página siguiente';
+
+  @override
+  String get rabbitAdminUsers => 'Usuarios';
+
+  @override
+  String get rabbitAdminPermissions => 'Permisos';
+
+  @override
+  String get rabbitAdminPolicies => 'Políticas';
+
+  @override
+  String get rabbitAdminVhosts => 'Hosts virtuales';
+
+  @override
+  String get rabbitAdminNewUser => 'Nuevo usuario';
+
+  @override
+  String get rabbitAdminNewPermission => 'Conceder permisos';
+
+  @override
+  String get rabbitAdminNewPolicy => 'Nueva política';
+
+  @override
+  String get rabbitAdminNewVhost => 'Nuevo host virtual';
+
+  @override
+  String get rabbitAdminEditUser => 'Editar usuario';
+
+  @override
+  String get rabbitAdminEditPermission => 'Editar permisos';
+
+  @override
+  String get rabbitAdminEditPolicy => 'Editar política';
+
+  @override
+  String get rabbitAdminEditVhost => 'Editar host virtual';
+
+  @override
+  String get rabbitAdminPasswordHint => 'Introduce la contraseña que usará el usuario después de guardar.';
+
+  @override
+  String get rabbitAdminTagsHint => 'Etiquetas separadas por comas';
+
+  @override
+  String get rabbitAdminConfigure => 'Configurar (expresión regular)';
+
+  @override
+  String get rabbitAdminWrite => 'Escribir (expresión regular)';
+
+  @override
+  String get rabbitAdminRead => 'Leer (expresión regular)';
+
+  @override
+  String get rabbitAdminPattern => 'Patrón de nombre de recurso';
+
+  @override
+  String get rabbitAdminDefinition => 'Definición (JSON)';
+
+  @override
+  String get rabbitAdminPriority => 'Prioridad';
+
+  @override
+  String get rabbitAdminApplyTo => 'Aplicar a';
+
+  @override
+  String get rabbitAdminRequired => 'Introduce un valor';
+
+  @override
+  String get rabbitAdminInvalidJson => 'Introduce un objeto JSON con la configuración de la política.';
+
+  @override
+  String get rabbitAdminInvalidPriority => 'Introduce un número entero.';
+
+  @override
+  String rabbitAdminRemove(String name) {
+    return '¿Eliminar $name?';
+  }
+
+  @override
+  String get rabbitAdminRemoveVhost =>
+      'Al eliminar este host virtual también se eliminan sus colas, intercambios y mensajes.';
+
+  @override
+  String get rabbitAdminRemovePermission => 'El usuario perderá estos permisos en el host virtual.';
+
+  @override
+  String get rabbitAdminRemovePolicy => 'La política dejará de aplicarse a los recursos coincidentes.';
+
+  @override
+  String get rabbitAdminRemoveUser => 'El usuario perderá el acceso al bróker.';
+
+  @override
+  String rabbitAdminPage(int page, int total) {
+    return 'Página $page de $total';
+  }
+
+  @override
+  String get rabbitNavOverview => 'Resumen';
+
+  @override
+  String get rabbitNavTopology => 'Topología';
+
+  @override
+  String get rabbitNavAdmin => 'Administración';
+
+  @override
+  String get rabbitTopoActions => 'Acciones';
+
+  @override
+  String get rabbitTopoPurge => 'Vaciar cola';
+
+  @override
+  String get rabbitTopoPurgeWarning => '¿Eliminar todos los mensajes listos para entregar?';
+
+  @override
+  String get rabbitTopoDeleteWarning => '¿Eliminar este objeto del bróker?';
+
+  @override
+  String get rabbitTopoPublish => 'Publicar mensaje';
+
+  @override
+  String get rabbitTopoRouted => 'Mensaje enrutado a una cola.';
+
+  @override
+  String get rabbitTopoUnrouted => 'Ninguna cola coincide con la clave de enrutamiento.';
+
+  @override
+  String get rabbitTopoExchanges => 'Intercambios';
+
+  @override
+  String get rabbitTopoBindings => 'Enlaces';
+
+  @override
+  String get rabbitTopoDefault => 'Intercambio predeterminado';
+
+  @override
+  String get rabbitTopoUnknown => 'El bróker no confirmó el resultado. Actualice la lista antes de reintentar.';
+
+  @override
+  String get rabbitTopoRejected => 'RabbitMQ rechazó la operación. Revise las propiedades del objeto y si está en uso.';
+
+  @override
+  String get rabbitTopoNewQueue => 'Crear cola';
+
+  @override
+  String get rabbitTopoNewExchange => 'Crear intercambio';
+
+  @override
+  String get rabbitTopoNewBinding => 'Crear enlace';
+
+  @override
+  String get rabbitTopoVhost => 'Host virtual';
+
+  @override
+  String get rabbitTopoType => 'Tipo';
+
+  @override
+  String get rabbitTopoDurable => 'Duradero';
+
+  @override
+  String get rabbitTopoAutoDelete => 'Eliminación automática';
+
+  @override
+  String get rabbitTopoInternal => 'Intercambio interno';
+
+  @override
+  String get rabbitTopoSource => 'Intercambio de origen';
+
+  @override
+  String get rabbitTopoDestination => 'Nombre de destino';
+
+  @override
+  String get rabbitTopoProperties => 'Propiedades del mensaje (JSON)';
+
+  @override
+  String get rabbitTopoArguments => 'Argumentos (JSON)';
+
+  @override
+  String get rabbitTopoInvalid => 'Revise los campos obligatorios, el JSON y la codificación.';
+
+  @override
+  String get rabbitAdminInvalid => 'Comprueba la configuración del objeto.';
+
+  @override
+  String get rabbitAdminExists => 'Ya existe un objeto con este nombre. Ábrelo para editarlo.';
+
+  @override
+  String get rabbitOverviewClose => 'Cerrar conexión';
+
+  @override
+  String get rabbitOverviewCloseWarning => 'Se desconectarán los clientes que usen esta conexión.';
+
+  @override
+  String get rabbitAdminAllTargets => 'Todos los recursos';
+
+  @override
+  String get rabbitAdminClassicQueues => 'Colas clásicas';
+
+  @override
+  String get rabbitAdminQuorumQueues => 'Colas de cuórum';
+
+  @override
+  String get rabbitAdminStreams => 'Flujos';
+
+  @override
+  String get rabbitAdminNotFound => 'El objeto ya no existe en este bróker.';
+
+  @override
+  String get rabbitAdminPrecondition =>
+      'El bróker rechazó el cambio en el estado actual. Actualiza la lista y comprueba el objeto.';
+
+  @override
+  String get queueMigrationFailed => 'Algunas conexiones de este dispositivo no se pudieron importar.';
+
+  @override
+  String get queueSaveFailed => 'No se pudo actualizar la conexión guardada.';
 }

@@ -6,7 +6,10 @@ import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/core/security/secret_text.dart';
+import 'package:consolecrypt/core/widgets/connection_picker.dart';
 import 'package:consolecrypt/queues/queues_screen.dart';
+import 'package:consolecrypt/queues/rabbit_management_api.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,6 +50,16 @@ class _Broker implements QueueBridge {
             'unacked': 1,
             'consumers': 1,
             'vhost': '/',
+          },
+        ],
+        'rabbit_list' => [
+          {
+            'items': [
+              {'name': 'demo.queue', 'type': 'classic', 'vhost': '/'},
+            ],
+            'page': 1,
+            'page_count': 1,
+            'total_count': 1,
           },
         ],
         'sample' => [
@@ -106,7 +119,73 @@ class _Broker implements QueueBridge {
   }
 }
 
+class _MutationRecorder extends RabbitManagementBridge {
+  final calls = <Map<String, dynamic>>[];
+  @override
+  Future<Map<String, dynamic>> mutate(String sessionId, Map<String, dynamic> request, {Uint8List? password}) async {
+    calls.add(Map.of(request));
+    return {'routed': true};
+  }
+}
+
+Finder _savedRow(String name) => find.widgetWithText(SavedConnectionRow, name);
+
+Future<void> _openSaved(WidgetTester tester, String name) async {
+  final row = _savedRow(name);
+  await tester.ensureVisible(row);
+  await tester.tap(row);
+  await settle(tester);
+}
+
 void main() {
+  testWidgets('a saved RabbitMQ login opens topology and mutations require an explicit action', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final broker = _Broker();
+    final mutations = _MutationRecorder();
+    await pumpApp(
+      tester,
+      backend,
+      locale: AppLocale.en,
+      size: const Size(1100, 780),
+      overrides: [queueBridgeProvider.overrideWithValue(broker), rabbitManagementProvider.overrideWithValue(mutations)],
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(ConsoleCryptApp)));
+    final profile = container.read(activeProfileProvider)!.id.value;
+    final vault = container.read(vaultStatusProvider).value!.vaultId!.value;
+    final secret = SecretText('fixture-only');
+    await backend.services.inventory.saveQueueCredential(
+      scope: '$profile/$vault',
+      name: 'Rabbit lab',
+      password: secret,
+      broker: {'kind': 'rabbitmq', 'host': '127.0.0.1', 'port': 15672, 'tls': false, 'username': 'reader'},
+    );
+    secret.wipe();
+    container.read(routerProvider).go(AppRoutes.queues);
+    await settle(tester);
+    await _openSaved(tester, 'Rabbit lab');
+    await tapKey(tester, 'rabbit-page-topology');
+    expect(find.text('demo.queue'), findsOneWidget);
+    await tester.tap(find.byTooltip('Actions'));
+    await settle(tester);
+    await tester.tap(find.text('Purge queue'));
+    await settle(tester);
+    await tester.tap(find.text('Cancel').last);
+    await settle(tester);
+    expect(mutations.calls, isEmpty);
+    await tester.tap(find.byTooltip('Actions'));
+    await settle(tester);
+    await tester.tap(find.text('Publish message'));
+    await settle(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'Message body'), 'test');
+    await tester.tap(find.text('Publish message').last);
+    await settle(tester);
+    expect(mutations.calls.single, containsPair('routing_key', 'demo.queue'));
+    expect(mutations.calls.single, containsPair('exchange', ''));
+    expect(mutations.calls.single, containsPair('payload', 'test'));
+  });
+
   testWidgets('lists existing profiles, edits their names, and confirms removal', (tester) async {
     await loadAutomationProofFonts(tester);
     final backend = testBackend();
@@ -156,22 +235,22 @@ void main() {
     );
     container.read(routerProvider).go(AppRoutes.queues);
     await settle(tester);
-    final hoverRow = find.byKey(const ValueKey('queue-row-Orders'));
+    final hoverRow = _savedRow('Orders');
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer();
     await mouse.moveTo(tester.getCenter(hoverRow));
     await settle(tester);
-    final nextRow = find.byKey(const ValueKey('queue-row-Delivery'));
+    final nextRow = _savedRow('Delivery');
     expect(tester.getRect(nextRow).top - tester.getRect(hoverRow).bottom, greaterThan(4));
     await captureAutomationWorkspace(tester, 'queue-connections');
     await mouse.removePointer();
-    await tester.tap(find.byKey(const ValueKey('queue-row-Orders')));
+    await tester.tap(_savedRow('Orders'));
     await settle(tester);
     expect(find.byType(EditableText).evaluate().any((e) => (e.widget as EditableText).obscureText), true);
     await tester.tap(find.text('Отмена').last);
     await settle(tester);
     expect(broker.kind, isNull);
-    final row = find.byKey(const ValueKey('queue-row-Delivery'));
+    final row = _savedRow('Delivery');
     Future<void> menu(Finder entry, String item) async {
       await tester.tap(find.descendant(of: entry, matching: find.byIcon(Icons.more_horiz)));
       await settle(tester);
@@ -187,13 +266,13 @@ void main() {
     await tester.enterText(name, 'Dispatch');
     await tapKey(tester, 'queue-save');
     expect(row, findsNothing);
-    final renamed = find.byKey(const ValueKey('queue-row-Dispatch'));
+    final renamed = _savedRow('Dispatch');
     expect(renamed, findsOneWidget);
     await menu(renamed, 'Забыть подключение');
     await tester.tap(find.text('Удалить').last);
     await settle(tester);
     expect(renamed, findsNothing);
-    expect(find.byKey(const ValueKey('queue-row-Workers')), findsOneWidget);
+    expect(_savedRow('Workers'), findsOneWidget);
   }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
   for (final (size, scale) in [
     (const Size(360, 640), 1.3),
@@ -254,9 +333,9 @@ void main() {
       if (size.width < 600) {
         expect(tester.getSize(find.byKey(const ValueKey('pending-approval-banner'))).height, lessThan(120));
       }
-      final savedRow = tester.getRect(find.byKey(const ValueKey('queue-row-Orders')));
+      final savedRow = tester.getRect(_savedRow('Orders'));
       if (size.width >= 1440) expect(savedRow.width, greaterThan(960));
-      await tapKey(tester, 'queue-row-Orders');
+      await _openSaved(tester, 'Orders');
       await tester.tap(find.text('orders.events'));
       await settle(tester);
       await tester.ensureVisible(find.byIcon(Icons.subject));
@@ -268,7 +347,7 @@ void main() {
       if (size.width > 1000) await captureAutomationWorkspace(tester, 'queue-messages');
       await tapKey(tester, 'queue-manager');
       if (find.byKey(const ValueKey('queue-manager')).evaluate().isNotEmpty) await tapKey(tester, 'queue-manager');
-      await tapKey(tester, 'queue-row-Delivery');
+      await _openSaved(tester, 'Delivery');
       final password = find.byType(EditableText).evaluate().singleWhere((e) => (e.widget as EditableText).obscureText);
       await tester.enterText(find.byWidget(password.widget), 'test');
       await tester.tap(find.text('Подключиться').last);
@@ -315,7 +394,7 @@ void main() {
       expect(find.text('order.dispatched'), findsOneWidget);
       await tapKey(tester, 'queue-manager');
       if (find.byKey(const ValueKey('queue-manager')).evaluate().isNotEmpty) await tapKey(tester, 'queue-manager');
-      await tapKey(tester, 'queue-row-Orders');
+      await _openSaved(tester, 'Orders');
       expect(find.text('order.created'), findsOneWidget);
       expect(broker.calls.where((op) => op == 'messages'), hasLength(1));
       expect(broker.calls.where((op) => op == 'sample'), hasLength(1));
@@ -353,7 +432,7 @@ void main() {
       await tester.enterText(host, 'localhost');
       await tapKey(tester, 'queue-save');
       expect(broker.kind, isNull);
-      await tester.tap(find.byKey(const ValueKey('queue-row-Redpanda · localhost:9093')));
+      await tester.tap(_savedRow('Redpanda · localhost:9093'));
       await settle(tester);
       expect(broker.kind, 'redpanda');
       await tester.tap(find.text('orders.events'));

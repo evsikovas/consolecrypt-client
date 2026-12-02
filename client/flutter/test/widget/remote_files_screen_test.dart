@@ -113,7 +113,7 @@ void main() {
       final folder = find.text('reports');
       final row = find.ancestor(of: folder, matching: find.byType(InkWell)).first;
       expect(tester.getSize(row).height, lessThanOrEqualTo(36));
-      await tapKey(tester, 'storage-files-view-cards');
+      await tapKey(tester, 'storage-files-view');
       expect(find.byType(GridView), findsWidgets);
       await tester.tap(find.text('reports'));
       await settle(tester);

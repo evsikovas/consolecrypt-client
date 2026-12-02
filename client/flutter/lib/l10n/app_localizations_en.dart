@@ -20888,4 +20888,277 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteFilesExists => 'An item with this name already exists.';
+
+  @override
+  String get rabbitOverviewConnections => 'Connections';
+
+  @override
+  String get rabbitOverviewChannels => 'Channels';
+
+  @override
+  String get rabbitOverviewNodes => 'Nodes';
+
+  @override
+  String get rabbitOverviewExchanges => 'Exchanges';
+
+  @override
+  String get rabbitOverviewQueued => 'Queued messages';
+
+  @override
+  String get rabbitOverviewRates => 'Message rates (msg/s)';
+
+  @override
+  String get rabbitOverviewTotal => 'Total';
+
+  @override
+  String get rabbitOverviewPublish => 'Published';
+
+  @override
+  String get rabbitOverviewDeliver => 'Delivered';
+
+  @override
+  String get rabbitOverviewAck => 'Acknowledged';
+
+  @override
+  String get rabbitOverviewNoSamples => 'No historical samples available';
+
+  @override
+  String get rabbitOverviewEmpty => 'No entries on this page';
+
+  @override
+  String get rabbitOverviewPrefetch => 'Prefetch';
+
+  @override
+  String get rabbitOverviewAckRequired => 'Requires acknowledgement';
+
+  @override
+  String get rabbitOverviewDiskFree => 'Free disk';
+
+  @override
+  String get rabbitOverviewOnline => 'Online';
+
+  @override
+  String get rabbitOverviewOffline => 'Offline';
+
+  @override
+  String get rabbitOverviewPrevious => 'Previous page';
+
+  @override
+  String get rabbitOverviewNext => 'Next page';
+
+  @override
+  String get rabbitAdminUsers => 'Users';
+
+  @override
+  String get rabbitAdminPermissions => 'Permissions';
+
+  @override
+  String get rabbitAdminPolicies => 'Policies';
+
+  @override
+  String get rabbitAdminVhosts => 'Virtual hosts';
+
+  @override
+  String get rabbitAdminNewUser => 'New user';
+
+  @override
+  String get rabbitAdminNewPermission => 'Grant permissions';
+
+  @override
+  String get rabbitAdminNewPolicy => 'New policy';
+
+  @override
+  String get rabbitAdminNewVhost => 'New virtual host';
+
+  @override
+  String get rabbitAdminEditUser => 'Edit user';
+
+  @override
+  String get rabbitAdminEditPermission => 'Edit permissions';
+
+  @override
+  String get rabbitAdminEditPolicy => 'Edit policy';
+
+  @override
+  String get rabbitAdminEditVhost => 'Edit virtual host';
+
+  @override
+  String get rabbitAdminPasswordHint => 'Enter the password this user will use after saving.';
+
+  @override
+  String get rabbitAdminTagsHint => 'Comma-separated tags';
+
+  @override
+  String get rabbitAdminConfigure => 'Configure (regex)';
+
+  @override
+  String get rabbitAdminWrite => 'Write (regex)';
+
+  @override
+  String get rabbitAdminRead => 'Read (regex)';
+
+  @override
+  String get rabbitAdminPattern => 'Resource name pattern';
+
+  @override
+  String get rabbitAdminDefinition => 'Definition (JSON)';
+
+  @override
+  String get rabbitAdminPriority => 'Priority';
+
+  @override
+  String get rabbitAdminApplyTo => 'Apply to';
+
+  @override
+  String get rabbitAdminRequired => 'Enter a value';
+
+  @override
+  String get rabbitAdminInvalidJson => 'Enter a JSON object with policy settings.';
+
+  @override
+  String get rabbitAdminInvalidPriority => 'Enter a whole number.';
+
+  @override
+  String rabbitAdminRemove(String name) {
+    return 'Delete $name?';
+  }
+
+  @override
+  String get rabbitAdminRemoveVhost => 'Deleting this virtual host also deletes its queues, exchanges and messages.';
+
+  @override
+  String get rabbitAdminRemovePermission => 'This user will lose this permission on the virtual host.';
+
+  @override
+  String get rabbitAdminRemovePolicy => 'The policy will stop applying to matching resources.';
+
+  @override
+  String get rabbitAdminRemoveUser => 'This user will lose access to the broker.';
+
+  @override
+  String rabbitAdminPage(int page, int total) {
+    return 'Page $page of $total';
+  }
+
+  @override
+  String get rabbitNavOverview => 'Overview';
+
+  @override
+  String get rabbitNavTopology => 'Topology';
+
+  @override
+  String get rabbitNavAdmin => 'Administration';
+
+  @override
+  String get rabbitTopoActions => 'Actions';
+
+  @override
+  String get rabbitTopoPurge => 'Purge queue';
+
+  @override
+  String get rabbitTopoPurgeWarning => 'Remove all messages currently ready for delivery?';
+
+  @override
+  String get rabbitTopoDeleteWarning => 'Delete this object from the broker?';
+
+  @override
+  String get rabbitTopoPublish => 'Publish message';
+
+  @override
+  String get rabbitTopoRouted => 'Message routed to a queue.';
+
+  @override
+  String get rabbitTopoUnrouted => 'No queue matched the routing key.';
+
+  @override
+  String get rabbitTopoExchanges => 'Exchanges';
+
+  @override
+  String get rabbitTopoBindings => 'Bindings';
+
+  @override
+  String get rabbitTopoDefault => 'Default exchange';
+
+  @override
+  String get rabbitTopoUnknown => 'The broker did not confirm the result. Refresh before trying again.';
+
+  @override
+  String get rabbitTopoRejected =>
+      'RabbitMQ rejected the operation. Check the object, its settings and whether it is in use.';
+
+  @override
+  String get rabbitTopoNewQueue => 'Create queue';
+
+  @override
+  String get rabbitTopoNewExchange => 'Create exchange';
+
+  @override
+  String get rabbitTopoNewBinding => 'Create binding';
+
+  @override
+  String get rabbitTopoVhost => 'Virtual host';
+
+  @override
+  String get rabbitTopoType => 'Type';
+
+  @override
+  String get rabbitTopoDurable => 'Durable';
+
+  @override
+  String get rabbitTopoAutoDelete => 'Auto-delete';
+
+  @override
+  String get rabbitTopoInternal => 'Internal exchange';
+
+  @override
+  String get rabbitTopoSource => 'Source exchange';
+
+  @override
+  String get rabbitTopoDestination => 'Destination name';
+
+  @override
+  String get rabbitTopoProperties => 'Message properties (JSON)';
+
+  @override
+  String get rabbitTopoArguments => 'Arguments (JSON)';
+
+  @override
+  String get rabbitTopoInvalid => 'Check the required fields, JSON and payload encoding.';
+
+  @override
+  String get rabbitAdminInvalid => 'Check the object settings.';
+
+  @override
+  String get rabbitAdminExists => 'An object with this name already exists. Open it to edit.';
+
+  @override
+  String get rabbitOverviewClose => 'Close connection';
+
+  @override
+  String get rabbitOverviewCloseWarning => 'Clients using this connection will be disconnected.';
+
+  @override
+  String get rabbitAdminAllTargets => 'All resources';
+
+  @override
+  String get rabbitAdminClassicQueues => 'Classic queues';
+
+  @override
+  String get rabbitAdminQuorumQueues => 'Quorum queues';
+
+  @override
+  String get rabbitAdminStreams => 'Streams';
+
+  @override
+  String get rabbitAdminNotFound => 'The object no longer exists on this broker.';
+
+  @override
+  String get rabbitAdminPrecondition =>
+      'The broker refused this change in the current state. Refresh and check the object.';
+
+  @override
+  String get queueMigrationFailed => 'Some device connections could not be imported.';
+
+  @override
+  String get queueSaveFailed => 'Could not update the saved queue connection.';
 }

@@ -2,6 +2,10 @@
 mod bull;
 mod kafka;
 mod rabbit;
+mod rabbit_admin;
+mod rabbit_management;
+pub use rabbit_admin::RabbitOperation;
+pub use rabbit_management::RabbitResource;
 
 use secrecy::SecretString;
 use serde::Deserialize;
@@ -9,43 +13,7 @@ use serde_json::Value;
 use std::time::Duration;
 use url::{Host, Url};
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Kafka,
-    Redpanda,
-    Rabbitmq,
-    Bullmq,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Connection {
-    pub kind: Kind,
-    pub host: String,
-    pub port: u16,
-    pub tls: bool,
-    #[serde(default)]
-    pub username: String,
-    #[serde(default)]
-    pub sasl: Sasl,
-    #[serde(default)]
-    pub database: u8,
-    #[serde(default = "default_prefix")]
-    pub prefix: String,
-}
-fn default_prefix() -> String {
-    "bull".into()
-}
-#[derive(Debug, Default, Clone, Copy, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Sasl {
-    #[default]
-    None,
-    Plain,
-    Scram256,
-    Scram512,
-}
+pub use cc_models::queue::{Connection, Kind, Sasl};
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -57,6 +25,13 @@ pub enum Request {
         vhost: String,
     },
     Groups,
+    RabbitOverview,
+    RabbitList {
+        resource: RabbitResource,
+        page: u32,
+        #[serde(default = "rabbit_management::default_page_size")]
+        page_size: u32,
+    },
     Lag {
         name: String,
         group: String,
@@ -84,6 +59,14 @@ pub enum Error {
     Authentication,
     #[error("forbidden")]
     Forbidden,
+    #[error("not_found")]
+    NotFound,
+    #[error("exists")]
+    Exists,
+    #[error("precondition")]
+    Precondition,
+    #[error("unknown_outcome")]
+    UnknownOutcome,
     #[error("network")]
     Network,
     #[error("timeout")]
@@ -98,7 +81,14 @@ pub(crate) const DEADLINE: Duration = Duration::from_secs(15);
 pub(crate) const MAX_BYTES: usize = 4 * 1024 * 1024;
 pub(crate) const MAX_ROWS: usize = 4096;
 
-impl Connection {
+pub fn validate_connection(c: &Connection) -> Result<()> {
+    c.url("tcp")?;
+    if c.host.len() > 255 || c.username.len() > 512 || c.prefix.len() > 512 || (c.kind == Kind::Bullmq && c.prefix.is_empty()) { return Err(Error::Invalid); }
+    Ok(())
+}
+
+trait ConnectionUrl { fn url(&self, scheme: &str) -> Result<Url>; }
+impl ConnectionUrl for Connection {
     fn url(&self, scheme: &str) -> Result<Url> {
         let host = self
             .host
@@ -156,6 +146,14 @@ impl Broker {
         })
         .await
         .map_err(|_| Error::Timeout)?
+    }
+
+    pub async fn rabbit_admin(&self, operation: RabbitOperation, password: Option<SecretString>) -> Result<Value> {
+        let Driver::Rabbit(rabbit) = &self.0 else {
+            return Err(Error::Invalid);
+        };
+        tokio::time::timeout(DEADLINE, rabbit.administer(operation, password))
+            .await.map_err(|_| Error::Timeout)?
     }
 }
 

@@ -21228,4 +21228,276 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remoteFilesExists => 'Элемент с таким именем уже существует.';
+
+  @override
+  String get rabbitOverviewConnections => 'Соединения';
+
+  @override
+  String get rabbitOverviewChannels => 'Каналы';
+
+  @override
+  String get rabbitOverviewNodes => 'Узлы';
+
+  @override
+  String get rabbitOverviewExchanges => 'Обменники';
+
+  @override
+  String get rabbitOverviewQueued => 'Сообщения в очередях';
+
+  @override
+  String get rabbitOverviewRates => 'Скорость обработки (сообщ./с)';
+
+  @override
+  String get rabbitOverviewTotal => 'Всего';
+
+  @override
+  String get rabbitOverviewPublish => 'Опубликовано';
+
+  @override
+  String get rabbitOverviewDeliver => 'Доставлено';
+
+  @override
+  String get rabbitOverviewAck => 'Подтверждено';
+
+  @override
+  String get rabbitOverviewNoSamples => 'Сервер не предоставил историю измерений';
+
+  @override
+  String get rabbitOverviewEmpty => 'На этой странице нет записей';
+
+  @override
+  String get rabbitOverviewPrefetch => 'Предвыборка';
+
+  @override
+  String get rabbitOverviewAckRequired => 'Требует подтверждения';
+
+  @override
+  String get rabbitOverviewDiskFree => 'Свободно на диске';
+
+  @override
+  String get rabbitOverviewOnline => 'В сети';
+
+  @override
+  String get rabbitOverviewOffline => 'Не в сети';
+
+  @override
+  String get rabbitOverviewPrevious => 'Предыдущая страница';
+
+  @override
+  String get rabbitOverviewNext => 'Следующая страница';
+
+  @override
+  String get rabbitAdminUsers => 'Пользователи';
+
+  @override
+  String get rabbitAdminPermissions => 'Права';
+
+  @override
+  String get rabbitAdminPolicies => 'Политики';
+
+  @override
+  String get rabbitAdminVhosts => 'Виртуальные хосты';
+
+  @override
+  String get rabbitAdminNewUser => 'Новый пользователь';
+
+  @override
+  String get rabbitAdminNewPermission => 'Назначить права';
+
+  @override
+  String get rabbitAdminNewPolicy => 'Новая политика';
+
+  @override
+  String get rabbitAdminNewVhost => 'Новый виртуальный хост';
+
+  @override
+  String get rabbitAdminEditUser => 'Изменить пользователя';
+
+  @override
+  String get rabbitAdminEditPermission => 'Изменить права';
+
+  @override
+  String get rabbitAdminEditPolicy => 'Изменить политику';
+
+  @override
+  String get rabbitAdminEditVhost => 'Изменить виртуальный хост';
+
+  @override
+  String get rabbitAdminPasswordHint => 'Введите пароль, с которым пользователь будет входить после сохранения.';
+
+  @override
+  String get rabbitAdminTagsHint => 'Теги через запятую';
+
+  @override
+  String get rabbitAdminConfigure => 'Настройка (регулярное выражение)';
+
+  @override
+  String get rabbitAdminWrite => 'Запись (регулярное выражение)';
+
+  @override
+  String get rabbitAdminRead => 'Чтение (регулярное выражение)';
+
+  @override
+  String get rabbitAdminPattern => 'Шаблон имени ресурса';
+
+  @override
+  String get rabbitAdminDefinition => 'Определение (JSON)';
+
+  @override
+  String get rabbitAdminPriority => 'Приоритет';
+
+  @override
+  String get rabbitAdminApplyTo => 'Применять к';
+
+  @override
+  String get rabbitAdminRequired => 'Введите значение';
+
+  @override
+  String get rabbitAdminInvalidJson => 'Введите JSON-объект с параметрами политики.';
+
+  @override
+  String get rabbitAdminInvalidPriority => 'Введите целое число.';
+
+  @override
+  String rabbitAdminRemove(String name) {
+    return 'Удалить «$name»?';
+  }
+
+  @override
+  String get rabbitAdminRemoveVhost => 'Удаление виртуального хоста удалит его очереди, обменники и сообщения.';
+
+  @override
+  String get rabbitAdminRemovePermission => 'Пользователь потеряет эти права на виртуальном хосте.';
+
+  @override
+  String get rabbitAdminRemovePolicy => 'Политика перестанет действовать для соответствующих ресурсов.';
+
+  @override
+  String get rabbitAdminRemoveUser => 'Пользователь потеряет доступ к брокеру.';
+
+  @override
+  String rabbitAdminPage(int page, int total) {
+    return 'Страница $page из $total';
+  }
+
+  @override
+  String get rabbitNavOverview => 'Обзор';
+
+  @override
+  String get rabbitNavTopology => 'Топология';
+
+  @override
+  String get rabbitNavAdmin => 'Администрирование';
+
+  @override
+  String get rabbitTopoActions => 'Действия';
+
+  @override
+  String get rabbitTopoPurge => 'Очистить очередь';
+
+  @override
+  String get rabbitTopoPurgeWarning => 'Удалить все сообщения, готовые к доставке?';
+
+  @override
+  String get rabbitTopoDeleteWarning => 'Удалить этот объект с брокера?';
+
+  @override
+  String get rabbitTopoPublish => 'Отправить сообщение';
+
+  @override
+  String get rabbitTopoRouted => 'Сообщение направлено в очередь.';
+
+  @override
+  String get rabbitTopoUnrouted => 'Для этого ключа маршрутизации не нашлось очереди.';
+
+  @override
+  String get rabbitTopoExchanges => 'Обменники';
+
+  @override
+  String get rabbitTopoBindings => 'Привязки';
+
+  @override
+  String get rabbitTopoDefault => 'Обменник по умолчанию';
+
+  @override
+  String get rabbitTopoUnknown => 'Брокер не подтвердил результат. Обновите список перед повторной попыткой.';
+
+  @override
+  String get rabbitTopoRejected => 'RabbitMQ отклонил операцию. Проверьте параметры объекта и используется ли он.';
+
+  @override
+  String get rabbitTopoNewQueue => 'Создать очередь';
+
+  @override
+  String get rabbitTopoNewExchange => 'Создать обменник';
+
+  @override
+  String get rabbitTopoNewBinding => 'Создать привязку';
+
+  @override
+  String get rabbitTopoVhost => 'Виртуальный хост';
+
+  @override
+  String get rabbitTopoType => 'Тип';
+
+  @override
+  String get rabbitTopoDurable => 'Сохранять при перезапуске';
+
+  @override
+  String get rabbitTopoAutoDelete => 'Автоудаление';
+
+  @override
+  String get rabbitTopoInternal => 'Внутренний обменник';
+
+  @override
+  String get rabbitTopoSource => 'Исходный обменник';
+
+  @override
+  String get rabbitTopoDestination => 'Имя назначения';
+
+  @override
+  String get rabbitTopoProperties => 'Свойства сообщения (JSON)';
+
+  @override
+  String get rabbitTopoArguments => 'Аргументы (JSON)';
+
+  @override
+  String get rabbitTopoInvalid => 'Проверьте обязательные поля, формат JSON и кодировку сообщения.';
+
+  @override
+  String get rabbitAdminInvalid => 'Проверьте параметры объекта.';
+
+  @override
+  String get rabbitAdminExists => 'Объект с таким именем уже есть. Откройте его для редактирования.';
+
+  @override
+  String get rabbitOverviewClose => 'Закрыть соединение';
+
+  @override
+  String get rabbitOverviewCloseWarning => 'Клиенты, использующие это соединение, будут отключены.';
+
+  @override
+  String get rabbitAdminAllTargets => 'Все ресурсы';
+
+  @override
+  String get rabbitAdminClassicQueues => 'Классические очереди';
+
+  @override
+  String get rabbitAdminQuorumQueues => 'Кворумные очереди';
+
+  @override
+  String get rabbitAdminStreams => 'Потоки';
+
+  @override
+  String get rabbitAdminNotFound => 'Объект больше не существует на брокере.';
+
+  @override
+  String get rabbitAdminPrecondition =>
+      'Брокер отклонил изменение в текущем состоянии. Обновите список и проверьте объект.';
+
+  @override
+  String get queueMigrationFailed => 'Часть подключений с этого устройства не удалось перенести.';
+
+  @override
+  String get queueSaveFailed => 'Не удалось изменить сохранённое подключение к очередям.';
 }

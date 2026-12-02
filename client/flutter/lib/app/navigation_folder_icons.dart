@@ -1,5 +1,7 @@
 import 'package:consolecrypt/app/tool_icons.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/models/navigation.dart';
+import 'package:consolecrypt/core/widgets/nerd_symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 const navigationFolderIcons = <String, IconData>{
@@ -35,7 +37,12 @@ const navigationFolderIcons = <String, IconData>{
   'sync': Icons.sync_rounded,
 };
 
-IconData navigationFolderIcon(String key) => navigationFolderIcons[key] ?? Icons.folder_outlined;
+Widget navigationFolderGlyph(String key, {double? size}) {
+  final code = navigationNerdCodePoint(key);
+  return code == null
+      ? Icon(navigationFolderIcons[key] ?? Icons.folder_outlined, size: size)
+      : NerdFontGlyph(code: code, size: size);
+}
 
 String navigationFolderIconLabel(AppLocalizations l, String key) => switch (key) {
   'server' => l.navigationIconServer,

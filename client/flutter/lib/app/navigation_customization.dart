@@ -9,8 +9,10 @@ import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/ids.dart';
 import 'package:consolecrypt/core/models/navigation.dart';
+import 'package:consolecrypt/core/models/sync.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/core/widgets/nerd_symbols.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,38 +21,79 @@ import 'package:material_ui/material_ui.dart';
 part 'navigation_group_editor.dart';
 
 final navigationPreferencesProvider = Provider<NavigationPreferences?>((ref) {
-  final profile = ref.watch(activeProfileProvider)?.id.value;
-  return ref.watch(localSettingsProvider).value?.navigationByProfile[profile];
+  final profile = ref.watch(activeProfileProvider);
+  if (profile == null || ref.watch(appStageProvider) != AppStage.unlocked) return null;
+  final id = profile.id.value;
+  final legacy = ref.watch(localSettingsProvider).value?.navigationByProfile[id];
+  final vault = ref.watch(vaultSettingsProvider).value;
+  if (vault?.navigationProfile != id) return legacy;
+  final layout = vault!.navigationLayout;
+  if (legacy != null && (layout == null || layout.supported)) {
+    final sync = profile.isSynced ? ref.watch(syncStatusProvider).value : null;
+    // Let a joining device pull existing folders before importing its old local layout.
+    if (layout != null || profile.isLocal || (sync?.state == SyncState.idle && sync?.lastSyncAt != null)) {
+      ref.read(navigationPreferencesControllerProvider).migrate(id);
+    }
+  }
+  return layout ?? legacy;
 });
 
-/// This controller changes device-local sidebar preferences. It never navigates, disposes a
-/// workspace, changes permissions or touches the synced vault settings.
 final navigationPreferencesControllerProvider = Provider(NavigationPreferencesController.new);
 
 final class NavigationPreferencesController {
   NavigationPreferencesController(this.ref);
   final Ref ref;
+  Future<void> _pending = Future<void>.value();
+  final _migrating = <String>{};
 
-  Future<void> _change(String profileId, NavigationPreferences Function(NavigationPreferences) edit) async {
-    if (ref.read(appStageProvider) != AppStage.unlocked || ref.read(activeProfileProvider)?.id.value != profileId) {
-      return;
-    }
-    final settings = ref.read(settingsServiceProvider);
-    final current = settings.currentLocal;
-    final prefs =
-        current.navigationByProfile[profileId] ??
-        NavigationPreferences(
-          visibility: {for (final section in navigationSections) section.id: section.defaultPinned},
-        );
-    if (!prefs.supported) return;
-    final next = edit(prefs);
-    if (identical(prefs, next)) return;
-    // The settings service updates currentLocal synchronously and serializes
-    // writes to disk. Always merge against its latest value before awaiting.
-    await settings.updateLocal(
-      current.copyWith(navigationByProfile: {...current.navigationByProfile, profileId: next}),
-    );
+  bool _active(String id) =>
+      ref.mounted && ref.read(appStageProvider) == AppStage.unlocked && ref.read(activeProfileProvider)?.id.value == id;
+
+  Future<void> _enqueue(Future<void> Function() work) {
+    final result = _pending.then((_) => work());
+    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
   }
+
+  void migrate(String id) {
+    if (!_migrating.add(id)) return;
+    _enqueue(() async {
+      if (!_active(id)) return;
+      final settings = ref.read(settingsServiceProvider);
+      final legacy = settings.currentLocal.navigationByProfile[id];
+      final vault = settings.currentVault;
+      if (!_active(id) || legacy == null || vault == null || vault.navigationProfile != id) return;
+      if (vault.navigationLayout == null) {
+        if (!legacy.supported) return;
+        await settings.updateVault(vault.copyWith(navigationLayout: legacy));
+      }
+      if (!_active(id)) return;
+      final local = settings.currentLocal;
+      if (identical(local.navigationByProfile[id], legacy)) {
+        final remaining = {...local.navigationByProfile}..remove(id);
+        await settings.updateLocal(local.copyWith(navigationByProfile: remaining));
+      }
+    }).whenComplete(() => _migrating.remove(id)).ignore();
+  }
+
+  Future<void> _change(String profileId, NavigationPreferences Function(NavigationPreferences) edit) =>
+      _enqueue(() async {
+        if (!_active(profileId)) return;
+        final settings = ref.read(settingsServiceProvider);
+        final vault = settings.currentVault;
+        if (!_active(profileId) || vault == null || vault.navigationProfile != profileId) return;
+        final current = settings.currentLocal;
+        final prefs =
+            vault.navigationLayout ??
+            current.navigationByProfile[profileId] ??
+            NavigationPreferences(
+              visibility: {for (final section in navigationSections) section.id: section.defaultPinned},
+            );
+        if (!prefs.supported) return;
+        final next = edit(prefs);
+        if (identical(prefs, next)) return;
+        await settings.updateVault(vault.copyWith(navigationLayout: next));
+      });
 
   Iterable<String> get _sectionIds => navigationSections.map((item) => item.id);
   Set<String> get _availableIds => ref.read(availableNavigationSectionsProvider).map((item) => item.id).toSet();

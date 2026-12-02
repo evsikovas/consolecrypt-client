@@ -645,8 +645,8 @@ impl AppCore {
 
     /// The vault's settings (newest wins if a conflict produced two).
     pub async fn get_vault_settings(&self) -> AppResult<VaultSettingsDto> {
-        let (_, u) = self.unlocked().await?;
-        u.working()
+        let (owner, u) = self.unlocked().await?;
+        let mut dto = u.working()
             .all_vault_settings()
             .into_iter()
             .max_by_key(|s| s.updated_at)
@@ -655,7 +655,9 @@ impl AppCore {
                 dto.external_vaults = Some(u.working().external_vaults());
                 dto
             })
-            .ok_or_else(|| AppError::not_found("vault settings", "-"))
+            .ok_or_else(|| AppError::not_found("vault settings", "-"))?;
+        crate::navigation_sync::project(&u, owner.profile_id.to_string(), &mut dto).await?;
+        Ok(dto)
     }
 
     pub async fn save_vault_settings(&self, s: VaultSettingsDto) -> AppResult<VaultSettingsDto> {
@@ -667,6 +669,17 @@ impl AppCore {
         let _unlock = owner.hold_unlocked(&u).await?;
         let ws = u.working();
         let newest = ws.all_vault_settings().into_iter().max_by_key(|s| s.updated_at);
+        if s.edit_navigation {
+            let profile = owner.profile_id.to_string();
+            let settings = newest.as_ref().filter(|settings| {
+                settings.id.to_string() == s.id && s.navigation_profile.as_ref() == Some(&profile)
+            }).ok_or_else(|| AppError::invalid("navigation_profile", "profile changed"))?;
+            crate::navigation_sync::save(&u, &s).await?;
+            let mut result = VaultSettingsDto::from_model(settings);
+            result.external_vaults = Some(ws.external_vaults());
+            crate::navigation_sync::project(&u, profile, &mut result).await?;
+            return Ok(result);
+        }
         if let Some(original) = &s.original_external_vaults {
             // A catalog edit is independent of ordinary settings changes from any client.
             let settings = newest.as_ref().filter(|settings| settings.id.to_string() == s.id)
@@ -676,6 +689,7 @@ impl AppCore {
             crate::external_vault_sync::save_changes(&u, original, rows).await?;
             let mut result = VaultSettingsDto::from_model(settings);
             result.external_vaults = Some(ws.external_vaults());
+            crate::navigation_sync::project(&u, owner.profile_id.to_string(), &mut result).await?;
             return Ok(result);
         }
         // A sync conflict can produce two settings IDs. Preserve synced
@@ -703,6 +717,7 @@ impl AppCore {
             .ok_or_else(|| AppError::internal("settings vanished after save"))?;
         let mut result = VaultSettingsDto::from_model(&stored);
         result.external_vaults = Some(ws.external_vaults());
+        crate::navigation_sync::project(&u, owner.profile_id.to_string(), &mut result).await?;
         Ok(result)
     }
 

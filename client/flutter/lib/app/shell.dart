@@ -32,6 +32,7 @@ import 'package:consolecrypt/hosts/connection_picker.dart';
 import 'package:consolecrypt/keepass/password_manager.dart';
 import 'package:consolecrypt/kubernetes/kube_gitops_monitor.dart';
 import 'package:consolecrypt/notes/notes_reminders.dart';
+import 'package:consolecrypt/queues/queue_migration.dart';
 import 'package:consolecrypt/sftp/edit_flows.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
@@ -148,6 +149,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(queueMigrationProvider);
     ref.watch(passwordManagerProvider);
     final workspace = SftpEditRecoveryListener(key: _workspaceKey, child: widget.navigationShell);
     if (AppWindowLayout.isPhone(context)) {

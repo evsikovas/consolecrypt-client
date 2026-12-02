@@ -2,6 +2,7 @@ import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/app/navigation_customization.dart';
 import 'package:consolecrypt/app/navigation_registry.dart';
 import 'package:consolecrypt/app/router.dart';
+import 'package:consolecrypt/core/models/navigation.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/terminal/terminal_pane.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
@@ -15,6 +16,31 @@ import '../helpers/test_app.dart';
 import 'terminal_minimal_mode_test.dart' show pumpMinimalTerminal;
 
 void main() {
+  testWidgets('only the active profile imports a legacy layout and an existing vault layout takes precedence', (
+    tester,
+  ) async {
+    final (backend, container) = await pumpMinimalTerminal(tester);
+    final profile = container.read(activeProfileProvider)!.id.value;
+    final service = backend.services.settings;
+    final legacy = NavigationPreferences(
+      visibility: {'docker': true},
+      groups: [const NavigationGroup(id: 'ops', name: 'Operations', icon: 'docker', collapsed: true)],
+      membership: {'docker': 'ops'},
+      order: ['docker', 'hosts'],
+    );
+    final other = NavigationPreferences(visibility: {'hosts': false});
+    await service.updateLocal(service.currentLocal.copyWith(navigationByProfile: {profile: legacy, 'another': other}));
+    await settle(tester);
+    final migrated = service.currentVault!;
+    expect(migrated.navigationLayout?.toJson(), legacy.toJson());
+    expect(service.currentLocal.navigationByProfile.keys, ['another']);
+    await service.updateLocal(service.currentLocal.copyWith(navigationByProfile: {profile: other, 'another': other}));
+    await settle(tester);
+    final restored = service.currentVault!;
+    expect(restored.navigationRevision, migrated.navigationRevision);
+    expect(restored.navigationLayout?.toJson(), legacy.toJson());
+    expect(service.currentLocal.navigationByProfile.keys, ['another']);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   testWidgets(
     'secondary click customizes the sidebar without closing terminal state; all sections survive empty pins',
     (tester) async {
@@ -68,7 +94,8 @@ void main() {
       final original = container.read(activeProfileProvider)!.id.value;
       await container.read(navigationPreferencesControllerProvider).setVisible(original, 'docker', false);
       await settle(tester);
-      final saved = backend.services.settings.currentLocal.navigationByProfile[original];
+      final originalData = backend.cloud.activeData!;
+      final saved = originalData.settings.navigationLayout;
       final context = tester.element(find.byKey(const ValueKey('nav-all-sections')));
       final dialog = showNavigationCustomization(context);
       await settle(tester);
@@ -79,21 +106,20 @@ void main() {
       expect(other, isNot(original));
       expect(find.byKey(const ValueKey('navigation-customization')), findsNothing);
       await container.read(navigationPreferencesControllerProvider).setVisible(original, 'docker', true);
-      expect(backend.services.settings.currentLocal.navigationByProfile[original], same(saved));
+      expect(originalData.settings.navigationLayout, same(saved));
       expect(container.read(navigationPreferencesProvider), isNull);
       await container.read(navigationPreferencesControllerProvider).setVisible(other, 'hosts', false);
       await container.read(navigationPreferencesControllerProvider).restore(other);
       await settle(tester);
       expect(container.read(navigationPreferencesProvider)!.visible('hosts'), isTrue);
-      expect(backend.services.settings.currentLocal.navigationByProfile[original]!.visible('docker'), isFalse);
+      expect(originalData.settings.navigationLayout!.visible('docker'), isFalse);
       expect(tester.takeException(), isNull);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
   testWidgets('dragging sections orders the sidebar and persists until reset', (tester) async {
-    final (backend, container) = await pumpMinimalTerminal(tester);
-    final profile = container.read(activeProfileProvider)!.id.value;
+    final (backend, _) = await pumpMinimalTerminal(tester);
     final dialog = showNavigationCustomization(tester.element(find.byKey(const ValueKey('nav-all-sections'))));
     await settle(tester);
     final hosts = find.byKey(const ValueKey('order-nav-hosts'));
@@ -106,13 +132,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await drag.up();
     await settle(tester);
-    final prefs = backend.services.settings.currentLocal.navigationByProfile[profile]!;
+    final prefs = backend.services.settings.currentVault!.navigationLayout!;
     expect(prefs.order.first, 'credentials');
     final sidebarCredentials = find.byKey(const ValueKey('nav-credentials'));
     final sidebarHosts = find.byKey(const ValueKey('nav-hosts'));
     expect(tester.getTopLeft(sidebarCredentials).dy, lessThan(tester.getTopLeft(sidebarHosts).dy));
     await tapKey(tester, 'navigation-restore-defaults');
-    expect(backend.services.settings.currentLocal.navigationByProfile[profile]!.order, isEmpty);
+    expect(backend.services.settings.currentVault!.navigationLayout!.order, isEmpty);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(tester);
     await dialog;

@@ -1,5 +1,5 @@
 use super::*;
-use reqwest::{Client, StatusCode};
+use reqwest::{Client, Method, StatusCode};
 use secrecy::ExposeSecret;
 use serde_json::json;
 
@@ -41,10 +41,39 @@ impl Rabbit {
         query: &[(&str, String)],
         body: Option<Value>,
     ) -> Result<Value> {
-        if path
-            .iter()
-            .any(|s| s.is_empty() || matches!(*s, "." | ".."))
-        {
+        let method = if body.is_some() {
+            Method::POST
+        } else {
+            Method::GET
+        };
+        self.request(method, path, query, body.as_ref()).await
+    }
+
+    pub(crate) async fn request<T: serde::Serialize>(
+        &self,
+        method: Method,
+        path: &[&str],
+        query: &[(&str, String)],
+        body: Option<&T>,
+    ) -> Result<Value> {
+        self.request_conditional(method, path, query, body, false)
+            .await
+    }
+
+    pub(crate) async fn request_conditional<T: serde::Serialize>(
+        &self,
+        method: Method,
+        path: &[&str],
+        query: &[(&str, String)],
+        body: Option<&T>,
+        create_only: bool,
+    ) -> Result<Value> {
+        if path.iter().any(|s| {
+            s.is_empty()
+                || s.len() > 2048
+                || s.chars().any(char::is_control)
+                || matches!(*s, "." | "..")
+        }) {
             return Err(Error::Invalid);
         }
         let mut url = self.root.clone();
@@ -57,11 +86,14 @@ impl Rabbit {
             url.query_pairs_mut()
                 .extend_pairs(query.iter().map(|(k, v)| (*k, v)));
         }
-        let request = if let Some(value) = body {
-            self.client.post(url).json(&value)
-        } else {
-            self.client.get(url)
-        };
+        let writes = method != Method::GET;
+        let mut request = self.client.request(method, url);
+        if create_only {
+            request = request.header(reqwest::header::IF_NONE_MATCH, "*");
+        }
+        if let Some(value) = body {
+            request = request.json(value);
+        }
         let mut response = request
             .basic_auth(&self.user, Some(self.pass.expose_secret()))
             .send()
@@ -70,6 +102,13 @@ impl Rabbit {
         match response.status() {
             StatusCode::UNAUTHORIZED => return Err(Error::Authentication),
             StatusCode::FORBIDDEN => return Err(Error::Forbidden),
+            StatusCode::NOT_FOUND => return Err(Error::NotFound),
+            StatusCode::BAD_REQUEST => return Err(Error::Invalid),
+            StatusCode::PRECONDITION_FAILED if create_only => return Err(Error::Exists),
+            StatusCode::CONFLICT | StatusCode::PRECONDITION_FAILED => {
+                return Err(Error::Precondition)
+            }
+            s if writes && s.is_server_error() => return Err(Error::UnknownOutcome),
             s if !s.is_success() => return Err(Error::Protocol),
             _ => {}
         }
@@ -80,11 +119,20 @@ impl Rabbit {
             }
             bytes.extend_from_slice(&chunk);
         }
-        serde_json::from_slice(&bytes).map_err(|_| Error::Protocol)
+        if bytes.is_empty() {
+            return Ok(Value::Null);
+        }
+        serde_json::from_slice(&bytes).map_err(|_| if writes { Error::UnknownOutcome } else { Error::Protocol })
     }
     pub async fn inspect(&self, req: Request) -> Result<Value> {
         let fields = "name,vhost,messages_ready,messages_unacknowledged,consumers,type,state";
         match req {
+            Request::RabbitOverview => self.overview().await,
+            Request::RabbitList {
+                resource,
+                page,
+                page_size,
+            } => self.management_list(resource, page, page_size).await,
             Request::List => {
                 let mut out = Vec::new();
                 for page in 1.. {

@@ -174,11 +174,18 @@ class _DockerHostPickerState extends ConsumerState<DockerHostPicker> {
             icon: Icons.window_rounded,
             onPressed: _connecting == null ? widget.onWslc : null,
           ),
-        GlassIconButton(
-          key: const ValueKey('docker-hosts-refresh'),
-          icon: Icons.refresh,
-          tooltip: l.dockerRefresh,
-          onPressed: _connecting == null ? _reload : null,
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GlassIconButton(
+              key: const ValueKey('docker-hosts-refresh'),
+              icon: Icons.refresh,
+              tooltip: l.dockerRefresh,
+              onPressed: _connecting == null ? _reload : null,
+            ),
+            const SizedBox(width: GlassSpacing.s8),
+            const ConnectionDensityButton('docker'),
+          ],
         ),
       ],
       body: FutureBuilder<List<DockerHost>>(
@@ -191,25 +198,18 @@ class _DockerHostPickerState extends ConsumerState<DockerHostPicker> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 320),
-                        child: GlassField(
-                          key: const ValueKey('docker-host-search'),
-                          fieldKey: const ValueKey('docker-host-search-input'),
-                          search: true,
-                          placeholder: l.dockerSearchHosts,
-                          onChanged: (value) => setState(() => _query = value),
-                        ),
-                      ),
-                    ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: GlassField(
+                    key: const ValueKey('docker-host-search'),
+                    fieldKey: const ValueKey('docker-host-search-input'),
+                    search: true,
+                    placeholder: l.dockerSearchHosts,
+                    onChanged: (value) => setState(() => _query = value),
                   ),
-                  const ConnectionDensityButton('docker'),
-                ],
+                ),
               ),
               const SizedBox(height: GlassSpacing.s12),
               if (_error != null && _failedHost != null) ...[

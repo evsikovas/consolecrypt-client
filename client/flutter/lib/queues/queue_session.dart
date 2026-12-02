@@ -9,11 +9,13 @@ IconData _brokerIcon(String kind) => switch (kind) {
 class _QueueSession extends StatefulWidget {
   const _QueueSession({
     required this.api,
+    required this.active,
     required this.id,
     required this.config,
     required this.tabStrip,
     required this.onBack,
   });
+  final bool active;
   final Widget tabStrip;
   final VoidCallback onBack;
   final QueueBridge api;
@@ -27,7 +29,18 @@ class _QueueSessionState extends State<_QueueSession> {
   _Row? selected;
   String search = '';
   bool choosingTopic = false;
+  String rabbitPage = 'queues';
+  bool queueListChanged = false;
   late Future<List<_Row>> resources = widget.api.inspect(widget.id, {'op': 'list'});
+  void _selectRabbitPage(String page) => setState(() {
+    rabbitPage = page;
+    if (page == 'queues' && queueListChanged) {
+      queueListChanged = false;
+      selected = null;
+      resources = widget.api.inspect(widget.id, {'op': 'list'});
+    }
+  });
+
   void _refresh() => setState(() {
     resources = widget.api.inspect(widget.id, {'op': 'list'});
   });
@@ -38,6 +51,7 @@ class _QueueSessionState extends State<_QueueSession> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 840;
+        final rabbit = kind == 'rabbitmq';
         final list = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -142,12 +156,11 @@ class _QueueSessionState extends State<_QueueSession> {
         final inspector = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            widget.tabStrip,
-            const SizedBox(height: 8),
+            if (!rabbit) ...[widget.tabStrip, const SizedBox(height: 8)],
             Expanded(child: panel(detail)),
           ],
         );
-        final backToTopics = !wide && selected != null && !choosingTopic;
+        final backToTopics = (!rabbit || rabbitPage == 'queues') && !wide && selected != null && !choosingTopic;
         return Padding(
           padding: EdgeInsets.all(wide ? 12 : 8),
           child: Column(
@@ -198,35 +211,67 @@ class _QueueSessionState extends State<_QueueSession> {
                 ),
               ),
               const SizedBox(height: 8),
-              Expanded(
-                child: wide
-                    ? Row(
-                        children: [
-                          SizedBox(
-                            width: (constraints.maxWidth * 0.25).clamp(220.0, 300.0).toDouble(),
-                            child: panel(list),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(child: inspector),
-                        ],
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          widget.tabStrip,
-                          const SizedBox(height: 8),
-                          Expanded(
-                            child: panel(
-                              IndexedStack(
-                                index: selected == null || choosingTopic ? 0 : 1,
-                                sizing: StackFit.expand,
-                                children: [list, detail],
+              if (rabbit) ...[
+                widget.tabStrip,
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    spacing: 6,
+                    children: [
+                      for (final (value, label) in [
+                        ('overview', l.rabbitNavOverview),
+                        ('queues', l.queuesTitle),
+                        ('topology', l.rabbitNavTopology),
+                        ('admin', l.rabbitNavAdmin),
+                      ])
+                        ChoiceChip(
+                          key: ValueKey('rabbit-page-$value'),
+                          label: Text(label),
+                          showCheckmark: false,
+                          selected: rabbitPage == value,
+                          onSelected: (_) => _selectRabbitPage(value),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              if (rabbit && rabbitPage != 'queues')
+                Expanded(
+                  child: panel(switch (rabbitPage) {
+                    'overview' => RabbitOverviewPanel(sessionId: widget.id, api: widget.api, active: widget.active),
+                    'topology' => _RabbitTopology(sessionId: widget.id, api: widget.api, onChanged: () => queueListChanged = true),
+                    _ => RabbitAdminPanel(sessionId: widget.id, api: widget.api),
+                  }),
+                )
+              else
+                Expanded(
+                  child: wide
+                      ? Row(
+                          children: [
+                            SizedBox(
+                              width: (constraints.maxWidth * 0.25).clamp(220.0, 300.0).toDouble(),
+                              child: panel(list),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(child: inspector),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!rabbit) ...[widget.tabStrip, const SizedBox(height: 8)],
+                            Expanded(
+                              child: panel(
+                                IndexedStack(
+                                  index: selected == null || choosingTopic ? 0 : 1,
+                                  sizing: StackFit.expand,
+                                  children: [list, detail],
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-              ),
+                          ],
+                        ),
+                ),
             ],
           ),
         );

@@ -1,9 +1,8 @@
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
-import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:consolecrypt/core/widgets/connection_picker.dart';
-
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/kubernetes/kube_browser.dart';
 import 'package:consolecrypt/kubernetes/kube_browser_service.dart';
@@ -176,10 +175,17 @@ class _KubernetesScreenState extends ConsumerState<KubernetesScreen> {
           icon: Icons.file_open_outlined,
           onPressed: _import,
         ),
-        GlassIconButton(
-          icon: Icons.refresh,
-          tooltip: l.kubeRefresh,
-          onPressed: () => ref.invalidate(kubeConnectionsProvider),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GlassIconButton(
+              icon: Icons.refresh,
+              tooltip: l.kubeRefresh,
+              onPressed: () => ref.invalidate(kubeConnectionsProvider),
+            ),
+            const SizedBox(width: GlassSpacing.s8),
+            const ConnectionDensityButton('kube'),
+          ],
         ),
       ],
       body: Column(
@@ -219,7 +225,6 @@ class _KubernetesScreenState extends ConsumerState<KubernetesScreen> {
                   ),
                 ),
               ),
-              const ConnectionDensityButton('kube'),
             ],
           ),
           const SizedBox(height: GlassSpacing.s12),

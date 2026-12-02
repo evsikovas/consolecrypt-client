@@ -1,4 +1,4 @@
-/// Stable wire keys for device-local folder icons.
+/// Stable wire keys for the built-in folder icons.
 const navigationGroupIcons = [
   'folder',
   'server',
@@ -32,6 +32,18 @@ const navigationGroupIcons = [
   'sync',
 ];
 
+String navigationNerdIconKey(int code) => 'nf:${code.toRadixString(16)}';
+
+int? navigationNerdCodePoint(String key) {
+  if (key.length != 8 || !key.startsWith('nf:')) return null;
+  final code = int.tryParse(key.substring(3), radix: 16);
+  // The bundled Nerd Fonts Material Design catalog occupies this contiguous range.
+  if (code == null || code < 0xf0001 || code > 0xf1af0 || navigationNerdIconKey(code) != key) return null;
+  return code;
+}
+
+bool _validGroupIcon(String key) => navigationGroupIcons.contains(key) || navigationNerdCodePoint(key) != null;
+
 /// A user-named folder in the sidebar. Its ID stays fixed across renames.
 final class NavigationGroup {
   const NavigationGroup({required this.id, required this.name, this.icon = 'folder', this.collapsed = false});
@@ -59,14 +71,14 @@ final class NavigationGroup {
     return NavigationGroup(
       id: id,
       name: name.trim(),
-      icon: icon is String && navigationGroupIcons.contains(icon) ? icon : 'folder',
+      icon: icon is String && _validGroupIcon(icon) ? icon : 'folder',
       collapsed: value['collapsed'] == true,
     );
   }
 }
 
-/// Device-local, per-profile sidebar choices. IDs are protocol names, not labels
-/// or router indices. Unknown section IDs survive updates but never create routes.
+/// Layout of the personal vault's sidebar. Stable section IDs survive a change
+/// of language or platform. Unknown IDs are preserved without creating routes.
 final class NavigationPreferences {
   NavigationPreferences({
     int? schemaVersion,
@@ -125,7 +137,7 @@ final class NavigationPreferences {
     if (groups.length >= maxGroups ||
         groups.any((g) => g.id == group.id) ||
         !NavigationGroup.validName(group.name) ||
-        !navigationGroupIcons.contains(group.icon)) {
+        !_validGroupIcon(group.icon)) {
       return this;
     }
     return _copy(
@@ -139,7 +151,7 @@ final class NavigationPreferences {
   NavigationPreferences updateGroup(String id, {String? name, String? icon, bool? collapsed}) {
     if (!groups.any((g) => g.id == id) ||
         (name != null && !NavigationGroup.validName(name)) ||
-        (icon != null && !navigationGroupIcons.contains(icon))) {
+        (icon != null && !_validGroupIcon(icon))) {
       return this;
     }
     return _copy(

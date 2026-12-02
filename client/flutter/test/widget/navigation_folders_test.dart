@@ -6,7 +6,9 @@ import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/navigation.dart';
 import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/core/widgets/nerd_symbols.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +27,37 @@ void main() {
   test('each stored folder icon has a corresponding glyph', () {
     expect(navigationFolderIcons.keys, unorderedEquals(navigationGroupIcons));
   });
+  testWidgets('choose a Nerd Fonts symbol by name and save the folder', (tester) async {
+    await tester.runAsync(loadNerdSymbols);
+    final mobile = debugDefaultTargetPlatformOverride == TargetPlatform.android;
+    final (_, container) = await pumpMinimalTerminal(
+      tester,
+      size: mobile ? const Size(390, 844) : const Size(1280, 900),
+    );
+    final anchor = keyed(mobile ? 'mobile-navigation' : 'nav-all-sections');
+    unawaited(showNavigationCustomization(tester.element(anchor)));
+    await settle(tester);
+    await tapKey(tester, 'create-nav-folder');
+    await enterKey(tester, 'name-nav-folder', 'Deploy');
+    await tapKey(tester, 'choose-nav-folder-symbol');
+    await enterKey(tester, 'nerd-symbol-search', 'access point');
+    await settle(tester);
+    final target = keyed('nerd-symbol-access_point');
+    expect(target, findsOneWidget);
+    final code = tester.widget<NerdFontGlyph>(find.descendant(of: target, matching: find.byType(NerdFontGlyph))).code;
+    await tapKey(tester, 'nerd-symbol-access_point');
+    await tapKey(tester, 'save-nav-folder');
+    final group = container.read(navigationPreferencesProvider)!.groups.single;
+    expect(group.name, 'Deploy');
+    expect(group.icon, navigationNerdIconKey(code));
+    await tapKey(tester, 'edit-nav-folder-${group.id}');
+    await tapKey(tester, 'choose-nav-folder-symbol');
+    expect(keyed('nerd-symbol-access_point').hitTestable(), findsOneWidget);
+    final selection = find.ancestor(of: keyed('nerd-symbol-access_point'), matching: find.byType(Semantics));
+    expect(tester.widgetList<Semantics>(selection).any((node) => node.properties.selected == true), isTrue);
+    expect(tester.takeException(), isNull);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.android}));
+
   testWidgets('dragging between folders then deleting a folder preserves the sections', (tester) async {
     final (_, container) = await pumpMinimalTerminal(tester);
     final profile = container.read(activeProfileProvider)!.id.value;
@@ -65,7 +98,6 @@ void main() {
 
   testWidgets('a custom folder can be created, populated, collapsed and reopened', (tester) async {
     final (backend, container) = await pumpMinimalTerminal(tester);
-    final profile = container.read(activeProfileProvider)!.id.value;
     final tabs = container.read(terminalTabsProvider).tabs.toList();
     await openCustomization(tester);
     await tapKey(tester, 'create-nav-folder');
@@ -74,7 +106,7 @@ void main() {
     expect(find.descendant(of: docker, matching: find.byTooltip('Docker')), findsOneWidget);
     await tapKey(tester, 'icon-nav-folder-docker');
     await tapKey(tester, 'save-nav-folder');
-    final folder = backend.services.settings.currentLocal.navigationByProfile[profile]!.groups.single;
+    final folder = backend.services.settings.currentVault!.navigationLayout!.groups.single;
     expect(folder.name, 'Production');
     expect(folder.icon, 'docker');
     await tapKey(tester, 'move-nav-hosts');
@@ -93,7 +125,7 @@ void main() {
     expect(keyed('nav-hosts'), findsOneWidget);
     await tapKey(tester, 'nav-folder-${folder.id}');
     expect(keyed('nav-hosts'), findsNothing);
-    expect(backend.services.settings.currentLocal.navigationByProfile[profile]!.groups.single.collapsed, isTrue);
+    expect(backend.services.settings.currentVault!.navigationLayout!.groups.single.collapsed, isTrue);
     await tapKey(tester, 'nav-folder-${folder.id}');
     await tapKey(tester, 'nav-hosts');
     expect(container.read(routerProvider).state.matchedLocation, '/hosts');

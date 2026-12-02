@@ -44,6 +44,24 @@ pub async fn credentials_add_password(
     .await
 }
 
+/// Store a personal broker credential, keeping its password inside the vault.
+pub async fn credentials_save_queue(
+    scope: String,
+    id: Option<String>,
+    name: String,
+    broker_json: String,
+    password: Option<Vec<u8>>,
+    migrate: bool,
+) -> Result<(), BridgeError> {
+    let password = opt_secret_string("password", password)?.map(Into::into);
+    with_core(move |c| async move {
+        c.save_queue_credential(&scope, id.as_deref(), name, &broker_json, password, migrate)
+            .await?;
+        Ok(())
+    })
+    .await
+}
+
 pub async fn credentials_add_registry(
     name: String,
     registry: String,

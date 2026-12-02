@@ -135,7 +135,7 @@ class _NavigationFolderHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = navigationFolderIcon(folder.icon);
+    final glyph = navigationFolderGlyph(folder.icon);
     final disclosure = folder.collapsed ? Icons.chevron_right_rounded : Icons.expand_more_rounded;
     if (!mobile && !compact) {
       final tokens = GlassTokens.of(context);
@@ -160,7 +160,7 @@ class _NavigationFolderHeader extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(icon),
+                    glyph,
                     const SizedBox(width: GlassSpacing.s4),
                     Icon(disclosure),
                   ],
@@ -177,20 +177,20 @@ class _NavigationFolderHeader extends StatelessWidget {
           ? ListTile(
               minVerticalPadding: 14,
               selected: selected,
-              leading: Icon(icon),
+              leading: glyph,
               title: Text(folder.name),
               trailing: Icon(disclosure),
               onTap: onToggle,
             )
           : GlassSidebarItem(
-              icon: icon,
+              icon: Icons.folder_outlined,
               label: folder.name,
               compact: compact,
               selected: selected,
               leading: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Icon(icon),
+                  glyph,
                   PositionedDirectional(end: -5, bottom: -3, child: Icon(disclosure, size: 10)),
                 ],
               ),

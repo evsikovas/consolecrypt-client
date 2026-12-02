@@ -8,6 +8,7 @@ import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/host_metrics_service.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/core/widgets/view_mode_toggle.dart';
 import 'package:consolecrypt/hosts/hosts_screen.dart' show connectToHost;
 import 'package:consolecrypt/monitoring/monitoring_card.dart';
 import 'package:consolecrypt/monitoring/monitoring_inventory.dart';
@@ -198,13 +199,6 @@ class _DashboardState extends State<_Dashboard> {
               onSelected: widget.onPercent,
             ),
           GlassIconButton(
-            key: const ValueKey('monitor-minimal'),
-            icon: Icons.density_small_rounded,
-            selected: prefs.minimal,
-            tooltip: prefs.minimal ? l.monitorDetailed : l.monitorMinimal,
-            onPressed: () => widget.onMinimal(!prefs.minimal),
-          ),
-          GlassIconButton(
             icon: Icons.refresh_rounded,
             tooltip: l.dockerRefresh,
             onPressed: hosts.isEmpty || poller.busy ? null : poller.refresh,
@@ -215,6 +209,11 @@ class _DashboardState extends State<_Dashboard> {
             icon: Icons.add_rounded,
             style: GlassButtonStyle.prominent,
             onPressed: widget.choose,
+          ),
+          ViewModeToggle(
+            key: const ValueKey('monitor-minimal'),
+            compact: prefs.minimal,
+            onPressed: () => widget.onMinimal(!prefs.minimal),
           ),
         ],
         body: hosts.isEmpty

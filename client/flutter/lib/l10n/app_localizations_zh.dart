@@ -20057,4 +20057,275 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get remoteFilesExists => '已存在同名项目。';
+
+  @override
+  String get rabbitOverviewConnections => '连接';
+
+  @override
+  String get rabbitOverviewChannels => '通道';
+
+  @override
+  String get rabbitOverviewNodes => '节点';
+
+  @override
+  String get rabbitOverviewExchanges => '交换机';
+
+  @override
+  String get rabbitOverviewQueued => '排队消息';
+
+  @override
+  String get rabbitOverviewRates => '消息速率（条/秒）';
+
+  @override
+  String get rabbitOverviewTotal => '总计';
+
+  @override
+  String get rabbitOverviewPublish => '已发布';
+
+  @override
+  String get rabbitOverviewDeliver => '已投递';
+
+  @override
+  String get rabbitOverviewAck => '已确认';
+
+  @override
+  String get rabbitOverviewNoSamples => '没有历史采样数据';
+
+  @override
+  String get rabbitOverviewEmpty => '此页没有记录';
+
+  @override
+  String get rabbitOverviewPrefetch => '预取';
+
+  @override
+  String get rabbitOverviewAckRequired => '需要确认';
+
+  @override
+  String get rabbitOverviewDiskFree => '可用磁盘';
+
+  @override
+  String get rabbitOverviewOnline => '在线';
+
+  @override
+  String get rabbitOverviewOffline => '离线';
+
+  @override
+  String get rabbitOverviewPrevious => '上一页';
+
+  @override
+  String get rabbitOverviewNext => '下一页';
+
+  @override
+  String get rabbitAdminUsers => '用户';
+
+  @override
+  String get rabbitAdminPermissions => '权限';
+
+  @override
+  String get rabbitAdminPolicies => '策略';
+
+  @override
+  String get rabbitAdminVhosts => '虚拟主机';
+
+  @override
+  String get rabbitAdminNewUser => '新建用户';
+
+  @override
+  String get rabbitAdminNewPermission => '授予权限';
+
+  @override
+  String get rabbitAdminNewPolicy => '新建策略';
+
+  @override
+  String get rabbitAdminNewVhost => '新建虚拟主机';
+
+  @override
+  String get rabbitAdminEditUser => '编辑用户';
+
+  @override
+  String get rabbitAdminEditPermission => '编辑权限';
+
+  @override
+  String get rabbitAdminEditPolicy => '编辑策略';
+
+  @override
+  String get rabbitAdminEditVhost => '编辑虚拟主机';
+
+  @override
+  String get rabbitAdminPasswordHint => '请输入用户保存后用于登录的密码。';
+
+  @override
+  String get rabbitAdminTagsHint => '多个标签以逗号分隔';
+
+  @override
+  String get rabbitAdminConfigure => '配置（正则表达式）';
+
+  @override
+  String get rabbitAdminWrite => '写入（正则表达式）';
+
+  @override
+  String get rabbitAdminRead => '读取（正则表达式）';
+
+  @override
+  String get rabbitAdminPattern => '资源名称模式';
+
+  @override
+  String get rabbitAdminDefinition => '定义（JSON）';
+
+  @override
+  String get rabbitAdminPriority => '优先级';
+
+  @override
+  String get rabbitAdminApplyTo => '应用范围';
+
+  @override
+  String get rabbitAdminRequired => '请输入值';
+
+  @override
+  String get rabbitAdminInvalidJson => '请输入包含策略设置的 JSON 对象。';
+
+  @override
+  String get rabbitAdminInvalidPriority => '请输入整数。';
+
+  @override
+  String rabbitAdminRemove(String name) {
+    return '删除“$name”？';
+  }
+
+  @override
+  String get rabbitAdminRemoveVhost => '删除此虚拟主机也会删除其队列、交换机和消息。';
+
+  @override
+  String get rabbitAdminRemovePermission => '用户将失去此虚拟主机上的这些权限。';
+
+  @override
+  String get rabbitAdminRemovePolicy => '此策略将不再应用于匹配的资源。';
+
+  @override
+  String get rabbitAdminRemoveUser => '该用户将失去对此代理的访问权限。';
+
+  @override
+  String rabbitAdminPage(int page, int total) {
+    return '第 $page 页，共 $total 页';
+  }
+
+  @override
+  String get rabbitNavOverview => '概览';
+
+  @override
+  String get rabbitNavTopology => '拓扑';
+
+  @override
+  String get rabbitNavAdmin => '管理';
+
+  @override
+  String get rabbitTopoActions => '操作';
+
+  @override
+  String get rabbitTopoPurge => '清空队列';
+
+  @override
+  String get rabbitTopoPurgeWarning => '删除所有待投递的消息？';
+
+  @override
+  String get rabbitTopoDeleteWarning => '从代理中删除此对象？';
+
+  @override
+  String get rabbitTopoPublish => '发布消息';
+
+  @override
+  String get rabbitTopoRouted => '消息已路由到队列。';
+
+  @override
+  String get rabbitTopoUnrouted => '没有匹配此路由键的队列。';
+
+  @override
+  String get rabbitTopoExchanges => '交换机';
+
+  @override
+  String get rabbitTopoBindings => '绑定';
+
+  @override
+  String get rabbitTopoDefault => '默认交换机';
+
+  @override
+  String get rabbitTopoUnknown => '代理未确认结果。请刷新后再试。';
+
+  @override
+  String get rabbitTopoRejected => 'RabbitMQ 拒绝了操作。请检查对象设置以及它是否正在使用。';
+
+  @override
+  String get rabbitTopoNewQueue => '创建队列';
+
+  @override
+  String get rabbitTopoNewExchange => '创建交换机';
+
+  @override
+  String get rabbitTopoNewBinding => '创建绑定';
+
+  @override
+  String get rabbitTopoVhost => '虚拟主机';
+
+  @override
+  String get rabbitTopoType => '类型';
+
+  @override
+  String get rabbitTopoDurable => '持久化';
+
+  @override
+  String get rabbitTopoAutoDelete => '自动删除';
+
+  @override
+  String get rabbitTopoInternal => '内部交换机';
+
+  @override
+  String get rabbitTopoSource => '源交换机';
+
+  @override
+  String get rabbitTopoDestination => '目标名称';
+
+  @override
+  String get rabbitTopoProperties => '消息属性（JSON）';
+
+  @override
+  String get rabbitTopoArguments => '参数（JSON）';
+
+  @override
+  String get rabbitTopoInvalid => '请检查必填字段、JSON 和消息编码。';
+
+  @override
+  String get rabbitAdminInvalid => '请检查对象设置。';
+
+  @override
+  String get rabbitAdminExists => '同名对象已存在。请打开该对象进行编辑。';
+
+  @override
+  String get rabbitOverviewClose => '关闭连接';
+
+  @override
+  String get rabbitOverviewCloseWarning => '使用此连接的客户端将断开连接。';
+
+  @override
+  String get rabbitAdminAllTargets => '所有资源';
+
+  @override
+  String get rabbitAdminClassicQueues => '经典队列';
+
+  @override
+  String get rabbitAdminQuorumQueues => '仲裁队列';
+
+  @override
+  String get rabbitAdminStreams => '流';
+
+  @override
+  String get rabbitAdminNotFound => '此对象已从代理中移除。';
+
+  @override
+  String get rabbitAdminPrecondition => '代理拒绝在当前状态下进行此更改。请刷新并检查对象。';
+
+  @override
+  String get queueMigrationFailed => '部分设备连接未能导入。';
+
+  @override
+  String get queueSaveFailed => '无法更新保存的队列连接。';
 }

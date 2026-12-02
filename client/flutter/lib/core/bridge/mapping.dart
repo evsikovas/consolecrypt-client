@@ -506,6 +506,7 @@ Credential credentialFromJson(Json j) => Credential(
   kind: _byWire(CredentialKind.values, (e) => e.wireName, j['kind'], CredentialKind.password),
   username: _str(j['username']),
   registry: _str(j['registry']),
+  queue: (j['queue'] as Map?)?.cast<String, dynamic>(),
   secretId: _bool(j['has_secret']) ? storedSecretMarker : null,
   passphraseSecretId: _bool(j['has_remembered_passphrase']) ? storedSecretMarker : null,
   keyEncrypted: _bool(j['key_encrypted']),
@@ -634,6 +635,9 @@ Json snippetToJson(Snippet s, {Json? base}) => {
 };
 
 VaultSettings vaultSettingsFromJson(Json j) => VaultSettings(
+  navigationLayout: NavigationPreferences.fromJson(j['navigation_layout']),
+  navigationProfile: j['navigation_profile'] as String?,
+  navigationRevision: j['navigation_revision'] as String?,
   externalVaults: [
     for (final config in j['external_vaults'] as List? ?? [])
       SyncedExternalVault.fromJson((config as Map).cast<String, Object?>()),
@@ -663,6 +667,10 @@ VaultSettings vaultSettingsFromJson(Json j) => VaultSettings(
 
 Json vaultSettingsToJson(VaultSettings s, {Json? base}) => {
   ...?base,
+  'edit_navigation': s.editNavigation,
+  'navigation_layout': s.editNavigation ? s.navigationLayout?.toJson() : null,
+  'navigation_profile': s.navigationProfile,
+  'navigation_revision': s.navigationRevision,
   // General edits (including older bridge callers) do not mutate the external catalog.
   'external_vaults': s.originalExternalVaults == null ? null : s.externalVaults.map((v) => v.toJson()).toList(),
   'original_external_vaults': s.originalExternalVaults?.map((v) => v.toJson()).toList(),

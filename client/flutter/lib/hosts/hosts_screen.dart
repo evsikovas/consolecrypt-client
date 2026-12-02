@@ -300,6 +300,16 @@ class _InventoryBrowserState extends ConsumerState<_InventoryBrowser> {
               ? (teamLocation.canEdit ? () => _addTeamHost(teamLocation, groups, vaultOf) : null)
               : () => _addHost(group),
         ),
+        ViewModeToggle(
+          key: const ValueKey('inventory-view'),
+          compact: !cardsMode,
+          compactLabel: l.inventoryList,
+          detailedLabel: l.inventoryCards,
+          onPressed: () => setState(() {
+            _cardsOverride = !cardsMode;
+            _inspectedHost = null;
+          }),
+        ),
       ],
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -343,14 +353,6 @@ class _InventoryBrowserState extends ConsumerState<_InventoryBrowser> {
                     tooltip: l.commonName,
                     style: GlassIconButtonStyle.plain,
                     onPressed: () => setState(() => _descending = !_descending),
-                  ),
-                  ViewModeToggle(
-                    keyPrefix: 'inventory-view',
-                    cards: cardsMode,
-                    onChanged: (cards) => setState(() {
-                      _cardsOverride = cards;
-                      _inspectedHost = null;
-                    }),
                   ),
                 ],
               ),

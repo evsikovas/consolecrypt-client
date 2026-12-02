@@ -643,6 +643,8 @@ pub struct CredentialDto {
     pub username: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub registry: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<cc_models::queue::Connection>,
     /// A password / private key Secret is attached.
     pub has_secret: bool,
     /// The key passphrase is remembered (separate Secret object).
@@ -669,6 +671,7 @@ impl CredentialDto {
             kind: c.kind,
             username: c.username.clone(),
             registry: c.registry.clone(),
+            queue: c.queue.clone(),
             has_secret: c.secret_id.is_some(),
             has_remembered_passphrase: c.passphrase_secret_id.is_some(),
             key_encrypted: c.key_encrypted,
@@ -1007,6 +1010,15 @@ impl KnownHostDto {
 /// Vault-wide synced settings (singleton).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultSettingsDto {
+    /// Personal sidebar layout, projected from its own encrypted record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub navigation_layout: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub navigation_profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub navigation_revision: Option<String>,
+    #[serde(default)]
+    pub edit_navigation: bool,
     /// Projected from independent encrypted records, not the settings singleton.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_vaults: Option<Vec<ExternalVaultConfig>>,
@@ -1044,6 +1056,10 @@ impl EditableDto for VaultSettingsDto {
         Self {
             external_vaults: None,
             original_external_vaults: None,
+            navigation_layout: None,
+            navigation_profile: None,
+            navigation_revision: None,
+            edit_navigation: false,
             password_vaults: s.password_vaults.clone(),
             id: s.id.to_string(),
             vault_name: s.vault_name.clone(),

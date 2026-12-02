@@ -16,3 +16,11 @@ Future<String> queueInspect({required String sessionId, required String requestJ
 
 Future<void> queueDisconnect({required String sessionId}) =>
     RustLib.instance.api.crateApiQueuesQueueDisconnect(sessionId: sessionId);
+
+/// One confirmed RabbitMQ operation. Password bytes use the secret bridge path.
+Future<String> queueRabbitAdmin({required String sessionId, required String operationJson, Uint8List? password}) =>
+    RustLib.instance.api.crateApiQueuesQueueRabbitAdmin(
+      sessionId: sessionId,
+      operationJson: operationJson,
+      password: password,
+    );

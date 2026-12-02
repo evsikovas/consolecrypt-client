@@ -194,6 +194,33 @@ final class RustInventoryService implements InventoryService, SshConfigImportSer
   static String? _clean(String? s) => (s == null || s.trim().isEmpty) ? null : s.trim();
 
   @override
+  Future<void> saveQueueCredential({
+    required String scope,
+    required String name,
+    required Map<String, dynamic> broker,
+    ObjectId? id,
+    SecretText? password,
+    bool migrate = false,
+  }) async {
+    Future<void> save(Uint8List? bytes) => guard(
+      () => rs_cred.credentialsSaveQueue(
+        scope: scope,
+        id: id?.value,
+        name: name,
+        brokerJson: jsonEncode(broker),
+        password: bytes,
+        migrate: migrate,
+      ),
+    );
+    if (password == null) {
+      await save(null);
+    } else {
+      await withSecret(password, save);
+    }
+    await _hub.reload({'credential'});
+  }
+
+  @override
   Future<Credential> createPasswordCredential({
     required String name,
     required SecretText password,
@@ -629,6 +656,9 @@ final class RustSettingsService implements SettingsService {
 
   @override
   Stream<VaultSettings?> watchVault() => _hub.vaultSettings.stream;
+
+  @override
+  VaultSettings? get currentVault => _hub.vaultSettings.value;
 
   @override
   Future<void> updateVault(VaultSettings settings) async {

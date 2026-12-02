@@ -90,7 +90,11 @@ class CredentialsScreen extends ConsumerWidget {
                       dimension: 32,
                       child: DecoratedBox(
                         decoration: ShapeDecoration(color: tokens.surfaces.inset, shape: const CircleBorder()),
-                        child: Icon(credentialIcon(c.kind), size: 18, color: tokens.secondaryLabel),
+                        child: Icon(
+                          c.queue == null ? credentialIcon(c.kind) : Icons.layers_outlined,
+                          size: 18,
+                          color: tokens.secondaryLabel,
+                        ),
                       ),
                     ),
                     // The team label tells a team copy of a key from the personal one.
@@ -111,7 +115,12 @@ class CredentialsScreen extends ConsumerWidget {
                     ),
                     subtitle: Text(
                       [
-                        if (c.registry case final address?) address else c.kind.localized(l10n),
+                        if (c.queue case final broker?)
+                          '${const {'kafka': 'Kafka', 'redpanda': 'Redpanda', 'rabbitmq': 'RabbitMQ', 'bullmq': 'BullMQ'}[broker['kind']]} · ${broker['host']}:${broker['port']}'
+                        else if (c.registry case final address?)
+                          address
+                        else
+                          c.kind.localized(l10n),
                         if (c.keyAlgorithm != null) c.keyAlgorithm!.localized(l10n),
                         if (c.username != null) l10n.credentialsListUser(c.username!),
                         if (c.keyEncrypted)

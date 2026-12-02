@@ -11,5 +11,7 @@ abstract interface class SettingsService {
   /// `null` while the vault is locked.
   Stream<VaultSettings?> watchVault();
 
+  VaultSettings? get currentVault;
+
   Future<void> updateVault(VaultSettings settings);
 }

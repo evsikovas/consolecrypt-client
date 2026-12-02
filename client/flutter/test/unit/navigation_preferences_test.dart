@@ -1,9 +1,27 @@
+import 'dart:convert';
+
 import 'package:consolecrypt/core/bridge/mapping.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/models/navigation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('the bundled symbol map round-trips through saved folders', () async {
+    final catalog = jsonDecode(await rootBundle.loadString('assets/nerd-fonts/symbols.json')) as Map<String, dynamic>;
+    expect(catalog.length, greaterThan(6000));
+    for (final code in catalog.values.cast<int>()) {
+      final key = navigationNerdIconKey(code);
+      expect(navigationNerdCodePoint(key), code);
+      final folder = NavigationGroup(id: 'test', name: 'Group', icon: key);
+      expect(NavigationGroup.fromJson(folder.toJson())!.icon, key);
+    }
+    for (final key in ['nf:01234', 'nf:f1af1', 'nf:fffff', 'nf:f010z']) {
+      expect(NavigationGroup.fromJson({'id': 'test', 'name': 'Group', 'icon': key})!.icon, 'folder');
+    }
+  });
+
   test('profile choices round-trip independently through the actual device settings codec', () {
     final original = LocalSettings(
       navigationByProfile: {

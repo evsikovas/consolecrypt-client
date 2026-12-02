@@ -144,6 +144,38 @@ impl VaultWriter {
         C: FnOnce(&cc_storage_core::Tx<'_>) -> Result<(), cc_sync_core::SyncError> + Send + 'static,
     {
         let target = self.target_for(&object, None)?;
+        self.put_checked_to(target, object, with_guard, check_tx)
+            .await
+    }
+
+    pub(crate) async fn put_personal_checked<C>(
+        &self,
+        object: VaultObject,
+        check: C,
+    ) -> AppResult<()>
+    where
+        C: FnOnce(&cc_storage_core::Tx<'_>) -> Result<(), cc_sync_core::SyncError> + Send + 'static,
+    {
+        let target = self.target_for(&object, Some(None))?;
+        self.put_checked_to(target, object, |write| write(), check)
+            .await
+    }
+
+    async fn put_checked_to<G, C>(
+        &self,
+        target: Target,
+        object: VaultObject,
+        with_guard: G,
+        check_tx: C,
+    ) -> AppResult<()>
+    where
+        G: FnOnce(
+                &mut dyn FnMut() -> Result<(), cc_sync_core::SyncError>,
+            ) -> Result<(), cc_sync_core::SyncError>
+            + Send
+            + 'static,
+        C: FnOnce(&cc_storage_core::Tx<'_>) -> Result<(), cc_sync_core::SyncError> + Send + 'static,
+    {
         let object = self.with_new_object_policies(&target, object);
         let id = object.id();
         let payload = ObjectPayload::new(object);

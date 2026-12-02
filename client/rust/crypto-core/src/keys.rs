@@ -153,6 +153,19 @@ pub fn vrk_commitment(vrk: &Vrk, vault_id: VaultId) -> [u8; 32] {
 }
 
 impl KeyHierarchy {
+    /// Stable across devices in one vault. An observer cannot guess a migrated
+    /// queue's metadata by comparing its object id against known broker names.
+    pub fn migrated_queue_id(&self, endpoint: &[u8]) -> [u8; 16] {
+        let derived = hkdf_sha256_32(
+            self.inventory.expose(),
+            self.vault_id.as_bytes(),
+            &[b"cc-queue-migration-id-v1", endpoint],
+        );
+        let mut id = [0; 16];
+        id.copy_from_slice(&derived.expose_secret()[..16]);
+        id
+    }
+
     /// Ephemeral editor buffers, scoped to this vault, installation session and profile.
     pub fn editor_resume_key(
         &self,

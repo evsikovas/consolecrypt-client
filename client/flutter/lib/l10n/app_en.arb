@@ -25887,5 +25887,332 @@
   },
   "@remoteFilesExists": {
     "description": "Remote storage browser: An item with this name already exists."
+  },
+  "rabbitOverviewConnections": "Connections",
+  "@rabbitOverviewConnections": {"description": "RabbitMQ management dashboard: Connections."},
+  "rabbitOverviewChannels": "Channels",
+  "@rabbitOverviewChannels": {"description": "RabbitMQ management dashboard: Channels."},
+  "rabbitOverviewNodes": "Nodes",
+  "@rabbitOverviewNodes": {"description": "RabbitMQ management dashboard: Nodes."},
+  "rabbitOverviewExchanges": "Exchanges",
+  "@rabbitOverviewExchanges": {"description": "RabbitMQ management dashboard: Exchanges."},
+  "rabbitOverviewQueued": "Queued messages",
+  "@rabbitOverviewQueued": {"description": "RabbitMQ management dashboard: Queued messages."},
+  "rabbitOverviewRates": "Message rates (msg/s)",
+  "@rabbitOverviewRates": {"description": "RabbitMQ management dashboard: Message rates (msg/s)."},
+  "rabbitOverviewTotal": "Total",
+  "@rabbitOverviewTotal": {"description": "RabbitMQ management dashboard: Total."},
+  "rabbitOverviewPublish": "Published",
+  "@rabbitOverviewPublish": {"description": "RabbitMQ management dashboard: Published."},
+  "rabbitOverviewDeliver": "Delivered",
+  "@rabbitOverviewDeliver": {"description": "RabbitMQ management dashboard: Delivered."},
+  "rabbitOverviewAck": "Acknowledged",
+  "@rabbitOverviewAck": {"description": "RabbitMQ management dashboard: Acknowledged."},
+  "rabbitOverviewNoSamples": "No historical samples available",
+  "@rabbitOverviewNoSamples": {"description": "RabbitMQ management dashboard: No historical samples available."},
+  "rabbitOverviewEmpty": "No entries on this page",
+  "@rabbitOverviewEmpty": {"description": "RabbitMQ management dashboard: No entries on this page."},
+  "rabbitOverviewPrefetch": "Prefetch",
+  "@rabbitOverviewPrefetch": {"description": "RabbitMQ management dashboard: Prefetch."},
+  "rabbitOverviewAckRequired": "Requires acknowledgement",
+  "@rabbitOverviewAckRequired": {"description": "RabbitMQ management dashboard: Requires acknowledgement."},
+  "rabbitOverviewDiskFree": "Free disk",
+  "@rabbitOverviewDiskFree": {"description": "RabbitMQ management dashboard: Free disk."},
+  "rabbitOverviewOnline": "Online",
+  "@rabbitOverviewOnline": {"description": "RabbitMQ management dashboard: Online."},
+  "rabbitOverviewOffline": "Offline",
+  "@rabbitOverviewOffline": {"description": "RabbitMQ management dashboard: Offline."},
+  "rabbitOverviewPrevious": "Previous page",
+  "@rabbitOverviewPrevious": {"description": "RabbitMQ management dashboard: Previous page."},
+  "rabbitOverviewNext": "Next page",
+  "@rabbitOverviewNext": {"description": "RabbitMQ management dashboard: Next page."},
+  "rabbitAdminUsers": "Users",
+  "@rabbitAdminUsers": {
+    "description": "RabbitMQ administration: Users"
+  },
+  "rabbitAdminPermissions": "Permissions",
+  "@rabbitAdminPermissions": {
+    "description": "RabbitMQ administration: Permissions"
+  },
+  "rabbitAdminPolicies": "Policies",
+  "@rabbitAdminPolicies": {
+    "description": "RabbitMQ administration: Policies"
+  },
+  "rabbitAdminVhosts": "Virtual hosts",
+  "@rabbitAdminVhosts": {
+    "description": "RabbitMQ administration: Virtual hosts"
+  },
+  "rabbitAdminNewUser": "New user",
+  "@rabbitAdminNewUser": {
+    "description": "RabbitMQ administration: New user"
+  },
+  "rabbitAdminNewPermission": "Grant permissions",
+  "@rabbitAdminNewPermission": {
+    "description": "RabbitMQ administration: Grant permissions"
+  },
+  "rabbitAdminNewPolicy": "New policy",
+  "@rabbitAdminNewPolicy": {
+    "description": "RabbitMQ administration: New policy"
+  },
+  "rabbitAdminNewVhost": "New virtual host",
+  "@rabbitAdminNewVhost": {
+    "description": "RabbitMQ administration: New virtual host"
+  },
+  "rabbitAdminEditUser": "Edit user",
+  "@rabbitAdminEditUser": {
+    "description": "RabbitMQ administration: Edit user"
+  },
+  "rabbitAdminEditPermission": "Edit permissions",
+  "@rabbitAdminEditPermission": {
+    "description": "RabbitMQ administration: Edit permissions"
+  },
+  "rabbitAdminEditPolicy": "Edit policy",
+  "@rabbitAdminEditPolicy": {
+    "description": "RabbitMQ administration: Edit policy"
+  },
+  "rabbitAdminEditVhost": "Edit virtual host",
+  "@rabbitAdminEditVhost": {
+    "description": "RabbitMQ administration: Edit virtual host"
+  },
+  "rabbitAdminPasswordHint": "Enter the password this user will use after saving.",
+  "@rabbitAdminPasswordHint": {
+    "description": "RabbitMQ administration: Enter the password this user will use after saving."
+  },
+  "rabbitAdminTagsHint": "Comma-separated tags",
+  "@rabbitAdminTagsHint": {
+    "description": "RabbitMQ administration: Comma-separated tags"
+  },
+  "rabbitAdminConfigure": "Configure (regex)",
+  "@rabbitAdminConfigure": {
+    "description": "RabbitMQ administration: Configure (regex)"
+  },
+  "rabbitAdminWrite": "Write (regex)",
+  "@rabbitAdminWrite": {
+    "description": "RabbitMQ administration: Write (regex)"
+  },
+  "rabbitAdminRead": "Read (regex)",
+  "@rabbitAdminRead": {
+    "description": "RabbitMQ administration: Read (regex)"
+  },
+  "rabbitAdminPattern": "Resource name pattern",
+  "@rabbitAdminPattern": {
+    "description": "RabbitMQ administration: Resource name pattern"
+  },
+  "rabbitAdminDefinition": "Definition (JSON)",
+  "@rabbitAdminDefinition": {
+    "description": "RabbitMQ administration: Definition (JSON)"
+  },
+  "rabbitAdminPriority": "Priority",
+  "@rabbitAdminPriority": {
+    "description": "RabbitMQ administration: Priority"
+  },
+  "rabbitAdminApplyTo": "Apply to",
+  "@rabbitAdminApplyTo": {
+    "description": "RabbitMQ administration: Apply to"
+  },
+  "rabbitAdminRequired": "Enter a value",
+  "@rabbitAdminRequired": {
+    "description": "RabbitMQ administration: Enter a value"
+  },
+  "rabbitAdminInvalidJson": "Enter a JSON object with policy settings.",
+  "@rabbitAdminInvalidJson": {
+    "description": "RabbitMQ administration: Enter a JSON object with policy settings."
+  },
+  "rabbitAdminInvalidPriority": "Enter a whole number.",
+  "@rabbitAdminInvalidPriority": {
+    "description": "RabbitMQ administration: Enter a whole number."
+  },
+  "rabbitAdminRemove": "Delete {name}?",
+  "@rabbitAdminRemove": {
+    "description": "RabbitMQ administration: Delete {name}?",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rabbitAdminRemoveVhost": "Deleting this virtual host also deletes its queues, exchanges and messages.",
+  "@rabbitAdminRemoveVhost": {
+    "description": "RabbitMQ administration: Deleting this virtual host also deletes its queues, exchanges and messages."
+  },
+  "rabbitAdminRemovePermission": "This user will lose this permission on the virtual host.",
+  "@rabbitAdminRemovePermission": {
+    "description": "RabbitMQ administration: This user will lose this permission on the virtual host."
+  },
+  "rabbitAdminRemovePolicy": "The policy will stop applying to matching resources.",
+  "@rabbitAdminRemovePolicy": {
+    "description": "RabbitMQ administration: The policy will stop applying to matching resources."
+  },
+  "rabbitAdminRemoveUser": "This user will lose access to the broker.",
+  "@rabbitAdminRemoveUser": {
+    "description": "RabbitMQ administration: This user will lose access to the broker."
+  },
+  "rabbitAdminPage": "Page {page} of {total}",
+  "@rabbitAdminPage": {
+    "description": "RabbitMQ administration: Page {page} of {total}",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "rabbitNavOverview": "Overview",
+  "@rabbitNavOverview": {
+    "description": "RabbitMQ management workspace: Overview"
+  },
+  "rabbitNavTopology": "Topology",
+  "@rabbitNavTopology": {
+    "description": "RabbitMQ management workspace: Topology"
+  },
+  "rabbitNavAdmin": "Administration",
+  "@rabbitNavAdmin": {
+    "description": "RabbitMQ management workspace: Administration"
+  },
+  "rabbitTopoActions": "Actions",
+  "@rabbitTopoActions": {
+    "description": "RabbitMQ management workspace: Actions"
+  },
+  "rabbitTopoPurge": "Purge queue",
+  "@rabbitTopoPurge": {
+    "description": "RabbitMQ management workspace: Purge queue"
+  },
+  "rabbitTopoPurgeWarning": "Remove all messages currently ready for delivery?",
+  "@rabbitTopoPurgeWarning": {
+    "description": "RabbitMQ management workspace: Remove all messages currently ready for delivery?"
+  },
+  "rabbitTopoDeleteWarning": "Delete this object from the broker?",
+  "@rabbitTopoDeleteWarning": {
+    "description": "RabbitMQ management workspace: Delete this object from the broker?"
+  },
+  "rabbitTopoPublish": "Publish message",
+  "@rabbitTopoPublish": {
+    "description": "RabbitMQ management workspace: Publish message"
+  },
+  "rabbitTopoRouted": "Message routed to a queue.",
+  "@rabbitTopoRouted": {
+    "description": "RabbitMQ management workspace: Message routed to a queue."
+  },
+  "rabbitTopoUnrouted": "No queue matched the routing key.",
+  "@rabbitTopoUnrouted": {
+    "description": "RabbitMQ management workspace: No queue matched the routing key."
+  },
+  "rabbitTopoExchanges": "Exchanges",
+  "@rabbitTopoExchanges": {
+    "description": "RabbitMQ management workspace: Exchanges"
+  },
+  "rabbitTopoBindings": "Bindings",
+  "@rabbitTopoBindings": {
+    "description": "RabbitMQ management workspace: Bindings"
+  },
+  "rabbitTopoDefault": "Default exchange",
+  "@rabbitTopoDefault": {
+    "description": "RabbitMQ management workspace: Default exchange"
+  },
+  "rabbitTopoUnknown": "The broker did not confirm the result. Refresh before trying again.",
+  "@rabbitTopoUnknown": {
+    "description": "RabbitMQ management workspace: The broker did not confirm the result. Refresh before trying again."
+  },
+  "rabbitTopoRejected": "RabbitMQ rejected the operation. Check the object, its settings and whether it is in use.",
+  "@rabbitTopoRejected": {
+    "description": "RabbitMQ management workspace: RabbitMQ rejected the operation. Check the object, its settings and whether it is in use."
+  },
+  "rabbitTopoNewQueue": "Create queue",
+  "@rabbitTopoNewQueue": {
+    "description": "RabbitMQ management workspace: Create queue"
+  },
+  "rabbitTopoNewExchange": "Create exchange",
+  "@rabbitTopoNewExchange": {
+    "description": "RabbitMQ management workspace: Create exchange"
+  },
+  "rabbitTopoNewBinding": "Create binding",
+  "@rabbitTopoNewBinding": {
+    "description": "RabbitMQ management workspace: Create binding"
+  },
+  "rabbitTopoVhost": "Virtual host",
+  "@rabbitTopoVhost": {
+    "description": "RabbitMQ management workspace: Virtual host"
+  },
+  "rabbitTopoType": "Type",
+  "@rabbitTopoType": {
+    "description": "RabbitMQ management workspace: Type"
+  },
+  "rabbitTopoDurable": "Durable",
+  "@rabbitTopoDurable": {
+    "description": "RabbitMQ management workspace: Durable"
+  },
+  "rabbitTopoAutoDelete": "Auto-delete",
+  "@rabbitTopoAutoDelete": {
+    "description": "RabbitMQ management workspace: Auto-delete"
+  },
+  "rabbitTopoInternal": "Internal exchange",
+  "@rabbitTopoInternal": {
+    "description": "RabbitMQ management workspace: Internal exchange"
+  },
+  "rabbitTopoSource": "Source exchange",
+  "@rabbitTopoSource": {
+    "description": "RabbitMQ management workspace: Source exchange"
+  },
+  "rabbitTopoDestination": "Destination name",
+  "@rabbitTopoDestination": {
+    "description": "RabbitMQ management workspace: Destination name"
+  },
+  "rabbitTopoProperties": "Message properties (JSON)",
+  "@rabbitTopoProperties": {
+    "description": "RabbitMQ management workspace: Message properties (JSON)"
+  },
+  "rabbitTopoArguments": "Arguments (JSON)",
+  "@rabbitTopoArguments": {
+    "description": "RabbitMQ management workspace: Arguments (JSON)"
+  },
+  "rabbitTopoInvalid": "Check the required fields, JSON and payload encoding.",
+  "@rabbitTopoInvalid": {
+    "description": "RabbitMQ management workspace: Check the required fields, JSON and payload encoding."
+  },
+  "rabbitAdminInvalid": "Check the object settings.",
+  "@rabbitAdminInvalid": {
+    "description": "RabbitMQ administration: Check the object settings."
+  },
+  "rabbitAdminExists": "An object with this name already exists. Open it to edit.",
+  "@rabbitAdminExists": {
+    "description": "RabbitMQ administration: An object with this name already exists. Open it to edit."
+  },
+  "rabbitOverviewClose": "Close connection",
+  "@rabbitOverviewClose": {"description": "RabbitMQ connection close action: Close connection"},
+  "rabbitOverviewCloseWarning": "Clients using this connection will be disconnected.",
+  "@rabbitOverviewCloseWarning": {"description": "RabbitMQ connection close action: Clients using this connection will be disconnected."},
+  "rabbitAdminAllTargets": "All resources",
+  "@rabbitAdminAllTargets": {
+    "description": "RabbitMQ administration: All resources"
+  },
+  "rabbitAdminClassicQueues": "Classic queues",
+  "@rabbitAdminClassicQueues": {
+    "description": "RabbitMQ administration: Classic queues"
+  },
+  "rabbitAdminQuorumQueues": "Quorum queues",
+  "@rabbitAdminQuorumQueues": {
+    "description": "RabbitMQ administration: Quorum queues"
+  },
+  "rabbitAdminStreams": "Streams",
+  "@rabbitAdminStreams": {
+    "description": "RabbitMQ administration: Streams"
+  },
+  "rabbitAdminNotFound": "The object no longer exists on this broker.",
+  "@rabbitAdminNotFound": {
+    "description": "RabbitMQ administration: The object no longer exists on this broker."
+  },
+  "rabbitAdminPrecondition": "The broker refused this change in the current state. Refresh and check the object.",
+  "@rabbitAdminPrecondition": {
+    "description": "RabbitMQ administration: The broker refused this change in the current state. Refresh and check the object."
+  },
+  "queueMigrationFailed": "Some device connections could not be imported.",
+  "queueSaveFailed": "Could not update the saved queue connection.",
+  "@queueMigrationFailed": {
+    "description": "Some device connections could not be imported."
+  },
+  "@queueSaveFailed": {
+    "description": "Could not update the saved queue connection."
   }
 }

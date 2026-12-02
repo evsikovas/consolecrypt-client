@@ -407,38 +407,17 @@ class _BrowserState extends ConsumerState<_Browser> {
               ),
               button(Icons.create_new_folder_outlined, l.sftpNewFolder, () => _run(_newFolder)),
               button(Icons.refresh, l.sftpRefresh, () => _run(() => _read(path))),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 320),
-                    child: GlassField(
-                      key: ValueKey(path),
-                      placeholder: l.commonSearch,
-                      search: true,
-                      leadingIcon: Icons.search,
-                      onChanged: (v) => setState(() => filter = v.toLowerCase()),
-                    ),
-                  ),
-                ),
-              ),
               ViewModeToggle(
-                keyPrefix: 'storage-files-view',
-                cardsLabel: l.remoteFilesIcons,
-                cards: icons,
-                onChanged: (cards) async {
+                key: const ValueKey('storage-files-view'),
+                detailedLabel: l.remoteFilesIcons,
+                compactLabel: l.inventoryList,
+                compact: !icons,
+                onPressed: () async {
                   final settings = ref.read(settingsServiceProvider);
                   try {
                     await settings.updateLocal(
                       settings.currentLocal.copyWith(
-                        storageFilesView: cards ? CollectionView.cards : CollectionView.list,
+                        storageFilesView: icons ? CollectionView.list : CollectionView.cards,
                       ),
                     );
                   } catch (_) {
@@ -447,6 +426,22 @@ class _BrowserState extends ConsumerState<_Browser> {
                 },
               ),
             ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: GlassField(
+                key: ValueKey(path),
+                placeholder: l.commonSearch,
+                search: true,
+                leadingIcon: Icons.search,
+                onChanged: (v) => setState(() => filter = v.toLowerCase()),
+              ),
+            ),
           ),
         ),
         if (busy) const LinearProgressIndicator(),

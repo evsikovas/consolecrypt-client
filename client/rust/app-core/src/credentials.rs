@@ -274,8 +274,12 @@ impl AppCore {
         certificate: Option<String>,
     ) -> AppResult<CredentialDto> {
         let (u, mut c) = self.credential_model(&id).await?;
+        let username = clean(username);
+        if c.queue.is_some() && c.username != username {
+            return Err(AppError::invalid("username", "edit this login on its queue connection"));
+        }
         c.name = check_name(&name)?;
-        c.username = clean(username);
+        c.username = username;
         if let Some(cert) = certificate {
             let cert = cert.trim().to_owned();
             if cert.is_empty() {

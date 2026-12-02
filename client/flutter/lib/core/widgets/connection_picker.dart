@@ -3,6 +3,7 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/core/widgets/view_mode_toggle.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,12 +13,9 @@ class ConnectionDensityButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final compact = ref.watch(localSettingsProvider).value?.compactConnectionLists.contains(section) ?? false;
-    return GlassIconButton(
+    return ViewModeToggle(
       key: ValueKey('$section-density'),
-      selected: compact,
-      style: GlassIconButtonStyle.plain,
-      icon: compact ? Icons.view_agenda_outlined : Icons.view_headline_rounded,
-      tooltip: compact ? context.l10n.monitorDetailed : context.l10n.monitorMinimal,
+      compact: compact,
       onPressed: () async {
         final service = ref.read(settingsServiceProvider);
         final settings = service.currentLocal;
@@ -58,23 +56,17 @@ class ConnectionPicker extends ConsumerWidget {
       title: title,
       actions: [
         GlassButton(key: ValueKey('$section-new'), label: l.shellNewConnection, icon: Icons.add, onPressed: onNew),
+        ConnectionDensityButton(section),
       ],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 320),
-                    child: GlassField(search: true, placeholder: l.commonSearch, onChanged: onSearch),
-                  ),
-                ),
-              ),
-              ConnectionDensityButton(section),
-            ],
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: GlassField(search: true, placeholder: l.commonSearch, onChanged: onSearch),
+            ),
           ),
           const SizedBox(height: 12),
           Expanded(

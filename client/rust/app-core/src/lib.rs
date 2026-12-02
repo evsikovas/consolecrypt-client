@@ -154,6 +154,7 @@ mod host_auth;
 
 mod inventory;
 mod external_vault_sync;
+mod navigation_sync;
 
 mod key_trust;
 

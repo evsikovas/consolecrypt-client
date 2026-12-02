@@ -29,6 +29,7 @@ import 'package:consolecrypt/core/security/vault_key_alarm.dart';
 import 'package:consolecrypt/core/services/app_services.dart' show DeviceLocalAiBridge;
 import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/core/widgets/view_mode_toggle.dart';
 import 'package:consolecrypt/db/db_designer_models.dart';
 import 'package:consolecrypt/db/db_designer_view.dart';
 import 'package:consolecrypt/docker/docker_container_list.dart';
@@ -501,8 +502,9 @@ void main() {
               await tester.pump(const Duration(milliseconds: 100));
             }
           }
-          if (screen == 'inventory-list') {
-            await tester.tap(find.byKey(const ValueKey('inventory-view-list')));
+          final view = find.byKey(const ValueKey('inventory-view'));
+          if (screen == 'inventory-list' && !tester.widget<ViewModeToggle>(view).compact) {
+            await tester.tap(view);
             for (var i = 0; i < 12; i++) {
               await tester.pump(const Duration(milliseconds: 100));
             }
@@ -1466,7 +1468,10 @@ Future<void> _release093Screen(WidgetTester tester, String screen, MockBackend b
 Future<void> _databaseScreen(WidgetTester tester, String screen, AppLocalizations l10n) async {
   await tapKey(tester, 'nav-databases');
   if (guideDb092Screens.contains(screen)) return _database092Screen(tester, screen, l10n);
-  if (screen == 'db-connections-list') await tapKey(tester, 'db-view-list');
+  if (screen == 'db-connections-list' || screen == 'db-connections') {
+    final view = tester.widget<ViewModeToggle>(find.byKey(const ValueKey('db-view')));
+    if (view.compact != (screen == 'db-connections-list')) await tapKey(tester, 'db-view');
+  }
   if (screen == 'db-connection-form') {
     await tapKey(tester, 'db-menu-ch');
     await tester.tap(find.text(l10n.commonEdit).last);

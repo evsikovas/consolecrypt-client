@@ -9,6 +9,7 @@ import 'package:consolecrypt/core/security/secret_text.dart';
 import 'package:consolecrypt/core/services/app_services.dart';
 import 'package:consolecrypt/core/services/ssh_config_import_service.dart';
 import 'package:consolecrypt/core/util/value_stream.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 
 final class MockInventoryService extends VaultScopedMock implements InventoryService, SshConfigImportService {
   /// Demo `~/.ssh/config` contents for the import dialog.
@@ -401,6 +402,43 @@ final class MockInventoryService extends VaultScopedMock implements InventorySer
       createdAt: now,
       updatedAt: now,
     );
+  }
+
+  @override
+  Future<void> saveQueueCredential({
+    required String scope,
+    required String name,
+    required Map<String, dynamic> broker,
+    ObjectId? id,
+    SecretText? password,
+    bool migrate = false,
+  }) async {
+    final vault = data;
+    if (scope != '${cloud.profiles.value.activeId?.value}/${vault.vaultId.value}') throw StateError('Vault changed');
+    final old = vault.credentials.where((c) => c.id == id).firstOrNull;
+    if (id != null && old?.queue == null) throw StateError('Unknown queue');
+    final same = old != null && mapEquals(old.queue, broker);
+    if (migrate && vault.credentials.any((c) => c.name == name && mapEquals(c.queue, broker))) return;
+    final key = old?.id ?? ObjectId.generate();
+    final now = DateTime.now().toUtc();
+    final credential = Credential(
+      id: key,
+      name: name,
+      kind: CredentialKind.password,
+      queue: Map.unmodifiable(broker),
+      username: (broker['username'] as String?)?.isNotEmpty == true ? broker['username'] as String : null,
+      secretId: password != null
+          ? ObjectId.generate()
+          : same
+          ? old.secretId
+          : null,
+      createdAt: old?.createdAt ?? now,
+      updatedAt: now,
+    );
+    if (!same || password != null) vault.secrets.remove(key)?.wipe();
+    if (password != null) vault.secrets[key] = SecretText.fromBytes(password.exposeBytes());
+    _upsert(vault.credentials, credential, (c) => c.id == key);
+    _emit();
   }
 
   @override

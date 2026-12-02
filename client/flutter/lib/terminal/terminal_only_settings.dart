@@ -116,5 +116,7 @@ final class TerminalOnlySettings implements SettingsService {
   @override
   Stream<VaultSettings?> watchVault() => Stream.value(null);
   @override
+  VaultSettings? get currentVault => null;
+  @override
   Future<void> updateVault(VaultSettings settings) => throw UnsupportedError('No vault in Terminal Only');
 }

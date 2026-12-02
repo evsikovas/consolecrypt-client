@@ -36936,6 +36936,540 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'An item with this name already exists.'**
   String get remoteFilesExists;
+
+  /// RabbitMQ management dashboard: Connections.
+  ///
+  /// In en, this message translates to:
+  /// **'Connections'**
+  String get rabbitOverviewConnections;
+
+  /// RabbitMQ management dashboard: Channels.
+  ///
+  /// In en, this message translates to:
+  /// **'Channels'**
+  String get rabbitOverviewChannels;
+
+  /// RabbitMQ management dashboard: Nodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Nodes'**
+  String get rabbitOverviewNodes;
+
+  /// RabbitMQ management dashboard: Exchanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Exchanges'**
+  String get rabbitOverviewExchanges;
+
+  /// RabbitMQ management dashboard: Queued messages.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued messages'**
+  String get rabbitOverviewQueued;
+
+  /// RabbitMQ management dashboard: Message rates (msg/s).
+  ///
+  /// In en, this message translates to:
+  /// **'Message rates (msg/s)'**
+  String get rabbitOverviewRates;
+
+  /// RabbitMQ management dashboard: Total.
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get rabbitOverviewTotal;
+
+  /// RabbitMQ management dashboard: Published.
+  ///
+  /// In en, this message translates to:
+  /// **'Published'**
+  String get rabbitOverviewPublish;
+
+  /// RabbitMQ management dashboard: Delivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered'**
+  String get rabbitOverviewDeliver;
+
+  /// RabbitMQ management dashboard: Acknowledged.
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledged'**
+  String get rabbitOverviewAck;
+
+  /// RabbitMQ management dashboard: No historical samples available.
+  ///
+  /// In en, this message translates to:
+  /// **'No historical samples available'**
+  String get rabbitOverviewNoSamples;
+
+  /// RabbitMQ management dashboard: No entries on this page.
+  ///
+  /// In en, this message translates to:
+  /// **'No entries on this page'**
+  String get rabbitOverviewEmpty;
+
+  /// RabbitMQ management dashboard: Prefetch.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefetch'**
+  String get rabbitOverviewPrefetch;
+
+  /// RabbitMQ management dashboard: Requires acknowledgement.
+  ///
+  /// In en, this message translates to:
+  /// **'Requires acknowledgement'**
+  String get rabbitOverviewAckRequired;
+
+  /// RabbitMQ management dashboard: Free disk.
+  ///
+  /// In en, this message translates to:
+  /// **'Free disk'**
+  String get rabbitOverviewDiskFree;
+
+  /// RabbitMQ management dashboard: Online.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get rabbitOverviewOnline;
+
+  /// RabbitMQ management dashboard: Offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get rabbitOverviewOffline;
+
+  /// RabbitMQ management dashboard: Previous page.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get rabbitOverviewPrevious;
+
+  /// RabbitMQ management dashboard: Next page.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get rabbitOverviewNext;
+
+  /// RabbitMQ administration: Users
+  ///
+  /// In en, this message translates to:
+  /// **'Users'**
+  String get rabbitAdminUsers;
+
+  /// RabbitMQ administration: Permissions
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions'**
+  String get rabbitAdminPermissions;
+
+  /// RabbitMQ administration: Policies
+  ///
+  /// In en, this message translates to:
+  /// **'Policies'**
+  String get rabbitAdminPolicies;
+
+  /// RabbitMQ administration: Virtual hosts
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual hosts'**
+  String get rabbitAdminVhosts;
+
+  /// RabbitMQ administration: New user
+  ///
+  /// In en, this message translates to:
+  /// **'New user'**
+  String get rabbitAdminNewUser;
+
+  /// RabbitMQ administration: Grant permissions
+  ///
+  /// In en, this message translates to:
+  /// **'Grant permissions'**
+  String get rabbitAdminNewPermission;
+
+  /// RabbitMQ administration: New policy
+  ///
+  /// In en, this message translates to:
+  /// **'New policy'**
+  String get rabbitAdminNewPolicy;
+
+  /// RabbitMQ administration: New virtual host
+  ///
+  /// In en, this message translates to:
+  /// **'New virtual host'**
+  String get rabbitAdminNewVhost;
+
+  /// RabbitMQ administration: Edit user
+  ///
+  /// In en, this message translates to:
+  /// **'Edit user'**
+  String get rabbitAdminEditUser;
+
+  /// RabbitMQ administration: Edit permissions
+  ///
+  /// In en, this message translates to:
+  /// **'Edit permissions'**
+  String get rabbitAdminEditPermission;
+
+  /// RabbitMQ administration: Edit policy
+  ///
+  /// In en, this message translates to:
+  /// **'Edit policy'**
+  String get rabbitAdminEditPolicy;
+
+  /// RabbitMQ administration: Edit virtual host
+  ///
+  /// In en, this message translates to:
+  /// **'Edit virtual host'**
+  String get rabbitAdminEditVhost;
+
+  /// RabbitMQ administration: Enter the password this user will use after saving.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the password this user will use after saving.'**
+  String get rabbitAdminPasswordHint;
+
+  /// RabbitMQ administration: Comma-separated tags
+  ///
+  /// In en, this message translates to:
+  /// **'Comma-separated tags'**
+  String get rabbitAdminTagsHint;
+
+  /// RabbitMQ administration: Configure (regex)
+  ///
+  /// In en, this message translates to:
+  /// **'Configure (regex)'**
+  String get rabbitAdminConfigure;
+
+  /// RabbitMQ administration: Write (regex)
+  ///
+  /// In en, this message translates to:
+  /// **'Write (regex)'**
+  String get rabbitAdminWrite;
+
+  /// RabbitMQ administration: Read (regex)
+  ///
+  /// In en, this message translates to:
+  /// **'Read (regex)'**
+  String get rabbitAdminRead;
+
+  /// RabbitMQ administration: Resource name pattern
+  ///
+  /// In en, this message translates to:
+  /// **'Resource name pattern'**
+  String get rabbitAdminPattern;
+
+  /// RabbitMQ administration: Definition (JSON)
+  ///
+  /// In en, this message translates to:
+  /// **'Definition (JSON)'**
+  String get rabbitAdminDefinition;
+
+  /// RabbitMQ administration: Priority
+  ///
+  /// In en, this message translates to:
+  /// **'Priority'**
+  String get rabbitAdminPriority;
+
+  /// RabbitMQ administration: Apply to
+  ///
+  /// In en, this message translates to:
+  /// **'Apply to'**
+  String get rabbitAdminApplyTo;
+
+  /// RabbitMQ administration: Enter a value
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a value'**
+  String get rabbitAdminRequired;
+
+  /// RabbitMQ administration: Enter a JSON object with policy settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a JSON object with policy settings.'**
+  String get rabbitAdminInvalidJson;
+
+  /// RabbitMQ administration: Enter a whole number.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number.'**
+  String get rabbitAdminInvalidPriority;
+
+  /// RabbitMQ administration: Delete {name}?
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name}?'**
+  String rabbitAdminRemove(String name);
+
+  /// RabbitMQ administration: Deleting this virtual host also deletes its queues, exchanges and messages.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting this virtual host also deletes its queues, exchanges and messages.'**
+  String get rabbitAdminRemoveVhost;
+
+  /// RabbitMQ administration: This user will lose this permission on the virtual host.
+  ///
+  /// In en, this message translates to:
+  /// **'This user will lose this permission on the virtual host.'**
+  String get rabbitAdminRemovePermission;
+
+  /// RabbitMQ administration: The policy will stop applying to matching resources.
+  ///
+  /// In en, this message translates to:
+  /// **'The policy will stop applying to matching resources.'**
+  String get rabbitAdminRemovePolicy;
+
+  /// RabbitMQ administration: This user will lose access to the broker.
+  ///
+  /// In en, this message translates to:
+  /// **'This user will lose access to the broker.'**
+  String get rabbitAdminRemoveUser;
+
+  /// RabbitMQ administration: Page {page} of {total}
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {total}'**
+  String rabbitAdminPage(int page, int total);
+
+  /// RabbitMQ management workspace: Overview
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get rabbitNavOverview;
+
+  /// RabbitMQ management workspace: Topology
+  ///
+  /// In en, this message translates to:
+  /// **'Topology'**
+  String get rabbitNavTopology;
+
+  /// RabbitMQ management workspace: Administration
+  ///
+  /// In en, this message translates to:
+  /// **'Administration'**
+  String get rabbitNavAdmin;
+
+  /// RabbitMQ management workspace: Actions
+  ///
+  /// In en, this message translates to:
+  /// **'Actions'**
+  String get rabbitTopoActions;
+
+  /// RabbitMQ management workspace: Purge queue
+  ///
+  /// In en, this message translates to:
+  /// **'Purge queue'**
+  String get rabbitTopoPurge;
+
+  /// RabbitMQ management workspace: Remove all messages currently ready for delivery?
+  ///
+  /// In en, this message translates to:
+  /// **'Remove all messages currently ready for delivery?'**
+  String get rabbitTopoPurgeWarning;
+
+  /// RabbitMQ management workspace: Delete this object from the broker?
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this object from the broker?'**
+  String get rabbitTopoDeleteWarning;
+
+  /// RabbitMQ management workspace: Publish message
+  ///
+  /// In en, this message translates to:
+  /// **'Publish message'**
+  String get rabbitTopoPublish;
+
+  /// RabbitMQ management workspace: Message routed to a queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Message routed to a queue.'**
+  String get rabbitTopoRouted;
+
+  /// RabbitMQ management workspace: No queue matched the routing key.
+  ///
+  /// In en, this message translates to:
+  /// **'No queue matched the routing key.'**
+  String get rabbitTopoUnrouted;
+
+  /// RabbitMQ management workspace: Exchanges
+  ///
+  /// In en, this message translates to:
+  /// **'Exchanges'**
+  String get rabbitTopoExchanges;
+
+  /// RabbitMQ management workspace: Bindings
+  ///
+  /// In en, this message translates to:
+  /// **'Bindings'**
+  String get rabbitTopoBindings;
+
+  /// RabbitMQ management workspace: Default exchange
+  ///
+  /// In en, this message translates to:
+  /// **'Default exchange'**
+  String get rabbitTopoDefault;
+
+  /// RabbitMQ management workspace: The broker did not confirm the result. Refresh before trying again.
+  ///
+  /// In en, this message translates to:
+  /// **'The broker did not confirm the result. Refresh before trying again.'**
+  String get rabbitTopoUnknown;
+
+  /// RabbitMQ management workspace: RabbitMQ rejected the operation. Check the object, its settings and whether it is in use.
+  ///
+  /// In en, this message translates to:
+  /// **'RabbitMQ rejected the operation. Check the object, its settings and whether it is in use.'**
+  String get rabbitTopoRejected;
+
+  /// RabbitMQ management workspace: Create queue
+  ///
+  /// In en, this message translates to:
+  /// **'Create queue'**
+  String get rabbitTopoNewQueue;
+
+  /// RabbitMQ management workspace: Create exchange
+  ///
+  /// In en, this message translates to:
+  /// **'Create exchange'**
+  String get rabbitTopoNewExchange;
+
+  /// RabbitMQ management workspace: Create binding
+  ///
+  /// In en, this message translates to:
+  /// **'Create binding'**
+  String get rabbitTopoNewBinding;
+
+  /// RabbitMQ management workspace: Virtual host
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual host'**
+  String get rabbitTopoVhost;
+
+  /// RabbitMQ management workspace: Type
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get rabbitTopoType;
+
+  /// RabbitMQ management workspace: Durable
+  ///
+  /// In en, this message translates to:
+  /// **'Durable'**
+  String get rabbitTopoDurable;
+
+  /// RabbitMQ management workspace: Auto-delete
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-delete'**
+  String get rabbitTopoAutoDelete;
+
+  /// RabbitMQ management workspace: Internal exchange
+  ///
+  /// In en, this message translates to:
+  /// **'Internal exchange'**
+  String get rabbitTopoInternal;
+
+  /// RabbitMQ management workspace: Source exchange
+  ///
+  /// In en, this message translates to:
+  /// **'Source exchange'**
+  String get rabbitTopoSource;
+
+  /// RabbitMQ management workspace: Destination name
+  ///
+  /// In en, this message translates to:
+  /// **'Destination name'**
+  String get rabbitTopoDestination;
+
+  /// RabbitMQ management workspace: Message properties (JSON)
+  ///
+  /// In en, this message translates to:
+  /// **'Message properties (JSON)'**
+  String get rabbitTopoProperties;
+
+  /// RabbitMQ management workspace: Arguments (JSON)
+  ///
+  /// In en, this message translates to:
+  /// **'Arguments (JSON)'**
+  String get rabbitTopoArguments;
+
+  /// RabbitMQ management workspace: Check the required fields, JSON and payload encoding.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the required fields, JSON and payload encoding.'**
+  String get rabbitTopoInvalid;
+
+  /// RabbitMQ administration: Check the object settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the object settings.'**
+  String get rabbitAdminInvalid;
+
+  /// RabbitMQ administration: An object with this name already exists. Open it to edit.
+  ///
+  /// In en, this message translates to:
+  /// **'An object with this name already exists. Open it to edit.'**
+  String get rabbitAdminExists;
+
+  /// RabbitMQ connection close action: Close connection
+  ///
+  /// In en, this message translates to:
+  /// **'Close connection'**
+  String get rabbitOverviewClose;
+
+  /// RabbitMQ connection close action: Clients using this connection will be disconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Clients using this connection will be disconnected.'**
+  String get rabbitOverviewCloseWarning;
+
+  /// RabbitMQ administration: All resources
+  ///
+  /// In en, this message translates to:
+  /// **'All resources'**
+  String get rabbitAdminAllTargets;
+
+  /// RabbitMQ administration: Classic queues
+  ///
+  /// In en, this message translates to:
+  /// **'Classic queues'**
+  String get rabbitAdminClassicQueues;
+
+  /// RabbitMQ administration: Quorum queues
+  ///
+  /// In en, this message translates to:
+  /// **'Quorum queues'**
+  String get rabbitAdminQuorumQueues;
+
+  /// RabbitMQ administration: Streams
+  ///
+  /// In en, this message translates to:
+  /// **'Streams'**
+  String get rabbitAdminStreams;
+
+  /// RabbitMQ administration: The object no longer exists on this broker.
+  ///
+  /// In en, this message translates to:
+  /// **'The object no longer exists on this broker.'**
+  String get rabbitAdminNotFound;
+
+  /// RabbitMQ administration: The broker refused this change in the current state. Refresh and check the object.
+  ///
+  /// In en, this message translates to:
+  /// **'The broker refused this change in the current state. Refresh and check the object.'**
+  String get rabbitAdminPrecondition;
+
+  /// Some device connections could not be imported.
+  ///
+  /// In en, this message translates to:
+  /// **'Some device connections could not be imported.'**
+  String get queueMigrationFailed;
+
+  /// Could not update the saved queue connection.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update the saved queue connection.'**
+  String get queueSaveFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

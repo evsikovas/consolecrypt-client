@@ -17,7 +17,7 @@ void main() {
     final controller = container.read(navigationPreferencesControllerProvider);
     final settings = backend.services.settings;
     await controller.createGroup(profileId, 'Operations', 'server');
-    final folderId = settings.currentLocal.navigationByProfile[profileId]!.groups.single.id;
+    final folderId = settings.currentVault!.navigationLayout!.groups.single.id;
     await controller.moveToGroup(profileId, 'terminal', folderId);
     await controller.moveToGroup(profileId, 'hosts', folderId);
     await settle(tester);
