@@ -186,13 +186,21 @@ void main() {
     expect(renamed, findsNothing);
     expect(find.byKey(const ValueKey('queue-row-Workers')), findsOneWidget);
   }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
-  for (final size in [const Size(390, 844), const Size(1440, 900)]) {
+  for (final (size, scale) in [
+    (const Size(360, 640), 1.3),
+    (const Size(390, 844), 1.0),
+    (const Size(780, 650), 1.25),
+    (const Size(1440, 900), 1.0),
+    (const Size(1920, 1080), 1.3),
+  ]) {
     testWidgets('keeps individual sessions and their inspection state across navigation at $size', (tester) async {
       await loadAutomationProofFonts(tester);
       final backend = testBackend();
       addTearDown(backend.dispose);
       await backend.debugSignInDemoAndUnlock();
       final broker = _Broker();
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await pumpApp(
         tester,
         backend,
@@ -234,9 +242,17 @@ void main() {
       final router = container.read(routerProvider);
       router.go(AppRoutes.queues);
       await settle(tester);
+      if (size.width < 600) {
+        expect(tester.getSize(find.byKey(const ValueKey('pending-approval-banner'))).height, lessThan(120));
+      }
+      final savedRow = tester.getRect(find.byKey(const ValueKey('queue-row-Orders')));
+      expect(savedRow.width, lessThanOrEqualTo(960));
       await tapKey(tester, 'queue-row-Orders');
       await tester.tap(find.text('orders.events'));
       await settle(tester);
+      await tester.ensureVisible(find.byIcon(Icons.subject));
+      await settle(tester);
+      expect(find.byIcon(Icons.subject).hitTestable(), findsOneWidget);
       await tester.tap(find.byIcon(Icons.subject));
       await settle(tester);
       expect(find.text('order.created'), findsOneWidget);
@@ -251,13 +267,25 @@ void main() {
       await settle(tester);
       expect(find.text('Доставка сообщений'), findsOneWidget);
       expect(find.text('89'), findsOneWidget);
-      if (size.width > 1000) await captureAutomationWorkspace(tester, 'queue-rabbitmq');
-      await tester.tap(find.text('Посмотреть одно сообщение'));
+      final count = tester.getRect(find.text('89'));
+      final title = tester.getRect(find.text('Доставка сообщений'));
+      expect(count.top, greaterThanOrEqualTo(title.bottom));
+      final manager = tester.getRect(find.byKey(const ValueKey('queue-manager')));
+      expect(manager.width, lessThanOrEqualTo(size.width < 600 ? 56 : 340));
+      final tabLabel = tester.getRect(find.text('Delivery'));
+      final tabClose = tester.getRect(
+        find.descendant(of: find.byKey(const ValueKey('queue-tab-session2')), matching: find.byIcon(Icons.close)),
+      );
+      expect(tabLabel.right, lessThanOrEqualTo(tabClose.left));
+      await captureAutomationWorkspace(tester, 'rabbit-${size.width.toInt()}');
+      await tester.ensureVisible(find.byTooltip('Посмотреть одно сообщение'));
+      await tester.tap(find.byTooltip('Посмотреть одно сообщение'));
       await settle(tester);
       await tester.tap(find.text('Отмена').last);
       await settle(tester);
       expect(broker.calls, isNot(contains('sample')));
-      await tester.tap(find.text('Посмотреть одно сообщение'));
+      await tester.ensureVisible(find.byTooltip('Посмотреть одно сообщение'));
+      await tester.tap(find.byTooltip('Посмотреть одно сообщение'));
       await settle(tester);
       await tester.tap(find.text('Прочитать').last);
       await settle(tester);

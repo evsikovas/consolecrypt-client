@@ -76,101 +76,121 @@ class _QueueDetailState extends State<_QueueDetail> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final t = GlassTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
-          child: Row(
+    return CustomScrollView(
+      key: PageStorageKey((widget.id, name, view, partition, group, jobState)),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Text(name, style: t.typography.title2, overflow: TextOverflow.ellipsis),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(name, maxLines: 1, style: t.typography.title2, overflow: TextOverflow.ellipsis),
+                    ),
+                    if (view != 'sample')
+                      IconButton(tooltip: l.dbRefresh, onPressed: () => _show(view), icon: const Icon(Icons.refresh)),
+                  ],
+                ),
               ),
-              if (view != 'sample')
-                IconButton(tooltip: l.dbRefresh, onPressed: () => _show(view), icon: const Icon(Icons.refresh)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    ChoiceChip(
+                      label: Text(kafka ? l.queuesPartitions : l.queuesState),
+                      showCheckmark: false,
+                      selected: view == 'detail' || view == 'messages',
+                      onSelected: (_) => _show('detail'),
+                    ),
+                    if (kafka)
+                      ChoiceChip(
+                        label: Text(l.queuesGroups),
+                        showCheckmark: false,
+                        selected: view == 'groups' || view == 'lag',
+                        onSelected: (_) => _show('groups'),
+                      ),
+                    if (widget.kind == 'bullmq')
+                      ChoiceChip(label: Text(l.queuesJobs), selected: view == 'jobs', onSelected: (_) => _show('jobs')),
+                    if (widget.kind == 'rabbitmq')
+                      LayoutBuilder(
+                        builder: (context, bounds) => Tooltip(
+                          message: l.queuesSample,
+                          child: ActionChip(
+                            avatar: const Icon(Icons.visibility_outlined, size: 16),
+                            label: Text(bounds.maxWidth < 280 ? l.queuesRead : l.queuesSample),
+                            onPressed: _sample,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (view == 'jobs')
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: DropdownButton<String>(
+                    value: jobState,
+                    isExpanded: true,
+                    items: const [
+                      'failed',
+                      'wait',
+                      'active',
+                      'paused',
+                      'delayed',
+                      'completed',
+                      'prioritized',
+                      'waiting-children',
+                    ].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+                    onChanged: (s) {
+                      if (s != null) {
+                        jobState = s;
+                        _show('jobs');
+                      }
+                    },
+                  ),
+                ),
+              if (view == 'messages' || view == 'lag')
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: Text(
+                    view == 'lag'
+                        ? '${l.queuesLag} · $group'
+                        : '${l.queuesPartition} $partition · ${l.queuesMessageList}',
+                  ),
+                ),
+              const SizedBox(height: 8),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              ChoiceChip(
-                label: Text(kafka ? l.queuesPartitions : l.queuesState),
-                showCheckmark: false,
-                selected: view == 'detail' || view == 'messages',
-                onSelected: (_) => _show('detail'),
-              ),
-              if (kafka)
-                ChoiceChip(
-                  label: Text(l.queuesGroups),
-                  showCheckmark: false,
-                  selected: view == 'groups' || view == 'lag',
-                  onSelected: (_) => _show('groups'),
-                ),
-              if (widget.kind == 'bullmq')
-                ChoiceChip(label: Text(l.queuesJobs), selected: view == 'jobs', onSelected: (_) => _show('jobs')),
-              if (widget.kind == 'rabbitmq')
-                ActionChip(
-                  avatar: const Icon(Icons.visibility_outlined, size: 16),
-                  label: Text(l.queuesSample),
-                  onPressed: _sample,
-                ),
-            ],
-          ),
-        ),
-        if (view == 'jobs')
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: DropdownButton<String>(
-              value: jobState,
-              isExpanded: true,
-              items: const [
-                'failed',
-                'wait',
-                'active',
-                'paused',
-                'delayed',
-                'completed',
-                'prioritized',
-                'waiting-children',
-              ].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-              onChanged: (s) {
-                if (s != null) {
-                  jobState = s;
-                  _show('jobs');
-                }
-              },
-            ),
-          ),
-        if (view == 'messages' || view == 'lag')
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Text(
-              view == 'lag' ? '${l.queuesLag} · $group' : '${l.queuesPartition} $partition · ${l.queuesMessageList}',
-            ),
-          ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: FutureBuilder<List<_Row>>(
-            future: rows,
-            builder: (ctx, snap) {
-              if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-              if (snap.hasError) {
-                return Center(
+        FutureBuilder<List<_Row>>(
+          future: rows,
+          builder: (ctx, snap) {
+            if (snap.connectionState != ConnectionState.done) {
+              return const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()));
+            }
+            if (snap.hasError) {
+              return SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
                   child: Padding(padding: const EdgeInsets.all(16), child: Text(_error(l, snap.error))),
-                );
-              }
-              final records = snap.requireData;
-              if (records.isEmpty) return Center(child: Text(l.queuesEmpty));
-              if (view == 'detail' && widget.kind == 'rabbitmq') {
-                return _RabbitOverview(row: records.first);
-              }
-              return ListView.separated(
-                key: PageStorageKey((widget.id, name, view, partition, group, jobState)),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                ),
+              );
+            }
+            final records = snap.requireData;
+            if (records.isEmpty) {
+              return SliverFillRemaining(hasScrollBody: false, child: Center(child: Text(l.queuesEmpty)));
+            }
+            if (view == 'detail' && widget.kind == 'rabbitmq') {
+              return SliverToBoxAdapter(child: _RabbitOverview(row: records.first));
+            }
+            return SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              sliver: SliverList.separated(
                 itemCount: records.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (ctx, i) {
@@ -234,9 +254,9 @@ class _QueueDetailState extends State<_QueueDetail> {
                     ),
                   );
                 },
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
       ],
     );

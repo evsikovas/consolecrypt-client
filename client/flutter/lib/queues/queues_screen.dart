@@ -270,37 +270,47 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
         if (ids.isNotEmpty)
           Material(
             color: Colors.transparent,
-            child: Row(
-              children: [
-                Tooltip(
-                  message: l.queuesSaved,
-                  child: TextButton.icon(
-                    key: const ValueKey('queue-manager'),
-                    icon: const Icon(Icons.folder_open_outlined, size: 18),
-                    label: Text(l.queuesSaved),
-                    onPressed: () => setState(() => session = null),
-                  ),
-                ),
-                const SizedBox(height: 32, child: VerticalDivider(width: 1)),
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final id in ids)
-                          _SessionTab(
-                            key: ValueKey('queue-tab-$id'),
-                            name: tabs[id]!['name'] as String,
-                            kind: tabs[id]!['kind'] as String,
-                            selected: session == id,
-                            onSelect: () => setState(() => session = id),
-                            onClose: () => _close(id),
-                          ),
-                      ],
+            child: LayoutBuilder(
+              builder: (context, bounds) => Row(
+                children: [
+                  if (bounds.maxWidth < 600)
+                    IconButton(
+                      key: const ValueKey('queue-manager'),
+                      tooltip: l.queuesSaved,
+                      icon: const Icon(Icons.folder_open_outlined, size: 18),
+                      onPressed: () => setState(() => session = null),
+                    )
+                  else
+                    Tooltip(
+                      message: l.queuesSaved,
+                      child: TextButton.icon(
+                        key: const ValueKey('queue-manager'),
+                        icon: const Icon(Icons.folder_open_outlined, size: 18),
+                        label: Text(l.queuesSaved),
+                        onPressed: () => setState(() => session = null),
+                      ),
+                    ),
+                  const SizedBox(height: 32, child: VerticalDivider(width: 1)),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final id in ids)
+                            _SessionTab(
+                              key: ValueKey('queue-tab-$id'),
+                              name: tabs[id]!['name'] as String,
+                              kind: tabs[id]!['kind'] as String,
+                              selected: session == id,
+                              onSelect: () => setState(() => session = id),
+                              onClose: () => _close(id),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         if (ids.isNotEmpty) const Divider(height: 1),

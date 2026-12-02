@@ -62,7 +62,7 @@ class _SessionTabState extends State<_SessionTab> {
             child: InkWell(
               onTap: widget.onSelect,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 child: Row(
                   children: [
                     Icon(
@@ -73,7 +73,15 @@ class _SessionTabState extends State<_SessionTab> {
                     const SizedBox(width: 8),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 180),
-                      child: Text(widget.name, overflow: TextOverflow.ellipsis, style: t.typography.bodyEmph),
+                      child: Tooltip(
+                        message: widget.name,
+                        child: Text(
+                          widget.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.typography.bodyEmph,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -164,11 +172,11 @@ class _QueueSessionState extends State<_QueueSession> {
                         dense: true,
                         selected: selected?['name'] == r['name'] && selected?['vhost'] == r['vhost'],
                         leading: Icon(_brokerIcon(kind), size: 18),
-                        title: Text('${r['name']}', overflow: TextOverflow.ellipsis),
+                        title: Text('${r['name']}', maxLines: 1, overflow: TextOverflow.ellipsis),
                         subtitle: r['vhost'] == null
                             ? null
                             : Text(
-                                "${r['vhost']}   ·   ${l.queuesReady} ${r['ready'] ?? '—'}   ·   ${l.queuesUnacked} ${r['unacked'] ?? '—'}",
+                                "${r['vhost']}   ·   ${l.queuesReady}\u00a0${r['ready'] ?? '—'}   ·   ${l.queuesUnacked}\u00a0${r['unacked'] ?? '—'}",
                                 maxLines: 2,
                                 style: t.typography.caption,
                                 overflow: TextOverflow.ellipsis,
@@ -223,7 +231,12 @@ class _QueueSessionState extends State<_QueueSession> {
                       children: [
                         SizedBox(width: (constraints.maxWidth * 0.25).clamp(220.0, 300.0).toDouble(), child: list),
                         const VerticalDivider(width: 1),
-                        Expanded(child: detail),
+                        Expanded(
+                          child: Align(
+                            alignment: AlignmentDirectional.topStart,
+                            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 960), child: detail),
+                          ),
+                        ),
                       ],
                     )
                   : IndexedStack(index: selected == null ? 0 : 1, sizing: StackFit.expand, children: [list, detail]),

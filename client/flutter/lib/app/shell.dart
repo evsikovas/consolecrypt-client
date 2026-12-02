@@ -968,11 +968,17 @@ class _ShellBanners extends ConsumerWidget {
     final pending = ref.watch(devicesProvider).value?.pendingRequests ?? const <DeviceTrustRequest>[];
     const announced = _NewDeviceBanner();
     if (pending.isEmpty) return announced;
-    return Column(mainAxisSize: MainAxisSize.min, children: [announced, _pendingBanner(context, pending)]);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        announced,
+        LayoutBuilder(builder: (context, constraints) => _pendingBanner(context, pending, constraints.maxWidth)),
+      ],
+    );
   }
 
-  Widget _pendingBanner(BuildContext context, List<DeviceTrustRequest> pending) {
-    if (AppWindowLayout.isPhone(context)) {
+  Widget _pendingBanner(BuildContext context, List<DeviceTrustRequest> pending, double availableWidth) {
+    if (availableWidth < 600 || AppWindowLayout.isPhone(context)) {
       return Material(
         color: GlassTokens.of(context).palette.warning.withValues(alpha: .12),
         child: ListTile(

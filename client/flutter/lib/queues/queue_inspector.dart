@@ -49,131 +49,154 @@ class _RabbitOverview extends StatelessWidget {
       (l.queuesUnacked, pending, t.palette.warning),
       (l.queuesConsumers, row['consumers'] as int?, t.palette.label),
     ];
-    return ListView(
+    return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 4,
-                  children: [
-                    Text(l.queuesDelivery, style: t.typography.title3),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          running ? Icons.check_circle_outline : Icons.info_outline,
-                          size: 15,
-                          color: running ? t.palette.success : t.secondaryLabel,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(state, style: t.typography.callout),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                LayoutBuilder(
-                  builder: (_, bounds) {
-                    final stacked = bounds.maxWidth < 280 || MediaQuery.textScalerOf(context).scale(14) > 21;
-                    final gap = stacked ? 0.0 : 12.0;
-                    final width = stacked ? bounds.maxWidth : (bounds.maxWidth - 2 * gap) / 3;
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: 8,
-                      children: [
-                        for (final (label, value, color) in metrics)
-                          SizedBox(
-                            width: width,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  value == null
-                                      ? '—'
-                                      : NumberFormat.decimalPattern(Localizations.localeOf(context).toLanguageTag())
-                                            .format(value),
-                                  style: t.typography.largeTitle.copyWith(color: color),
-                                ),
-                                Text(label, style: t.typography.callout.copyWith(color: t.secondaryLabel)),
-                              ],
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-                if (ready != null && pending != null) ...[
-                  const SizedBox(height: 12),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: SizedBox(
-                      height: 6,
-                      child: ColoredBox(
-                        color: t.surfaces.separator,
-                        child: Row(
-                          children: [
-                            if (ready > 0)
-                              Expanded(
-                                flex: ready,
-                                child: ColoredBox(color: t.palette.accent, child: const SizedBox.expand()),
-                              ),
-                            if (pending > 0)
-                              Expanded(
-                                flex: pending,
-                                child: ColoredBox(color: t.palette.warning, child: const SizedBox.expand()),
-                              ),
-                          ],
-                        ),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  Text(l.queuesDelivery, style: t.typography.title3),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        running ? Icons.check_circle_outline : Icons.info_outline,
+                        size: 15,
+                        color: running ? t.palette.success : t.secondaryLabel,
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                      Text(state, style: t.typography.callout),
+                    ],
                   ),
                 ],
-                if (row['publishedPerSecond'] is num || row['ackedPerSecond'] is num) ...[
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 24,
-                    runSpacing: 8,
-                    children: [
-                      for (final (key, label, icon) in [
-                        ('publishedPerSecond', l.queuesPublished, Icons.south_east),
-                        ('ackedPerSecond', l.queuesAcked, Icons.done_all),
-                      ])
-                        if (row[key] case final num rate)
+              ),
+              const SizedBox(height: 16),
+              LayoutBuilder(
+                builder: (_, bounds) {
+                  final stacked = bounds.maxWidth < 280 || MediaQuery.textScalerOf(context).scale(14) > 21;
+                  final numbers = NumberFormat.decimalPattern(Localizations.localeOf(context).toLanguageTag());
+                  if (stacked) {
+                    return Column(
+                      spacing: 8,
+                      children: [
+                        for (final (label, value, color) in metrics)
                           Row(
-                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(icon, size: 15, color: t.secondaryLabel),
-                              const SizedBox(width: 6),
+                              Expanded(
+                                flex: 3,
+                                child: Text(label, style: t.typography.callout.copyWith(color: t.secondaryLabel)),
+                              ),
+                              const SizedBox(width: 8),
                               Flexible(
+                                flex: 2,
                                 child: Text(
-                                  '$label   ${l.queuesRate(NumberFormat.decimalPatternDigits(locale: Localizations.localeOf(context).toLanguageTag(), decimalDigits: 2).format(rate))}',
-                                  style: t.typography.callout,
+                                  value == null ? '—' : numbers.format(value),
+                                  style: t.typography.title2.copyWith(color: color),
                                 ),
                               ),
                             ],
                           ),
+                      ],
+                    );
+                  }
+                  const gap = 12.0;
+                  final width = (bounds.maxWidth - 2 * gap) / 3;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: 8,
+                    children: [
+                      for (final (label, value, color) in metrics)
+                        SizedBox(
+                          width: width,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                value == null
+                                    ? '—'
+                                    : NumberFormat.decimalPattern(Localizations.localeOf(context).toLanguageTag())
+                                          .format(value),
+                                style: t.typography.largeTitle.copyWith(color: color),
+                              ),
+                              Text(label, style: t.typography.callout.copyWith(color: t.secondaryLabel)),
+                            ],
+                          ),
+                        ),
                     ],
-                  ),
-                ],
-                const SizedBox(height: 24),
-                const Divider(height: 1),
+                  );
+                },
+              ),
+              if (ready != null && pending != null) ...[
                 const SizedBox(height: 12),
-                _QueueProperty(label: l.queuesVhost, value: "${row['vhost'] ?? '—'}"),
-                _QueueProperty(label: l.queuesQueueType, value: "${row['type'] ?? '—'}"),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: SizedBox(
+                    height: 6,
+                    child: ColoredBox(
+                      color: t.surfaces.separator,
+                      child: Row(
+                        children: [
+                          if (ready > 0)
+                            Expanded(
+                              flex: ready,
+                              child: ColoredBox(color: t.palette.accent, child: const SizedBox.expand()),
+                            ),
+                          if (pending > 0)
+                            Expanded(
+                              flex: pending,
+                              child: ColoredBox(color: t.palette.warning, child: const SizedBox.expand()),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ],
-            ),
+              if (row['publishedPerSecond'] is num || row['ackedPerSecond'] is num) ...[
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 24,
+                  runSpacing: 8,
+                  children: [
+                    for (final (key, label, icon) in [
+                      ('publishedPerSecond', l.queuesPublished, Icons.south_east),
+                      ('ackedPerSecond', l.queuesAcked, Icons.done_all),
+                    ])
+                      if (row[key] case final num rate)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(icon, size: 15, color: t.secondaryLabel),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                '$label   ${l.queuesRate(NumberFormat.decimalPatternDigits(locale: Localizations.localeOf(context).toLanguageTag(), decimalDigits: 2).format(rate))}',
+                                style: t.typography.callout,
+                              ),
+                            ),
+                          ],
+                        ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 24),
+              const Divider(height: 1),
+              const SizedBox(height: 12),
+              _QueueProperty(label: l.queuesVhost, value: "${row['vhost'] ?? '—'}"),
+              _QueueProperty(label: l.queuesQueueType, value: "${row['type'] ?? '—'}"),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -222,6 +245,13 @@ class _MessageRowState extends State<_MessageRow> {
     final l = context.l10n, t = GlassTokens.of(context), row = widget.row;
     final raw = row['value']?.toString();
     final offset = row['offset'];
+    final fields = switch (document) {
+      final Map<String, Object?> map => map.length,
+      final List<Object?> list => list.length,
+      _ => 0,
+    };
+    final lineHeight = MediaQuery.textScalerOf(context).scale(16) + 22;
+    final treeHeight = (44 + (fields + 1) * lineHeight).clamp(96.0, 248.0).toDouble();
     final title = event ?? (raw == null || raw.isEmpty ? l.queuesUnnamedPayload : raw);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -269,7 +299,7 @@ class _MessageRowState extends State<_MessageRow> {
                     padding: const EdgeInsets.all(12),
                     child: document != null
                         ? SizedBox(
-                            height: 220,
+                            height: treeHeight,
                             child: DbDocumentView(document: document, rawText: raw, textStyle: t.typography.mono),
                           )
                         : SelectableText(raw ?? '—', style: t.typography.mono),
