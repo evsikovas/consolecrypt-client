@@ -55,6 +55,9 @@ class _QueueDetailState extends State<_QueueDetail> {
   }
 
   String _field(AppLocalizations l, String key) => switch (key) {
+    'name' => l.commonName,
+    'timestamp' => l.queuesTime,
+    'attempts' => l.queuesAttempts,
     'partition' => l.queuesPartition,
     'first' => l.queuesFirst,
     'end' => l.queuesEnd,
@@ -72,16 +75,16 @@ class _QueueDetailState extends State<_QueueDetail> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final t = GlassTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 2),
+          padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
           child: Row(
             children: [
               Expanded(
-                child: Text(name, style: theme.textTheme.titleMedium, overflow: TextOverflow.ellipsis),
+                child: Text(name, style: t.typography.title2, overflow: TextOverflow.ellipsis),
               ),
               if (view != 'sample')
                 IconButton(tooltip: l.dbRefresh, onPressed: () => _show(view), icon: const Icon(Icons.refresh)),
@@ -89,25 +92,32 @@ class _QueueDetailState extends State<_QueueDetail> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Wrap(
             spacing: 8,
             runSpacing: 4,
             children: [
               ChoiceChip(
                 label: Text(kafka ? l.queuesPartitions : l.queuesState),
-                selected: view == 'detail',
+                showCheckmark: false,
+                selected: view == 'detail' || view == 'messages',
                 onSelected: (_) => _show('detail'),
               ),
               if (kafka)
                 ChoiceChip(
                   label: Text(l.queuesGroups),
+                  showCheckmark: false,
                   selected: view == 'groups' || view == 'lag',
                   onSelected: (_) => _show('groups'),
                 ),
               if (widget.kind == 'bullmq')
                 ChoiceChip(label: Text(l.queuesJobs), selected: view == 'jobs', onSelected: (_) => _show('jobs')),
-              if (widget.kind == 'rabbitmq') ActionChip(label: Text(l.queuesSample), onPressed: _sample),
+              if (widget.kind == 'rabbitmq')
+                ActionChip(
+                  avatar: const Icon(Icons.visibility_outlined, size: 16),
+                  label: Text(l.queuesSample),
+                  onPressed: _sample,
+                ),
             ],
           ),
         ),
@@ -139,7 +149,7 @@ class _QueueDetailState extends State<_QueueDetail> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: Text(
-              view == 'lag' ? '${l.queuesLag} · $group' : '${l.queuesPartition} $partition · ${l.queuesMessages}',
+              view == 'lag' ? '${l.queuesLag} · $group' : '${l.queuesPartition} $partition · ${l.queuesMessageList}',
             ),
           ),
         const SizedBox(height: 8),
@@ -155,12 +165,23 @@ class _QueueDetailState extends State<_QueueDetail> {
               }
               final records = snap.requireData;
               if (records.isEmpty) return Center(child: Text(l.queuesEmpty));
+              if (view == 'detail' && widget.kind == 'rabbitmq') {
+                return _RabbitOverview(row: records.first);
+              }
               return ListView.separated(
+                key: PageStorageKey((widget.id, name, view, partition, group, jobState)),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 itemCount: records.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (ctx, i) {
                   final row = records[i];
+                  if (view == 'messages' || view == 'sample') {
+                    return _MessageRow(
+                      key: ValueKey((view, partition, row['offset'] ?? i)),
+                      row: row,
+                      expanded: i == 0,
+                    );
+                  }
                   if (view == 'groups') {
                     return ListTile(
                       title: Text(row['name'] as String),
@@ -186,7 +207,7 @@ class _QueueDetailState extends State<_QueueDetail> {
                     return ListTile(
                       title: Text('${l.queuesPartition} ${row['partition']}'),
                       subtitle: Text(
-                        "${l.queuesFirst}  ${row['first'] ?? '—'}   ·   ${l.queuesEnd}  ${row['end'] ?? '—'}\nLeader  ${row['leader'] ?? '—'}   ·   ISR  ${row['isr']}",
+                        "${l.queuesFirst}  ${row['first'] ?? '—'}   ·   ${l.queuesEnd}  ${row['end'] ?? '—'}\n${l.queuesLeader}  ${row['leader'] ?? '—'}   ·   ISR  ${row['isr']}",
                       ),
                       trailing: IconButton(
                         tooltip: l.queuesMessages,
@@ -205,21 +226,9 @@ class _QueueDetailState extends State<_QueueDetail> {
                       children: [
                         for (final entry in row.entries)
                           if (entry.value != null || view == 'lag')
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2),
-                              child: SelectableText.rich(
-                                TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: '${_field(l, entry.key)}  ',
-                                      style: theme.textTheme.labelMedium?.copyWith(
-                                        color: theme.colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    TextSpan(text: "${entry.value ?? '—'}"),
-                                  ],
-                                ),
-                              ),
+                            _QueueProperty(
+                              label: _field(l, entry.key),
+                              value: entry.key == 'timestamp' ? _queueTime(entry.value) : "${entry.value ?? '—'}",
                             ),
                       ],
                     ),

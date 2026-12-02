@@ -276,29 +276,62 @@ class _CronState extends ConsumerState<CronPanel> {
     };
     final valid = forecast?['valid'] == true;
     final times = (forecast?['times'] as List?)?.cast<String>();
+    final t = GlassTokens.of(context);
+    final source = job?['source'] as String?;
+    final title = job == null
+        ? l.cronNew
+        : (job['name'] as String? ?? '').isEmpty
+        ? l.notesTask
+        : job['name'] as String;
+    Widget fact(IconData icon, String label, String value) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Tooltip(
+          message: label,
+          child: Icon(icon, size: 16, color: t.secondaryLabel),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Semantics(
+            label: label,
+            child: SelectableText(value, style: t.typography.callout),
+          ),
+        ),
+      ],
+    );
+    Widget code(String value) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: SelectableText(value, style: t.typography.mono),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
+      spacing: 8,
       children: [
-        Text(
-          job == null
-              ? l.cronNew
-              : job['name'] == ''
-              ? l.cronTitle
-              : job['name'] as String,
-          style: GlassTokens.of(context).typography.title3,
-        ),
-        Text(
-          [
-            job?['user'] ?? snapshot!['user'],
-            if (zone != '') zone,
-            if (system) job?['source'],
-          ].whereType<String>().join(' · '),
-        ),
-        if (!writable) Text(l.cronReadOnly),
-        Text(l.commonName),
-        GlassField(controller: name, enabled: writable, semanticLabel: l.commonName),
-        Text(l.cronExpression),
+        Text(title, style: t.typography.title3),
+        if (!writable)
+          Row(
+            children: [
+              Icon(Icons.lock_outline, size: 14, color: t.secondaryLabel),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(l.cronReadOnly, style: t.typography.caption.copyWith(color: t.secondaryLabel)),
+              ),
+            ],
+          ),
+        fact(Icons.person_outline, l.dbUsername, (job?['user'] ?? snapshot!['user']) as String),
+        if (zone is String && zone.isNotEmpty) fact(Icons.public_outlined, l.automationServiceZone, zone),
+        if (source != null && source.isNotEmpty) fact(Icons.description_outlined, l.dockerMountSource, source),
+        const Divider(height: 16),
+        if (writable) ...[
+          Text(l.commonName, style: t.typography.bodyEmph),
+          GlassField(controller: name, semanticLabel: l.commonName),
+          const SizedBox(height: 4),
+        ],
+        Text(l.cronExpression, style: t.typography.bodyEmph),
         if (writable)
           GlassSelect<String>(
             value: presets.containsKey(preset) ? preset : '',
@@ -321,23 +354,30 @@ class _CronState extends ConsumerState<CronPanel> {
               preview();
             },
           ),
-        GlassField(
-          controller: expression,
-          enabled: writable,
-          mono: true,
-          semanticLabel: l.cronExpression,
-          onChanged: (_) => preview(),
-          errorText: forecast?['valid'] == false ? l.cronInvalid : null,
-        ),
-        Text(l.copyWhatCommand),
-        GlassField(
-          fieldKey: const ValueKey('cron-command'),
-          controller: command,
-          enabled: writable,
-          mono: true,
-          semanticLabel: l.copyWhatCommand,
-          onChanged: (_) => setState(() {}),
-        ),
+        if (writable)
+          GlassField(
+            controller: expression,
+            mono: true,
+            semanticLabel: l.cronExpression,
+            onChanged: (_) => preview(),
+            errorText: forecast?['valid'] == false ? l.cronInvalid : null,
+          )
+        else ...[
+          code(expression.text),
+          if (forecast?['valid'] == false) Text(l.cronInvalid, style: TextStyle(color: t.palette.danger)),
+        ],
+        const SizedBox(height: 4),
+        Text(l.dockerCommand, style: t.typography.bodyEmph),
+        if (writable)
+          GlassField(
+            fieldKey: const ValueKey('cron-command'),
+            controller: command,
+            mono: true,
+            semanticLabel: l.dockerCommand,
+            onChanged: (_) => setState(() {}),
+          )
+        else
+          code(command.text),
         if (job == null)
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
@@ -346,16 +386,23 @@ class _CronState extends ConsumerState<CronPanel> {
             onChanged: (value) => setState(() => startEnabled = value ?? true),
           ),
         if (valid) ...[
-          Text(l.cronNext, style: GlassTokens.of(context).typography.bodyEmph),
-          SelectableText(
-            forecast?['reboot'] == true
-                ? l.cronReboot
-                : forecast?['unknown_zone'] == true
-                ? l.cronZoneUnknown
-                : times == null || times.isEmpty
-                ? l.cronNoDate
-                : times.join('\n'),
-          ),
+          const Divider(height: 16),
+          Text(l.cronNext, style: t.typography.bodyEmph),
+          if (forecast?['reboot'] == true)
+            Text(l.cronReboot)
+          else if (forecast?['unknown_zone'] == true)
+            Text(l.cronZoneUnknown)
+          else if (times == null || times.isEmpty)
+            Text(l.cronNoDate)
+          else
+            for (final next in times)
+              Row(
+                children: [
+                  Icon(Icons.schedule_outlined, size: 16, color: t.secondaryLabel),
+                  const SizedBox(width: 8),
+                  Expanded(child: SelectableText(next, style: t.typography.mono)),
+                ],
+              ),
         ],
         if (writable)
           Wrap(
@@ -395,6 +442,7 @@ class _CronState extends ConsumerState<CronPanel> {
           spacing: 8,
           children: [
             Row(
+              spacing: 8,
               children: [
                 if (editing)
                   GlassIconButton(

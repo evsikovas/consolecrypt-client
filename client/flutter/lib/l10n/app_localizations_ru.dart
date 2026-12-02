@@ -20960,6 +20960,65 @@ class AppLocalizationsRu extends AppLocalizations {
       'Ключ PuTTY PPK можно импортировать напрямую. При создании учётных данных выберите локальный файл ключа.';
 
   @override
+  String get queuesPublished => 'Опубликовано';
+
+  @override
+  String get queuesAcked => 'Подтверждено';
+
+  @override
+  String queuesRate(String rate) {
+    return '$rate сообщ./с';
+  }
+
+  @override
+  String get queuesConnected => 'Подключено';
+
+  @override
+  String get queuesMessageList => 'Сообщения';
+
+  @override
+  String get queuesMessageKey => 'Ключ сообщения';
+
+  @override
+  String get queuesOffset => 'Смещение';
+
+  @override
+  String get queuesQueueType => 'Тип очереди';
+
+  @override
+  String get queuesVhost => 'Виртуальный хост';
+
+  @override
+  String get queuesDelivery => 'Доставка сообщений';
+
+  @override
+  String get queuesRoutingKey => 'Ключ маршрутизации';
+
+  @override
+  String get queuesExchange => 'Обменник';
+
+  @override
+  String get queuesDefaultExchange => 'Обменник по умолчанию';
+
+  @override
+  String get queuesLeader => 'Лидер';
+
+  @override
+  String get queuesPayload => 'Тело сообщения';
+
+  @override
+  String get queuesTime => 'Время';
+
+  @override
+  String get queuesAttempts => 'Попытки';
+
+  @override
+  String get queuesBytes => 'Размер сообщения';
+
+  @override
+  String get queuesUnnamedPayload => 'Пустое тело';
+
+  @override
   String get queuesTitle => 'Очереди';
 
   @override

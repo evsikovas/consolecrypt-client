@@ -1,30 +1,65 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:consolecrypt/app/app.dart';
 import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/router.dart';
+import 'package:consolecrypt/core/models/models.dart';
+import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/queues/queues_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../helpers/automation_ui_proof.dart';
 import '../helpers/test_app.dart';
 
 class _Broker implements QueueBridge {
   String? kind;
   final calls = <String>[];
+  final disconnected = <String>[];
+  final sessions = <String, String>{};
   @override
   Future<String> connect(Map<String, dynamic> config, Uint8List password) async {
     final settings = config['broker'] as Map<String, dynamic>;
     kind = settings['kind'] as String;
     expect(settings.containsKey('password'), false);
-    return 'session1';
+    final id = 'session${sessions.length + 1}';
+    sessions[id] = kind!;
+    return id;
   }
 
   @override
   Future<List<Map<String, dynamic>>> inspect(String id, Map<String, dynamic> request) async {
     final op = request['op'] as String;
     calls.add(op);
+    if (sessions[id] == 'rabbitmq') {
+      return switch (op) {
+        'list' || 'detail' => [
+          {
+            'name': 'orders.delivery',
+            'state': 'running',
+            'type': 'classic',
+            'publishedPerSecond': 0.25,
+            'ackedPerSecond': 0.2,
+            'ready': 89,
+            'unacked': 1,
+            'consumers': 1,
+            'vhost': '/',
+          },
+        ],
+        'sample' => [
+          {
+            'routing_key': 'orders.delivery',
+            'exchange': '',
+            'encoding': 'string',
+            'bytes': 33,
+            'value': '{"event":"order.dispatched"}',
+          },
+        ],
+        _ => throw StateError(op),
+      };
+    }
     return switch (op) {
       'list' => [
         {'name': 'orders.events'},
@@ -37,6 +72,21 @@ class _Broker implements QueueBridge {
           'first': 0,
           'end': 3,
         },
+      ],
+      'messages' => [
+        for (var i = 0; i < 3; i++)
+          {
+            'partition': 0,
+            'offset': i,
+            'key': 'order-${4100 + i}',
+            'timestamp': 1796198275786 + i * 1400,
+            'value': jsonEncode({
+              'event': i == 0 ? 'order.created' : 'order.dispatched',
+              'orderId': 4100 + i,
+              'amount': 102 + i,
+              'currency': 'EUR',
+            }),
+          },
       ],
       'groups' => [
         {'name': 'billing', 'state': 'Stable'},
@@ -51,10 +101,191 @@ class _Broker implements QueueBridge {
   @override
   Future<void> disconnect(String id) async {
     calls.add('disconnect');
+    disconnected.add(id);
   }
 }
 
 void main() {
+  testWidgets('lists existing profiles, edits their names, and confirms removal', (tester) async {
+    await loadAutomationProofFonts(tester);
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final broker = _Broker();
+    await pumpApp(
+      tester,
+      backend,
+      locale: AppLocale.ru,
+      captureBoundary: true,
+      size: const Size(1280, 800),
+      overrides: [queueBridgeProvider.overrideWithValue(broker)],
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(ConsoleCryptApp)));
+    final profile = container.read(activeProfileProvider)!.id.value;
+    final vault = container.read(vaultStatusProvider).value!.vaultId!.value;
+    final service = backend.services.settings;
+    const host = '10.10.10.41';
+    await service.updateLocal(
+      service.currentLocal.copyWith(
+        queueConnections: {
+          '$profile/$vault': jsonEncode([
+            {
+              'kind': 'kafka',
+              'name': 'Orders',
+              'host': host,
+              'port': 9092,
+              'tls': false,
+              'sasl': 'plain',
+              'username': 'ccdemo',
+            },
+            {'kind': 'rabbitmq', 'name': 'Delivery', 'host': host, 'port': 15672, 'tls': false, 'username': 'ccdemo'},
+            {
+              'kind': 'bullmq',
+              'name': 'Workers',
+              'host': host,
+              'port': 6379,
+              'tls': false,
+              'username': 'default',
+              'database': 0,
+              'prefix': 'bull',
+            },
+          ]),
+        },
+      ),
+    );
+    container.read(routerProvider).go(AppRoutes.queues);
+    await settle(tester);
+    await captureAutomationWorkspace(tester, 'queue-connections');
+    await tester.tap(find.byKey(const ValueKey('queue-row-Orders')));
+    await settle(tester);
+    expect(find.byType(EditableText).evaluate().any((e) => (e.widget as EditableText).obscureText), true);
+    await tester.tap(find.text('Отмена').last);
+    await settle(tester);
+    expect(broker.kind, isNull);
+    final row = find.byKey(const ValueKey('queue-row-Delivery'));
+    Future<void> menu(Finder entry, String item) async {
+      await tester.tap(find.descendant(of: entry, matching: find.byIcon(Icons.more_horiz)));
+      await settle(tester);
+      await tester.tap(find.text(item).last);
+      await settle(tester);
+    }
+
+    await menu(row, 'Изменить');
+    final name = find.widgetWithText(TextField, 'Название подключения');
+    await tester.enterText(name, 'Orders');
+    await tapKey(tester, 'queue-save');
+    expect(find.byKey(const ValueKey('queue-save')), findsOneWidget);
+    await tester.enterText(name, 'Dispatch');
+    await tapKey(tester, 'queue-save');
+    expect(row, findsNothing);
+    final renamed = find.byKey(const ValueKey('queue-row-Dispatch'));
+    expect(renamed, findsOneWidget);
+    await menu(renamed, 'Забыть подключение');
+    await tester.tap(find.text('Удалить').last);
+    await settle(tester);
+    expect(renamed, findsNothing);
+    expect(find.byKey(const ValueKey('queue-row-Workers')), findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+  for (final size in [const Size(390, 844), const Size(1440, 900)]) {
+    testWidgets('keeps individual sessions and their inspection state across navigation at $size', (tester) async {
+      await loadAutomationProofFonts(tester);
+      final backend = testBackend();
+      addTearDown(backend.dispose);
+      await backend.debugSignInDemoAndUnlock();
+      final broker = _Broker();
+      await pumpApp(
+        tester,
+        backend,
+        size: size,
+        locale: AppLocale.ru,
+        captureBoundary: true,
+        overrides: [queueBridgeProvider.overrideWithValue(broker)],
+      );
+      final container = ProviderScope.containerOf(tester.element(find.byType(ConsoleCryptApp)));
+      final profile = container.read(activeProfileProvider)!.id.value;
+      final vault = container.read(vaultStatusProvider).value!.vaultId!.value;
+      final service = backend.services.settings;
+      await service.updateLocal(
+        service.currentLocal.copyWith(
+          queueConnections: {
+            '$profile/$vault': jsonEncode([
+              {
+                'name': 'Orders',
+                'kind': 'kafka',
+                'host': '10.10.10.41',
+                'port': 9092,
+                'tls': false,
+                'username': '',
+                'sasl': 'none',
+              },
+              {
+                'name': 'Delivery',
+                'kind': 'rabbitmq',
+                'host': '10.10.10.41',
+                'port': 15672,
+                'tls': false,
+                'username': 'operator',
+              },
+            ]),
+          },
+        ),
+      );
+      await service.updateLocal(service.currentLocal.copyWith(themeMode: AppThemeMode.dark));
+      final router = container.read(routerProvider);
+      router.go(AppRoutes.queues);
+      await settle(tester);
+      await tapKey(tester, 'queue-row-Orders');
+      await tester.tap(find.text('orders.events'));
+      await settle(tester);
+      await tester.tap(find.byIcon(Icons.subject));
+      await settle(tester);
+      expect(find.text('order.created'), findsOneWidget);
+      if (size.width > 1000) await captureAutomationWorkspace(tester, 'queue-messages');
+      await tapKey(tester, 'queue-manager');
+      await tapKey(tester, 'queue-row-Delivery');
+      final password = find.byType(EditableText).evaluate().singleWhere((e) => (e.widget as EditableText).obscureText);
+      await tester.enterText(find.byWidget(password.widget), 'test');
+      await tester.tap(find.text('Подключиться').last);
+      await settle(tester);
+      await tester.tap(find.text('orders.delivery'));
+      await settle(tester);
+      expect(find.text('Доставка сообщений'), findsOneWidget);
+      expect(find.text('89'), findsOneWidget);
+      if (size.width > 1000) await captureAutomationWorkspace(tester, 'queue-rabbitmq');
+      await tester.tap(find.text('Посмотреть одно сообщение'));
+      await settle(tester);
+      await tester.tap(find.text('Отмена').last);
+      await settle(tester);
+      expect(broker.calls, isNot(contains('sample')));
+      await tester.tap(find.text('Посмотреть одно сообщение'));
+      await settle(tester);
+      await tester.tap(find.text('Прочитать').last);
+      await settle(tester);
+      expect(find.text('order.dispatched'), findsOneWidget);
+      router.go(AppRoutes.hosts);
+      await settle(tester);
+      router.go(AppRoutes.queues);
+      await settle(tester);
+      expect(find.text('order.dispatched'), findsOneWidget);
+      await tapKey(tester, 'queue-manager');
+      await tapKey(tester, 'queue-row-Orders');
+      expect(find.text('order.created'), findsOneWidget);
+      expect(broker.calls.where((op) => op == 'messages'), hasLength(1));
+      expect(broker.calls.where((op) => op == 'sample'), hasLength(1));
+      expect(broker.sessions, hasLength(2));
+      expect(broker.disconnected, isEmpty);
+      final tab = find.byKey(const ValueKey('queue-tab-session1'));
+      final close = find.descendant(of: tab, matching: find.byIcon(Icons.close));
+      await tester.ensureVisible(close);
+      await tester.tap(close);
+      await settle(tester);
+      expect(broker.disconnected, ['session1']);
+      expect(find.text('order.dispatched'), findsOneWidget);
+      await backend.vault.lock();
+      await settle(tester);
+      expect(broker.disconnected, ['session1', 'session2']);
+    }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+  }
   for (final size in [const Size(390, 844), const Size(1600, 1000)]) {
     testWidgets('opens Redpanda from navigation and inspects a group at $size', (tester) async {
       final backend = testBackend();
@@ -65,15 +296,17 @@ void main() {
       final container = ProviderScope.containerOf(tester.element(find.byType(ConsoleCryptApp)));
       container.read(routerProvider).go(AppRoutes.queues);
       await settle(tester);
+      expect(find.widgetWithText(TextField, 'Host'), findsNothing);
+      await tapKey(tester, 'queues-new');
       await tester.tap(find.text('Kafka').last);
       await settle(tester);
       await tester.tap(find.text('Redpanda').last);
       await settle(tester);
       final host = find.widgetWithText(TextField, 'Host');
       await tester.enterText(host, 'localhost');
-      final connect = find.widgetWithText(FilledButton, 'Connect');
-      await tester.ensureVisible(connect);
-      await tester.tap(connect);
+      await tapKey(tester, 'queue-save');
+      expect(broker.kind, isNull);
+      await tester.tap(find.byKey(const ValueKey('queue-row-Redpanda · localhost:9093')));
       await settle(tester);
       expect(broker.kind, 'redpanda');
       await tester.tap(find.text('orders.events'));

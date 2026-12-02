@@ -2,15 +2,23 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/db/db_document_view.dart';
 import 'package:consolecrypt/src/rust/api/error.dart';
 import 'package:consolecrypt/src/rust/api/queues.dart' as native;
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 part 'queue_connection.dart';
 part 'queue_detail.dart';
+part 'saved_queues.dart';
+part 'queue_session.dart';
+part 'queue_inspector.dart';
 
 typedef _Row = Map<String, dynamic>;
 const _brokers = {'kafka': 'Kafka', 'redpanda': 'Redpanda', 'rabbitmq': 'RabbitMQ', 'bullmq': 'BullMQ'};
@@ -70,11 +78,10 @@ class _Workspace extends ConsumerStatefulWidget {
 class _WorkspaceState extends ConsumerState<_Workspace> {
   late final api = ref.read(queueBridgeProvider);
   String? session;
-  _Row? selected;
-  _Row? config;
-  String search = '';
-  int revision = 0;
-  Future<List<_Row>>? resources;
+  final tabs = <String, _Row>{};
+  String? opening;
+  String filter = '';
+  ModalRoute<dynamic>? ownedDialog;
 
   List<_Row> _saved(String? raw) {
     try {
@@ -100,16 +107,92 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
     }
   }
 
-  Future<void> _save(_Row row, {bool remove = false}) async {
-    final service = ref.read(settingsServiceProvider);
-    final settings = service.currentLocal;
-    final saved = _saved(settings.queueConnections[widget.scope])..removeWhere((c) => c['name'] == row['name']);
-    if (!remove) saved.insert(0, row);
-    await service.updateLocal(
-      settings.copyWith(
-        queueConnections: {...settings.queueConnections, widget.scope: jsonEncode(saved.take(64).toList())},
+  Future<T?> _dialog<T>(WidgetBuilder builder) async {
+    try {
+      return await showAppDialog<T>(
+        context,
+        secure: true,
+        builder: (context) {
+          ownedDialog = ModalRoute.of(context);
+          return builder(context);
+        },
+      );
+    } finally {
+      ownedDialog = null;
+    }
+  }
+
+  Future<void> _edit(List<_Row> saved, [_Row? original]) async {
+    final row = await _dialog<_Row>((_) => _ConnectionForm(original: original, saved: saved));
+    if (row == null || !mounted) return;
+    await _store(row, original: original);
+  }
+
+  Future<void> _forget(_Row row) async {
+    final confirmed = await _dialog<bool>(
+      (ctx) => GlassDialog(
+        title: ctx.l10n.queuesForget,
+        content: Text(row['name'] as String),
+        secondaryActions: [GlassButton(label: ctx.l10n.commonCancel, onPressed: () => closeDialog(ctx, false))],
+        primaryAction: GlassButton.destructive(label: ctx.l10n.commonDelete, onPressed: () => closeDialog(ctx, true)),
       ),
     );
+    if (confirmed == true && mounted) await _store(null, original: row);
+  }
+
+  Future<void> _store(_Row? row, {_Row? original}) async {
+    final service = ref.read(settingsServiceProvider);
+    final settings = service.currentLocal;
+    final saved = _saved(settings.queueConnections[widget.scope]);
+    final index = original == null ? -1 : saved.indexWhere((c) => c['name'] == original['name']);
+    if (row != null && saved.asMap().entries.any((e) => e.key != index && e.value['name'] == row['name'])) {
+      showSnack(context, context.l10n.errorReasonAlreadyExists(row['name'] as String), error: true);
+      return;
+    }
+    if (row == null) {
+      if (index < 0) return;
+      saved.removeAt(index);
+    } else if (index >= 0) {
+      saved[index] = row;
+    } else {
+      if (saved.length >= 64) {
+        showSnack(context, context.l10n.queuesLimit, error: true);
+        return;
+      }
+      saved.add(row);
+    }
+    try {
+      await service.updateLocal(
+        settings.copyWith(queueConnections: {...settings.queueConnections, widget.scope: jsonEncode(saved)}),
+      );
+    } catch (e) {
+      if (mounted) showSnack(context, context.l10n.dbFailed, error: true);
+    }
+  }
+
+  Future<void> _connectSaved(_Row row) async {
+    if (opening != null) return;
+    for (final entry in tabs.entries) {
+      if (mapEquals(entry.value, row)) {
+        setState(() => session = entry.key);
+        return;
+      }
+    }
+    setState(() => opening = row['name'] as String);
+    Uint8List? secret;
+    try {
+      final kafka = row['kind'] == 'kafka' || row['kind'] == 'redpanda';
+      secret = kafka && (row['sasl'] ?? 'none') == 'none'
+          ? Uint8List(0)
+          : await _dialog<Uint8List>((_) => _QueuePassword(row: row));
+      if (!mounted || secret == null) return;
+      await _open(row, secret);
+    } catch (e) {
+      if (mounted) showSnack(context, _error(context.l10n, e), error: true);
+    } finally {
+      if (secret != null) secret.fillRange(0, secret.length, 0);
+      if (mounted) setState(() => opening = null);
+    }
   }
 
   Future<void> _open(_Row row, Uint8List password) async {
@@ -121,17 +204,8 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
     }
     setState(() {
       session = id;
-      config = row;
-      resources = api.inspect(id, {'op': 'list'});
-      search = '';
-      selected = null;
-      revision++;
+      tabs[id] = row;
     });
-    try {
-      await _save(row);
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_error(context.l10n, e))));
-    }
   }
 
   Future<void> _drop(String id) async {
@@ -142,156 +216,110 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
     }
   }
 
-  void _close() {
-    final id = session;
+  void _close(String id) {
+    final ids = tabs.keys.toList();
+    final index = ids.indexOf(id);
+    if (index < 0) return;
     setState(() {
-      session = null;
-      config = null;
-      resources = null;
-      selected = null;
+      tabs.remove(id);
+      if (session == id) session = tabs.isEmpty ? null : tabs.keys.elementAt(index.clamp(0, tabs.length - 1));
     });
-    if (id != null) unawaited(_drop(id));
+    unawaited(_drop(id));
   }
 
   @override
   void dispose() {
-    if (session case final String id) unawaited(_drop(id));
+    final route = ownedDialog;
+    if (route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+    for (final id in tabs.keys) {
+      unawaited(_drop(id));
+    }
     super.dispose();
   }
 
-  void _refresh() => setState(() {
-    resources = api.inspect(session!, {'op': 'list'});
-    selected = null;
-    revision++;
-  });
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    if (session == null) {
-      final saved = _saved(ref.watch(localSettingsProvider).value?.queueConnections[widget.scope]);
-      return _ConnectionForm(saved: saved, onOpen: _open, onForget: (r) => _save(r, remove: true));
-    }
-    final kind = config!['kind'] as String;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 840;
-        final list = Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-              child: TextField(
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search),
-                  labelText: l.commonSearch,
-                  isDense: true,
-                ),
-                onChanged: (v) => setState(() => search = v.toLowerCase()),
-              ),
-            ),
-            Expanded(
-              child: FutureBuilder<List<_Row>>(
-                future: resources,
-                builder: (context, snap) {
-                  if (snap.connectionState != ConnectionState.done) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snap.hasError) {
-                    return Center(
-                      child: TextButton.icon(
-                        onPressed: _refresh,
-                        icon: const Icon(Icons.refresh),
-                        label: Text(_error(l, snap.error)),
-                      ),
-                    );
-                  }
-                  final rows = snap.requireData
-                      .where((r) => '${r['name']} ${r['vhost'] ?? ''}'.toLowerCase().contains(search))
-                      .toList();
-                  if (rows.isEmpty) return Center(child: Text(l.queuesEmpty));
-                  return ListView.builder(
-                    itemCount: rows.length,
-                    itemBuilder: (context, i) {
-                      final r = rows[i];
-                      return ListTile(
-                        dense: true,
-                        selected: identical(selected, r),
-                        leading: const Icon(Icons.layers_outlined),
-                        title: Text('${r['name']}', overflow: TextOverflow.ellipsis),
-                        subtitle: r['vhost'] == null
-                            ? null
-                            : Text(
-                                "${r['vhost']}  ·  ${l.queuesReady} ${r['ready'] ?? '—'}  ·  ${l.queuesUnacked} ${r['unacked'] ?? '—'}",
-                                maxLines: 2,
-                              ),
-                        onTap: () => setState(() => selected = r),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
+    final settings = ref.watch(localSettingsProvider);
+    final manager = settings.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, _) => Center(child: Text(l.dbFailed)),
+      data: (settings) {
+        final saved = _saved(settings.queueConnections[widget.scope]);
+        return _SavedQueues(
+          saved: saved,
+          connected: (row) => tabs.values.any((config) => mapEquals(config, row)),
+          opening: opening,
+          filter: filter,
+          onFilter: (s) => setState(() => filter = s.toLowerCase()),
+          onNew: () => _edit(saved),
+          onEdit: (row) => _edit(saved, row),
+          onForget: _forget,
+          onOpen: _connectSaved,
         );
-        final detail = selected == null
-            ? Center(child: Text(l.queuesSelect))
-            : _QueueDetail(
-                key: ValueKey((session, revision, selected!['vhost'], selected!['name'])),
-                api: api,
-                id: session!,
-                kind: kind,
-                row: selected!,
-              );
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                children: [
-                  if (!wide && selected != null)
-                    IconButton(
-                      tooltip: l.commonBack,
-                      onPressed: () => setState(() => selected = null),
-                      icon: const Icon(Icons.arrow_back),
-                    ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+      },
+    );
+
+    final ids = tabs.keys.toList();
+    return Column(
+      children: [
+        if (ids.isNotEmpty)
+          Material(
+            color: Colors.transparent,
+            child: Row(
+              children: [
+                Tooltip(
+                  message: l.queuesSaved,
+                  child: TextButton.icon(
+                    key: const ValueKey('queue-manager'),
+                    icon: const Icon(Icons.folder_open_outlined, size: 18),
+                    label: Text(l.queuesSaved),
+                    onPressed: () => setState(() => session = null),
+                  ),
+                ),
+                const SizedBox(height: 32, child: VerticalDivider(width: 1)),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
                       children: [
-                        Text(
-                          config!['name'] as String,
-                          style: Theme.of(context).textTheme.titleMedium,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          "${_brokers[kind]}  ·  ${config!['host']}:${config!['port']}",
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        for (final id in ids)
+                          _SessionTab(
+                            key: ValueKey('queue-tab-$id'),
+                            name: tabs[id]!['name'] as String,
+                            kind: tabs[id]!['kind'] as String,
+                            selected: session == id,
+                            onSelect: () => setState(() => session = id),
+                            onClose: () => _close(id),
+                          ),
                       ],
                     ),
                   ),
-                  IconButton(onPressed: _refresh, tooltip: l.dbRefresh, icon: const Icon(Icons.refresh)),
-                  IconButton(onPressed: _close, tooltip: l.dbDisconnect, icon: const Icon(Icons.link_off)),
-                ],
-              ),
+                ),
+              ],
             ),
-            const Divider(height: 1),
-            Expanded(
-              child: wide
-                  ? Row(
-                      children: [
-                        Expanded(flex: 2, child: list),
-                        const VerticalDivider(width: 1),
-                        Expanded(flex: 3, child: detail),
-                      ],
-                    )
-                  : selected == null
-                  ? list
-                  : detail,
-            ),
-          ],
-        );
-      },
+          ),
+        if (ids.isNotEmpty) const Divider(height: 1),
+        Expanded(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Visibility(visible: session == null, maintainState: true, child: manager),
+              for (final id in ids)
+                Visibility(
+                  key: ValueKey(id),
+                  visible: session == id,
+                  maintainState: true,
+                  child: _QueueSession(id: id, config: tabs[id]!, api: api),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

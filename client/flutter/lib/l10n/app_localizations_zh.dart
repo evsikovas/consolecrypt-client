@@ -19793,6 +19793,65 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mobaPpk => '可直接导入 PuTTY PPK 密钥。创建凭据时请选择本地密钥文件。';
 
   @override
+  String get queuesPublished => '已发布';
+
+  @override
+  String get queuesAcked => '已确认';
+
+  @override
+  String queuesRate(String rate) {
+    return '$rate 条/秒';
+  }
+
+  @override
+  String get queuesConnected => '已连接';
+
+  @override
+  String get queuesMessageList => '消息';
+
+  @override
+  String get queuesMessageKey => '消息键';
+
+  @override
+  String get queuesOffset => '偏移量';
+
+  @override
+  String get queuesQueueType => '队列类型';
+
+  @override
+  String get queuesVhost => '虚拟主机';
+
+  @override
+  String get queuesDelivery => '消息投递';
+
+  @override
+  String get queuesRoutingKey => '路由键';
+
+  @override
+  String get queuesExchange => '交换机';
+
+  @override
+  String get queuesDefaultExchange => '默认交换机';
+
+  @override
+  String get queuesLeader => '主副本';
+
+  @override
+  String get queuesPayload => '消息体';
+
+  @override
+  String get queuesTime => '时间';
+
+  @override
+  String get queuesAttempts => '尝试次数';
+
+  @override
+  String get queuesBytes => '消息大小';
+
+  @override
+  String get queuesUnnamedPayload => '空消息体';
+
+  @override
   String get queuesTitle => '队列';
 
   @override

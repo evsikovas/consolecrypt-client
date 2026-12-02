@@ -111,9 +111,20 @@ impl Rabbit {
                 }
                 Ok(Value::Array(out))
             }
-            Request::Detail { name, vhost } => Ok(json!([summary(
-                &self.call(&["queues", &vhost, &name], &[], None).await?
-            )])),
+            Request::Detail { name, vhost } => {
+                let queue = self.call(&["queues", &vhost, &name], &[], None).await?;
+                let mut detail = summary(&queue);
+                let stats = &queue["message_stats"];
+                for (field, metric) in [
+                    ("publishedPerSecond", "publish_details"),
+                    ("ackedPerSecond", "ack_details"),
+                ] {
+                    if let Some(rate) = stats[metric]["rate"].as_f64() {
+                        detail[field] = json!(rate);
+                    }
+                }
+                Ok(json!([detail]))
+            }
             Request::Sample {
                 name,
                 vhost,

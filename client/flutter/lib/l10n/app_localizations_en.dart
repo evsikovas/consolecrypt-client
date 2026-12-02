@@ -20621,6 +20621,65 @@ class AppLocalizationsEn extends AppLocalizations {
       'PuTTY PPK keys can be imported directly. Choose the local key file when creating a credential.';
 
   @override
+  String get queuesPublished => 'Published';
+
+  @override
+  String get queuesAcked => 'Acknowledged';
+
+  @override
+  String queuesRate(String rate) {
+    return '$rate msg/s';
+  }
+
+  @override
+  String get queuesConnected => 'Connected';
+
+  @override
+  String get queuesMessageList => 'Messages';
+
+  @override
+  String get queuesMessageKey => 'Message key';
+
+  @override
+  String get queuesOffset => 'Offset';
+
+  @override
+  String get queuesQueueType => 'Queue type';
+
+  @override
+  String get queuesVhost => 'Virtual host';
+
+  @override
+  String get queuesDelivery => 'Message delivery';
+
+  @override
+  String get queuesRoutingKey => 'Routing key';
+
+  @override
+  String get queuesExchange => 'Exchange';
+
+  @override
+  String get queuesDefaultExchange => 'Default exchange';
+
+  @override
+  String get queuesLeader => 'Leader';
+
+  @override
+  String get queuesPayload => 'Message body';
+
+  @override
+  String get queuesTime => 'Time';
+
+  @override
+  String get queuesAttempts => 'Attempts';
+
+  @override
+  String get queuesBytes => 'Payload size';
+
+  @override
+  String get queuesUnnamedPayload => 'Empty body';
+
+  @override
   String get queuesTitle => 'Queues';
 
   @override

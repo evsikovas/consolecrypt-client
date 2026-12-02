@@ -20785,6 +20785,65 @@ class AppLocalizationsEs extends AppLocalizations {
       'Las claves PuTTY PPK se importan directamente. Selecciona el archivo local al crear la credencial.';
 
   @override
+  String get queuesPublished => 'Publicados';
+
+  @override
+  String get queuesAcked => 'Confirmados';
+
+  @override
+  String queuesRate(String rate) {
+    return '$rate mens./s';
+  }
+
+  @override
+  String get queuesConnected => 'Conectado';
+
+  @override
+  String get queuesMessageList => 'Mensajes';
+
+  @override
+  String get queuesMessageKey => 'Clave del mensaje';
+
+  @override
+  String get queuesOffset => 'Offset';
+
+  @override
+  String get queuesQueueType => 'Tipo de cola';
+
+  @override
+  String get queuesVhost => 'Host virtual';
+
+  @override
+  String get queuesDelivery => 'Entrega de mensajes';
+
+  @override
+  String get queuesRoutingKey => 'Clave de enrutamiento';
+
+  @override
+  String get queuesExchange => 'Intercambiador';
+
+  @override
+  String get queuesDefaultExchange => 'Intercambiador predeterminado';
+
+  @override
+  String get queuesLeader => 'Líder';
+
+  @override
+  String get queuesPayload => 'Cuerpo del mensaje';
+
+  @override
+  String get queuesTime => 'Hora';
+
+  @override
+  String get queuesAttempts => 'Intentos';
+
+  @override
+  String get queuesBytes => 'Tamaño del mensaje';
+
+  @override
+  String get queuesUnnamedPayload => 'Cuerpo vacío';
+
+  @override
   String get queuesTitle => 'Colas';
 
   @override

@@ -36409,6 +36409,120 @@ abstract class AppLocalizations {
   /// **'PuTTY PPK keys can be imported directly. Choose the local key file when creating a credential.'**
   String get mobaPpk;
 
+  /// RabbitMQ delivery rate reported by broker
+  ///
+  /// In en, this message translates to:
+  /// **'Published'**
+  String get queuesPublished;
+
+  /// RabbitMQ delivery rate reported by broker
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledged'**
+  String get queuesAcked;
+
+  /// RabbitMQ delivery rate reported by broker
+  ///
+  /// In en, this message translates to:
+  /// **'{rate} msg/s'**
+  String queuesRate(String rate);
+
+  /// Queue session is open
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get queuesConnected;
+
+  /// Queue inspector: Messages
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get queuesMessageList;
+
+  /// Queue inspector: Message key
+  ///
+  /// In en, this message translates to:
+  /// **'Message key'**
+  String get queuesMessageKey;
+
+  /// Queue inspector: Offset
+  ///
+  /// In en, this message translates to:
+  /// **'Offset'**
+  String get queuesOffset;
+
+  /// Queue inspector: Queue type
+  ///
+  /// In en, this message translates to:
+  /// **'Queue type'**
+  String get queuesQueueType;
+
+  /// Queue inspector: Virtual host
+  ///
+  /// In en, this message translates to:
+  /// **'Virtual host'**
+  String get queuesVhost;
+
+  /// Queue inspector: Message delivery
+  ///
+  /// In en, this message translates to:
+  /// **'Message delivery'**
+  String get queuesDelivery;
+
+  /// Queue inspector: Routing key
+  ///
+  /// In en, this message translates to:
+  /// **'Routing key'**
+  String get queuesRoutingKey;
+
+  /// Queue inspector: Exchange
+  ///
+  /// In en, this message translates to:
+  /// **'Exchange'**
+  String get queuesExchange;
+
+  /// Queue inspector: Default exchange
+  ///
+  /// In en, this message translates to:
+  /// **'Default exchange'**
+  String get queuesDefaultExchange;
+
+  /// Queue inspector: Leader
+  ///
+  /// In en, this message translates to:
+  /// **'Leader'**
+  String get queuesLeader;
+
+  /// Queue inspector: Message body
+  ///
+  /// In en, this message translates to:
+  /// **'Message body'**
+  String get queuesPayload;
+
+  /// Queue inspector: Time
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get queuesTime;
+
+  /// Queue inspector: Attempts
+  ///
+  /// In en, this message translates to:
+  /// **'Attempts'**
+  String get queuesAttempts;
+
+  /// Queue inspector: Payload size
+  ///
+  /// In en, this message translates to:
+  /// **'Payload size'**
+  String get queuesBytes;
+
+  /// Queue inspector: Empty body
+  ///
+  /// In en, this message translates to:
+  /// **'Empty body'**
+  String get queuesUnnamedPayload;
+
   /// Queue manager: Queues
   ///
   /// In en, this message translates to:
