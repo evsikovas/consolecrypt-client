@@ -20971,6 +20971,20 @@ class AppLocalizationsEs extends AppLocalizations {
   String get queuesError => 'Error';
 
   @override
+  String get remoteFilesIcons => 'Iconos';
+
+  @override
+  String get remoteFilesShare => 'Nombre del recurso compartido';
+
+  @override
+  String get remoteFilesNfsAuth =>
+      'NFSv3 (AUTH_SYS) usa los ID de usuario y grupo del servidor. Para una carpeta compartida con usuario y contraseña, elige SMB.';
+
+  @override
+  String get remoteFilesNfsDenied =>
+      'NFS denegó el acceso. Comprueba la ruta exportada, las direcciones de cliente permitidas y los permisos del UID y GID.';
+
+  @override
   String get remoteFilesTitle => 'Almacenamiento';
 
   @override

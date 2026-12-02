@@ -7,6 +7,8 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
+import 'package:consolecrypt/core/widgets/connection_picker.dart';
+
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/docker/docker_providers.dart';
 import 'package:consolecrypt/docker/docker_service.dart';
@@ -160,7 +162,7 @@ class _DockerHostPickerState extends ConsumerState<DockerHostPicker> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final compact = ref.watch(localSettingsProvider).value?.compactConnectionLists.contains('docker') ?? false;
     return PageScaffold(
       title: l.dockerTitle,
       subtitle: l.dockerSubtitle,
@@ -189,18 +191,25 @@ class _DockerHostPickerState extends ConsumerState<DockerHostPicker> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: SizedBox(
-                  width: narrow ? double.infinity : 320,
-                  child: GlassField(
-                    key: const ValueKey('docker-host-search'),
-                    fieldKey: const ValueKey('docker-host-search-input'),
-                    search: true,
-                    placeholder: l.dockerSearchHosts,
-                    onChanged: (value) => setState(() => _query = value),
+              Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 320),
+                        child: GlassField(
+                          key: const ValueKey('docker-host-search'),
+                          fieldKey: const ValueKey('docker-host-search-input'),
+                          search: true,
+                          placeholder: l.dockerSearchHosts,
+                          onChanged: (value) => setState(() => _query = value),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  const ConnectionDensityButton('docker'),
+                ],
               ),
               const SizedBox(height: GlassSpacing.s12),
               if (_error != null && _failedHost != null) ...[
@@ -225,6 +234,7 @@ class _DockerHostPickerState extends ConsumerState<DockerHostPicker> {
                     itemCount: hosts.length,
                     itemBuilder: (context, index) => _HostRow(
                       host: hosts[index],
+                      compact: compact,
                       connecting: _connecting == hosts[index].id,
                       enabled: _connecting == null,
                       onConnect: () => _connect(hosts[index]),
@@ -240,9 +250,15 @@ class _DockerHostPickerState extends ConsumerState<DockerHostPicker> {
 }
 
 class _HostRow extends StatelessWidget {
-  const _HostRow({required this.host, required this.connecting, required this.enabled, required this.onConnect});
+  const _HostRow({
+    required this.host,
+    required this.compact,
+    required this.connecting,
+    required this.enabled,
+    required this.onConnect,
+  });
   final DockerHost host;
-  final bool connecting, enabled;
+  final bool connecting, enabled, compact;
   final VoidCallback onConnect;
 
   @override
@@ -262,10 +278,14 @@ class _HostRow extends StatelessWidget {
           shape: GlassRadii.shape(tokens.radii.row),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: compact ? 2 : 10),
           child: Row(
             children: [
-              Icon(local ? Icons.laptop_mac_rounded : Icons.dns_outlined, size: 24, color: tokens.palette.accent),
+              Icon(
+                local ? Icons.laptop_mac_rounded : Icons.dns_outlined,
+                size: compact ? 18 : 24,
+                color: tokens.palette.accent,
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -277,7 +297,7 @@ class _HostRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: tokens.typography.bodyEmph.copyWith(color: tokens.palette.label),
                     ),
-                    if (subtitle.isNotEmpty) ...[
+                    if (!compact && subtitle.isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Text(
                         subtitle,
@@ -291,7 +311,7 @@ class _HostRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              if (narrow)
+              if (narrow || compact)
                 GlassIconButton(
                   key: ValueKey('docker-connect-${host.id}'),
                   icon: Icons.play_arrow_rounded,

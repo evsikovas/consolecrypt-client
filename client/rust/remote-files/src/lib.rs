@@ -1,6 +1,7 @@
 //! Operations are scoped to one explicitly selected bucket or NFS export.
 mod nfs_client;
 mod s3;
+mod smb_client;
 
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,7 @@ pub enum Connection {
     Minio(s3::Config),
     Ceph(s3::Config),
     Nfs(nfs_client::Config),
+    Smb(smb_client::Config),
 }
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -88,6 +90,7 @@ pub struct Storage(Backend);
 enum Backend {
     S3(Box<s3::Client>),
     Nfs(Box<tokio::sync::Mutex<nfs_client::Client>>),
+    Smb(Box<smb_client::Client>),
 }
 
 fn valid_name(name: &str) -> bool {
@@ -112,6 +115,9 @@ impl Storage {
             | Connection::Rustfs(c)
             | Connection::Minio(c)
             | Connection::Ceph(c) => Backend::S3(Box::new(s3::Client::new(c, secret)?)),
+            Connection::Smb(c) => {
+                Backend::Smb(Box::new(smb_client::Client::connect(c, secret).await?))
+            }
             Connection::Nfs(c) => Backend::Nfs(Box::new(tokio::sync::Mutex::new(
                 nfs_client::Client::connect(c).await?,
             ))),
@@ -138,6 +144,7 @@ impl Storage {
                 }
                 let page = match &self.0 {
                     Backend::S3(c) => c.list(&path, cursor).await?,
+                    Backend::Smb(c) => c.list(&path, cursor).await?,
                     Backend::Nfs(c) => c.lock().await.list(&native_path, cursor).await?,
                 };
                 serde_json::to_value(page).map_err(|_| Error::Protocol)
@@ -157,6 +164,7 @@ impl Storage {
                 let mut out = File::from_std(handle);
                 match &self.0 {
                     Backend::S3(c) => c.download(&path, &mut out).await?,
+                    Backend::Smb(c) => c.download(&path, &mut out).await?,
                     Backend::Nfs(c) => c.lock().await.download(&native_path, &mut out).await?,
                 }
                 out.flush().await.map_err(|_| Error::Local)?;
@@ -194,6 +202,7 @@ impl Storage {
                 let source = File::open(local).await.map_err(|_| Error::Local)?;
                 match &self.0 {
                     Backend::S3(c) => c.upload(&path, source, replace).await?,
+                    Backend::Smb(c) => c.upload(&path, source, replace).await?,
                     Backend::Nfs(c) => c.lock().await.upload(&native_path, source, replace).await?,
                 }
                 Ok(Value::Null)
@@ -201,6 +210,7 @@ impl Storage {
             Request::Preview { path } => {
                 let bytes = match &self.0 {
                     Backend::S3(c) => c.preview(&path).await?,
+                    Backend::Smb(c) => c.preview(&path).await?,
                     Backend::Nfs(c) => c.lock().await.preview(&native_path).await?,
                 };
                 if bytes.len() > PREVIEW_BYTES || bytes.contains(&0) {
@@ -213,6 +223,7 @@ impl Storage {
             Request::Mkdir { path } => {
                 match &self.0 {
                     Backend::S3(c) => c.mkdir(&path).await?,
+                    Backend::Smb(c) => c.mkdir(&path).await?,
                     Backend::Nfs(c) => c.lock().await.mkdir(&native_path).await?,
                 }
                 Ok(Value::Null)
@@ -220,6 +231,7 @@ impl Storage {
             Request::Delete { path, directory } => {
                 match &self.0 {
                     Backend::S3(c) => c.delete(&path, directory).await?,
+                    Backend::Smb(c) => c.delete(&path, directory).await?,
                     Backend::Nfs(c) => c.lock().await.delete(&native_path, directory).await?,
                 }
                 Ok(Value::Null)

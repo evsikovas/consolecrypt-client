@@ -6,6 +6,7 @@ import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/core/widgets/connection_picker.dart';
 import 'package:consolecrypt/db/db_document_view.dart';
 import 'package:consolecrypt/src/rust/api/error.dart';
 import 'package:consolecrypt/src/rust/api/queues.dart' as native;
@@ -265,70 +266,48 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
     );
 
     final ids = tabs.keys.toList();
-    return Column(
-      children: [
-        if (ids.isNotEmpty)
-          Material(
-            color: Colors.transparent,
-            child: LayoutBuilder(
-              builder: (context, bounds) => Row(
-                children: [
-                  if (bounds.maxWidth < 600)
-                    IconButton(
-                      key: const ValueKey('queue-manager'),
-                      tooltip: l.queuesSaved,
-                      icon: const Icon(Icons.folder_open_outlined, size: 18),
-                      onPressed: () => setState(() => session = null),
-                    )
-                  else
-                    Tooltip(
-                      message: l.queuesSaved,
-                      child: TextButton.icon(
-                        key: const ValueKey('queue-manager'),
-                        icon: const Icon(Icons.folder_open_outlined, size: 18),
-                        label: Text(l.queuesSaved),
-                        onPressed: () => setState(() => session = null),
-                      ),
-                    ),
-                  const SizedBox(height: 32, child: VerticalDivider(width: 1)),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final id in ids)
-                            _SessionTab(
-                              key: ValueKey('queue-tab-$id'),
-                              name: tabs[id]!['name'] as String,
-                              kind: tabs[id]!['kind'] as String,
-                              selected: session == id,
-                              onSelect: () => setState(() => session = id),
-                              onClose: () => _close(id),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    final tabStrip = GlassTabStrip(
+      tabs: [
+        for (final id in ids)
+          GlassTab(
+            key: ValueKey('queue-tab-$id'),
+            title: tabs[id]!['name'] as String,
+            state: GlassTabState.connected,
+            tooltip: _brokers[tabs[id]!['kind']],
           ),
-        if (ids.isNotEmpty) const Divider(height: 1),
-        Expanded(
-          child: Stack(
-            fit: StackFit.expand,
+      ],
+      activeIndex: session == null ? null : ids.indexOf(session!),
+      onSelect: (index) => setState(() => session = ids[index]),
+      onClose: (index) => _close(ids[index]),
+      onAdd: session == null ? null : () => setState(() => session = null),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Visibility(
+          visible: session == null,
+          maintainState: true,
+          child: Column(
             children: [
-              Visibility(visible: session == null, maintainState: true, child: manager),
-              for (final id in ids)
-                Visibility(
-                  key: ValueKey(id),
-                  visible: session == id,
-                  maintainState: true,
-                  child: _QueueSession(id: id, config: tabs[id]!, api: api),
-                ),
+              if (ids.isNotEmpty && session == null)
+                Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: tabStrip),
+              Expanded(child: manager),
             ],
           ),
         ),
+        for (final id in ids)
+          Visibility(
+            key: ValueKey(id),
+            visible: session == id,
+            maintainState: true,
+            child: _QueueSession(
+              id: id,
+              config: tabs[id]!,
+              api: api,
+              tabStrip: session == id ? tabStrip : const SizedBox.shrink(),
+              onBack: () => setState(() => session = null),
+            ),
+          ),
       ],
     );
   }

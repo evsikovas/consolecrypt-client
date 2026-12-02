@@ -102,14 +102,15 @@ void main() {
   test('databases view preference round-trips through local settings JSON', () {
     const list = LocalSettings(databasesView: CollectionView.list);
     expect(localSettingsFromJson(localSettingsToJson(list)).databasesView, CollectionView.list);
-    expect(localSettingsFromJson({'databases_view': 'unknown'}).databasesView, CollectionView.cards);
-    expect(localSettingsFromJson({}).databasesView, CollectionView.cards);
+    expect(localSettingsFromJson({'databases_view': 'unknown'}).databasesView, CollectionView.list);
+    expect(localSettingsFromJson({}).databasesView, CollectionView.list);
   });
 
   testWidgets('connections render as compact cards with route hint and PROD badge', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);
     final opened = await _pump(tester, backend);
+    await tapKey(tester,'db-view-cards');
     expect(find.byKey(const ValueKey('db-connection-prod')), findsOneWidget);
     expect(find.text('PostgreSQL · 127.0.0.1:12432 · umami'), findsOneWidget);
     expect(find.text('Redis · redis.local:6379'), findsOneWidget);
@@ -134,6 +135,7 @@ void main() {
     final backend = testBackend();
     addTearDown(backend.dispose);
     await _pump(tester, backend);
+    await tapKey(tester,'db-view-cards');
     expect(tester.widget<GlassIconButton>(find.byKey(const ValueKey('db-view-cards'))).selected, isTrue);
     final cardHeight = tester.getSize(find.byKey(const ValueKey('db-connection-prod'))).height;
 

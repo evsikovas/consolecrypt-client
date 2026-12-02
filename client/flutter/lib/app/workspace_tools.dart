@@ -257,6 +257,7 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
                                       key: ValueKey('nav-${tool.name}'),
                                       value: tool,
                                       label: workspaceToolLabel(l, tool),
+                                      symbol: _toolIcon(tool),
                                     ),
                                 ],
                                 selected: selected ?? WorkspaceTool.snippets,

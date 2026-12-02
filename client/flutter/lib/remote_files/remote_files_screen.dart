@@ -4,7 +4,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/glass/glass.dart';
+import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/core/widgets/connection_picker.dart';
 import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/core/models/models.dart' show CollectionView;
+import 'package:consolecrypt/core/widgets/view_mode_toggle.dart';
 import 'package:consolecrypt/core/util/formatting.dart';
 import 'package:consolecrypt/core/widgets/native_drag_drop.dart';
 import 'package:consolecrypt/src/rust/api/error.dart';
@@ -31,12 +36,12 @@ class RemoteFileBridge {
 
 final remoteFileBridgeProvider = Provider<RemoteFileBridge>((_) => const RemoteFileBridge());
 
-String _error(AppLocalizations l, Object error) {
+String _error(AppLocalizations l, Object error, {bool nfs = false}) {
   final rule = error is BridgeError ? error.details['rule'] : null;
   return switch (rule) {
     'invalid' => l.queuesInvalid,
     'exists' => l.remoteFilesExists,
-    'denied' => l.queuesDenied,
+    'denied' => nfs ? l.remoteFilesNfsDenied : l.queuesDenied,
     'network' => l.remoteFilesNetwork,
     'timeout' => l.remoteFilesTimeout,
     'local' => l.remoteFilesLocal,
@@ -72,32 +77,97 @@ class _Workspace extends ConsumerStatefulWidget {
 class _WorkspaceState extends ConsumerState<_Workspace> {
   late final api = ref.read(remoteFileBridgeProvider);
   String? session;
-  String name = '';
+  String name = '', filter = '', kind = '';
+  String? opening;
+  ModalRoute<dynamic>? ownedDialog;
+  Future<T?> dialog<T>(WidgetBuilder builder) async {
+    try {
+      return await showAppDialog<T>(
+        context,
+        secure: true,
+        builder: (ctx) {
+          ownedDialog = ModalRoute.of(ctx);
+          return builder(ctx);
+        },
+      );
+    } finally {
+      ownedDialog = null;
+    }
+  }
+
   _Json firstPage = {};
 
   List<_Json> _saved(String? raw) {
     try {
       final rows = raw == null ? null : jsonDecode(raw);
       if (rows is! List) return [];
-      return rows
-          .whereType<_Json>()
-          .where((r) => r['name'] is String && const {'s3', 'rustfs', 'minio', 'ceph', 'nfs'}.contains(r['kind']))
-          .toList();
+      return rows.whereType<_Json>().where((r) => r['name'] is String && _kinds.containsKey(r['kind'])).toList();
     } on FormatException {
       return [];
     }
   }
 
-  Future<void> _remember(_Json row, {bool forget = false}) async {
-    final service = ref.read(settingsServiceProvider);
-    final settings = service.currentLocal;
-    final saved = _saved(settings.remoteFileConnections[widget.scope])..removeWhere((r) => r['name'] == row['name']);
-    if (!forget) saved.insert(0, row);
-    await service.updateLocal(
-      settings.copyWith(
-        remoteFileConnections: {...settings.remoteFileConnections, widget.scope: jsonEncode(saved.take(64).toList())},
+  Future<void> _store(_Json? row, _Json? original) async {
+    final service = ref.read(settingsServiceProvider), settings = service.currentLocal;
+    final saved = _saved(settings.remoteFileConnections[widget.scope]);
+    final index = original == null ? -1 : saved.indexWhere((r) => r['name'] == original['name']);
+    if (row == null) {
+      if (index < 0) return;
+      saved.removeAt(index);
+    } else {
+      if (saved.asMap().entries.any((e) => e.key != index && e.value['name'] == row['name'])) {
+        showSnack(context, context.l10n.errorReasonAlreadyExists(row['name'] as String), error: true);
+        return;
+      }
+      if (index >= 0) {
+        saved[index] = row;
+      } else {
+        if (saved.length >= 64) {
+          showSnack(context, context.l10n.queuesLimit, error: true);
+          return;
+        }
+        saved.add(row);
+      }
+    }
+    try {
+      await service.updateLocal(
+        settings.copyWith(remoteFileConnections: {...settings.remoteFileConnections, widget.scope: jsonEncode(saved)}),
+      );
+    } catch (e) {
+      if (mounted) showSnack(context, _error(context.l10n, e), error: true);
+    }
+  }
+
+  Future<void> _edit(List<_Json> saved, [_Json? original]) async {
+    final row = await dialog<_Json>((_) => _ConnectionForm(original: original, saved: saved));
+    if (mounted && row != null) await _store(row, original);
+  }
+
+  Future<void> _forget(_Json row) async {
+    final yes = await dialog<bool>(
+      (ctx) => GlassDialog(
+        title: ctx.l10n.queuesForget,
+        content: Text(row['name'] as String),
+        secondaryActions: [GlassButton(label: ctx.l10n.commonCancel, onPressed: () => closeDialog(ctx, false))],
+        primaryAction: GlassButton.destructive(label: ctx.l10n.commonDelete, onPressed: () => closeDialog(ctx, true)),
       ),
     );
+    if (yes == true && mounted) await _store(null, row);
+  }
+
+  Future<void> _connect(_Json row) async {
+    if (opening != null) return;
+    setState(() => opening = row['name'] as String);
+    Uint8List? secret;
+    try {
+      secret = row['kind'] == 'nfs' ? Uint8List(0) : await dialog<Uint8List>((ctx) => _StorageSecret(row: row));
+      if (secret != null && mounted) await _open(row, secret);
+    } catch (e) {
+      if (mounted) showSnack(context, _error(context.l10n, e, nfs: row['kind'] == 'nfs'), error: true);
+    } finally {
+      secret?.fillRange(0, secret.length, 0);
+      if (mounted) setState(() => opening = null);
+    }
   }
 
   Future<void> _drop(String id) async {
@@ -115,12 +185,12 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
       if (!mounted) return;
       final page = await api.execute(id, {'op': 'list', 'path': ''}) as _Json;
       if (!mounted) return;
-      await _remember(row);
-      if (!mounted) return;
+
       setState(() {
         session = id;
         firstPage = page;
         name = row['name'] as String;
+        kind = row['kind'] as String;
       });
     } finally {
       if (session != id) await _drop(id);
@@ -129,6 +199,11 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
 
   @override
   void dispose() {
+    final route = ownedDialog;
+    if (route != null)
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
     if (session case final String id) unawaited(_drop(id));
     super.dispose();
   }
@@ -139,6 +214,7 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
       return _Browser(
         key: ValueKey(id),
         name: name,
+        nfs: kind == "nfs",
         session: id,
         api: api,
         firstPage: firstPage,
@@ -151,7 +227,96 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
         },
       );
     }
-    final saved = _saved(ref.watch(localSettingsProvider).value?.remoteFileConnections[widget.scope]);
-    return _ConnectionForm(saved: saved, onOpen: _open, onForget: (r) => _remember(r, forget: true));
+    final l = context.l10n;
+    return ref
+        .watch(localSettingsProvider)
+        .when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) => Center(child: Text(l.remoteFilesFailed)),
+          data: (settings) {
+            final saved = _saved(settings.remoteFileConnections[widget.scope]);
+            final rows = saved
+                .where((r) => "${r['name']} ${_kinds[r['kind']]} ${_location(r)}".toLowerCase().contains(filter))
+                .toList();
+            return ConnectionPicker(
+              section: 'storage',
+              title: l.remoteFilesTitle,
+              onNew: opening == null ? () => _edit(saved) : null,
+              onSearch: (s) => setState(() => filter = s.trim().toLowerCase()),
+              count: rows.length,
+              empty: saved.isEmpty ? l.externalVaultNoConnections : l.wslcNoMatches,
+              itemBuilder: (context, i, compact) {
+                final row = rows[i], name = row['name'] as String;
+                return SavedConnectionRow(
+                  key: ValueKey('storage-row-$name'),
+                  name: name,
+                  detail: "${_kinds[row['kind']]} · ${_location(row)}",
+                  icon: row['kind'] == 'nfs' || row['kind'] == 'smb'
+                      ? Icons.folder_shared_outlined
+                      : Icons.cloud_outlined,
+                  compact: compact,
+                  busy: opening == name,
+                  onOpen: opening == null ? () => _connect(row) : null,
+                  menu: PopupMenuButton<String>(
+                    enabled: opening == null,
+                    icon: const Icon(Icons.more_horiz),
+                    onSelected: (s) => s == 'edit' ? _edit(saved, row) : _forget(row),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(value: 'edit', child: Text(l.commonEdit)),
+                      PopupMenuItem(value: 'forget', child: Text(l.queuesForget)),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+  }
+}
+
+String _location(_Json r) => switch (r['kind']) {
+  'nfs' => "${r['host']}:${r['export']}",
+  'smb' => "//${r['host']}/${r['share']}",
+  _ => "${r['endpoint']}/${r['bucket']}",
+};
+
+class _StorageSecret extends StatefulWidget {
+  const _StorageSecret({required this.row});
+  final _Json row;
+  @override
+  State<_StorageSecret> createState() => _StorageSecretState();
+}
+
+class _StorageSecretState extends State<_StorageSecret> {
+  final password = TextEditingController();
+  @override
+  void dispose() {
+    password.dispose();
+    super.dispose();
+  }
+
+  void submit() {
+    if (password.text.isNotEmpty) closeDialog(context, Uint8List.fromList(utf8.encode(password.text)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n, row = widget.row;
+    final smb = row['kind'] == 'smb', label = smb ? l.dbPassword : l.remoteFilesSecret;
+    return GlassDialog(
+      title: row['name'] as String,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text("${smb ? row['username'] : row['access_key']} · ${_location(row)}"),
+          const SizedBox(height: 8),
+          GlassField(controller: password, secret: true, autofocus: true, placeholder: label, semanticLabel: label),
+        ],
+      ),
+      onSubmit: submit,
+      secondaryActions: [GlassButton(label: l.commonCancel, onPressed: () => closeDialog<Uint8List>(context))],
+      primaryAction: GlassButton.prominent(label: l.commonConnect, onPressed: submit),
+    );
   }
 }

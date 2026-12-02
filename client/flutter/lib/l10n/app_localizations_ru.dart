@@ -21146,6 +21146,20 @@ class AppLocalizationsRu extends AppLocalizations {
   String get queuesError => 'Ошибка';
 
   @override
+  String get remoteFilesIcons => 'Значки';
+
+  @override
+  String get remoteFilesShare => 'Имя общей папки';
+
+  @override
+  String get remoteFilesNfsAuth =>
+      'NFSv3 (AUTH_SYS) использует UID и GID пользователя на сервере. Для общей папки с логином и паролем выберите SMB.';
+
+  @override
+  String get remoteFilesNfsDenied =>
+      'Сервер NFS отказал в доступе. Проверьте путь экспорта, разрешённые адреса клиентов и права для этих UID и GID.';
+
+  @override
   String get remoteFilesTitle => 'Хранилища';
 
   @override

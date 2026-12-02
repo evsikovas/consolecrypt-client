@@ -856,6 +856,7 @@ Json localSettingsToJson(LocalSettings s) => {
   'external_vault_connections': s.externalVaultConnections,
   'queue_connections': s.queueConnections,
   'remote_file_connections': s.remoteFileConnections,
+  'compact_connection_lists': s.compactConnectionLists.toList(),
   'theme_mode': s.themeMode.name,
   'ui_font_scale': s.uiFontScale,
   'ui_font_scale_version': 2,
@@ -895,6 +896,7 @@ Json localSettingsToJson(LocalSettings s) => {
   'sidebar_style': s.sidebarStyle.wireName,
   'workspace_panel_style': s.workspacePanelStyle.name,
   'databases_view': s.databasesView.name,
+  'storage_files_view': s.storageFilesView.name,
   'docker_terminal_hint_shown': s.dockerTerminalHintShown,
   'db_code_wrap': s.dbCodeWrap,
   'screen_capture_protection': s.screenCaptureProtection.wireName,
@@ -938,6 +940,9 @@ LocalSettings localSettingsFromJson(Json j) {
       if (j['queue_connections'] case final Map<Object?, Object?> gateways)
         for (final item in gateways.entries)
           if (item.key is String && item.value is String) item.key as String: item.value as String,
+    },
+    compactConnectionLists: {
+      if (j['compact_connection_lists'] case final List<Object?> entries) ...entries.whereType<String>(),
     },
     remoteFileConnections: {
       if (j['remote_file_connections'] case final Map<Object?, Object?> gateways)
@@ -1045,6 +1050,7 @@ LocalSettings localSettingsFromJson(Json j) {
       j['workspace_panel_style'],
       d.workspacePanelStyle,
     ),
+    storageFilesView: _byWire(CollectionView.values, (view)=>view.name, j['storage_files_view'], d.storageFilesView),
     databasesView: _byWire(CollectionView.values, (view) => view.name, j['databases_view'], d.databasesView),
     dockerTerminalHintShown: j['docker_terminal_hint_shown'] == true,
     dbCodeWrap: j['db_code_wrap'] != false,

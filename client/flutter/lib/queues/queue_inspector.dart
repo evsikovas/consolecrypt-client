@@ -14,7 +14,7 @@ class _QueueProperty extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = GlassTokens.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -245,13 +245,6 @@ class _MessageRowState extends State<_MessageRow> {
     final l = context.l10n, t = GlassTokens.of(context), row = widget.row;
     final raw = row['value']?.toString();
     final offset = row['offset'];
-    final fields = switch (document) {
-      final Map<String, Object?> map => map.length,
-      final List<Object?> list => list.length,
-      _ => 0,
-    };
-    final lineHeight = MediaQuery.textScalerOf(context).scale(16) + 22;
-    final treeHeight = (44 + (fields + 1) * lineHeight).clamp(96.0, 248.0).toDouble();
     final title = event ?? (raw == null || raw.isEmpty ? l.queuesUnnamedPayload : raw);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -289,21 +282,23 @@ class _MessageRowState extends State<_MessageRow> {
                 if (row.containsKey('encoding'))
                   _QueueProperty(label: l.dbCsvEncoding, value: "${row['encoding'] ?? '—'}"),
                 if (row['bytes'] != null) _QueueProperty(label: l.queuesBytes, value: "${row['bytes']} ${l.unitBytes}"),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(l.queuesPayload, style: t.typography.bodyEmph),
-                const SizedBox(height: 8),
-                Material(
-                  color: t.surfaces.paper,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: document != null
-                        ? SizedBox(
-                            height: treeHeight,
-                            child: DbDocumentView(document: document, rawText: raw, textStyle: t.typography.mono),
-                          )
-                        : SelectableText(raw ?? '—', style: t.typography.mono),
-                  ),
+                const SizedBox(height: 4),
+                ContentSurface(
+                  kind: ContentSurfaceKind.inset,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: document != null
+                      ? ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 248),
+                          child: DbDocumentView(
+                            compact: true,
+                            document: document,
+                            rawText: raw,
+                            textStyle: t.typography.mono,
+                          ),
+                        )
+                      : SelectableText(raw ?? '—', style: t.typography.mono),
                 ),
               ],
             ),

@@ -1,6 +1,9 @@
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
+import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/core/widgets/connection_picker.dart';
+
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/kubernetes/kube_browser.dart';
 import 'package:consolecrypt/kubernetes/kube_browser_service.dart';
@@ -145,6 +148,7 @@ class _KubernetesScreenState extends ConsumerState<KubernetesScreen> {
         }),
       );
     }
+    final compact = ref.watch(localSettingsProvider).value?.compactConnectionLists.contains('kube') ?? false;
     final items =
         state.value
             ?.where(
@@ -183,14 +187,16 @@ class _KubernetesScreenState extends ConsumerState<KubernetesScreen> {
         children: [
           Row(
             children: [
-              SizedBox(
-                width: 320,
-                child: GlassField(
-                  key: const ValueKey('kube-search'),
-                  fieldKey: const ValueKey('kube-search-input'),
-                  search: true,
-                  placeholder: l.commonSearch,
-                  onChanged: (value) => setState(() => _query = value),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: GlassField(
+                    key: const ValueKey('kube-search'),
+                    fieldKey: const ValueKey('kube-search-input'),
+                    search: true,
+                    placeholder: l.commonSearch,
+                    onChanged: (value) => setState(() => _query = value),
+                  ),
                 ),
               ),
               const SizedBox(width: GlassSpacing.s8),
@@ -213,6 +219,7 @@ class _KubernetesScreenState extends ConsumerState<KubernetesScreen> {
                   ),
                 ),
               ),
+              const ConnectionDensityButton('kube'),
             ],
           ),
           const SizedBox(height: GlassSpacing.s12),
@@ -235,6 +242,7 @@ class _KubernetesScreenState extends ConsumerState<KubernetesScreen> {
                   final connection = items[index];
                   return _ContextRow(
                     connection: connection,
+                    compact: compact,
                     status: statuses[connection.id],
                     canConnect: service is KubeBrowserService,
                     onConnect: () => setState(() {
@@ -299,13 +307,14 @@ class _ContextRow extends StatelessWidget {
     required this.connection,
     required this.status,
     required this.canConnect,
+    required this.compact,
     required this.onConnect,
     required this.onAction,
     required this.actions,
   });
   final KubeConnection connection;
   final KubeConnectionStatus? status;
-  final bool canConnect;
+  final bool canConnect, compact;
   final VoidCallback onConnect;
   final ValueChanged<String> onAction;
   final List<GlassMenuEntry<String>> actions;
@@ -340,10 +349,10 @@ class _ContextRow extends StatelessWidget {
           shape: GlassRadii.shape(tokens.radii.row),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: compact ? 2 : 10),
           child: Row(
             children: [
-              KubeWheelIcon(size: 26, color: color),
+              KubeWheelIcon(size: compact ? 18 : 26, color: color),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -368,38 +377,47 @@ class _ContextRow extends StatelessWidget {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      details,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tokens.typography.mono.copyWith(color: tokens.secondaryLabel, fontSize: 12),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        StatusDot(color: statusColor, size: 7),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            statusText,
-                            key: ValueKey('kube-status-${connection.id}'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tokens.typography.caption.copyWith(color: tokens.secondaryLabel),
-                          ),
-                        ),
-                        if (status?.serverVersion case final String version) ...[
+                    if (!compact) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        details,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tokens.typography.mono.copyWith(color: tokens.secondaryLabel, fontSize: 12),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          StatusDot(color: statusColor, size: 7),
                           const SizedBox(width: 6),
-                          Text(version, style: tokens.typography.caption.copyWith(color: tokens.secondaryLabel)),
+                          Flexible(
+                            child: Text(
+                              statusText,
+                              key: ValueKey('kube-status-${connection.id}'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tokens.typography.caption.copyWith(color: tokens.secondaryLabel),
+                            ),
+                          ),
+                          if (status?.serverVersion case final String version) ...[
+                            const SizedBox(width: 6),
+                            Text(version, style: tokens.typography.caption.copyWith(color: tokens.secondaryLabel)),
+                          ],
                         ],
-                      ],
-                    ),
+                      ),
+                    ] else
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Tooltip(
+                          message: statusText,
+                          child: StatusDot(color: statusColor, size: 6),
+                        ),
+                      ),
                   ],
                 ),
               ),
               if (canConnect)
-                MediaQuery.sizeOf(context).width < 600
+                compact || MediaQuery.sizeOf(context).width < 600
                     ? GlassIconButton(
                         key: ValueKey('kube-connect-${connection.id}'),
                         icon: Icons.play_arrow_rounded,

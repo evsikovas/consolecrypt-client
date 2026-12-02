@@ -19978,6 +19978,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get queuesError => '错误';
 
   @override
+  String get remoteFilesIcons => '图标';
+
+  @override
+  String get remoteFilesShare => '共享名称';
+
+  @override
+  String get remoteFilesNfsAuth => 'NFSv3 (AUTH_SYS) 使用服务器上的用户和组 ID。要用用户名和密码访问共享文件夹，请选择 SMB。';
+
+  @override
+  String get remoteFilesNfsDenied => 'NFS 拒绝访问。请检查导出路径、允许访问的客户端地址及该 UID 和 GID 的权限。';
+
+  @override
   String get remoteFilesTitle => '存储';
 
   @override

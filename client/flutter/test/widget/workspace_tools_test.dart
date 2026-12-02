@@ -46,6 +46,11 @@ void main() {
         } else {
           expect(find.byKey(const ValueKey('workspace-tools-rail')), findsNothing);
           expect(find.byKey(const ValueKey('workspace-tools-tabs')), findsOneWidget);
+          for (final name in ['snippets', 'notes', 'ai', 'forwards']) {
+            final segment = find.byKey(ValueKey('nav-$name'));
+            expect(find.descendant(of: segment, matching: find.byType(Tooltip)), findsOneWidget);
+            expect(find.descendant(of: segment, matching: find.byType(Text)), findsNothing);
+          }
           expect(tester.getTopRight(find.byKey(const ValueKey('workspace-tools-panel'))).dx, 1600);
         }
         await enterKey(tester, 'ai-input', 'draft that must stay');

@@ -7,6 +7,7 @@ import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/queues/queues_screen.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -155,7 +156,15 @@ void main() {
     );
     container.read(routerProvider).go(AppRoutes.queues);
     await settle(tester);
+    final hoverRow = find.byKey(const ValueKey('queue-row-Orders'));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    await mouse.moveTo(tester.getCenter(hoverRow));
+    await settle(tester);
+    final nextRow = find.byKey(const ValueKey('queue-row-Delivery'));
+    expect(tester.getRect(nextRow).top - tester.getRect(hoverRow).bottom, greaterThan(4));
     await captureAutomationWorkspace(tester, 'queue-connections');
+    await mouse.removePointer();
     await tester.tap(find.byKey(const ValueKey('queue-row-Orders')));
     await settle(tester);
     expect(find.byType(EditableText).evaluate().any((e) => (e.widget as EditableText).obscureText), true);
@@ -246,18 +255,19 @@ void main() {
         expect(tester.getSize(find.byKey(const ValueKey('pending-approval-banner'))).height, lessThan(120));
       }
       final savedRow = tester.getRect(find.byKey(const ValueKey('queue-row-Orders')));
-      expect(savedRow.width, lessThanOrEqualTo(960));
+      if (size.width >= 1440) expect(savedRow.width, greaterThan(960));
       await tapKey(tester, 'queue-row-Orders');
       await tester.tap(find.text('orders.events'));
       await settle(tester);
       await tester.ensureVisible(find.byIcon(Icons.subject));
       await settle(tester);
       expect(find.byIcon(Icons.subject).hitTestable(), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.subject));
+      await tester.tap(size.width < 600 ? find.byIcon(Icons.subject) : find.text('Партиция 0'));
       await settle(tester);
       expect(find.text('order.created'), findsOneWidget);
       if (size.width > 1000) await captureAutomationWorkspace(tester, 'queue-messages');
       await tapKey(tester, 'queue-manager');
+      if (find.byKey(const ValueKey('queue-manager')).evaluate().isNotEmpty) await tapKey(tester, 'queue-manager');
       await tapKey(tester, 'queue-row-Delivery');
       final password = find.byType(EditableText).evaluate().singleWhere((e) => (e.widget as EditableText).obscureText);
       await tester.enterText(find.byWidget(password.widget), 'test');
@@ -272,9 +282,17 @@ void main() {
       expect(count.top, greaterThanOrEqualTo(title.bottom));
       final manager = tester.getRect(find.byKey(const ValueKey('queue-manager')));
       expect(manager.width, lessThanOrEqualTo(size.width < 600 ? 56 : 340));
-      final tabLabel = tester.getRect(find.text('Delivery'));
+      final tabLabel = tester.getRect(
+        find.descendant(
+          of: find.byKey(const ValueKey('queue-tab-session2')),
+          matching: find.text('Delivery', findRichText: true),
+        ),
+      );
       final tabClose = tester.getRect(
-        find.descendant(of: find.byKey(const ValueKey('queue-tab-session2')), matching: find.byIcon(Icons.close)),
+        find.descendant(
+          of: find.byKey(const ValueKey('queue-tab-session2')),
+          matching: find.byIcon(Icons.close_rounded),
+        ),
       );
       expect(tabLabel.right, lessThanOrEqualTo(tabClose.left));
       await captureAutomationWorkspace(tester, 'rabbit-${size.width.toInt()}');
@@ -296,6 +314,7 @@ void main() {
       await settle(tester);
       expect(find.text('order.dispatched'), findsOneWidget);
       await tapKey(tester, 'queue-manager');
+      if (find.byKey(const ValueKey('queue-manager')).evaluate().isNotEmpty) await tapKey(tester, 'queue-manager');
       await tapKey(tester, 'queue-row-Orders');
       expect(find.text('order.created'), findsOneWidget);
       expect(broker.calls.where((op) => op == 'messages'), hasLength(1));
@@ -303,7 +322,7 @@ void main() {
       expect(broker.sessions, hasLength(2));
       expect(broker.disconnected, isEmpty);
       final tab = find.byKey(const ValueKey('queue-tab-session1'));
-      final close = find.descendant(of: tab, matching: find.byIcon(Icons.close));
+      final close = find.descendant(of: tab, matching: find.byIcon(Icons.close_rounded));
       await tester.ensureVisible(close);
       await tester.tap(close);
       await settle(tester);
@@ -352,10 +371,15 @@ void main() {
         await settle(tester);
       }
       expect(find.widgetWithText(TextField, 'Search'), findsOneWidget);
-      await tester.tap(find.byTooltip('Disconnect').last);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('queue-tab-session1')),
+          matching: find.byIcon(Icons.close_rounded),
+        ),
+      );
       await settle(tester);
       expect(broker.calls.last, 'disconnect');
-      expect(find.text('Saved connections'), findsOneWidget);
+      expect(find.byKey(const ValueKey('queues-new')), findsOneWidget);
     });
   }
 }

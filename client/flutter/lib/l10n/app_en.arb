@@ -25788,6 +25788,14 @@
   "@queuesError": {
     "description": "Queue manager: Error"
   },
+  "remoteFilesIcons": "Icons",
+  "@remoteFilesIcons": {"description": "File browser icon grid view"},
+  "remoteFilesShare": "Share name",
+  "@remoteFilesShare": {"description": "SMB share name field"},
+  "remoteFilesNfsAuth": "NFSv3 (AUTH_SYS) uses the user and group IDs on the server. For a Windows share with a username and password, select SMB.",
+  "@remoteFilesNfsAuth": {"description": "NFSv3 identity guidance"},
+  "remoteFilesNfsDenied": "NFS denied access. Check the export path, the allowed client addresses and the permissions for this UID and GID.",
+  "@remoteFilesNfsDenied": {"description": "NFS export permission failure"},
   "remoteFilesTitle": "Storage",
   "remoteFilesService": "Storage type",
   "remoteFilesEndpoint": "Endpoint URL",

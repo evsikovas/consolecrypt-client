@@ -192,7 +192,7 @@ class _QueueDetailState extends State<_QueueDetail> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               sliver: SliverList.separated(
                 itemCount: records.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
+                separatorBuilder: (_, _) => const Divider(height: 7, thickness: 1),
                 itemBuilder: (ctx, i) {
                   final row = records[i];
                   if (view == 'messages' || view == 'sample') {
@@ -224,7 +224,13 @@ class _QueueDetailState extends State<_QueueDetail> {
                     );
                   }
                   if (view == 'detail' && kafka) {
+                    void openPartition() {
+                      partition = row['partition'] as int;
+                      _show('messages');
+                    }
+
                     return ListTile(
+                      onTap: openPartition,
                       title: Text('${l.queuesPartition} ${row['partition']}'),
                       subtitle: Text(
                         "${l.queuesFirst}  ${row['first'] ?? '—'}   ·   ${l.queuesEnd}  ${row['end'] ?? '—'}\n${l.queuesLeader}  ${row['leader'] ?? '—'}   ·   ISR  ${row['isr']}",
@@ -232,10 +238,7 @@ class _QueueDetailState extends State<_QueueDetail> {
                       trailing: IconButton(
                         tooltip: l.queuesMessages,
                         icon: const Icon(Icons.subject),
-                        onPressed: () {
-                          partition = row['partition'] as int;
-                          _show('messages');
-                        },
+                        onPressed: openPartition,
                       ),
                     );
                   }

@@ -6,101 +6,16 @@ IconData _brokerIcon(String kind) => switch (kind) {
   _ => Icons.layers_outlined,
 };
 
-class _SessionTab extends StatefulWidget {
-  const _SessionTab({
-    super.key,
-    required this.name,
-    required this.kind,
-    required this.selected,
-    required this.onSelect,
-    required this.onClose,
-  });
-  final String name, kind;
-  final bool selected;
-  final VoidCallback onSelect, onClose;
-  @override
-  State<_SessionTab> createState() => _SessionTabState();
-}
-
-class _SessionTabState extends State<_SessionTab> {
-  void reveal() {
-    if (widget.selected) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.selected) {
-          Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.explicit, alignment: .5);
-        }
-      });
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    reveal();
-  }
-
-  @override
-  void didUpdateWidget(_SessionTab oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!oldWidget.selected) reveal();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = GlassTokens.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: widget.selected ? t.palette.accent.withValues(alpha: .08) : null,
-        border: Border(bottom: BorderSide(color: widget.selected ? t.palette.accent : Colors.transparent, width: 2)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Semantics(
-            selected: widget.selected,
-            button: true,
-            child: InkWell(
-              onTap: widget.onSelect,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      _brokerIcon(widget.kind),
-                      size: 16,
-                      color: widget.selected ? t.palette.accent : t.secondaryLabel,
-                    ),
-                    const SizedBox(width: 8),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 180),
-                      child: Tooltip(
-                        message: widget.name,
-                        child: Text(
-                          widget.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.typography.bodyEmph,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: context.l10n.dbDisconnect,
-            onPressed: widget.onClose,
-            icon: const Icon(Icons.close, size: 16),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _QueueSession extends StatefulWidget {
-  const _QueueSession({required this.api, required this.id, required this.config});
+  const _QueueSession({
+    required this.api,
+    required this.id,
+    required this.config,
+    required this.tabStrip,
+    required this.onBack,
+  });
+  final Widget tabStrip;
+  final VoidCallback onBack;
   final QueueBridge api;
   final String id;
   final _Row config;
@@ -111,6 +26,7 @@ class _QueueSession extends StatefulWidget {
 class _QueueSessionState extends State<_QueueSession> {
   _Row? selected;
   String search = '';
+  bool choosingTopic = false;
   late Future<List<_Row>> resources = widget.api.inspect(widget.id, {'op': 'list'});
   void _refresh() => setState(() {
     resources = widget.api.inspect(widget.id, {'op': 'list'});
@@ -125,11 +41,28 @@ class _QueueSessionState extends State<_QueueSession> {
         final list = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: Text(
-                kind == 'kafka' || kind == 'redpanda' ? l.queuesTopics : l.queuesTitle,
-                style: t.typography.bodyEmph,
+            Container(
+              color: t.surfaces.fillField,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(Icons.account_tree_outlined, size: 15, color: t.secondaryLabel),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      kind == 'kafka' || kind == 'redpanda' ? l.queuesTopics : l.queuesTitle,
+                      style: t.typography.caption.copyWith(color: t.secondaryLabel, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  GlassIconButton(
+                    icon: Icons.refresh_rounded,
+                    tooltip: l.dbRefresh,
+                    size: 28,
+                    iconSize: 16,
+                    style: GlassIconButtonStyle.plain,
+                    onPressed: _refresh,
+                  ),
+                ],
               ),
             ),
             Padding(
@@ -181,7 +114,10 @@ class _QueueSessionState extends State<_QueueSession> {
                                 style: t.typography.caption,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                        onTap: () => setState(() => selected = r),
+                        onTap: () => setState(() {
+                          selected = r;
+                          choosingTopic = false;
+                        }),
                       );
                     },
                   );
@@ -199,49 +135,100 @@ class _QueueSessionState extends State<_QueueSession> {
                 kind: kind,
                 row: selected!,
               );
-        return Column(
+        Widget panel(Widget child) => ContentSurface(
+          padding: EdgeInsets.zero,
+          child: ClipRRect(borderRadius: BorderRadius.circular(t.radii.card), child: child),
+        );
+        final inspector = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-              child: Row(
-                children: [
-                  if (!wide && selected != null)
-                    IconButton(
-                      tooltip: l.commonBack,
-                      onPressed: () => setState(() => selected = null),
-                      icon: const Icon(Icons.arrow_back),
-                    ),
-                  Icon(_brokerIcon(kind), size: 18, color: t.secondaryLabel),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      "${_brokers[kind]}  ·  ${widget.config['host']}:${widget.config['port']}",
-                      style: t.typography.caption.copyWith(color: t.secondaryLabel),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  IconButton(onPressed: _refresh, tooltip: l.dbRefresh, icon: const Icon(Icons.refresh, size: 18)),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: wide
-                  ? Row(
-                      children: [
-                        SizedBox(width: (constraints.maxWidth * 0.25).clamp(220.0, 300.0).toDouble(), child: list),
-                        const VerticalDivider(width: 1),
-                        Expanded(
-                          child: Align(
-                            alignment: AlignmentDirectional.topStart,
-                            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 960), child: detail),
-                          ),
-                        ),
-                      ],
-                    )
-                  : IndexedStack(index: selected == null ? 0 : 1, sizing: StackFit.expand, children: [list, detail]),
-            ),
+            widget.tabStrip,
+            const SizedBox(height: 8),
+            Expanded(child: panel(detail)),
           ],
+        );
+        final backToTopics = !wide && selected != null && !choosingTopic;
+        return Padding(
+          padding: EdgeInsets.all(wide ? 12 : 8),
+          child: Column(
+            children: [
+              ContentSurface(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                child: Row(
+                  children: [
+                    GlassIconButton(
+                      key: const ValueKey('queue-manager'),
+                      icon: Icons.arrow_back_rounded,
+                      tooltip: l.commonBack,
+                      size: 30,
+                      iconSize: 17,
+                      style: GlassIconButtonStyle.plain,
+                      onPressed: () {
+                        if (backToTopics) {
+                          setState(() => choosingTopic = true);
+                        } else {
+                          setState(() => choosingTopic = false);
+                          widget.onBack();
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(_brokerIcon(kind), size: 20, color: t.palette.accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.config['name'] as String,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.typography.bodyEmph,
+                          ),
+                          Text(
+                            "${_brokers[kind]}  ·  ${widget.config['host']}:${widget.config['port']}",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.typography.caption.copyWith(color: t.secondaryLabel),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: wide
+                    ? Row(
+                        children: [
+                          SizedBox(
+                            width: (constraints.maxWidth * 0.25).clamp(220.0, 300.0).toDouble(),
+                            child: panel(list),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: inspector),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          widget.tabStrip,
+                          const SizedBox(height: 8),
+                          Expanded(
+                            child: panel(
+                              IndexedStack(
+                                index: selected == null || choosingTopic ? 0 : 1,
+                                sizing: StackFit.expand,
+                                children: [list, detail],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
         );
       },
     );

@@ -117,3 +117,22 @@ async fn nfs_export() {
     )
     .await;
 }
+
+#[tokio::test]
+#[ignore = "requires a disposable writable SMB share on loopback"]
+async fn smb_share() {
+    let port = std::env::var("CC_TEST_SMB_PORT")
+        .unwrap()
+        .parse::<u16>()
+        .unwrap();
+    let config =
+        json!({"kind":"smb","host":"127.0.0.1","port":port,"username":"cctest","share":"files"});
+    let err = Storage::connect(
+        serde_json::from_value(config.clone()).unwrap(),
+        "bad-password".to_string().into(),
+    )
+    .await
+    .err();
+    assert_eq!(err, Some(Error::Denied));
+    check(config, std::env::var("CC_TEST_SMB_SECRET").unwrap()).await;
+}

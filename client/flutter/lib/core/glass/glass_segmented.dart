@@ -11,11 +11,15 @@ import 'package:material_ui/material_ui.dart';
 /// One option of a [GlassSegmented].
 @immutable
 final class GlassSegment<T> {
-  const GlassSegment({required this.value, required this.label, this.icon, this.key});
+  const GlassSegment({required this.value, required this.label, this.icon, this.symbol, this.key})
+    : assert(icon == null || symbol == null);
 
   final T value;
   final String label;
   final IconData? icon;
+
+  /// An icon-only option. Its label supplies both the tooltip and accessible name.
+  final Widget? symbol;
   final Key? key;
 }
 
@@ -90,6 +94,7 @@ class GlassSegmented<T> extends StatelessWidget {
               key: s.key,
               onPressed: change == null ? null : () => change(s.value),
               selected: i == index,
+              semanticLabel: s.symbol == null ? null : s.label,
               inMutuallyExclusiveGroup: true,
               minHitSize: 0,
               builder: (context, state) {
@@ -101,28 +106,39 @@ class GlassSegmented<T> extends StatelessWidget {
                   shape: thumbShape,
                   child: SizedBox(
                     height: GlassSizes.segmented - 4,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: GlassSpacing.s12),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (s.icon != null) ...[
-                            Icon(s.icon, size: 14, color: color),
-                            const SizedBox(width: GlassSpacing.s4),
-                          ],
-                          Flexible(
-                            child: Text(
-                              s.label,
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              style: tokens.typography.button.copyWith(color: color),
+                    child: s.symbol != null
+                        ? Tooltip(
+                            message: s.label,
+                            excludeFromSemantics: true,
+                            child: Center(
+                              child: IconTheme.merge(
+                                data: IconThemeData(color: color),
+                                child: s.symbol!,
+                              ),
+                            ),
+                          )
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: GlassSpacing.s12),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (s.icon != null) ...[
+                                  Icon(s.icon, size: 14, color: color),
+                                  const SizedBox(width: GlassSpacing.s4),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    s.label,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tokens.typography.button.copyWith(color: color),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
-                    ),
                   ),
                 );
               },

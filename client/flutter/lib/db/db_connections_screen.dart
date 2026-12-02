@@ -6,6 +6,7 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:consolecrypt/core/widgets/view_mode_toggle.dart';
 import 'package:consolecrypt/db/db_connection_dialog.dart';
 import 'package:consolecrypt/db/db_errors.dart';
@@ -146,47 +147,46 @@ class _DbConnectionsScreenState extends ConsumerState<DbConnectionsScreen> {
     final cards =
         (_view ?? ref.watch(localSettingsProvider.select((s) => s.value?.databasesView)) ?? CollectionView.cards) ==
         CollectionView.cards;
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
+    return PageScaffold(
+      title: l.dbTitle,
+      subtitle: l.dbSubtitle,
+      actions: [
+        GlassButton(
+          key: const ValueKey('db-new-connection'),
+          label: l.dbNewConnection,
+          icon: Icons.add,
+          onPressed: _edit,
+        ),
+        GlassButton(
+          key: const ValueKey('db-import'),
+          label: l.dbImport,
+          icon: Icons.file_download_outlined,
+          onPressed: () => showAppDialog<bool>(context, secure: true, builder: (_) => const DbImportDialog()),
+        ),
+        GlassIconButton(
+          icon: Icons.refresh,
+          tooltip: l.dbRefresh,
+          onPressed: () => ref.invalidate(dbConnectionsProvider(scope)),
+        ),
+      ],
+      body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l.dbTitle, style: Theme.of(context).textTheme.headlineSmall),
-          Text(l.dbSubtitle),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              GlassButton(
-                key: const ValueKey('db-new-connection'),
-                label: l.dbNewConnection,
-                icon: Icons.add,
-                onPressed: _edit,
-              ),
-              GlassButton(
-                key: const ValueKey('db-import'),
-                label: l.dbImport,
-                icon: Icons.file_download_outlined,
-                onPressed: () => showAppDialog<bool>(context, secure: true, builder: (_) => const DbImportDialog()),
-              ),
-              GlassIconButton(
-                icon: Icons.refresh,
-                tooltip: l.dbRefresh,
-                onPressed: () => ref.invalidate(dbConnectionsProvider(scope)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                child: GlassField(
-                  key: const ValueKey('db-search'),
-                  search: true,
-                  leadingIcon: Icons.search_rounded,
-                  placeholder: l.commonSearch,
-                  onChanged: (v) => setState(() => _search = v.toLowerCase()),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: GlassField(
+                      key: const ValueKey('db-search'),
+                      search: true,
+                      leadingIcon: Icons.search_rounded,
+                      placeholder: l.commonSearch,
+                      onChanged: (v) => setState(() => _search = v.toLowerCase()),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -279,7 +279,7 @@ class _DbConnectionsScreenState extends ConsumerState<DbConnectionsScreen> {
                         builder: (context, box) {
                           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
                           final columns = cards ? (box.maxWidth / (290 * scale.clamp(1, 1.4))).floor().clamp(1, 4) : 1;
-                          return ListView.builder(
+                          final list = ListView.builder(
                             key: const ValueKey('db-connections-list'),
                             itemCount: sharedRows + (shown.length / columns).ceil(),
                             itemBuilder: (context, row) {
@@ -321,6 +321,12 @@ class _DbConnectionsScreenState extends ConsumerState<DbConnectionsScreen> {
                               );
                             },
                           );
+                          return cards
+                              ? list
+                              : ContentSurface(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                                  child: list,
+                                );
                         },
                       ),
                     ),
@@ -482,7 +488,12 @@ class _DbConnectionEntry extends StatelessWidget {
           padding: cards
               ? const EdgeInsets.all(GlassSpacing.card)
               : const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          color: state.hovered ? Color.alphaBlend(tokens.surfaces.fillHover, tokens.surfaces.content) : null,
+          border: cards,
+          color: !cards && !state.hovered
+              ? Colors.transparent
+              : state.hovered
+              ? Color.alphaBlend(tokens.surfaces.fillHover, tokens.surfaces.content)
+              : null,
           child: cards
               ? Row(
                   children: [
@@ -507,6 +518,9 @@ class _DbConnectionEntry extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(flex: 3, child: captionText),
                     ?badge,
+                    if (MediaQuery.sizeOf(context).width >= 840)
+                      GlassButton.prominent(label:l.commonConnect,icon:Icons.play_arrow_rounded,onPressed:onOpen)
+                    else GlassIconButton(icon:Icons.play_arrow_rounded,tooltip:l.commonConnect,onPressed:onOpen,style:GlassIconButtonStyle.plain),
                     const SizedBox(width: 4),
                     menu,
                   ],
@@ -546,7 +560,9 @@ class _DbSharedEntry extends StatelessWidget {
         shape: GlassRadii.shape(tokens.radii.card),
         child: ContentSurface(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          color: state.hovered ? Color.alphaBlend(tokens.surfaces.fillHover, tokens.surfaces.content) : null,
+          color: state.hovered
+              ? Color.alphaBlend(tokens.surfaces.fillHover, tokens.surfaces.content)
+              : null,
           child: Row(
             children: [
               Icon(

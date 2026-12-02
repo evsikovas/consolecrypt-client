@@ -20807,6 +20807,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get queuesError => 'Error';
 
   @override
+  String get remoteFilesIcons => 'Icons';
+
+  @override
+  String get remoteFilesShare => 'Share name';
+
+  @override
+  String get remoteFilesNfsAuth =>
+      'NFSv3 (AUTH_SYS) uses the user and group IDs on the server. For a Windows share with a username and password, select SMB.';
+
+  @override
+  String get remoteFilesNfsDenied =>
+      'NFS denied access. Check the export path, the allowed client addresses and the permissions for this UID and GID.';
+
+  @override
   String get remoteFilesTitle => 'Storage';
 
   @override

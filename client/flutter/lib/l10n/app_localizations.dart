@@ -36775,6 +36775,30 @@ abstract class AppLocalizations {
   /// **'Error'**
   String get queuesError;
 
+  /// File browser icon grid view
+  ///
+  /// In en, this message translates to:
+  /// **'Icons'**
+  String get remoteFilesIcons;
+
+  /// SMB share name field
+  ///
+  /// In en, this message translates to:
+  /// **'Share name'**
+  String get remoteFilesShare;
+
+  /// NFSv3 identity guidance
+  ///
+  /// In en, this message translates to:
+  /// **'NFSv3 (AUTH_SYS) uses the user and group IDs on the server. For a Windows share with a username and password, select SMB.'**
+  String get remoteFilesNfsAuth;
+
+  /// NFS export permission failure
+  ///
+  /// In en, this message translates to:
+  /// **'NFS denied access. Check the export path, the allowed client addresses and the permissions for this UID and GID.'**
+  String get remoteFilesNfsDenied;
+
   /// Remote storage browser: Storage
   ///
   /// In en, this message translates to:

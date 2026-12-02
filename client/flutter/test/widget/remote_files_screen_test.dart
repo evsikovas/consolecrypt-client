@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:consolecrypt/app/app.dart';
@@ -21,6 +22,12 @@ class _Storage extends RemoteFileBridge {
     expect(config['scope'], isNotEmpty);
     final location = config['connection'] as Map<String, dynamic>;
     expect(location.containsKey('secret'), isFalse);
+    if (location['kind'] == 'smb') {
+      expect(location['username'], 'tester');
+      expect(location['domain'], 'LAB');
+      expect(location['share'], 'docs');
+      expect(utf8.decode(secret), 'fixture');
+    }
     expect(secret, isNotEmpty);
     kind = location['kind'] as String;
     return 'session';
@@ -61,6 +68,7 @@ void main() {
   for (final (label, kind, size) in [
     ('MinIO', 'minio', const Size(390, 844)),
     ('Ceph (RGW)', 'ceph', const Size(1440, 900)),
+    ('SMB', 'smb', const Size(900, 750)),
   ]) {
     testWidgets('$label opens a folder and previews a file from its menu', (tester) async {
       final backend = testBackend();
@@ -71,25 +79,42 @@ void main() {
       final container = ProviderScope.containerOf(tester.element(find.byType(ConsoleCryptApp)));
       container.read(routerProvider).go(AppRoutes.remoteFiles);
       await settle(tester);
+      expect(find.text('Amazon S3'), findsNothing);
+      await tapKey(tester, 'storage-new');
       await tester.tap(find.text('Amazon S3').last);
       await settle(tester);
       await tester.tap(find.text(label).last);
       await settle(tester);
       for (final e in {
-        'Endpoint URL': 'https://storage.example.net',
-        'Bucket': 'example',
-        'Access key ID': 'tester',
-        'Secret access key': 'fixture',
+        if (kind == 'smb') ...{
+          'Host': 'nas.test',
+          'Share name': 'docs',
+          'Username': 'tester',
+          'Domain (optional)': 'LAB',
+        } else ...{
+          'Endpoint URL': 'https://storage.example.net',
+          'Bucket': 'example',
+          'Access key ID': 'tester',
+        },
+        'Connection name': 'Project files',
       }.entries) {
         final field = find.widgetWithText(TextField, e.key);
         await tester.ensureVisible(field);
         await tester.enterText(field, e.value);
       }
-      final connect = find.widgetWithText(FilledButton, 'Connect');
-      await tester.ensureVisible(connect);
-      await tester.tap(connect);
+      await tapKey(tester, 'storage-save');
+      expect(api.kind, isNull);
+      await tapKey(tester, 'storage-row-Project files');
+      final secret = find.byType(EditableText).evaluate().singleWhere((e) => (e.widget as EditableText).obscureText);
+      await tester.enterText(find.byWidget(secret.widget), 'fixture');
+      await tester.tap(find.text('Connect').last);
       await settle(tester);
       expect(api.kind, kind);
+      final folder = find.text('reports');
+      final row = find.ancestor(of: folder, matching: find.byType(InkWell)).first;
+      expect(tester.getSize(row).height, lessThanOrEqualTo(36));
+      await tapKey(tester, 'storage-files-view-cards');
+      expect(find.byType(GridView), findsWidgets);
       await tester.tap(find.text('reports'));
       await settle(tester);
       final file = find.text('notes.txt');
@@ -123,10 +148,10 @@ void main() {
         await settle(tester);
         expect(api.calls, containsAllInOrder(['upload reports/notes.txt', 'confirmed overwrite']));
       }
-      await tester.tap(find.byTooltip('Disconnect').last);
+      await tester.tap(find.byTooltip('Back').last);
       await settle(tester);
       expect(api.calls, containsAllInOrder(['list ', 'list reports', 'preview reports/notes.txt', 'disconnect']));
-      expect(find.text('Saved connections'), findsOneWidget);
+      expect(find.byKey(const ValueKey('storage-row-Project files')), findsOneWidget);
     });
   }
 }

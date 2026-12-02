@@ -6,12 +6,14 @@ class _Browser extends ConsumerStatefulWidget {
   const _Browser({
     required super.key,
     required this.name,
+    required this.nfs,
     required this.session,
     required this.api,
     required this.firstPage,
     required this.onClose,
   });
   final String name, session;
+  final bool nfs;
   final RemoteFileBridge api;
   final _Json firstPage;
   final VoidCallback onClose;
@@ -70,7 +72,7 @@ class _BrowserState extends ConsumerState<_Browser> {
     try {
       await task();
     } catch (e) {
-      if (mounted) _notice(_error(context.l10n, e));
+      if (mounted) _notice(_error(context.l10n, e, nfs: widget.nfs));
     } finally {
       if (mounted) {
         setState(() {
@@ -117,7 +119,7 @@ class _BrowserState extends ConsumerState<_Browser> {
       try {
         await _transfer({'op': 'upload', 'path': _join(name), 'local': local}, name);
       } catch (e) {
-        if (mounted) _notice('$name · ${_error(l, e)}');
+        if (mounted) _notice('$name · ${_error(l, e, nfs: widget.nfs)}');
       }
     }
     if (mounted) await _read(path);
@@ -244,27 +246,81 @@ class _BrowserState extends ConsumerState<_Browser> {
     if (action != null && mounted) await _run(() => _action(action, row));
   }
 
-  Widget _tile(_Json row) {
+  Widget _tile(_Json row, {required bool icons}) {
     final l = context.l10n,
         name = row['name'] as String,
         folder = row['kind'] == 'folder',
         file = row['kind'] == 'file';
+    final tokens = GlassTokens.of(context);
+    final open = busy || (!file && !folder)
+        ? null
+        : () => _run(() => _action(folder ? _Action.open : _Action.preview, row));
+    final glyph = Icon(
+      folder ? Icons.folder_outlined : Icons.insert_drive_file_outlined,
+      size: icons ? 28 : 17,
+      color: folder ? tokens.palette.accent : tokens.secondaryLabel,
+    );
+    final menu = PopupMenuButton<_Action>(
+      enabled: !busy,
+      padding: EdgeInsets.zero,
+      iconSize: 16,
+      itemBuilder: (_) => _actions(row),
+      onSelected: (a) => _run(() => _action(a, row)),
+    );
     final tile = GestureDetector(
       onSecondaryTapUp: (event) => _menu(row, event.globalPosition),
       onLongPressStart: (event) => _menu(row, event.globalPosition),
-      child: ListTile(
-        dense: true,
-        leading: Icon(folder ? Icons.folder_outlined : Icons.insert_drive_file_outlined),
-        title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: row['size'] is int ? Text(formatBytes(l, row['size'] as int)) : null,
-        onTap: busy || (!file && !folder)
-            ? null
-            : () => _run(() => _action(folder ? _Action.open : _Action.preview, row)),
-        trailing: PopupMenuButton<_Action>(
-          enabled: !busy,
-          itemBuilder: (_) => _actions(row),
-          onSelected: (a) => _run(() => _action(a, row)),
-        ),
+      child: InkWell(
+        onTap: open,
+        borderRadius: BorderRadius.circular(6),
+        child: icons
+            ? Stack(
+                children: [
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          glyph,
+                          const SizedBox(height: 4),
+                          Tooltip(
+                            message: name,
+                            triggerMode: TooltipTriggerMode.manual,
+                            child: Text(
+                              name,
+                              maxLines: 2,
+                              textAlign: TextAlign.center,
+                              overflow: TextOverflow.ellipsis,
+                              style: tokens.typography.caption,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  PositionedDirectional(top: 0, end: 0, child: SizedBox.square(dimension: 26, child: menu)),
+                ],
+              )
+            : Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    glyph,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.typography.callout),
+                    ),
+                    if (row['size'] is int)
+                      Text(
+                        formatBytes(l, row['size'] as int),
+                        style: tokens.typography.caption.copyWith(color: tokens.secondaryLabel),
+                      ),
+                    const SizedBox(width: 8),
+                    SizedBox.square(dimension: 32, child: menu),
+                  ],
+                ),
+              ),
       ),
     );
     if (!file || !dragOutSupported || busy) return tile;
@@ -296,8 +352,15 @@ class _BrowserState extends ConsumerState<_Browser> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n, rows = entries.where((r) => (r['name'] as String).toLowerCase().contains(filter)).toList();
-    Widget button(IconData icon, String label, VoidCallback? onTap) =>
-        IconButton(icon: Icon(icon), tooltip: label, onPressed: busy ? null : onTap);
+    final icons = ref.watch(localSettingsProvider).value?.storageFilesView == CollectionView.cards;
+    Widget button(IconData icon, String label, VoidCallback? onTap) => GlassIconButton(
+      icon: icon,
+      tooltip: label,
+      size: 30,
+      iconSize: 17,
+      style: GlassIconButtonStyle.plain,
+      onPressed: busy ? null : onTap,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -305,6 +368,8 @@ class _BrowserState extends ConsumerState<_Browser> {
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
           child: Row(
             children: [
+              button(Icons.arrow_back_rounded, l.commonBack, widget.onClose),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   widget.name,
@@ -312,7 +377,6 @@ class _BrowserState extends ConsumerState<_Browser> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              IconButton(icon: const Icon(Icons.link_off), tooltip: l.sftpDisconnect, onPressed: widget.onClose),
             ],
           ),
         ),
@@ -348,10 +412,41 @@ class _BrowserState extends ConsumerState<_Browser> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: TextField(
-            key: ValueKey(path),
-            decoration: InputDecoration(labelText: l.commonSearch, prefixIcon: const Icon(Icons.search), isDense: true),
-            onChanged: (v) => setState(() => filter = v.toLowerCase()),
+          child: Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: GlassField(
+                      key: ValueKey(path),
+                      placeholder: l.commonSearch,
+                      search: true,
+                      leadingIcon: Icons.search,
+                      onChanged: (v) => setState(() => filter = v.toLowerCase()),
+                    ),
+                  ),
+                ),
+              ),
+              ViewModeToggle(
+                keyPrefix: 'storage-files-view',
+                cardsLabel: l.remoteFilesIcons,
+                cards: icons,
+                onChanged: (cards) async {
+                  final settings = ref.read(settingsServiceProvider);
+                  try {
+                    await settings.updateLocal(
+                      settings.currentLocal.copyWith(
+                        storageFilesView: cards ? CollectionView.cards : CollectionView.list,
+                      ),
+                    );
+                  } catch (_) {
+                    if (mounted) _notice(l.remoteFilesFailed);
+                  }
+                },
+              ),
+            ],
           ),
         ),
         if (busy) const LinearProgressIndicator(),
@@ -377,7 +472,25 @@ class _BrowserState extends ConsumerState<_Browser> {
                   Expanded(
                     child: rows.isEmpty
                         ? Center(child: Text(filter.isEmpty ? l.sftpEmptyFolder : l.queuesEmpty))
-                        : ListView.builder(itemCount: rows.length, itemBuilder: (_, i) => _tile(rows[i])),
+                        : icons
+                        ? GridView.builder(
+                            key: PageStorageKey(('storage-grid', path)),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 120,
+                              mainAxisExtent: 54 + MediaQuery.textScalerOf(context).scale(24),
+                              crossAxisSpacing: 4,
+                              mainAxisSpacing: 4,
+                            ),
+                            itemCount: rows.length,
+                            itemBuilder: (_, i) => _tile(rows[i], icons: true),
+                          )
+                        : ListView.builder(
+                            key: PageStorageKey(('storage-list', path)),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            itemCount: rows.length,
+                            itemBuilder: (_, i) => _tile(rows[i], icons: false),
+                          ),
                   ),
                   if (next != null)
                     TextButton(

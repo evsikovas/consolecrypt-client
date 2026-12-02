@@ -210,6 +210,7 @@ final class LocalSettings {
     this.externalVaultConnections = const [],
     this.queueConnections = const {},
     this.remoteFileConnections = const {},
+    this.compactConnectionLists = const {},
     this.themeMode = AppThemeMode.system,
     this.uiFontScale = 1,
     this.uiAccentColor,
@@ -249,7 +250,8 @@ final class LocalSettings {
     this.updateFeedIssuedAt,
     this.preferDeviceLocalAi = true,
     this.rdpMobile = const RdpMobileSettings(),
-    this.databasesView = CollectionView.cards,
+    this.databasesView = CollectionView.list,
+    this.storageFilesView = CollectionView.list,
     this.dockerTerminalHintShown = false,
     this.dbCodeWrap = true,
     this.screenCaptureProtection = ScreenCaptureProtection.whileSecretsVisible,
@@ -285,6 +287,7 @@ final class LocalSettings {
   /// Broker connection metadata per profile and vault (device only, without passwords).
   final Map<String, String> queueConnections;
   final Map<String, String> remoteFileConnections;
+  final Set<String> compactConnectionLists;
   final List<SavedForward> savedForwards;
   static const editorMinFontSize = 8.0, editorMaxFontSize = 32.0;
   final bool editorSoftWrap;
@@ -367,6 +370,7 @@ final class LocalSettings {
 
   /// Databases screen layout: cards grid or compact list.
   final CollectionView databasesView;
+  final CollectionView storageFilesView;
 
   /// The one-time note that a container terminal gives full access
   /// (environment included) was shown in this profile.
@@ -389,6 +393,7 @@ final class LocalSettings {
     List<Map<String, String>>? externalVaultConnections,
     Map<String, String>? queueConnections,
     Map<String, String>? remoteFileConnections,
+    Set<String>? compactConnectionLists,
     AppThemeMode? themeMode,
     double? uiFontScale,
     int? uiAccentColor,
@@ -433,6 +438,7 @@ final class LocalSettings {
     bool? preferDeviceLocalAi,
     RdpMobileSettings? rdpMobile,
     CollectionView? databasesView,
+    CollectionView? storageFilesView,
     bool? dockerTerminalHintShown,
     bool? dbCodeWrap,
     ScreenCaptureProtection? screenCaptureProtection,
@@ -444,6 +450,7 @@ final class LocalSettings {
     externalVaultConnections: externalVaultConnections ?? this.externalVaultConnections,
     queueConnections: queueConnections ?? this.queueConnections,
     remoteFileConnections: remoteFileConnections ?? this.remoteFileConnections,
+    compactConnectionLists: compactConnectionLists ?? this.compactConnectionLists,
     themeMode: themeMode ?? this.themeMode,
     uiFontScale: uiFontScale ?? this.uiFontScale,
     uiAccentColor: resetUiColors ? null : (uiAccentColor ?? this.uiAccentColor),
@@ -484,6 +491,7 @@ final class LocalSettings {
     preferDeviceLocalAi: preferDeviceLocalAi ?? this.preferDeviceLocalAi,
     rdpMobile: rdpMobile ?? this.rdpMobile,
     databasesView: databasesView ?? this.databasesView,
+    storageFilesView: storageFilesView ?? this.storageFilesView,
     dockerTerminalHintShown: dockerTerminalHintShown ?? this.dockerTerminalHintShown,
     dbCodeWrap: dbCodeWrap ?? this.dbCodeWrap,
     screenCaptureProtection: screenCaptureProtection ?? this.screenCaptureProtection,

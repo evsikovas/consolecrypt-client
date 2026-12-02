@@ -537,17 +537,20 @@ class _CronState extends ConsumerState<CronPanel> {
                           onTap: () => open(job),
                           leading: Icon(
                             enabled ? Icons.schedule_outlined : Icons.pause_circle_outline_rounded,
+                            size: 18,
                             color: enabled ? t.palette.success : t.secondaryLabel,
                           ),
                           title: Text(
                             name.isEmpty ? job['command'] as String : name,
+                            style: t.typography.callout,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
                           subtitle: Text(
                             [job['expression'], if (!enabled) l.cronPaused, if (system) job['source']].join(' · '),
+                            style: t.typography.caption.copyWith(color: t.secondaryLabel),
                           ),
-                          trailing: const Icon(Icons.chevron_right_rounded),
+                          trailing: const Icon(Icons.chevron_right_rounded, size: 16),
                         );
                       },
                     ),

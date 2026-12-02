@@ -38,10 +38,12 @@ class DbDocumentView extends StatefulWidget {
     this.maxNodes = 10000,
     this.onCopySecret,
     this.textStyle,
+    this.compact = false,
     super.key,
   });
   final Object? document;
   final TextStyle? textStyle;
+  final bool compact;
   final String? rawText;
   final int maxNodes;
 
@@ -87,54 +89,93 @@ class _DbDocumentViewState extends State<DbDocumentView> {
     final rows = _rows(), l = context.l10n;
     final mono = widget.textStyle ?? const TextStyle(fontFamily: 'monospace');
     final raw = _raw ? widget.rawText ?? const JsonEncoder.withIndent('  ').convert(widget.document) : '';
+    final toggle = IconButton(
+      tooltip: _raw ? l.dbTree : l.dbShowValue,
+      icon: Icon(_raw ? Icons.account_tree : Icons.code, size: widget.compact ? 16 : null),
+      constraints: widget.compact ? const BoxConstraints.tightFor(width: 30, height: 28) : null,
+      padding: widget.compact ? EdgeInsets.zero : null,
+      onPressed: () => setState(() => _raw = !_raw),
+    );
+    final rawView = widget.onCopySecret == null
+        ? SelectableText(raw, style: mono)
+        : SecretSelectableText(raw, style: mono, onCopy: widget.onCopySecret!);
+
+    Widget treeRow(BuildContext context, int i) {
+      final (path, label, value, depth) = rows[i];
+      final nested = value is Map || value is List;
+      final text = nested
+          ? (value is Map ? '{${value.length}}' : '[${(value as List).length}]')
+          : (value == null ? l.dbNull : value.toString());
+      final title = Text(
+        label.isEmpty ? text : '$label: $text',
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        style: mono,
+      );
+      final expand = nested
+          ? () => setState(() {
+              if (!_expanded.remove(path)) _expanded.add(path);
+            })
+          : null;
+      final arrow = _expanded.contains(path) ? Icons.expand_more : Icons.chevron_right;
+      final indent = EdgeInsetsDirectional.only(start: (depth * 12).clamp(0, 96).toDouble());
+      if (!widget.compact) {
+        return Padding(
+          padding: indent,
+          child: ListTile(dense: true, leading: nested ? Icon(arrow) : null, title: title, onTap: expand),
+        );
+      }
+      final entry = Padding(
+        padding: indent.add(const EdgeInsets.symmetric(vertical: 2)),
+        child: Row(
+          children: [
+            if (nested) ...[Icon(arrow, size: 16), const SizedBox(width: 4)],
+            Expanded(child: title),
+          ],
+        ),
+      );
+      final line = nested ? InkWell(onTap: expand, child: entry) : entry;
+      return i == 0
+          ? Row(
+              children: [
+                Expanded(child: line),
+                toggle,
+              ],
+            )
+          : line;
+    }
+
+    final tree = ListView.builder(
+      primary: false,
+      padding: EdgeInsets.zero,
+      shrinkWrap: widget.compact,
+      itemCount: rows.length,
+      itemBuilder: treeRow,
+    );
+    if (widget.compact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: _raw
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: SingleChildScrollView(primary: false, child: rawView)),
+                      toggle,
+                    ],
+                  )
+                : tree,
+          ),
+          if (rows.length >= widget.maxNodes) Text(l.dbTruncated),
+        ],
+      );
+    }
     return Column(
       children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: IconButton(
-            tooltip: _raw ? l.dbTree : l.dbShowValue,
-            icon: Icon(_raw ? Icons.account_tree : Icons.code),
-            onPressed: () => setState(() => _raw = !_raw),
-          ),
-        ),
-        Expanded(
-          child: _raw
-              ? SingleChildScrollView(
-                  child: widget.onCopySecret == null
-                      ? SelectableText(raw, style: mono)
-                      : SecretSelectableText(raw, style: mono, onCopy: widget.onCopySecret!),
-                )
-              : ListView.builder(
-                  itemCount: rows.length,
-                  itemBuilder: (_, i) {
-                    final (path, label, value, depth) = rows[i];
-                    final nested = value is Map || value is List;
-                    final text = nested
-                        ? (value is Map ? '{${value.length}}' : '[${(value as List).length}]')
-                        : (value == null ? l.dbNull : value.toString());
-                    return Padding(
-                      padding: EdgeInsets.only(left: (depth * 12).clamp(0, 96).toDouble()),
-                      child: ListTile(
-                        dense: true,
-                        leading: nested
-                            ? Icon(_expanded.contains(path) ? Icons.expand_more : Icons.chevron_right)
-                            : null,
-                        title: Text(
-                          label.isEmpty ? text : '$label: $text',
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: mono,
-                        ),
-                        onTap: nested
-                            ? () => setState(() {
-                                if (!_expanded.remove(path)) _expanded.add(path);
-                              })
-                            : null,
-                      ),
-                    );
-                  },
-                ),
-        ),
+        Align(alignment: Alignment.centerRight, child: toggle),
+        Expanded(child: _raw ? SingleChildScrollView(child: rawView) : tree),
         if (rows.length >= widget.maxNodes) Text(l.dbTruncated),
       ],
     );
