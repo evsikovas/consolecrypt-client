@@ -51,14 +51,11 @@ class _SavedQueues extends StatelessWidget {
           open: connected(row),
           busy: opening == row['id'],
           onOpen: opening == null ? () => onOpen(row) : null,
-          menu: PopupMenuButton<String>(
+          menu: SavedConnectionMenu(
+            key: ValueKey('queue-menu-${row['id']}'),
             enabled: opening == null,
-            icon: const Icon(Icons.more_horiz),
-            onSelected: (action) => action == 'edit' ? onEdit(row) : onForget(row),
-            itemBuilder: (_) => [
-              PopupMenuItem(value: 'edit', child: Text(l.commonEdit)),
-              PopupMenuItem(value: 'forget', child: Text(l.queuesForget)),
-            ],
+            onEdit: () => onEdit(row),
+            onRemove: () => onForget(row),
           ),
         );
       },

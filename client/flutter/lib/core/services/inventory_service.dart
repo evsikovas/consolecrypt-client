@@ -47,6 +47,16 @@ abstract interface class InventoryService {
     bool migrate = false,
   });
 
+  Future<void> saveStorageCredential({
+    required String scope,
+    required String name,
+    required Map<String, dynamic> storage,
+    ObjectId? id,
+    SecretText? password,
+    bool migrate = false,
+    String? legacySealedKey,
+  });
+
   Future<Credential> createPasswordCredential({
     required String name,
     required SecretText password,

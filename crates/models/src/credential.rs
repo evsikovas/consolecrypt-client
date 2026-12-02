@@ -49,6 +49,8 @@ pub struct Credential {
     pub registry: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<crate::queue::Connection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage: Option<crate::storage::Connection>,
     /// `Secret` holding the password or the OpenSSH private key.
     #[serde(default)]
     pub secret_id: Option<ObjectId>,
@@ -87,6 +89,7 @@ impl Credential {
             username: None,
             registry: None,
             queue: None,
+            storage: None,
             secret_id: None,
             passphrase_secret_id: None,
             key_encrypted: false,

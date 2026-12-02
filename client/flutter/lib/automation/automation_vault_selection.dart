@@ -133,7 +133,7 @@ class _AutomationVaultSelectionState extends ConsumerState<AutomationVaultSelect
     if (!current || created == null) return;
     final refreshed = await ref.refresh(credentialsProvider.future);
     if (!current || !enabled) return;
-    if (!refreshed.any((c) => c.id == created.id && c.kind == CredentialKind.password && c.secretId != null)) return;
+    if (!refreshed.any((c) => c.id == created.id && c.isHostCredential && c.kind == CredentialKind.password && c.secretId != null)) return;
     setState(() {
       credential = created.id.value;
       savedCredential = null;
@@ -147,7 +147,7 @@ class _AutomationVaultSelectionState extends ConsumerState<AutomationVaultSelect
     final l = context.l10n;
     final credentials = enabled && !manual ? ref.watch(credentialsProvider) : null;
     final eligible = (credentials?.value ?? const <Credential>[])
-        .where((c) => c.kind == CredentialKind.password && c.secretId != null)
+        .where((c) => c.isHostCredential && c.kind == CredentialKind.password && c.secretId != null)
         .toList();
     final selected = eligible.any((c) => c.id.value == credential) ? credential : null;
     return Column(

@@ -62,6 +62,34 @@ pub async fn credentials_save_queue(
     .await
 }
 
+/// Store a file-storage connection and its optional vault secret. Older sealed S3
+/// keys are opened on the native side as part of migration.
+pub async fn credentials_save_storage(
+    scope: String,
+    id: Option<String>,
+    name: String,
+    config_json: String,
+    password: Option<Vec<u8>>,
+    migrate: bool,
+    legacy_sealed_key: Option<String>,
+) -> Result<(), BridgeError> {
+    let password = opt_secret_string("password", password)?.map(Into::into);
+    with_core(move |c| async move {
+        c.save_storage_credential(
+            &scope,
+            id.as_deref(),
+            name,
+            &config_json,
+            password,
+            migrate,
+            legacy_sealed_key.as_deref(),
+        )
+        .await?;
+        Ok(())
+    })
+    .await
+}
+
 pub async fn credentials_add_registry(
     name: String,
     registry: String,

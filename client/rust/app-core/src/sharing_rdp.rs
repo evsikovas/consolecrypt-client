@@ -107,7 +107,7 @@ pub(crate) async fn prepare(
     let credential = host.credential_id.and_then(|id| ws.credential(id));
     if credential
         .as_ref()
-        .is_some_and(|c| c.kind != CredentialKind::Password)
+        .is_some_and(|c| c.kind != CredentialKind::Password || c.storage.is_some())
     {
         return Err(invalid());
     }

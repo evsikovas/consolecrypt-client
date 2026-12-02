@@ -150,6 +150,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     ref.watch(queueMigrationProvider);
+    ref.watch(storageMigrationProvider);
     ref.watch(passwordManagerProvider);
     final workspace = SftpEditRecoveryListener(key: _workspaceKey, child: widget.navigationShell);
     if (AppWindowLayout.isPhone(context)) {

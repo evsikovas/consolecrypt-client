@@ -613,6 +613,7 @@ class HostCredentialPickerDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final credentials = (ref.watch(credentialsProvider).value ?? const <Credential>[])
+        .where((c) => c.isHostCredential)
         .where((c) => referenceOnly
           ? const {CredentialKind.password, CredentialKind.sshPrivateKey, CredentialKind.sshCertificate}.contains(c.kind)
           : !passwordOnly || c.kind == CredentialKind.password)
@@ -657,7 +658,7 @@ class HostCredentialPickerDialog extends ConsumerWidget {
                   builder: (_) => const PasswordCredentialDialog(rdp: true),
                 )
               : await showNewCredentialChooser(context);
-          if (created != null && (!passwordOnly || created.kind == CredentialKind.password) && context.mounted) {
+          if (created != null && created.isHostCredential && (!passwordOnly || created.kind == CredentialKind.password) && context.mounted) {
             closeDialog(context, created);
           }
         },

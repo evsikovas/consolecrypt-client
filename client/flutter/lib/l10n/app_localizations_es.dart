@@ -1357,6 +1357,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get commonDone => 'Listo';
 
   @override
+  String get commonDeleteConnection => 'Eliminar la conexión';
+
+  @override
   String get commonRetry => 'Reintentar';
 
   @override
@@ -21015,7 +21018,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get remoteFilesNewAccessKey => 'Introduzca una clave nueva para la conexión modificada.';
 
   @override
-  String get remoteFilesRememberAccessKey => 'Recordar la clave en este dispositivo';
+  String get remoteFilesRememberAccessKey => 'Guardar la clave de acceso en la bóveda cifrada';
+
+  @override
+  String get storageChangedSecret => 'Introduce una nueva contraseña o clave de acceso para la conexión modificada.';
 
   @override
   String get remoteFilesExport => 'Ruta de exportación';

@@ -156,10 +156,31 @@ impl KeyHierarchy {
     /// Stable across devices in one vault. An observer cannot guess a migrated
     /// queue's metadata by comparing its object id against known broker names.
     pub fn migrated_queue_id(&self, endpoint: &[u8]) -> [u8; 16] {
+        self.migration_id(b"cc-queue-migration-id-v1", endpoint)
+    }
+
+    pub fn migrated_storage_id(&self, endpoint: &[u8]) -> [u8; 16] {
+        self.migration_id(b"cc-storage-migration-id-v1", endpoint)
+    }
+
+    /// Two offline imports of the same access key converge. Use the secrets KEK
+    /// so access to inventory metadata never enables guessing the key.
+    pub fn migrated_storage_secret_id(&self, profile: &[u8; 16], password: &[u8]) -> [u8; 16] {
+        let derived = hkdf_sha256_32(
+            self.secrets.expose(),
+            self.vault_id.as_bytes(),
+            &[b"cc-storage-migrated-secret-id-v1", profile, password],
+        );
+        let mut id = [0; 16];
+        id.copy_from_slice(&derived.expose_secret()[..16]);
+        id
+    }
+
+    fn migration_id(&self, purpose: &[u8], endpoint: &[u8]) -> [u8; 16] {
         let derived = hkdf_sha256_32(
             self.inventory.expose(),
             self.vault_id.as_bytes(),
-            &[b"cc-queue-migration-id-v1", endpoint],
+            &[purpose, endpoint],
         );
         let mut id = [0; 16];
         id.copy_from_slice(&derived.expose_secret()[..16]);

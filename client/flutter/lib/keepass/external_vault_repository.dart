@@ -134,7 +134,7 @@ class ExternalVaultRepository {
     final credentials = await ref.read(inventoryServiceProvider).watchCredentials().first;
     _check(config);
     return credentials.any(
-      (c) => c.id.value == id && c.kind == CredentialKind.password && c.username == _owner(config),
+      (c) => c.id.value == id && c.isHostCredential && c.kind == CredentialKind.password && c.username == _owner(config),
     );
   }
 

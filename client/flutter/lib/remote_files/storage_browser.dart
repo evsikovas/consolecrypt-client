@@ -221,27 +221,26 @@ class _BrowserState extends ConsumerState<_Browser> {
     }
   }
 
-  List<PopupMenuEntry<_Action>> _actions(_Json row) {
+  List<GlassMenuEntry<_Action>> _actions(_Json row) {
     final l = context.l10n;
     return [
-      if (row['kind'] == 'folder') PopupMenuItem(value: _Action.open, child: Text(l.commonOpen)),
+      if (row['kind'] == 'folder')
+        GlassMenuItem(value: _Action.open, label: l.commonOpen, icon: Icons.folder_open_outlined),
       if (row['kind'] == 'file') ...[
-        PopupMenuItem(value: _Action.preview, child: Text(l.notesPreview)),
-        PopupMenuItem(value: _Action.download, child: Text(l.remoteFilesDownload)),
+        GlassMenuItem(value: _Action.preview, label: l.notesPreview, icon: Icons.visibility_outlined),
+        GlassMenuItem(value: _Action.download, label: l.remoteFilesDownload, icon: Icons.download_outlined),
       ],
-      PopupMenuItem(value: _Action.copy, child: Text(l.sftpCopyPath)),
-      PopupMenuItem(value: _Action.delete, child: Text(l.commonDelete)),
+      GlassMenuItem(value: _Action.copy, label: l.sftpCopyPath, icon: Icons.copy_outlined),
+      GlassMenuItem(value: _Action.delete, label: l.commonDelete, icon: Icons.delete_outline, destructive: true),
     ];
   }
 
   Future<void> _menu(_Json row, Offset position) async {
     if (busy) return;
-    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final point = overlay.globalToLocal(position);
-    final action = await showMenu<_Action>(
+    final action = await showGlassMenu<_Action>(
       context: context,
-      position: RelativeRect.fromRect(point & Size.zero, Offset.zero & overlay.size),
-      items: _actions(row),
+      anchor: position & const Size(1, 1),
+      entries: _actions(row),
     );
     if (action != null && mounted) await _run(() => _action(action, row));
   }
@@ -260,12 +259,20 @@ class _BrowserState extends ConsumerState<_Browser> {
       size: icons ? 28 : 17,
       color: folder ? tokens.palette.accent : tokens.secondaryLabel,
     );
-    final menu = PopupMenuButton<_Action>(
-      enabled: !busy,
-      padding: EdgeInsets.zero,
-      iconSize: 16,
-      itemBuilder: (_) => _actions(row),
-      onSelected: (a) => _run(() => _action(a, row)),
+    final menu = GlassMenuButton<_Action>(
+      key: ValueKey('storage-entry-menu-$name'),
+      entries: _actions(row),
+      onSelected: (action) {
+        if (mounted) _run(() => _action(action, row));
+      },
+      builder: (context, open) => GlassIconButton(
+        icon: Icons.more_horiz_rounded,
+        tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+        style: GlassIconButtonStyle.plain,
+        size: 26,
+        iconSize: 16,
+        onPressed: busy ? null : open,
+      ),
     );
     final tile = GestureDetector(
       onSecondaryTapUp: (event) => _menu(row, event.globalPosition),

@@ -26,6 +26,16 @@ IconData credentialIcon(CredentialKind kind) => switch (kind) {
   CredentialKind.fido2 => Icons.usb_rounded,
 };
 
+IconData _inventoryIcon(Credential credential) {
+  if (credential.storage case final storage?) {
+    return switch (storage['kind']) {
+      'nfs' || 'smb' => Icons.folder_shared_outlined,
+      _ => Icons.cloud_outlined,
+    };
+  }
+  return credential.queue == null ? credentialIcon(credential.kind) : Icons.layers_outlined;
+}
+
 class CredentialsScreen extends ConsumerWidget {
   const CredentialsScreen({super.key});
 
@@ -34,6 +44,7 @@ class CredentialsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final credsAsync = ref.watch(credentialsProvider);
+    final migration = ref.watch(storageMigrationProvider);
     final hosts = ref.watch(hostsProvider).value ?? const <Host>[];
     final groups = ref.watch(groupsProvider).value ?? const <Group>[];
     final tokens = GlassTokens.of(context);
@@ -69,82 +80,95 @@ class CredentialsScreen extends ConsumerWidget {
           ),
         ),
       ],
-      body: AsyncValueView(
-        value: credsAsync,
-        data: (creds) => creds.isEmpty
-            ? EmptyState(
-                icon: Icons.key_rounded,
-                title: l10n.credentialsEmptyTitle,
-                message: l10n.credentialsEmptyMessage,
-              )
-            : ContentList(
-                itemCount: creds.length,
-                itemBuilder: (context, i) {
-                  final c = creds[i];
-                  final usedBy =
-                      hosts.where((h) => h.credentialId == c.id).length +
-                      groups.where((g) => g.inheritedCredentialId == c.id).length;
-                  return ListTile(
-                    key: ValueKey('credential-${c.name}'),
-                    leading: SizedBox.square(
-                      dimension: 32,
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(color: tokens.surfaces.inset, shape: const CircleBorder()),
-                        child: Icon(
-                          c.queue == null ? credentialIcon(c.kind) : Icons.layers_outlined,
-                          size: 18,
-                          color: tokens.secondaryLabel,
-                        ),
-                      ),
-                    ),
-                    // The team label tells a team copy of a key from the personal one.
-                    title: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            c.name,
-                            overflow: TextOverflow.ellipsis,
-                            style: t.bodyEmph.copyWith(color: tokens.palette.label),
-                          ),
-                        ),
-                        if (teamOf(ref, c.id) case final team?) ...[
-                          const SizedBox(width: GlassSpacing.s6),
-                          TeamChip(key: ValueKey('credential-team-${c.name}'), team: team),
-                        ],
-                      ],
-                    ),
-                    subtitle: Text(
-                      [
-                        if (c.queue case final broker?)
-                          '${const {'kafka': 'Kafka', 'redpanda': 'Redpanda', 'rabbitmq': 'RabbitMQ', 'bullmq': 'BullMQ'}[broker['kind']]} · ${broker['host']}:${broker['port']}'
-                        else if (c.registry case final address?)
-                          address
-                        else
-                          c.kind.localized(l10n),
-                        if (c.keyAlgorithm != null) c.keyAlgorithm!.localized(l10n),
-                        if (c.username != null) l10n.credentialsListUser(c.username!),
-                        if (c.keyEncrypted)
-                          c.remembersPassphrase
-                              ? l10n.credentialsListPassphraseRemembered
-                              : l10n.credentialsListPassphraseProtected,
-                        if (usedBy > 0) l10n.credentialsListUsedBy(usedBy),
-                      ].join(' · '),
-                    ),
-                    trailing: c.fingerprint == null
-                        ? null
-                        : Text(
-                            '${c.fingerprint!.substring(0, c.fingerprint!.length.clamp(0, 20))}…',
-                            style: t.mono.copyWith(fontSize: 11, color: tokens.secondaryLabel),
-                          ),
-                    onTap: () => showAppDialog<void>(
-                      context,
-                      // Secret reveal: the secure material (§4.7).
-                      secure: true,
-                      builder: (_) => CredentialDetailsDialog(credential: c),
-                    ),
-                  );
-                },
+      body: Column(
+        children: [
+          if (migration.hasError)
+            InfoBanner(
+              tone: BannerTone.warning,
+              message: l10n.queueMigrationFailed,
+              action: GlassButton.plain(
+                label: l10n.commonRetry,
+                onPressed: () => ref.invalidate(storageMigrationProvider),
               ),
+            ),
+          Expanded(
+            child: AsyncValueView(
+              value: credsAsync,
+              data: (creds) => creds.isEmpty
+                  ? EmptyState(
+                      icon: Icons.key_rounded,
+                      title: l10n.credentialsEmptyTitle,
+                      message: l10n.credentialsEmptyMessage,
+                    )
+                  : ContentList(
+                      itemCount: creds.length,
+                      itemBuilder: (context, i) {
+                        final c = creds[i];
+                        final usedBy =
+                            hosts.where((h) => h.credentialId == c.id).length +
+                            groups.where((g) => g.inheritedCredentialId == c.id).length;
+                        return ListTile(
+                          key: ValueKey('credential-${c.storage == null ? c.name : c.id.value}'),
+                          leading: SizedBox.square(
+                            dimension: 32,
+                            child: DecoratedBox(
+                              decoration: ShapeDecoration(color: tokens.surfaces.inset, shape: const CircleBorder()),
+                              child: Icon(_inventoryIcon(c), size: 18, color: tokens.secondaryLabel),
+                            ),
+                          ),
+                          // The team label tells a team copy of a key from the personal one.
+                          title: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  c.name,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: t.bodyEmph.copyWith(color: tokens.palette.label),
+                                ),
+                              ),
+                              if (teamOf(ref, c.id) case final team?) ...[
+                                const SizedBox(width: GlassSpacing.s6),
+                                TeamChip(key: ValueKey('credential-team-${c.name}'), team: team),
+                              ],
+                            ],
+                          ),
+                          subtitle: Text(
+                            [
+                              if (c.storage case final storage?)
+                                "${storageKindLabels[storage['kind']] ?? l10n.remoteFilesTitle} · ${storageLocation(storage)}"
+                              else if (c.queue case final broker?)
+                                '${const {'kafka': 'Kafka', 'redpanda': 'Redpanda', 'rabbitmq': 'RabbitMQ', 'bullmq': 'BullMQ'}[broker['kind']]} · ${broker['host']}:${broker['port']}'
+                              else if (c.registry case final address?)
+                                address
+                              else
+                                c.kind.localized(l10n),
+                              if (c.keyAlgorithm != null) c.keyAlgorithm!.localized(l10n),
+                              if (c.storage == null && c.username != null) l10n.credentialsListUser(c.username!),
+                              if (c.keyEncrypted)
+                                c.remembersPassphrase
+                                    ? l10n.credentialsListPassphraseRemembered
+                                    : l10n.credentialsListPassphraseProtected,
+                              if (usedBy > 0) l10n.credentialsListUsedBy(usedBy),
+                            ].join(' · '),
+                          ),
+                          trailing: c.fingerprint == null
+                              ? null
+                              : Text(
+                                  '${c.fingerprint!.substring(0, c.fingerprint!.length.clamp(0, 20))}…',
+                                  style: t.mono.copyWith(fontSize: 11, color: tokens.secondaryLabel),
+                                ),
+                          onTap: () => showAppDialog<void>(
+                            context,
+                            // Secret reveal: the secure material (§4.7).
+                            secure: true,
+                            builder: (_) => CredentialDetailsDialog(credential: c),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -173,7 +197,7 @@ class _CredentialDetailsDialogState extends ConsumerState<CredentialDetailsDialo
     super.initState();
     _profile = ref.read(activeProfileProvider)?.id;
     _vault = ref.read(vaultStatusProvider).value?.vaultId;
-    if (widget.revealOnOpen) {
+    if (widget.revealOnOpen && widget.credential.secretId != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_reveal());
       });
@@ -237,7 +261,9 @@ class _CredentialDetailsDialogState extends ConsumerState<CredentialDetailsDialo
         context,
         ref,
         secret.expose(),
-        what: context.l10n.copyWhatPassword,
+        what: widget.credential.storage?['access_key'] != null
+            ? context.l10n.remoteFilesSecret
+            : context.l10n.copyWhatPassword,
         limit: teamClipboardLimit(ref, widget.credential.id),
       );
     } finally {
@@ -246,17 +272,20 @@ class _CredentialDetailsDialogState extends ConsumerState<CredentialDetailsDialo
   }
 
   Future<void> _delete() async {
-    final l10n = context.l10n;
+    final l10n = context.l10n, credential = widget.credential, storage = credential.storage;
     final ok = await showConfirmDialog(
       context,
-      title: l10n.credentialsDeleteTitle(widget.credential.name),
-      message: l10n.credentialsDeleteMessage,
+      title: storage == null ? l10n.credentialsDeleteTitle(credential.name) : l10n.commonDeleteConnection,
+      message: storage == null ? l10n.credentialsDeleteMessage : '${credential.name} · ${storageLocation(storage)}',
       confirmLabel: l10n.commonDelete,
       destructive: true,
     );
-    if (!ok || !mounted) return;
-    await runWithFeedback(context, () => ref.read(inventoryServiceProvider).deleteCredential(widget.credential.id));
-    if (mounted) closeDialog<void>(context);
+    if (!ok || !mounted || !_currentSession) return;
+    final deleted = await runWithFeedback(context, () async {
+      await ref.read(inventoryServiceProvider).deleteCredential(credential.id);
+      return true;
+    });
+    if (deleted == true && mounted) closeDialog<void>(context);
   }
 
   @override
@@ -269,13 +298,14 @@ class _CredentialDetailsDialogState extends ConsumerState<CredentialDetailsDialo
     });
     final l10n = context.l10n;
     final c = widget.credential;
-    final isPassword = c.kind == CredentialKind.password;
+    final hasPassword = c.kind == CredentialKind.password && c.secretId != null;
+    final storage = c.storage;
     final tokens = GlassTokens.of(context);
     final t = tokens.typography;
     final mono = t.mono.copyWith(fontSize: 11, color: tokens.palette.label);
     return GlassDialog(
       key: const ValueKey('credential-details'),
-      icon: credentialIcon(c.kind),
+      icon: _inventoryIcon(c),
       title: c.name,
       width: 560,
       content: SingleChildScrollView(
@@ -283,9 +313,33 @@ class _CredentialDetailsDialogState extends ConsumerState<CredentialDetailsDialo
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            LabeledValue(label: l10n.credentialsDetailsType, value: Text(c.kind.localized(l10n))),
+            LabeledValue(
+              label: l10n.credentialsDetailsType,
+              value: Text(
+                storage == null ? c.kind.localized(l10n) : storageKindLabels[storage['kind']] ?? l10n.remoteFilesTitle,
+              ),
+            ),
+            if (storage != null) ...[
+              for (final (key, label) in [
+                ('host', l10n.queuesHost),
+                ('port', l10n.queuesPort),
+                ('endpoint', l10n.remoteFilesEndpoint),
+                ('bucket', l10n.remoteFilesBucket),
+                ('region', l10n.remoteFilesRegion),
+                ('access_key', l10n.remoteFilesAccess),
+                ('share', l10n.remoteFilesShare),
+                ('domain', l10n.rdpDomain),
+                ('export', l10n.remoteFilesExport),
+                ('uid', 'UID'),
+                ('gid', 'GID'),
+                ('mount_port', l10n.remoteFilesMountPort),
+              ])
+                if (storage[key] != null && storage[key] != '')
+                  LabeledValue(label: label, value: SelectableText(storage[key].toString())),
+            ],
             if (c.registry case final address?) LabeledValue(label: l10n.registryLabel, value: SelectableText(address)),
-            if (c.username != null) LabeledValue(label: l10n.credentialsDetailsUsername, value: Text(c.username!)),
+            if (c.username != null && (storage == null || storage['kind'] == 'smb'))
+              LabeledValue(label: l10n.credentialsDetailsUsername, value: Text(c.username!)),
             if (c.keyAlgorithm != null)
               LabeledValue(label: l10n.credentialsDetailsAlgorithm, value: Text(c.keyAlgorithm!.localized(l10n))),
             if (c.fingerprint != null)
@@ -347,7 +401,7 @@ class _CredentialDetailsDialogState extends ConsumerState<CredentialDetailsDialo
                   onPressed: () => showSharingSecretPublish(context, credential: c, passphrase: true),
                 ),
             ],
-            if (isPassword) ...[
+            if (hasPassword) ...[
               const SizedBox(height: GlassSpacing.s12),
               ContentSurface(
                 kind: ContentSurfaceKind.inset,

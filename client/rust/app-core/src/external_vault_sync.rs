@@ -165,7 +165,7 @@ pub(crate) async fn save_changes(
                     old.credential_id == Some(cred_id) && !old.same_identity(row)
                 }) || u.working().vault_of(cred_id).is_some()
                     || !u.working().credential(cred_id).is_some_and(|c| {
-                        c.kind == CredentialKind::Password && c.secret_id.is_some()
+                        c.kind == CredentialKind::Password && c.storage.is_none() && c.secret_id.is_some()
                     })
                 {
                     return Err(invalid());

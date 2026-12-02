@@ -43,6 +43,27 @@ enum KeyAlgorithm {
   static const generatable = [ed25519, rsa3072, rsa4096];
 }
 
+const storageKindLabels = {
+  's3': 'Amazon S3',
+  'minio': 'MinIO',
+  'rustfs': 'RustFS',
+  'ceph': 'Ceph (RGW)',
+  'smb': 'SMB',
+  'nfs': 'NFSv3',
+};
+
+/// Printable destination. Access key IDs and other authentication fields
+/// belong in the explicit credential details, outside the destination.
+String storageLocation(Map<String, dynamic> config) {
+  final host = config['host'] ?? '', port = config['port'];
+  final server = port == null ? host : '$host:$port';
+  return switch (config['kind']) {
+    'smb' => "//$server/${config['share'] ?? ''}",
+    'nfs' => "$server:${config['export'] ?? ''}",
+    _ => "${(config['endpoint'] as String? ?? '').replaceFirst(RegExp(r'/+$'), '')}/${config['bucket'] ?? ''}",
+  };
+}
+
 /// Mirrors `cc_models::credential::Credential` — *how* to authenticate.
 /// Holds no secret material: passwords / private keys / passphrases live in
 /// separate `Secret` objects referenced by id and never enter the UI unless
@@ -57,6 +78,7 @@ final class Credential {
     this.username,
     this.registry,
     this.queue,
+    this.storage,
     this.secretId,
     this.passphraseSecretId,
     this.keyEncrypted = false,
@@ -77,6 +99,9 @@ final class Credential {
   /// Registry host bound to this login for Docker image publication.
   final String? registry;
   final Map<String, dynamic>? queue;
+  final Map<String, dynamic>? storage;
+
+  bool get isHostCredential => storage == null && queue == null && registry == null;
 
   /// `Secret` holding the password or the OpenSSH private key.
   final ObjectId? secretId;
@@ -110,6 +135,7 @@ final class Credential {
     kind: kind,
     registry: registry,
     queue: queue,
+    storage: storage,
     username: clearUsername ? null : (username ?? this.username),
     secretId: secretId,
     passphraseSecretId: passphraseSecretId,

@@ -290,6 +290,38 @@ pub(crate) fn decide(
                     ConflictResolution::Identical,
                 );
             }
+            // Version-8 storage IDs identify independently imported legacy entries.
+            // For a simultaneous first import, keep a supplied key when the other
+            // device had none. Different destinations or keys remain conflict copies.
+            if object_id.as_uuid().get_version_num() == 8
+                && ctx.local.revision == 1
+                && remote.revision == 1
+            {
+                if let (VaultObject::Credential(left), Some(VaultObject::Credential(right))) =
+                    (&p.object, remote_payload.as_ref().map(|rp| &rp.object))
+                {
+                    if left.storage.is_some()
+                        && (left.secret_id == right.secret_id
+                            || left.secret_id.is_none()
+                            || right.secret_id.is_none())
+                    {
+                        let mut comparable = left.clone();
+                        comparable.created_at = right.created_at;
+                        comparable.updated_at = right.updated_at;
+                        comparable.secret_id = right.secret_id;
+                        if &comparable == right {
+                            return if left.secret_id.is_some() && right.secret_id.is_none() {
+                                decision(rebase(p, remote.revision)?, ConflictResolution::LocalKept)
+                            } else {
+                                decision(
+                                    Resolution::AcceptRemote { copy: None },
+                                    ConflictResolution::RemoteKept,
+                                )
+                            };
+                        }
+                    }
+                }
+            }
             match (strategy_for(p.object.kind()), &remote_payload) {
                 (ConflictStrategy::LastWriterWins, Some(rp)) => {
                     if let Some(merged) = preserved_settings(p, rp)? {

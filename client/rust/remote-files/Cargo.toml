@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+cc-models.workspace = true
 smolder-smb-core = "=0.4.0"
 smolder-proto = "=0.4.0"
 nfs = { version = "=0.1.0", default-features = false, features = ["tokio"] }

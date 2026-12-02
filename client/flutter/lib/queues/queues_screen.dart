@@ -139,7 +139,7 @@ class _WorkspaceState extends ConsumerState<_Workspace> {
   Future<void> _forget(_Row row) async {
     final confirmed = await _dialog<bool>(
       (ctx) => GlassDialog(
-        title: ctx.l10n.queuesForget,
+        title: ctx.l10n.commonDeleteConnection,
         content: Text(row['name'] as String),
         secondaryActions: [GlassButton(label: ctx.l10n.commonCancel, onPressed: () => closeDialog(ctx, false))],
         primaryAction: GlassButton.destructive(label: ctx.l10n.commonDelete, onPressed: () => closeDialog(ctx, true)),

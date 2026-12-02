@@ -95,7 +95,7 @@ final class MockInventoryService extends VaultScopedMock implements InventorySer
       case HostAuthInherit():
         credentialId = null;
       case HostAuthCredential(credentialId: final id):
-        if (!d.credentials.any((c) => c.id == id)) {
+        if (!d.credentials.any((c) => c.id == id && c.isHostCredential)) {
           throw const AppException(
             AppErrorCode.notFound,
             'The selected credential no longer exists',
@@ -105,7 +105,7 @@ final class MockInventoryService extends VaultScopedMock implements InventorySer
         credentialId = id;
         keepInline = id == inline?.id;
       case HostAuthInlinePassword(:final password):
-        if (inline != null && inline.kind == CredentialKind.password) {
+        if (inline != null && inline.isHostCredential && inline.kind == CredentialKind.password) {
           if (password != null && password.isNotEmpty) {
             d.secrets.remove(inline.id)?.wipe();
             d.secrets[inline.id] = SecretText.fromBytes(password.exposeBytes());
@@ -292,6 +292,9 @@ final class MockInventoryService extends VaultScopedMock implements InventorySer
       );
     }
     final d = data;
+    if (d.credentials.any((c) => c.id == group.inheritedCredentialId && !c.isHostCredential)) {
+      throw const AppException(AppErrorCode.validation, 'Select a host credential');
+    }
     // Reject cycles: the new parent must not be the group or its descendant.
     var cursor = group.parentId;
     while (cursor != null) {
@@ -427,6 +430,76 @@ final class MockInventoryService extends VaultScopedMock implements InventorySer
       kind: CredentialKind.password,
       queue: Map.unmodifiable(broker),
       username: (broker['username'] as String?)?.isNotEmpty == true ? broker['username'] as String : null,
+      secretId: password != null
+          ? ObjectId.generate()
+          : same
+          ? old.secretId
+          : null,
+      createdAt: old?.createdAt ?? now,
+      updatedAt: now,
+    );
+    if (!same || password != null) vault.secrets.remove(key)?.wipe();
+    if (password != null) vault.secrets[key] = SecretText.fromBytes(password.exposeBytes());
+    _upsert(vault.credentials, credential, (c) => c.id == key);
+    _emit();
+  }
+
+  @override
+  Future<void> saveStorageCredential({
+    required String scope,
+    required String name,
+    required Map<String, dynamic> storage,
+    ObjectId? id,
+    SecretText? password,
+    bool migrate = false,
+    String? legacySealedKey,
+  }) async {
+    final vault = data;
+    if (scope != '${cloud.profiles.value.activeId?.value}/${vault.vaultId.value}') throw StateError('Vault changed');
+    final kind = storage['kind'];
+    if (name.trim().isEmpty || !storageKindLabels.containsKey(kind)) throw const FormatException('Unknown storage');
+    final allowed = switch (kind) {
+      'nfs' => const {'kind', 'host', 'export', 'uid', 'gid', 'port', 'mount_port'},
+      'smb' => const {'kind', 'host', 'share', 'username', 'domain', 'port'},
+      _ => const {'kind', 'endpoint', 'bucket', 'region', 'access_key'},
+    };
+    final required = switch (kind) {
+      'nfs' => const ['host', 'export'],
+      'smb' => const ['host', 'share', 'username'],
+      _ => const ['endpoint', 'bucket', 'region', 'access_key'],
+    };
+    if (storage.keys.any((key) => !allowed.contains(key)) ||
+        required.any((key) => storage[key] is! String || (storage[key] as String).isEmpty) ||
+        (kind == 'nfs' && (password != null || storage['uid'] is! int || storage['gid'] is! int))) {
+      throw const FormatException('Invalid storage configuration');
+    }
+    final old = vault.credentials.where((c) => c.id == id).firstOrNull;
+    if (id != null && old?.storage == null) throw StateError('Unknown storage credential');
+    if ((migrate && (id != null || password != null)) ||
+        (!migrate && legacySealedKey != null) ||
+        (password?.isEmpty ?? false)) {
+      throw const FormatException('Invalid storage credential');
+    }
+    final destinations = vault.credentials.where((c) => c.storage != null);
+    final existing = destinations.where((c) => c.name == name && mapEquals(c.storage, storage)).firstOrNull;
+    if (migrate && existing != null && (existing.secretId != null || legacySealedKey == null)) return;
+    if (!migrate && (old == null || old.name != name) && destinations.any((c) => c.name == name)) {
+      throw const FormatException('Duplicate storage connection');
+    }
+    if (legacySealedKey != null) {
+      // Only a native vault can open a legacy envelope. Leave that profile
+      // in device settings for migration by the native backend.
+      throw const FormatException('Native vault required for sealed key');
+    }
+    final same = old != null && mapEquals(old.storage, storage);
+    final key = old?.id ?? ObjectId.generate();
+    final now = DateTime.now().toUtc();
+    final credential = Credential(
+      id: key,
+      name: name,
+      kind: CredentialKind.password,
+      storage: Map.unmodifiable(storage),
+      username: (storage['username'] ?? storage['access_key']) as String?,
       secretId: password != null
           ? ObjectId.generate()
           : same

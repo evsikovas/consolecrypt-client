@@ -39,7 +39,7 @@ fn snapshot(
         .transpose()?;
     if credential
         .as_ref()
-        .is_some_and(|c| c.kind != CredentialKind::Password)
+        .is_some_and(|c| c.kind != CredentialKind::Password || c.storage.is_some())
     {
         return Err(AppError::invalid(
             "credential",

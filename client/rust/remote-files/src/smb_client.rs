@@ -1,6 +1,6 @@
 use crate::{valid_name, Entry, Error, Page, Result, PREVIEW_BYTES};
+use cc_models::storage::Smb as Config;
 use secrecy::{ExposeSecret, SecretString};
-use serde::Deserialize;
 use smolder_core::{
     auth::NtlmCredentials,
     error::CoreError,
@@ -17,17 +17,6 @@ use tokio::{
     io::{AsyncReadExt, AsyncWrite, AsyncWriteExt},
     sync::Mutex,
 };
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Config {
-    host: String,
-    share: String,
-    username: String,
-    #[serde(default)]
-    domain: String,
-    port: Option<u16>,
-}
 
 impl From<CoreError> for Error {
     fn from(error: CoreError) -> Self {
@@ -86,20 +75,26 @@ fn request(
     r.share_access = ShareAccess::READ | ShareAccess::WRITE | ShareAccess::DELETE;
     r
 }
+pub(crate) fn validate(c: &Config) -> Result<()> {
+    if c.host.is_empty()
+        || c.host.len() > 255
+        || c.host.contains(['/', '\\', '@'])
+        || c.host.chars().any(|c| c.is_control() || c.is_whitespace())
+        || !valid_name(&c.share)
+        || c.share.len() > 255
+        || c.share.eq_ignore_ascii_case("IPC$")
+        || smb_path(&c.share).is_err()
+        || c.username.trim().is_empty()
+        || c.port == Some(0)
+    {
+        return Err(Error::Invalid);
+    }
+    Ok(())
+}
 impl Client {
     pub async fn connect(c: Config, secret: SecretString) -> Result<Self> {
-        if c.host.is_empty()
-            || c.host.len() > 255
-            || c.host.contains(['/', '\\', '@'])
-            || c.host.chars().any(|c| c.is_control() || c.is_whitespace())
-            || !valid_name(&c.share)
-            || c.share.len() > 255
-            || c.share.eq_ignore_ascii_case("IPC$")
-            || smb_path(&c.share).is_err()
-            || c.username.trim().is_empty()
-            || c.port == Some(0)
-            || secret.expose_secret().is_empty()
-        {
+        validate(&c)?;
+        if secret.expose_secret().is_empty() {
             return Err(Error::Invalid);
         }
         let credentials =

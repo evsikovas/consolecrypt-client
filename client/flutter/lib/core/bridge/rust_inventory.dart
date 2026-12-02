@@ -221,6 +221,35 @@ final class RustInventoryService implements InventoryService, SshConfigImportSer
   }
 
   @override
+  Future<void> saveStorageCredential({
+    required String scope,
+    required String name,
+    required Map<String, dynamic> storage,
+    ObjectId? id,
+    SecretText? password,
+    bool migrate = false,
+    String? legacySealedKey,
+  }) async {
+    Future<void> save(Uint8List? bytes) => guard(
+      () => rs_cred.credentialsSaveStorage(
+        scope: scope,
+        id: id?.value,
+        name: name,
+        configJson: jsonEncode(storage),
+        password: bytes,
+        migrate: migrate,
+        legacySealedKey: legacySealedKey,
+      ),
+    );
+    if (password == null) {
+      await save(null);
+    } else {
+      await withSecret(password, save);
+    }
+    await _hub.reload({'credential'});
+  }
+
+  @override
   Future<Credential> createPasswordCredential({
     required String name,
     required SecretText password,

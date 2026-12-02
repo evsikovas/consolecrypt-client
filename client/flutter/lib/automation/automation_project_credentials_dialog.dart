@@ -160,6 +160,7 @@ class _State extends ConsumerState<AutomationProjectCredentialsDialog> {
         !(ref.read(credentialsProvider).value ?? <Credential>[]).any(
           (v) =>
               v.id == credential.id &&
+              v.isHostCredential &&
               const {
                 CredentialKind.password,
                 CredentialKind.sshPrivateKey,

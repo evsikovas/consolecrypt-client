@@ -214,6 +214,7 @@ mod settings_review_runtime;
 mod host_metrics;
 mod queues;
 mod remote_files;
+mod storage_credentials;
 
 mod plan;
 

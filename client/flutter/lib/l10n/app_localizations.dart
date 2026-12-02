@@ -2560,6 +2560,12 @@ abstract class AppLocalizations {
   /// **'Done'**
   String get commonDone;
 
+  /// Confirmation dialog title for deleting a saved connection
+  ///
+  /// In en, this message translates to:
+  /// **'Remove connection'**
+  String get commonDeleteConnection;
+
   /// Button: retry a failed action.
   ///
   /// In en, this message translates to:
@@ -36862,8 +36868,14 @@ abstract class AppLocalizations {
   /// S3 access key form guidance or action
   ///
   /// In en, this message translates to:
-  /// **'Remember the key on this device'**
+  /// **'Save the access key in the encrypted vault'**
   String get remoteFilesRememberAccessKey;
+
+  /// A changed storage destination needs its own password or access key
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a new password or access key for the changed connection.'**
+  String get storageChangedSecret;
 
   /// Remote storage browser: Export path
   ///

@@ -928,6 +928,8 @@
   "@commonDone": {
     "description": "Button: finish a flow."
   },
+  "commonDeleteConnection": "Remove connection",
+  "@commonDeleteConnection": {"description":"Confirmation dialog title for deleting a saved connection"},
   "commonRetry": "Retry",
   "@commonRetry": {
     "description": "Button: retry a failed action."
@@ -25809,7 +25811,9 @@
   "@remoteFilesKeepAccessKey": {"description":"S3 access key form guidance or action"},
   "remoteFilesNewAccessKey": "Enter a new key for the changed connection.",
   "@remoteFilesNewAccessKey": {"description":"S3 access key form guidance or action"},
-  "remoteFilesRememberAccessKey": "Remember the key on this device",
+  "remoteFilesRememberAccessKey": "Save the access key in the encrypted vault",
+  "storageChangedSecret": "Enter a new password or access key for the changed connection.",
+  "@storageChangedSecret": {"description":"A changed storage destination needs its own password or access key"},
   "@remoteFilesRememberAccessKey": {"description":"S3 access key form guidance or action"},
   "remoteFilesExport": "Export path",
   "remoteFilesMountPort": "Mount port (optional)",

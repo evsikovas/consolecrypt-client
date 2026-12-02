@@ -252,8 +252,14 @@ void main() {
     expect(broker.kind, isNull);
     final row = _savedRow('Delivery');
     Future<void> menu(Finder entry, String item) async {
-      await tester.tap(find.descendant(of: entry, matching: find.byIcon(Icons.more_horiz)));
+      await tester.tap(find.descendant(of: entry, matching: find.byIcon(Icons.more_horiz_rounded)));
       await settle(tester);
+      final edit = tester.getRect(find.byKey(const ValueKey('saved-connection-edit')));
+      final remove = tester.getRect(find.byKey(const ValueKey('saved-connection-remove')));
+      expect(edit.height, 28);
+      expect(remove.height, edit.height);
+      expect(remove.left, edit.left);
+      expect(remove.top, greaterThan(edit.bottom));
       await tester.tap(find.text(item).last);
       await settle(tester);
     }
@@ -268,7 +274,7 @@ void main() {
     expect(row, findsNothing);
     final renamed = _savedRow('Dispatch');
     expect(renamed, findsOneWidget);
-    await menu(renamed, 'Забыть подключение');
+    await menu(renamed, 'Удалить');
     await tester.tap(find.text('Удалить').last);
     await settle(tester);
     expect(renamed, findsNothing);

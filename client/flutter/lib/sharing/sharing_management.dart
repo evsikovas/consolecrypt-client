@@ -131,7 +131,7 @@ class _SharingCopyHostState extends ConsumerState<_SharingCopyHost> {
     final hosts = ref.watch(hostsProvider).value ?? const <Host>[];
     final inline = hosts.map((h) => h.inlineCredentialId).whereType<ObjectId>().toSet();
     final credentials = (ref.watch(credentialsProvider).value ?? const <Credential>[]).where(
-      (c) => !inline.contains(c.id),
+      (c) => c.isHostCredential && !inline.contains(c.id),
     );
     return SharingDialogGuard(
       profile: _profile,

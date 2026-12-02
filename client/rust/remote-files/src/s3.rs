@@ -1,33 +1,11 @@
-use crate::{valid_name, Connection, Entry, Error, Page, Result, PREVIEW_BYTES};
+use crate::{valid_name, Entry, Error, Page, Result, PREVIEW_BYTES};
+use cc_models::storage::S3 as Config;
 use reqwest::{header, Body, RequestBuilder, Response, Url};
 use rusty_s3::{actions::ListObjectsV2, Bucket, Credentials, S3Action, UrlStyle};
 use secrecy::{ExposeSecret, SecretString};
-use serde::Deserialize;
 use std::time::Duration;
 use tokio::{fs::File, io::AsyncWriteExt};
 
-#[derive(Deserialize, serde::Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Config {
-    endpoint: String,
-    region: String,
-    bucket: String,
-    access_key: String,
-}
-impl Connection {
-    /// Stable, secret-free input for binding a saved access key to its destination.
-    pub fn s3_key_target(&self) -> Result<impl serde::Serialize + '_> {
-        let (kind, config) = match self {
-            Self::S3(c) => ("s3", c),
-            Self::Minio(c) => ("minio", c),
-            Self::Rustfs(c) => ("rustfs", c),
-            Self::Ceph(c) => ("ceph", c),
-            _ => return Err(Error::Invalid),
-        };
-        config.url()?;
-        Ok((kind, config))
-    }
-}
 const SIGN_FOR: Duration = Duration::from_secs(300);
 pub struct Client {
     http: reqwest::Client,
@@ -63,28 +41,26 @@ async fn limited(mut response: Response, limit: usize, overflow: Error) -> Resul
     Ok(buffer)
 }
 
-impl Config {
-    fn url(&self) -> Result<Url> {
-        let url = Url::parse(&self.endpoint).map_err(|_| Error::Invalid)?;
-        if !matches!(url.scheme(), "http" | "https")
-            || !url.has_host()
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || url.query().is_some()
-            || url.fragment().is_some()
-            || !valid_name(&self.bucket)
-            || self.bucket.len() > 63
-            || self.region.is_empty()
-            || self.access_key.is_empty()
-        {
-            return Err(Error::Invalid);
-        }
-        Ok(url)
+pub(crate) fn url(c: &Config) -> Result<Url> {
+    let url = Url::parse(&c.endpoint).map_err(|_| Error::Invalid)?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.has_host()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || !valid_name(&c.bucket)
+        || c.bucket.len() > 63
+        || c.region.is_empty()
+        || c.access_key.is_empty()
+    {
+        return Err(Error::Invalid);
     }
+    Ok(url)
 }
 impl Client {
     pub fn new(c: Config, secret: SecretString) -> Result<Self> {
-        let url = c.url()?;
+        let url = url(&c)?;
         if secret.expose_secret().is_empty() {
             return Err(Error::Invalid);
         }

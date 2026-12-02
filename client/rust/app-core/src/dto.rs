@@ -645,6 +645,8 @@ pub struct CredentialDto {
     pub registry: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<cc_models::queue::Connection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage: Option<cc_models::storage::Connection>,
     /// A password / private key Secret is attached.
     pub has_secret: bool,
     /// The key passphrase is remembered (separate Secret object).
@@ -672,6 +674,7 @@ impl CredentialDto {
             username: c.username.clone(),
             registry: c.registry.clone(),
             queue: c.queue.clone(),
+            storage: c.storage.clone(),
             has_secret: c.secret_id.is_some(),
             has_remembered_passphrase: c.passphrase_secret_id.is_some(),
             key_encrypted: c.key_encrypted,

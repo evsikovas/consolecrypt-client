@@ -97,7 +97,7 @@ pub(crate) fn validate_refs(ws: &WorkingSet, obj: &VaultObject) -> AppResult<()>
             if let Some(c) = h.credential_id {
                 if !ws
                     .credential(c)
-                    .is_some_and(|c| c.kind == cc_models::credential::CredentialKind::Password)
+                    .is_some_and(|c| c.kind == cc_models::credential::CredentialKind::Password && c.storage.is_none())
                 {
                     return Err(AppError::invalid(
                         "credential_id",
@@ -109,6 +109,9 @@ pub(crate) fn validate_refs(ws: &WorkingSet, obj: &VaultObject) -> AppResult<()>
         VaultObject::Host(h) => {
             if let Some(c) = h.credential_id {
                 exists(ws, c, ObjectKind::Credential, "credential_id")?;
+                if ws.credential(c).is_some_and(|c| c.storage.is_some()) {
+                    return Err(AppError::invalid("credential_id", "credential is bound to storage"));
+                }
             }
             if let Some(g) = h.group_id {
                 exists(ws, g, ObjectKind::Group, "group_id")?;
@@ -130,6 +133,9 @@ pub(crate) fn validate_refs(ws: &WorkingSet, obj: &VaultObject) -> AppResult<()>
         VaultObject::Group(g) => {
             if let Some(c) = g.inherited_credential_id {
                 exists(ws, c, ObjectKind::Credential, "inherited_credential_id")?;
+                if ws.credential(c).is_some_and(|c| c.storage.is_some()) {
+                    return Err(AppError::invalid("inherited_credential_id", "credential is bound to storage"));
+                }
             }
             if let Some(p) = g.inherited_jump_profile_id {
                 exists(ws, p, ObjectKind::JumpProfile, "inherited_jump_profile_id")?;

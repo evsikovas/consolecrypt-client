@@ -86,6 +86,53 @@ class ConnectionPicker extends ConsumerWidget {
   }
 }
 
+enum _SavedConnectionAction { edit, remove }
+
+class SavedConnectionMenu extends StatelessWidget {
+  const SavedConnectionMenu({required this.enabled, required this.onEdit, required this.onRemove, super.key});
+
+  final bool enabled;
+  final VoidCallback onEdit, onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return GlassMenuButton<_SavedConnectionAction>(
+      entries: [
+        GlassMenuItem(
+          key: const ValueKey('saved-connection-edit'),
+          value: _SavedConnectionAction.edit,
+          label: l.commonEdit,
+          icon: Icons.edit_outlined,
+        ),
+        const GlassMenuDivider(),
+        GlassMenuItem(
+          key: const ValueKey('saved-connection-remove'),
+          value: _SavedConnectionAction.remove,
+          label: l.commonDelete,
+          icon: Icons.delete_outline_rounded,
+          destructive: true,
+        ),
+      ],
+      onSelected: (action) {
+        if (!context.mounted) return;
+        switch (action) {
+          case _SavedConnectionAction.edit:
+            onEdit();
+          case _SavedConnectionAction.remove:
+            onRemove();
+        }
+      },
+      builder: (context, open) => GlassIconButton(
+        icon: Icons.more_horiz_rounded,
+        style: GlassIconButtonStyle.plain,
+        tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+        onPressed: enabled ? open : null,
+      ),
+    );
+  }
+}
+
 class SavedConnectionRow extends StatelessWidget {
   const SavedConnectionRow({
     required this.name,

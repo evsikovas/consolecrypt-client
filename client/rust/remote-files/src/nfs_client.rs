@@ -1,19 +1,8 @@
 use crate::{valid_name, Entry, Error, Page, Result, PREVIEW_BYTES};
+use cc_models::storage::Nfs as Config;
 use nfs::v3::{tokio::Client as Nfs, DirPageCursor};
-use serde::Deserialize;
 use std::time::Duration;
 use tokio::fs::File;
-
-#[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Config {
-    host: String,
-    export: String,
-    uid: u32,
-    gid: u32,
-    port: Option<u16>,
-    mount_port: Option<u16>,
-}
 
 impl From<nfs::Error> for Error {
     fn from(e: nfs::Error) -> Self {
@@ -75,17 +64,21 @@ impl Drop for StagingFile {
         });
     }
 }
+pub(crate) fn validate(c: &Config) -> Result<()> {
+    if c.host.is_empty()
+        || c.host.len() > 255
+        || !c.export.starts_with('/')
+        || c.export.len() > 1024
+        || c.port == Some(0)
+        || c.mount_port == Some(0)
+    {
+        return Err(Error::Invalid);
+    }
+    Ok(())
+}
 impl Client {
     pub async fn connect(c: Config) -> Result<Self> {
-        if c.host.is_empty()
-            || c.host.len() > 255
-            || !c.export.starts_with('/')
-            || c.export.len() > 1024
-            || c.port == Some(0)
-            || c.mount_port == Some(0)
-        {
-            return Err(Error::Invalid);
-        }
+        validate(&c)?;
         let mut builder = Nfs::builder(c.host.clone(), c.export.clone())
             .timeout(Some(Duration::from_secs(30)))
             .auth_sys(nfs::AuthSys::new("consolecrypt", c.uid, c.gid, vec![]));

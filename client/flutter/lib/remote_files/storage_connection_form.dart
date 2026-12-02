@@ -1,19 +1,10 @@
 part of 'remote_files_screen.dart';
 
-const _kinds = {
-  's3': 'Amazon S3',
-  'rustfs': 'RustFS',
-  'minio': 'MinIO',
-  'ceph': 'Ceph (RGW)',
-  'nfs': 'NFSv3',
-  'smb': 'SMB',
-};
-
 class _ConnectionForm extends StatefulWidget {
-  const _ConnectionForm({required this.original, required this.saved, required this.seal});
-  final _Json? original;
-  final List<_Json> saved;
-  final Future<String> Function(_Json row, Uint8List secret) seal;
+  const _ConnectionForm({required this.original, required this.saved, required this.onSave});
+  final Credential? original;
+  final List<Credential> saved;
+  final Future<void> Function(String name, _Json storage, SecretText? password) onSave;
   @override
   State<_ConnectionForm> createState() => _ConnectionFormState();
 }
@@ -42,21 +33,23 @@ class _ConnectionFormState extends State<_ConnectionForm> {
   String kind = 's3';
 
   bool invalid = false;
-  bool sealing = false, newKeyRequired = false;
-  String? sealError;
+  bool saving = false, newKeyRequired = false;
+  String? saveError;
   String? duplicate;
   String value(String k) => fields[k]!.text.trim();
   @override
   void initState() {
     super.initState();
-    _fill(widget.original, widget.original?['kind'] as String? ?? 's3');
+    final original = widget.original;
+    _fill(original?.storage, original?.storage?['kind'] as String? ?? 's3');
+    fields['name']!.text = original?.name ?? '';
   }
 
   void _fill(_Json? row, String type) {
     kind = type;
     accessSecret.clear();
     newKeyRequired = false;
-    sealError = null;
+    saveError = null;
 
     final defaults = {'region': 'us-east-1', 'export': '/', 'uid': '1000', 'gid': '1000'};
     for (final e in fields.entries) {
@@ -68,6 +61,7 @@ class _ConnectionFormState extends State<_ConnectionForm> {
 
   @override
   void dispose() {
+    accessSecret.clear();
     accessSecret.dispose();
     for (final f in fields.values) {
       f.dispose();
@@ -76,7 +70,7 @@ class _ConnectionFormState extends State<_ConnectionForm> {
   }
 
   Future<void> _save() async {
-    if (sealing) return;
+    if (saving) return;
     final nfs = kind == 'nfs';
     final endpoint = value('endpoint').isEmpty && kind == 's3'
         ? 'https://s3.${value('region')}.amazonaws.com'
@@ -119,7 +113,7 @@ class _ConnectionFormState extends State<_ConnectionForm> {
       invalid = !ok;
       duplicate = null;
       newKeyRequired = false;
-      sealError = null;
+      saveError = null;
     });
     if (!ok) return;
     final label = value('name');
@@ -147,41 +141,38 @@ class _ConnectionFormState extends State<_ConnectionForm> {
             'access_key': value('access_key'),
           };
     row['kind'] = kind;
-    row['name'] = label.isNotEmpty
+    final name = label.isNotEmpty
         ? label
         : smb
         ? "${value('host')}/${value('share')}"
         : nfs
         ? '${value('host')}:${value('export')}'
         : '${uri!.authority}/${value('bucket')}';
-    if (row['name'] != widget.original?['name'] && widget.saved.any((r) => r['name'] == row['name'])) {
-      setState(() => duplicate = row['name'] as String);
+    if (name != widget.original?.name && widget.saved.any((c) => c.name == name)) {
+      setState(() => duplicate = name);
       return;
     }
-    if (!smb && !nfs) {
-      final old = widget.original;
-      final existing = old?['sealed_access_key'];
-      if (accessSecret.text.isNotEmpty) {
-        final bytes = Uint8List.fromList(utf8.encode(accessSecret.text));
-        setState(() => sealing = true);
-        try {
-          row['sealed_access_key'] = await widget.seal(row, bytes);
-        } catch (e) {
-          if (mounted) setState(() => sealError = _error(context.l10n, e));
-          return;
-        } finally {
-          bytes.fillRange(0, bytes.length, 0);
-          if (mounted) setState(() => sealing = false);
-        }
-      } else if (existing is String) {
-        if (!const ['kind', 'endpoint', 'bucket', 'region', 'access_key'].every((key) => old?[key] == row[key])) {
-          setState(() => newKeyRequired = true);
-          return;
-        }
-        row['sealed_access_key'] = existing;
-      }
+    if (!nfs &&
+        accessSecret.text.isEmpty &&
+        widget.original?.secretId != null &&
+        !mapEquals(widget.original?.storage, row)) {
+      setState(() => newKeyRequired = true);
+      return;
     }
-    if (mounted && ModalRoute.of(context)?.isCurrent == true) closeDialog(context, row);
+    final password = !nfs && accessSecret.text.isNotEmpty ? SecretText(accessSecret.text) : null;
+    setState(() => saving = true);
+    try {
+      await widget.onSave(name, row, password);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        accessSecret.clear();
+        closeDialog<void>(context);
+      }
+    } catch (e) {
+      if (mounted) setState(() => saveError = _error(context.l10n, e));
+    } finally {
+      password?.wipe();
+      if (mounted) setState(() => saving = false);
+    }
   }
 
   @override
@@ -200,7 +191,7 @@ class _ConnectionFormState extends State<_ConnectionForm> {
       title: widget.original == null ? l.shellNewConnection : l.commonEdit,
       content: SingleChildScrollView(
         child: AbsorbPointer(
-          absorbing: sealing,
+          absorbing: saving,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
@@ -209,9 +200,17 @@ class _ConnectionFormState extends State<_ConnectionForm> {
                 key: ValueKey(kind),
                 initialValue: kind,
                 decoration: InputDecoration(labelText: l.remoteFilesService),
-                items: [for (final e in _kinds.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                items: [
+                  for (final e in storageKindLabels.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
                 onChanged: (v) {
-                  if (v != null && v != kind) setState(() => _fill(null, v));
+                  if (v != null && v != kind) {
+                    final name = fields['name']!.text;
+                    setState(() {
+                      _fill(null, v);
+                      fields['name']!.text = name;
+                    });
+                  }
                 },
               ),
               field('name', l.queuesName),
@@ -247,6 +246,8 @@ class _ConnectionFormState extends State<_ConnectionForm> {
                 field('bucket', l.remoteFilesBucket),
                 field('region', l.remoteFilesRegion),
                 field('access_key', l.remoteFilesAccess),
+              ],
+              if (kind != 'nfs')
                 TextField(
                   key: const ValueKey('storage-access-secret'),
                   controller: accessSecret,
@@ -254,20 +255,23 @@ class _ConnectionFormState extends State<_ConnectionForm> {
                   autocorrect: false,
                   enableSuggestions: false,
                   decoration: InputDecoration(
-                    labelText: l.remoteFilesSecret,
-                    helperText: widget.original?['sealed_access_key'] is String
+                    labelText: kind == 'smb' ? l.dbPassword : l.remoteFilesSecret,
+                    helperText: kind == 'smb'
+                        ? (widget.original?.secretId != null ? l.hostAuthKeepSaved : null)
+                        : widget.original?.secretId != null
                         ? l.remoteFilesKeepAccessKey
                         : l.remoteFilesEnterKeyAtConnect,
                     helperMaxLines: 2,
-                    errorText: newKeyRequired ? l.remoteFilesNewAccessKey : sealError,
+                    errorText: newKeyRequired
+                        ? (kind == 'smb' ? l.storageChangedSecret : l.remoteFilesNewAccessKey)
+                        : null,
                     errorMaxLines: 2,
                   ),
                   onSubmitted: (_) => _save(),
                 ),
-              ],
-              if (invalid || duplicate != null)
+              if (invalid || duplicate != null || saveError != null)
                 Text(
-                  duplicate != null ? l.errorReasonAlreadyExists(duplicate!) : l.queuesInvalid,
+                  saveError ?? (duplicate != null ? l.errorReasonAlreadyExists(duplicate!) : l.queuesInvalid),
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
             ],
@@ -275,11 +279,13 @@ class _ConnectionFormState extends State<_ConnectionForm> {
         ),
       ),
       onSubmit: _save,
-      secondaryActions: [GlassButton(label: l.commonCancel, onPressed: () => closeDialog<_Json>(context))],
+      secondaryActions: [
+        GlassButton(label: l.commonCancel, onPressed: saving ? null : () => closeDialog<void>(context)),
+      ],
       primaryAction: GlassButton.prominent(
         key: const ValueKey('storage-save'),
         label: l.commonSave,
-        onPressed: sealing ? null : _save,
+        onPressed: saving ? null : _save,
       ),
     );
   }

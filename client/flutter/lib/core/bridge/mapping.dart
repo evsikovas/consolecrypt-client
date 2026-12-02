@@ -507,6 +507,7 @@ Credential credentialFromJson(Json j) => Credential(
   username: _str(j['username']),
   registry: _str(j['registry']),
   queue: (j['queue'] as Map?)?.cast<String, dynamic>(),
+  storage: (j['storage'] as Map?)?.cast<String, dynamic>(),
   secretId: _bool(j['has_secret']) ? storedSecretMarker : null,
   passphraseSecretId: _bool(j['has_remembered_passphrase']) ? storedSecretMarker : null,
   keyEncrypted: _bool(j['key_encrypted']),

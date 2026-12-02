@@ -1316,6 +1316,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonDone => '完成';
 
   @override
+  String get commonDeleteConnection => '删除连接';
+
+  @override
   String get commonRetry => '重试';
 
   @override
@@ -20020,7 +20023,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteFilesNewAccessKey => '请为已更改的连接输入新密钥。';
 
   @override
-  String get remoteFilesRememberAccessKey => '在此设备上记住密钥';
+  String get remoteFilesRememberAccessKey => '将访问密钥保存到加密保险库';
+
+  @override
+  String get storageChangedSecret => '请为修改后的连接输入新密码或访问密钥。';
 
   @override
   String get remoteFilesExport => '导出路径';

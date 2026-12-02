@@ -120,6 +120,9 @@ impl VaultCredentialResolver {
 #[async_trait]
 impl CredentialResolver for VaultCredentialResolver {
     async fn resolve(&self, credential: &Credential) -> Result<ResolvedCredential, ResolveError> {
+        if credential.storage.is_some() {
+            return Err(ResolveError::Other("credential is bound to a storage connection".into()));
+        }
         match credential.kind {
             CredentialKind::Password => match credential.secret_id {
                 Some(id) => Ok(ResolvedCredential::Password(self.secret(id).await?)),

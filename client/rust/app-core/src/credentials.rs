@@ -278,6 +278,9 @@ impl AppCore {
         if c.queue.is_some() && c.username != username {
             return Err(AppError::invalid("username", "edit this login on its queue connection"));
         }
+        if c.storage.is_some() && c.username != username {
+            return Err(AppError::invalid("username", "edit this login on its storage connection"));
+        }
         c.name = check_name(&name)?;
         c.username = username;
         if let Some(cert) = certificate {
@@ -310,7 +313,7 @@ impl AppCore {
         password: String,
     ) -> AppResult<CredentialDto> {
         let (u, mut c) = self.credential_model(&id).await?;
-        if c.kind != CredentialKind::Password {
+        if c.kind != CredentialKind::Password || matches!(c.storage, Some(cc_models::storage::Connection::Nfs(_))) {
             return Err(AppError::invalid("id", "not a password credential"));
         }
         let old = c.secret_id;

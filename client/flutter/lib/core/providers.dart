@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:consolecrypt/ai/local_ai_providers.dart';
 import 'package:consolecrypt/core/bridge/rust_app_services.dart';
@@ -96,6 +97,53 @@ final vaultDeletionProvider = FutureProvider.autoDispose<DateTime?>((ref) async 
   }
 });
 final localSettingsProvider = StreamProvider<LocalSettings>((ref) => ref.watch(settingsServiceProvider).watchLocal());
+
+/// Import settings only into their owning unlocked vault. The Rust operation
+/// is idempotent and opens legacy sealed access keys inside the vault.
+final storageMigrationProvider = FutureProvider<void>((ref) async {
+  final profile = ref.watch(activeProfileProvider.select((p) => p?.id.value));
+  final vault = ref.watch(
+    vaultStatusProvider.select((s) => s.value?.isUnlocked == true ? s.value?.vaultId?.value : null),
+  );
+  if (profile == null || vault == null) return;
+  final scope = '$profile/$vault';
+  final raw = ref.watch(localSettingsProvider.select((s) => s.value?.remoteFileConnections[scope]));
+  if (raw == null) return;
+  final inventory = ref.read(inventoryServiceProvider);
+  final settings = ref.read(settingsServiceProvider);
+  final entries = jsonDecode(raw) as List<dynamic>;
+  final remaining = <dynamic>[];
+  for (final entry in entries) {
+    if (!ref.mounted) return;
+    try {
+      final config = Map<String, dynamic>.from(entry as Map);
+      final name = config.remove('name') as String;
+      final sealed = config.remove('sealed_access_key') as String?;
+      await inventory.saveStorageCredential(
+        scope: scope,
+        name: name,
+        storage: config,
+        migrate: true,
+        legacySealedKey: sealed,
+      );
+    } catch (_) {
+      remaining.add(entry);
+    }
+  }
+  if (!ref.mounted) return;
+  final current = settings.currentLocal;
+  if (current.remoteFileConnections[scope] == raw && (remaining.isEmpty || remaining.length < entries.length)) {
+    final local = {...current.remoteFileConnections};
+    if (remaining.isEmpty) {
+      local.remove(scope);
+    } else {
+      local[scope] = jsonEncode(remaining);
+    }
+    await settings.updateLocal(current.copyWith(remoteFileConnections: local));
+  }
+  if (remaining.isNotEmpty) throw const FormatException('Storage migration incomplete');
+});
+
 final vaultSettingsProvider = StreamProvider<VaultSettings?>((ref) => ref.watch(settingsServiceProvider).watchVault());
 final transfersProvider = StreamProvider<List<TransferJob>>((ref) => ref.watch(sftpServiceProvider).watchTransfers());
 final backupScheduleProvider = StreamProvider<BackupSchedule>(

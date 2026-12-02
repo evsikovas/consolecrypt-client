@@ -35,15 +35,16 @@ pub enum Error {
 }
 type Result<T> = std::result::Result<T, Error>;
 
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Connection {
-    S3(s3::Config),
-    Rustfs(s3::Config),
-    Minio(s3::Config),
-    Ceph(s3::Config),
-    Nfs(nfs_client::Config),
-    Smb(smb_client::Config),
+pub use cc_models::storage::Connection;
+
+pub fn validate_connection(connection: &Connection) -> Result<()> {
+    match connection {
+        Connection::S3(c) | Connection::Minio(c) | Connection::Rustfs(c) | Connection::Ceph(c) => {
+            s3::url(c).map(|_| ())
+        }
+        Connection::Smb(c) => smb_client::validate(c),
+        Connection::Nfs(c) => nfs_client::validate(c),
+    }
 }
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]

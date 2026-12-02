@@ -34,6 +34,26 @@ Future<void> credentialsSaveQueue({
   migrate: migrate,
 );
 
+/// Store a file-storage connection and its optional vault secret. Older sealed S3
+/// keys are opened on the native side as part of migration.
+Future<void> credentialsSaveStorage({
+  required String scope,
+  String? id,
+  required String name,
+  required String configJson,
+  Uint8List? password,
+  required bool migrate,
+  String? legacySealedKey,
+}) => RustLib.instance.api.crateApiCredentialsCredentialsSaveStorage(
+  scope: scope,
+  id: id,
+  name: name,
+  configJson: configJson,
+  password: password,
+  migrate: migrate,
+  legacySealedKey: legacySealedKey,
+);
+
 Future<String> credentialsAddRegistry({
   required String name,
   required String registry,

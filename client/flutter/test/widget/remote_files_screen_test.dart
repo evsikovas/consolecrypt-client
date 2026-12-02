@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:consolecrypt/app/app.dart';
 import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/router.dart';
+import 'package:consolecrypt/core/models/models.dart';
+import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/native_drag_drop.dart';
 import 'package:consolecrypt/remote_files/remote_files_screen.dart';
 import 'package:consolecrypt/src/rust/api/error.dart';
@@ -17,36 +19,23 @@ import '../helpers/test_app.dart';
 class _Storage extends RemoteFileBridge {
   String? kind;
   final calls = <String>[];
-  final sealedValues = <String>[];
   Uint8List? lastInput;
-  String? usedSeal;
-  @override
-  Future<String> sealAccessKey(Map<String, dynamic> config, Uint8List secret) async {
-    final clear = utf8.decode(secret);
-    expect(config.toString(), isNot(contains(clear)));
-    lastInput = secret;
-    sealedValues.add(clear);
-    return 'encrypted-${sealedValues.length}';
-  }
-
+  String? usedId;
   @override
   Future<String> connect(Map<String, dynamic> config, Uint8List secret) async {
     expect(config['scope'], isNotEmpty);
+    usedId = config['credential_id'] as String;
     final location = config['connection'] as Map<String, dynamic>;
-    expect(location.containsKey('secret'), isFalse);
+    expect(usedId, isNotEmpty);
+    expect(config.keys, unorderedEquals(['scope', 'connection', 'credential_id']));
+    expect(location.keys, isNot(contains(anyOf('name', 'id', 'sealed_access_key', 'secret', 'password'))));
     if (location['kind'] == 'smb') {
       expect(location['username'], 'tester');
       expect(location['domain'], 'LAB');
       expect(location['share'], 'docs');
-      expect(utf8.decode(secret), 'fixture');
     }
-    usedSeal = config['sealed_access_key'] as String?;
-    if (usedSeal == null) {
-      expect(secret, isNotEmpty);
-    } else {
-      expect(secret, isEmpty);
-      expect(usedSeal, startsWith('encrypted-'));
-    }
+    if (secret.isNotEmpty) expect(utf8.decode(secret), 'fixture');
+    lastInput = secret;
     kind = location['kind'] as String;
     return 'session';
   }
@@ -83,7 +72,9 @@ class _Storage extends RemoteFileBridge {
 }
 
 void main() {
-  testWidgets('S3 retains a sealed key on rename and requires a fresh key for a new endpoint', (tester) async {
+  testWidgets('S3 keeps its vault key on rename, replaces it on retarget, and forgets the credential on confirmation', (
+    tester,
+  ) async {
     final backend = testBackend();
     addTearDown(backend.dispose);
     await backend.debugSignInDemoAndUnlock();
@@ -101,10 +92,14 @@ void main() {
     final keyField = find.byKey(const ValueKey('storage-access-secret'));
     Future<void> put(String label, String value) => tester.enterText(find.widgetWithText(TextField, label), value);
     Future<void> edit(String name) async {
-      final row = find.byKey(ValueKey('storage-row-$name'));
-      await tester.tap(find.descendant(of: row, matching: find.byType(PopupMenuButton<String>)));
-      await settle(tester);
-      await tester.tap(find.text('Edit').last);
+      await tapKey(tester, 'storage-menu-$name');
+      final edit = find.byKey(const ValueKey('saved-connection-edit'));
+      final remove = find.byKey(const ValueKey('saved-connection-remove'));
+      final editRect = tester.getRect(edit), removeRect = tester.getRect(remove);
+      expect(editRect.height, 28);
+      expect(removeRect.height, 28);
+      expect(removeRect.top, greaterThanOrEqualTo(editRect.bottom));
+      await tester.tap(edit);
       await settle(tester);
       expect(tester.widget<TextField>(keyField).controller!.text, isEmpty);
     }
@@ -116,36 +111,55 @@ void main() {
     expect(tester.widget<TextField>(keyField).obscureText, isTrue);
     await tester.enterText(keyField, '  original secret  ');
     await tapKey(tester, 'storage-save');
-    expect(api.sealedValues, ['  original secret  ']);
-    expect(api.lastInput, everyElement(0));
-    String metadata() => backend.settings.currentLocal.remoteFileConnections.values.single;
-    expect(metadata(), contains('encrypted-1'));
-    expect(metadata(), isNot(contains('original secret')));
+    Credential credential() => container.read(credentialsProvider).requireValue.singleWhere((c) => c.storage != null);
+    final original = credential();
+    expect(original.name, 'Files');
+    expect(original.secretId, isNotNull);
+    expect(backend.inventory.data.secrets[original.id]!.expose(), '  original secret  ');
+    expect(jsonEncode(original.storage), isNot(contains('original secret')));
+    expect(backend.settings.currentLocal.remoteFileConnections, isEmpty);
     await edit('Files');
     await put('Connection name', 'Archive');
     await tapKey(tester, 'storage-save');
-    expect(api.sealedValues, hasLength(1));
+    expect(credential().id, original.id);
+    expect(credential().secretId, original.secretId);
     await tapKey(tester, 'storage-row-Archive');
-    expect(api.usedSeal, 'encrypted-1');
+    expect(api.usedId, original.id.value);
+    expect(api.lastInput, isEmpty);
     await tester.tap(find.byTooltip('Back').last);
     await settle(tester);
     await edit('Archive');
     await put('Endpoint URL', 'https://other.example.net');
     await tapKey(tester, 'storage-save');
     expect(find.text('Enter a new key for the changed connection.'), findsOneWidget);
-    expect(metadata(), isNot(contains('other.example.net')));
+    expect(credential().storage!['endpoint'], 'https://storage.example.net');
     await tester.enterText(keyField, 'replacement secret');
     await tapKey(tester, 'storage-save');
-    expect(metadata(), contains('encrypted-2'));
-    expect(metadata(), isNot(contains('replacement secret')));
+    expect(credential().storage!['endpoint'], 'https://other.example.net');
+    expect(backend.inventory.data.secrets[original.id]!.expose(), 'replacement secret');
     await tapKey(tester, 'storage-row-Archive');
-    expect(api.usedSeal, 'encrypted-2');
+    expect(api.usedId, original.id.value);
+    expect(api.lastInput, isEmpty);
+    await tester.tap(find.byTooltip('Back').last);
+    await settle(tester);
+    await tapKey(tester, 'storage-menu-Archive');
+    await tapKey(tester, 'saved-connection-remove');
+    await tester.tap(find.text('Cancel').last);
+    await settle(tester);
+    expect(credential().id, original.id);
+    await tapKey(tester, 'storage-menu-Archive');
+    await tapKey(tester, 'saved-connection-remove');
+    await tester.tap(find.text('Delete').last);
+    await settle(tester);
+    expect(container.read(credentialsProvider).requireValue.any((c) => c.id == original.id), isFalse);
+    expect(backend.inventory.data.secrets.containsKey(original.id), isFalse);
   });
 
   for (final (label, kind, size) in [
     ('MinIO', 'minio', const Size(390, 844)),
     ('Ceph (RGW)', 'ceph', const Size(1440, 900)),
     ('SMB', 'smb', const Size(900, 750)),
+    ('NFSv3', 'nfs', const Size(900, 750)),
   ]) {
     testWidgets('$label opens a folder and previews a file from its menu', (tester) async {
       final backend = testBackend();
@@ -168,6 +182,9 @@ void main() {
           'Share name': 'docs',
           'Username': 'tester',
           'Domain (optional)': 'LAB',
+        } else if (kind == 'nfs') ...{
+          'Host': 'nas.test',
+          'Export path': '/docs',
         } else ...{
           'Endpoint URL': 'https://storage.example.net',
           'Bucket': 'example',
@@ -182,18 +199,20 @@ void main() {
       await tapKey(tester, 'storage-save');
       expect(api.kind, isNull);
       await tapKey(tester, 'storage-row-Project files');
-      final secret = find.byType(EditableText).evaluate().singleWhere((e) => (e.widget as EditableText).obscureText);
-      await tester.enterText(find.byWidget(secret.widget), 'fixture');
-      if (kind == 'ceph') await tester.tap(find.text('Remember the key on this device'));
-      await tester.tap(find.text('Connect').last);
-      await settle(tester);
-      expect(api.kind, kind);
-      if (kind != 'smb') {
-        expect(api.sealedValues, kind == 'ceph' ? isEmpty : ['fixture']);
-        final saved = backend.settings.currentLocal.remoteFileConnections.values.single;
-        expect(saved, isNot(contains('fixture')));
-        expect(saved.contains('sealed_access_key'), kind != 'ceph');
+      if (kind != 'nfs') {
+        final secret = find.byType(EditableText).evaluate().singleWhere((e) => (e.widget as EditableText).obscureText);
+        await tester.enterText(find.byWidget(secret.widget), 'fixture');
+        if (kind == 'ceph') await tester.tap(find.byType(CheckboxListTile));
+        await tester.tap(find.text('Connect').last);
+        await settle(tester);
       }
+      expect(api.kind, kind);
+      final saved = container.read(credentialsProvider).requireValue.singleWhere((c) => c.storage != null);
+      expect(api.usedId, saved.id.value);
+      expect(api.lastInput, everyElement(0));
+      expect(saved.secretId != null, kind != 'nfs' && kind != 'ceph');
+      expect(saved.storage, isNot(contains('fixture')));
+      expect(backend.settings.currentLocal.remoteFileConnections, isEmpty);
       final folder = find.text('reports');
       final panel = find.byKey(const ValueKey('storage-file-panel'));
       expect(find.descendant(of: panel, matching: folder), findsOneWidget);
@@ -240,7 +259,16 @@ void main() {
       await tester.tap(find.byTooltip('Back').last);
       await settle(tester);
       expect(api.calls, containsAllInOrder(['list ', 'list reports', 'preview reports/notes.txt', 'disconnect']));
-      expect(find.byKey(const ValueKey('storage-row-Project files')), findsOneWidget);
+      await tapKey(tester, 'storage-row-Project files');
+      if (kind == 'ceph') {
+        expect(find.byType(CheckboxListTile), findsOneWidget);
+        await tester.tap(find.text('Cancel').last);
+        await settle(tester);
+      } else {
+        expect(find.byType(CheckboxListTile), findsNothing);
+        expect(api.lastInput, isEmpty);
+        expect(find.byKey(const ValueKey('storage-file-panel')), findsOneWidget);
+      }
     });
   }
 }

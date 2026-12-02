@@ -1350,6 +1350,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get commonDone => 'Готово';
 
   @override
+  String get commonDeleteConnection => 'Удалить подключение';
+
+  @override
   String get commonRetry => 'Повторить';
 
   @override
@@ -21190,7 +21193,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get remoteFilesNewAccessKey => 'Введите новый ключ для изменённого подключения.';
 
   @override
-  String get remoteFilesRememberAccessKey => 'Запомнить ключ на этом устройстве';
+  String get remoteFilesRememberAccessKey => 'Сохранить ключ доступа в зашифрованном хранилище';
+
+  @override
+  String get storageChangedSecret => 'Введите новый пароль или ключ доступа для изменённого подключения.';
 
   @override
   String get remoteFilesExport => 'Путь экспорта';

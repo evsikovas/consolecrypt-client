@@ -1,4 +1,5 @@
 use crate::{AppCore, AppError, AppResult};
+use cc_models::ObjectId;
 use cc_remote_files::{Connection, Request, Storage};
 use cc_vault_core::LocalSealed;
 use secrecy::{ExposeSecret, SecretString};
@@ -18,6 +19,8 @@ struct Connect {
     connection: Connection,
     #[serde(default)]
     sealed_access_key: Option<String>,
+    #[serde(default)]
+    credential_id: Option<ObjectId>,
 }
 
 impl Connect {
@@ -31,13 +34,33 @@ impl Connect {
         }
         Ok(request)
     }
+}
 
-    fn key_context(&self) -> AppResult<Vec<u8>> {
-        let target = self.connection.s3_key_target().map_err(failure)?;
-        let encoded = serde_json::to_vec(&("consolecrypt/s3-access-key/v1", &self.scope, target))
-            .map_err(|_| invalid("invalid"))?;
-        Ok(Sha256::digest(encoded).to_vec())
+fn key_context(scope: &str, connection: &Connection) -> AppResult<Vec<u8>> {
+    cc_remote_files::validate_connection(connection).map_err(failure)?;
+    let target = connection.s3_target().ok_or_else(|| invalid("invalid"))?;
+    let encoded = serde_json::to_vec(&("consolecrypt/s3-access-key/v1", scope, target))
+        .map_err(|_| invalid("invalid"))?;
+    Ok(Sha256::digest(encoded).to_vec())
+}
+
+pub(crate) fn unseal_storage_key(
+    u: &crate::session::Unlocked,
+    scope: &str,
+    connection: &Connection,
+    raw: &str,
+) -> AppResult<SecretString> {
+    if raw.len() > 8192 {
+        return Err(invalid("invalid"));
     }
+    let sealed: LocalSealed = serde_json::from_str(raw).map_err(|_| invalid("denied"))?;
+    let plain = u
+        .vault()?
+        .open_local_secret(&key_context(scope, connection)?, &sealed)
+        .map_err(|_| invalid("denied"))?;
+    Ok(SecretString::from(
+        std::str::from_utf8(&plain).map_err(|_| invalid("invalid"))?,
+    ))
 }
 
 struct Live {
@@ -83,6 +106,7 @@ impl AppCore {
         let request = Connect::parse(config, &format!("{}/{}", owner.profile_id, u.vault_id))?;
         let secret = password.expose_secret().as_bytes();
         if request.sealed_access_key.is_some()
+            || request.credential_id.is_some()
             || secret.is_empty()
             || secret.len() > cc_crypto_core::MAX_LOCAL_SECRET_LEN
         {
@@ -90,7 +114,7 @@ impl AppCore {
         }
         let sealed = u
             .vault()?
-            .seal_local_secret(&request.key_context()?, secret)?;
+            .seal_local_secret(&key_context(&request.scope, &request.connection)?, secret)?;
         serde_json::to_string(&sealed).map_err(|_| invalid("invalid"))
     }
 
@@ -103,16 +127,17 @@ impl AppCore {
         let rt = &u.remote_files;
         let _permit = rt.permits.try_acquire().map_err(|_| invalid("limit"))?;
         let request = Connect::parse(config, &format!("{}/{}", owner.profile_id, u.vault_id))?;
-        let password = if let Some(raw) = &request.sealed_access_key {
+        let password = if let Some(id) = request.credential_id {
+            if request.sealed_access_key.is_some() {
+                return Err(invalid("invalid"));
+            }
+            crate::storage_credentials::connection_secret(&u, id, &request.connection, password)
+                .await?
+        } else if let Some(raw) = &request.sealed_access_key {
             if !password.expose_secret().is_empty() {
                 return Err(invalid("invalid"));
             }
-            let sealed: LocalSealed = serde_json::from_str(raw).map_err(|_| invalid("denied"))?;
-            let plain = u
-                .vault()?
-                .open_local_secret(&request.key_context()?, &sealed)
-                .map_err(|_| invalid("denied"))?;
-            SecretString::from(std::str::from_utf8(&plain).map_err(|_| invalid("invalid"))?)
+            unseal_storage_key(&u, &request.scope, &request.connection, raw)?
         } else {
             password
         };

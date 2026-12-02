@@ -132,7 +132,7 @@ class _GroupDialogState extends ConsumerState<_GroupDialog> {
   Widget build(BuildContext context) {
     final groups = ref.watch(groupsProvider).value ?? const <Group>[];
     final byId = ref.watch(groupByIdProvider);
-    final credentials = ref.watch(credentialsProvider).value ?? const <Credential>[];
+    final credentials = (ref.watch(credentialsProvider).value ?? const <Credential>[]).where((c) => c.isHostCredential);
     final profiles = ref.watch(jumpProfilesProvider).value ?? const <JumpProfile>[];
     final l10n = context.l10n;
     // Exclude the group itself and its descendants from parent choices.
