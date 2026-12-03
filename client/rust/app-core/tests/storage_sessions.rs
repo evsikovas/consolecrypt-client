@@ -80,6 +80,8 @@ async fn closing_a_storage_session_frees_one_slot_and_old_handles_cannot_cross_p
     }
     let fresh = open().await.unwrap();
     app.remote_files_disconnect(&fresh).await.unwrap();
+
+    app.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -123,4 +125,6 @@ async fn two_tabs_browse_the_same_bucket_independently() {
     let remaining = app.remote_files_execute(&second, ROOT).await.unwrap();
     assert!(serde_json::from_str::<Value>(&remaining).unwrap()["entries"].is_array());
     app.remote_files_disconnect(&second).await.unwrap();
+
+    app.shutdown().await.unwrap();
 }

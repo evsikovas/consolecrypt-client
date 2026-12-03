@@ -74,4 +74,7 @@ async fn folders_sync_between_distinct_profiles_and_survive_legacy_settings_edit
         a.save_vault_settings(first).await.is_err(),
         "stale migration must not resurrect a reset"
     );
+
+    b.shutdown().await.unwrap();
+    a.shutdown().await.unwrap();
 }

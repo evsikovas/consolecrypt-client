@@ -124,6 +124,9 @@ async fn queue_logins_travel_with_the_vault_and_stay_bound_to_the_broker() {
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].name, "Moved");
     assert!(!remaining[0].has_secret);
+
+    b.shutdown().await.unwrap();
+    a.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -185,4 +188,6 @@ async fn migrated_login_is_remembered_after_authentication_and_used_on_reconnect
             .is_string()
     );
     app.queue_disconnect(&second).await.unwrap();
+
+    app.shutdown().await.unwrap();
 }

@@ -236,6 +236,9 @@ async fn check_storage_sync(target: Value, password: String, live: bool) {
     assert_eq!(moved.name, "Moved");
     assert!(!moved.has_secret);
     assert_eq!(final_rows.iter().filter(|c| c.storage.is_some()).count(), 3);
+
+    b.shutdown().await.unwrap();
+    a.shutdown().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

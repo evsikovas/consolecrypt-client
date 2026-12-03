@@ -97,6 +97,8 @@ async fn verify(target: Value, secret: String, live: bool) {
         .remote_files_connect(&request.to_string(), "".into())
         .await
         .is_err());
+
+    app.shutdown().await.unwrap();
 }
 
 #[tokio::test]
