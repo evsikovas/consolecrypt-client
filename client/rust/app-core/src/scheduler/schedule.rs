@@ -1,5 +1,5 @@
-use chrono::{Datelike, Days, LocalResult, TimeZone, Utc};
-use chrono_tz::Tz;
+use jiff::tz::{AmbiguousOffset, TimeZone};
+use jiff::Timestamp;
 
 enum Schedule {
     Reboot,
@@ -109,40 +109,45 @@ pub(super) fn preview(expression: &str, zone: &str, after: i64) -> serde_json::V
     else {
         return json!({"valid":true,"reboot":true});
     };
-    let Some((tz, now)) = zone
-        .parse::<Tz>()
-        .ok()
-        .zip(Utc.timestamp_opt(after, 0).single())
-    else {
+    let (Ok(tz), Ok(now)) = (TimeZone::get(zone), Timestamp::from_second(after)) else {
         return json!({"valid":true,"unknown_zone":true});
     };
-    let mut date = now.with_timezone(&tz).date_naive();
+    let mut date = tz.to_datetime(now).date();
     let mut times = Vec::new();
-    let has = |i: usize, n: u32| f[i] & (1u64 << n) != 0;
+    let has = |i: usize, n: i8| f[i] & (1u64 << n) != 0;
     for _ in 0..(366 * 16) {
         let dom = has(2, date.day());
-        let dow = has(4, date.weekday().num_days_from_sunday());
+        let dow = has(4, date.weekday().to_sunday_zero_offset());
         if has(3, date.month()) && if day_star { dom && dow } else { dom || dow } {
             let mut candidates = Vec::new();
             for hour in (0..24).filter(|h| has(1, *h)) {
                 for minute in (0..60).filter(|m| has(0, *m)) {
-                    let local = date.and_hms_opt(hour, minute, 0).unwrap();
-                    match tz.from_local_datetime(&local) {
-                        LocalResult::Single(t) => candidates.push(t),
-                        LocalResult::Ambiguous(a, b) => candidates.extend([a, b]),
-                        LocalResult::None => (),
+                    let local = tz.to_ambiguous_timestamp(date.at(hour, minute, 0, 0));
+                    match local.offset() {
+                        AmbiguousOffset::Unambiguous { .. } => {
+                            candidates.extend(local.unambiguous())
+                        }
+                        AmbiguousOffset::Fold { .. } => {
+                            candidates.extend(local.earlier());
+                            candidates.extend(local.later());
+                        }
+                        AmbiguousOffset::Gap { .. } => {}
                     }
                 }
             }
             candidates.sort_unstable();
-            for time in candidates.into_iter().filter(|t| t.timestamp() > after) {
-                times.push(time.format("%Y-%m-%d %H:%M %Z").to_string());
+            for time in candidates.into_iter().filter(|t| *t > now) {
+                times.push(
+                    time.to_zoned_datetime(tz.clone())
+                        .strftime("%Y-%m-%d %H:%M %Z")
+                        .to_string(),
+                );
                 if times.len() == 3 {
                     return json!({"valid":true,"times":times});
                 }
             }
         }
-        let Some(next) = date.checked_add_days(Days::new(1)) else {
+        let Ok(next) = date.tomorrow() else {
             break;
         };
         date = next;
@@ -175,11 +180,23 @@ mod tests {
     fn accounts_for_server_timezone_during_dst_transition() {
         let t = preview("30 2 * * *", "Europe/Berlin", 1743192000);
         let times = t["times"].as_array().unwrap();
-        assert!(
-            times
-                .iter()
-                .all(|t| !t.as_str().unwrap().starts_with("2025-03-30"))
-        );
+        assert!(times
+            .iter()
+            .all(|t| !t.as_str().unwrap().starts_with("2025-03-30")));
         assert!(times.iter().any(|t| t.as_str().unwrap().contains("CEST")));
+    }
+
+    #[test]
+    fn both_occurrences_of_repeated_hour_are_shown_in_order() {
+        let start = "2025-10-25T23:59:00Z".parse::<Timestamp>().unwrap();
+        let times = preview("30 2 * * *", "Europe/Berlin", start.as_second());
+        assert_eq!(
+            times["times"],
+            serde_json::json!([
+                "2025-10-26 02:30 CEST",
+                "2025-10-26 02:30 CET",
+                "2025-10-27 02:30 CET"
+            ])
+        );
     }
 }
