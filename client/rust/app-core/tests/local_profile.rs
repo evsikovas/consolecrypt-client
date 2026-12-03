@@ -19,6 +19,11 @@ type Snapshot = (
 );
 
 async fn snapshot(app: &AppCore) -> Snapshot {
+    let mut settings = app.get_vault_settings().await.unwrap();
+    let profile = app.active_profile().await.unwrap().unwrap();
+    // A restore creates a new local profile. Check the owner on each installation
+    // and compare the vault data, including its layout and revision, separately.
+    assert_eq!(settings.navigation_profile.take(), Some(profile.id));
     (
         app.list_hosts().await.unwrap(),
         app.list_groups().await.unwrap(),
@@ -26,7 +31,7 @@ async fn snapshot(app: &AppCore) -> Snapshot {
         app.list_tunnels().await.unwrap(),
         app.list_snippets().await.unwrap(),
         app.list_notes().await.unwrap(),
-        app.get_vault_settings().await.unwrap(),
+        settings,
     )
 }
 
@@ -298,6 +303,17 @@ async fn local_profile_lifecycle_backup_and_recovery() {
     assert_eq!(meta.local_state, LocalState::LocalOnly);
     assert_eq!(meta.revision, 2);
 
+    let mut settings = app.get_vault_settings().await.unwrap();
+    let layout = serde_json::json!({
+        "version": 2, "visibility": {"docker": true},
+        "groups": [{"id": "ops", "name": "Operations", "icon": "folder"}],
+        "membership": {"docker": "ops"}
+    });
+    settings.navigation_layout = Some(layout.clone());
+    settings.edit_navigation = true;
+    let saved = app.save_vault_settings(settings).await.unwrap();
+    assert_eq!(saved.navigation_layout, Some(layout));
+    assert!(saved.navigation_revision.is_some());
     let snap = snapshot(&app).await;
     let objects = app.object_count().await.unwrap();
 
