@@ -8,11 +8,11 @@ ConsoleCrypt — клиент с открытым исходным кодом д
 
 ![SSH-сеанс и панель мониторинга процессора, памяти и сети. На снимке демонстрационный хост.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-ru.png)
 
-## Что изменилось в 1.3.1
+## Что изменилось в 1.3.5
 
-В ConsoleCrypt появился Редактор. Откройте папку на компьютере или SSH-сервере, измените файл и проверьте результат в терминале под ним. В этот выпуск также вошли импорт подключений из MobaXterm, поддержка MSSQL и небольшие улучшения для повседневной работы с серверами.
+В ConsoleCrypt 1.3.5 появились «Очереди» и «Хранилища». Посмотрите, почему потребитель Kafka отстаёт, откройте сообщение RabbitMQ или скачайте файл из S3. При переключении открытые подключения остаются на своих вкладках.
 
-[Примечания к выпуску 1.3.1](docs/public/RELEASE_1_3_1.md#русский) · [Все выпуски](https://github.com/evsikovas/consolecrypt-client/releases)
+[Примечания к выпуску 1.3.5](docs/public/RELEASE_1_3_5.md#русский) · [Все выпуски](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## Установка
 
@@ -24,7 +24,7 @@ ConsoleCrypt — клиент с открытым исходным кодом д
 | Android 11+ · ARM64 | Установите APK напрямую или скачайте приложение из [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt). В выпуске также есть отдельные APK и AAB для магазина. |
 | iOS Simulator | Распакуйте универсальный ZIP для Simulator на Mac с Xcode. Пакет предназначен только для симулятора. |
 
-Для проверки загрузки сравните SHA-256 файла со значением напротив его имени. [Контрольные суммы для 1.3.1](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.1/SHA256SUMS-1.3.1.txt).
+Для проверки загрузки сравните SHA-256 файла со значением напротив его имени. [Контрольные суммы для 1.3.5](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.5/SHA256SUMS-1.3.5.txt).
 
 ## Первое подключение
 

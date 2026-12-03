@@ -8,11 +8,11 @@ ConsoleCrypt is an open-source client for administering servers. Open an SSH ter
 
 ![An SSH session with CPU, memory and network monitoring alongside the terminal. The host uses demo data.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-en.png)
 
-## What changed in 1.3.1
+## What changed in 1.3.5
 
-ConsoleCrypt now has a built-in Editor. Open a folder on your computer or an SSH server, edit a file and check your changes in the terminal below it. This release also brings MobaXterm connection import, MSSQL support and smaller improvements throughout the server workspace.
+ConsoleCrypt 1.3.5 adds Queues and Storage. Check why a Kafka consumer is falling behind, inspect a RabbitMQ message, or fetch a file from S3. Keep your connections open in tabs as you switch between them.
 
-[1.3.1 release notes](docs/public/RELEASE_1_3_1.md#english) · [All releases](https://github.com/evsikovas/consolecrypt-client/releases)
+[1.3.5 release notes](docs/public/RELEASE_1_3_5.md#english) · [All releases](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## Installation
 
@@ -24,7 +24,7 @@ ConsoleCrypt now has a built-in Editor. Open a folder on your computer or an SSH
 | Android 11+ · ARM64 | Install the direct APK or use [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt). The release also includes a separate APK and AAB for the store. |
 | iOS Simulator | Open the universal Simulator ZIP on a Mac with Xcode. This package runs only in Simulator. |
 
-To verify a download, compare its SHA-256 checksum with the entry for that filename. [SHA-256 checksums for 1.3.1](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.1/SHA256SUMS-1.3.1.txt).
+To verify a download, compare its SHA-256 checksum with the entry for that filename. [SHA-256 checksums for 1.3.5](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.5/SHA256SUMS-1.3.5.txt).
 
 ## First connection
 

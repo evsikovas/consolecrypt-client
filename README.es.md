@@ -8,11 +8,11 @@ ConsoleCrypt es un cliente de código abierto para administrar servidores. Desde
 
 ![Sesión SSH con un panel que muestra el uso de CPU y memoria y el tráfico de red. El servidor contiene datos de ejemplo.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-es.png)
 
-## Novedades de la versión 1.3.1
+## Novedades de la versión 1.3.5
 
-ConsoleCrypt incorpora un editor integrado. Abre una carpeta de tu equipo o de un servidor SSH, edita un archivo y comprueba los cambios en la terminal inferior. La versión también permite importar conexiones de MobaXterm, añade compatibilidad con MSSQL e incluye mejoras en las herramientas de administración.
+Consulta los mensajes pendientes en una cola y abre una conexión de almacenamiento para descargar un archivo. ConsoleCrypt 1.3.5 incorpora dos secciones para estas tareas: Colas y Almacenamiento.
 
-[Notas de la versión 1.3.1](docs/public/RELEASE_1_3_1.md#español) · [Historial de versiones](https://github.com/evsikovas/consolecrypt-client/releases)
+[Notas de la versión 1.3.5](docs/public/RELEASE_1_3_5.md#español) · [Historial de versiones](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## Instalación
 
@@ -24,7 +24,7 @@ ConsoleCrypt incorpora un editor integrado. Abre una carpeta de tu equipo o de u
 | Android 11 o posterior · ARM64 | Instala el APK directamente o descarga la aplicación desde [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt). La versión también incluye un APK y un AAB específicos para la tienda. |
 | iOS Simulator | Extrae el ZIP universal en un Mac con Xcode. Este paquete se ejecuta solo en el simulador. |
 
-Para verificar la descarga, compara la suma SHA-256 del archivo con la que aparece junto a su nombre. [Sumas SHA-256 de la versión 1.3.1](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.1/SHA256SUMS-1.3.1.txt).
+Para verificar la descarga, compara la suma SHA-256 del archivo con la que aparece junto a su nombre. [Sumas SHA-256 de la versión 1.3.5](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.5/SHA256SUMS-1.3.5.txt).
 
 ## Primera conexión
 

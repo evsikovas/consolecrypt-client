@@ -8,11 +8,11 @@ ConsoleCrypt 是一款开源的服务器管理客户端。你可以在同一个�
 
 ![SSH 终端旁的监控面板显示 CPU、内存和网络数据。图中使用的是演示主机。](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-zh.png)
 
-## 1.3.1 版有哪些变化
+## 1.3.5 版有哪些变化
 
-ConsoleCrypt 现已内置编辑器。可以打开本机或 SSH 服务器上的文件夹，编辑文件，并在下方的终端中检查结果。此版本还支持导入 MobaXterm 连接和访问 MSSQL，并改进了多项日常服务器管理操作。
+查看队列中等待处理的消息，再打开存储连接下载所需文件。ConsoleCrypt 1.3.5 新增了队列和存储两个工作区。
 
-[1.3.1 发行说明](docs/public/RELEASE_1_3_1.md#简体中文) · [历史版本](https://github.com/evsikovas/consolecrypt-client/releases)
+[1.3.5 发行说明](docs/public/RELEASE_1_3_5.md#简体中文) · [历史版本](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## 安装
 
@@ -24,7 +24,7 @@ ConsoleCrypt 现已内置编辑器。可以打开本机或 SSH 服务器上的�
 | Android 11 及以上 · ARM64 | 可以直接安装 APK，也可以从 [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt) 下载。发行文件中还包含商店专用的 APK 和 AAB。 |
 | iOS Simulator | 在安装了 Xcode 的 Mac 上解压通用 ZIP。此包仅供模拟器使用。 |
 
-下载后，计算文件的 SHA-256 校验值，并与清单中同名文件的值进行比对。 [1.3.1 版 SHA-256 校验清单](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.1/SHA256SUMS-1.3.1.txt)。
+下载后，计算文件的 SHA-256 校验值，并与清单中同名文件的值进行比对。 [1.3.5 版 SHA-256 校验清单](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.5/SHA256SUMS-1.3.5.txt)。
 
 ## 首次连接
 
