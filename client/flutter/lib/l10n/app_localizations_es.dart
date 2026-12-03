@@ -20914,6 +20914,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get queuesJobs => 'Trabajos';
 
   @override
+  String get queuesTls => 'TLS';
+
+  @override
+  String get queuesSasl => 'SASL';
+
+  @override
+  String get queuesIsr => 'ISR';
+
+  @override
   String get queuesPartition => 'Partición';
 
   @override

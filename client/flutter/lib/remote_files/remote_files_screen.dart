@@ -18,7 +18,6 @@ import 'package:consolecrypt/src/rust/api/error.dart';
 import 'package:consolecrypt/src/rust/api/remote_files.dart' as native;
 import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart' show mapEquals;
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;

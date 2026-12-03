@@ -19921,6 +19921,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get queuesJobs => '任务';
 
   @override
+  String get queuesTls => 'TLS';
+
+  @override
+  String get queuesSasl => 'SASL';
+
+  @override
+  String get queuesIsr => 'ISR';
+
+  @override
   String get queuesPartition => '分区';
 
   @override

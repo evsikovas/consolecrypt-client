@@ -36661,6 +36661,24 @@ abstract class AppLocalizations {
   /// **'Jobs'**
   String get queuesJobs;
 
+  /// Queue connection switch for Transport Layer Security
+  ///
+  /// In en, this message translates to:
+  /// **'TLS'**
+  String get queuesTls;
+
+  /// Queue connection authentication mechanism selector
+  ///
+  /// In en, this message translates to:
+  /// **'SASL'**
+  String get queuesSasl;
+
+  /// Kafka partition in-sync replica set label
+  ///
+  /// In en, this message translates to:
+  /// **'ISR'**
+  String get queuesIsr;
+
   /// Queue manager: Partition
   ///
   /// In en, this message translates to:

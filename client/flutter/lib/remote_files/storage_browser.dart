@@ -62,7 +62,7 @@ class _BrowserState extends ConsumerState<_Browser> {
   }
 
   void _notice(String text) {
-    if (_foreground) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    if (_foreground) showSnack(context, text, error: true);
   }
 
   Future<void> _run(Future<void> Function() task) async {
@@ -213,7 +213,7 @@ class _BrowserState extends ConsumerState<_Browser> {
       case _Action.open:
         await _read(key);
       case _Action.copy:
-        await Clipboard.setData(ClipboardData(text: '/$key'));
+        await copyPrivateWithNotice(context, ref, '/$key');
       case _Action.download:
         await _download(key, name);
       case _Action.preview:

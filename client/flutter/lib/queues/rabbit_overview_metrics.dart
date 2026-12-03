@@ -165,6 +165,11 @@ class _RabbitChart extends StatelessWidget {
       );
     }
 
+    String seriesLabel(_RabbitSeries entry) {
+      final value = entry.current == null ? '—' : number.format(entry.current);
+      return '${entry.label}  $value';
+    }
+
     return ContentSurface(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -186,12 +191,7 @@ class _RabbitChart extends StatelessWidget {
                       decoration: BoxDecoration(color: s.color, shape: BoxShape.circle),
                     ),
                     const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        '${s.label}  ${s.current == null ? '—' : number.format(s.current)}',
-                        style: t.typography.caption,
-                      ),
-                    ),
+                    Flexible(child: Text(seriesLabel(s), style: t.typography.caption)),
                   ],
                 ),
             ],

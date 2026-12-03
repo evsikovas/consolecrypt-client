@@ -217,7 +217,7 @@ class _QueueDetailState extends State<_QueueDetail> {
                   if (view == 'groups') {
                     return ListTile(
                       title: Text(row['name'] as String),
-                      subtitle: Text('${row['state'] ?? '—'}'),
+                      subtitle: Text(row['state']?.toString() ?? '—'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () {
                         group = row['name'] as String;
@@ -227,8 +227,8 @@ class _QueueDetailState extends State<_QueueDetail> {
                   }
                   if (view == 'detail' && widget.kind == 'bullmq') {
                     return ListTile(
-                      title: Text('${row['state']}'),
-                      trailing: Text('${row['count']}'),
+                      title: Text(row['state'].toString()),
+                      trailing: Text(row['count'].toString()),
                       onTap: () {
                         jobState = row['state'] as String;
                         _show('jobs');
@@ -236,16 +236,22 @@ class _QueueDetailState extends State<_QueueDetail> {
                     );
                   }
                   if (view == 'detail' && kafka) {
+                    final partitionId = row['partition'] as int;
+                    final firstOffset = row['first'] ?? '—';
+                    final endOffset = row['end'] ?? '—';
+                    final leader = row['leader'] ?? '—';
+                    final replicas = row['isr'];
                     void openPartition() {
-                      partition = row['partition'] as int;
+                      partition = partitionId;
                       _show('messages');
                     }
 
                     return ListTile(
                       onTap: openPartition,
-                      title: Text('${l.queuesPartition} ${row['partition']}'),
+                      title: Text('${l.queuesPartition} $partitionId'),
                       subtitle: Text(
-                        "${l.queuesFirst}  ${row['first'] ?? '—'}   ·   ${l.queuesEnd}  ${row['end'] ?? '—'}\n${l.queuesLeader}  ${row['leader'] ?? '—'}   ·   ISR  ${row['isr']}",
+                        '${l.queuesFirst}  $firstOffset   ·   ${l.queuesEnd}  $endOffset\n'
+                        '${l.queuesLeader}  $leader   ·   ${l.queuesIsr}  $replicas',
                       ),
                       trailing: IconButton(
                         tooltip: l.queuesMessages,

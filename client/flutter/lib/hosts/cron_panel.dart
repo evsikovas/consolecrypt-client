@@ -518,13 +518,13 @@ class _CronState extends ConsumerState<CronPanel> {
                       itemCount: list.length + 1,
                       itemBuilder: (context, index) {
                         if (index == 0) {
+                          final denied = snapshot?['denied'] as List? ?? const [];
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (notice != null) SelectableText(notice!),
                               if (snapshot?['unparsed'] != null && snapshot!['unparsed'] != 0) Text(l.cronUnparsed),
-                              if ((snapshot?['denied'] as List? ?? []).isNotEmpty)
-                                Text('${l.cronDenied}\n${(snapshot!['denied'] as List).join('\n')}'),
+                              if (denied.isNotEmpty) Text([l.cronDenied, ...denied].join('\n')),
                               if (snapshot != null && list.isEmpty) Text(l.cronEmpty),
                             ],
                           );

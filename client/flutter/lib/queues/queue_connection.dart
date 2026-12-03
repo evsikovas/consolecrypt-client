@@ -133,7 +133,7 @@ class _ConnectionFormState extends State<_ConnectionForm> {
             if (kind == 'rabbitmq') Text(l.queuesMgmt),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('TLS'),
+              title: Text(l.queuesTls),
               value: tls,
               onChanged: (v) => setState(() {
                 if (port.text == _port(kind, tls).toString()) port.text = _port(kind, v).toString();
@@ -144,7 +144,7 @@ class _ConnectionFormState extends State<_ConnectionForm> {
               DropdownButtonFormField<String>(
                 key: ValueKey(('sasl', sasl)),
                 initialValue: sasl,
-                decoration: const InputDecoration(labelText: 'SASL'),
+                decoration: InputDecoration(labelText: l.queuesSasl),
                 items: {
                   'none': l.queuesNoAuth,
                   'plain': 'PLAIN',

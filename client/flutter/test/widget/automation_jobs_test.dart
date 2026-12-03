@@ -974,6 +974,14 @@ Future<ProviderContainer> _open(
   return container;
 }
 
+Future<void> _revealRunField(WidgetTester tester, Finder field) async {
+  final scroll = find
+      .descendant(of: find.byKey(const ValueKey('automation-run-scroll')), matching: find.byType(Scrollable))
+      .first;
+  await tester.scrollUntilVisible(field, 160, scrollable: scroll);
+  await settle(tester);
+}
+
 class _TaskResultEvents extends _Events {
   @override
   Future<AutomationJson> jobs() async {
@@ -1172,6 +1180,7 @@ void main() {
     final service = _MobileRunnerApi(hasRemoteRunner: false);
     await _open(tester, service, size: const Size(360, 740), selectRunner: false, selectTarget: false);
     expect(isEnabled(tester, 'automation-validate-run'), isFalse);
+    await _revealRunField(tester, find.byKey(const ValueKey('automation-add-mobile-runner')));
     await tapKey(tester, 'automation-add-mobile-runner');
     expect(find.byType(AutomationRunnersDialog), findsOneWidget);
     expect(find.text('Workstation Runner'), findsNothing);
@@ -2171,6 +2180,7 @@ void main() {
     await tapKey(tester, 'automation-retry-job-fixture');
     tester.widget<GlassSelect<String?>>(find.byType(GlassSelect<String?>).first).onChanged!('runner');
     await tester.pump();
+    await _revealRunField(tester, find.byKey(ValueKey('automation-target-${service.host.id}')));
     await tapKey(tester, 'automation-target-${service.host.id}');
     await tapKey(tester, 'automation-validate-run');
     await tapKey(tester, 'automation-workspace-projects');
@@ -2311,8 +2321,7 @@ void main() {
     tester.widget<GlassSelect<String?>>(selects.first).onChanged!('runner');
     await tester.pump();
     final target = find.byKey(ValueKey('automation-target-${service.host.id}'));
-    await Scrollable.ensureVisible(tester.element(target), alignment: .5);
-    await settle(tester);
+    await _revealRunField(tester, target);
     expect(target.hitTestable(), findsOneWidget);
     await tester.tap(target);
     await tester.pump();

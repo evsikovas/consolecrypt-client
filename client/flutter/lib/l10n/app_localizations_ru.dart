@@ -21089,6 +21089,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get queuesJobs => 'Задания';
 
   @override
+  String get queuesTls => 'TLS';
+
+  @override
+  String get queuesSasl => 'SASL';
+
+  @override
+  String get queuesIsr => 'ISR';
+
+  @override
   String get queuesPartition => 'Партиция';
 
   @override

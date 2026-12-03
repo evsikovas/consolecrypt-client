@@ -52,13 +52,13 @@ class _RabbitTopologyState extends ConsumerState<_RabbitTopology> {
         if (row == null) return;
         final name = row['name'] ?? '${row['source']} → ${row['destination']}';
         final label = op == 'purge_queue' ? l.rabbitTopoPurge : l.commonDelete;
+        final vhost = row['vhost'];
+        final warning = op == 'purge_queue' ? l.rabbitTopoPurgeWarning : l.rabbitTopoDeleteWarning;
         final yes = await showAppDialog<bool>(
           context,
           builder: (ctx) => GlassDialog(
             title: label,
-            content: Text(
-              '${row['vhost']}  ·  $name\n${op == 'purge_queue' ? l.rabbitTopoPurgeWarning : l.rabbitTopoDeleteWarning}',
-            ),
+            content: Text('$vhost  ·  $name\n$warning'),
             secondaryActions: [GlassButton(label: l.commonCancel, onPressed: () => closeDialog(ctx, false))],
             primaryAction: GlassButton.destructive(label: label, onPressed: () => closeDialog(ctx, true)),
           ),
