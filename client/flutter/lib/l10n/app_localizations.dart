@@ -27640,6 +27640,12 @@ abstract class AppLocalizations {
   /// **'Automation'**
   String get automationTitle;
 
+  /// Subtitle under the Automation section heading
+  ///
+  /// In en, this message translates to:
+  /// **'Create and run Ansible playbooks.'**
+  String get automationSubtitle;
+
   /// Automation project workspace
   ///
   /// In en, this message translates to:

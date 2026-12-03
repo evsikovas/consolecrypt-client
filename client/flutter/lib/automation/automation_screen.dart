@@ -71,6 +71,7 @@ class AutomationScreen extends ConsumerWidget {
     if (service == null) {
       return PageScaffold(
         title: context.l10n.automationTitle,
+        subtitle: context.l10n.automationSubtitle,
         body: Center(child: Text(context.l10n.automationUnavailable)),
       );
     }
@@ -2197,6 +2198,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
     final library = _buildProjects(context);
     return PageScaffold(
       title: l.automationTitle,
+      subtitle: l.automationSubtitle,
       actions: visiblePage == 0 ? library.actions : const [],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

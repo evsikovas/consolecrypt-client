@@ -4592,6 +4592,7 @@
   "navigationRestore": "恢复默认侧边栏",
   "navigationFutureVersion": "这些侧边栏设置是由更新版本ConsoleCrypt 创建的。更新应用程序以编辑它们。",
   "automationTitle": "自动化",
+  "automationSubtitle": "创建并运行 Ansible playbook。",
   "automationUnavailable": "此建筑中没有自动化功能。",
   "automationNewProject": "新建项目",
   "automationOpenFolder": "打开文件夹",

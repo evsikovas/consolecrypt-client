@@ -15070,6 +15070,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationTitle => '自动化';
 
   @override
+  String get automationSubtitle => '创建并运行 Ansible playbook。';
+
+  @override
   String get automationUnavailable => '此建筑中没有自动化功能。';
 
   @override

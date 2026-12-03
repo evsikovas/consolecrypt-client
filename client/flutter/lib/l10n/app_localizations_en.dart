@@ -15640,6 +15640,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get automationTitle => 'Automation';
 
   @override
+  String get automationSubtitle => 'Create and run Ansible playbooks.';
+
+  @override
   String get automationUnavailable => 'Automation is unavailable in this build.';
 
   @override

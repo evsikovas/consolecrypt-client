@@ -20397,6 +20397,10 @@
   "@automationTitle": {
     "description": "Automation project workspace"
   },
+  "automationSubtitle": "Create and run Ansible playbooks.",
+  "@automationSubtitle": {
+    "description": "Subtitle under the Automation section heading"
+  },
   "automationUnavailable": "Automation is unavailable in this build.",
   "@automationUnavailable": {
     "description": "Automation project workspace"

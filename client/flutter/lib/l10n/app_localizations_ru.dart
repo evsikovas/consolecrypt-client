@@ -15971,6 +15971,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get automationTitle => 'Автоматизация';
 
   @override
+  String get automationSubtitle => 'Создавайте и запускайте плейбуки Ansible.';
+
+  @override
   String get automationUnavailable => 'Автоматизация недоступна в этой сборке.';
 
   @override

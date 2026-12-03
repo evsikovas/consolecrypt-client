@@ -4592,6 +4592,7 @@
   "navigationRestore": "Restaurar la barra lateral predeterminada",
   "navigationFutureVersion": "Estos ajustes de barra lateral fueron creados por una versión más nueva ConsoleCrypt. Actualizar la aplicación para editarlos.",
   "automationTitle": "Automatización",
+  "automationSubtitle": "Crea y ejecuta playbooks de Ansible.",
   "automationUnavailable": "La automatización no está disponible en esta construcción.",
   "automationNewProject": "Nuevo proyecto",
   "automationOpenFolder": "Carpeta abierta",
