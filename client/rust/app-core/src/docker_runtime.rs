@@ -1073,7 +1073,7 @@ impl AppCore {
                         Some(ShellInput::Data(bytes)) => {
                             if writer.write_all(&bytes).await.is_err() { break; }
                         }
-                        Some(ShellInput::Resize { cols, rows }) => {
+                        Some(ShellInput::Resize { cols, rows, .. }) => {
                             let _ = client.resize_exec(&exec_id, cols.clamp(1, 65535) as u16, rows.clamp(1, 65535) as u16).await;
                         }
                         Some(ShellInput::Eof) => { let _ = writer.shutdown().await; }

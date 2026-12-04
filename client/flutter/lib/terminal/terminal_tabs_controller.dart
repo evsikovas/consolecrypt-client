@@ -10,10 +10,11 @@ import 'package:consolecrypt/core/services/host_metrics_service.dart';
 import 'package:consolecrypt/core/services/tmux_service.dart';
 import 'package:consolecrypt/teams/team_providers.dart';
 import 'package:consolecrypt/terminal/terminal_encoding.dart';
+import 'package:consolecrypt/terminal/terminal_images.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
 import 'package:consolecrypt/terminal/terminal_output.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart' show Axis;
+import 'package:flutter/painting.dart' show Axis, Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:xterm/xterm.dart';
 
@@ -31,6 +32,7 @@ final class TerminalTab {
   Host? get host => target.sshHost;
   bool get isLocal => target is LocalTerminalTarget;
   Terminal terminal;
+  TerminalImages? _images;
   final TerminalController controller;
   int renderGeneration = 0;
   TerminalEncoding encoding = TerminalEncoding.utf8;
@@ -348,6 +350,9 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
     final terminal = Terminal(maxLines: scrollback, platform: _platform);
     final tab = TerminalTab(sessionId: handle.id, target: target, terminal: terminal, controller: TerminalController())
       .._manager = this;
+    if (tab.isLocal && (AppPlatform.isMacOS || AppPlatform.isLinux)) {
+      tab._images = TerminalImages(terminal);
+    }
     _bindTerminal(tab, service);
     // Reset markers share the byte queue: old buffered data drains first,
     // then the parser and view reset before the new snapshot is replayed.
@@ -355,6 +360,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
       .._output = yieldingTerminalFrames(
         handle.framedOutput ?? handle.output.map(TerminalOutputFrame.new),
         encoding: () => tab.encoding,
+        inlineImages: tab._images != null,
       ).listen((frame) => tab._manager._render(tab, frame))
       .._events = handle.events.listen((event) => tab._manager._onEvent(tab, event));
     _open.add(tab);
@@ -371,11 +377,26 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
       tab.controller.clearSelection();
       tab.terminal = Terminal(maxLines: previous.maxLines, platform: _platform)
         ..resize(previous.viewWidth, previous.viewHeight);
+      final images = tab._images;
+      if (images != null) {
+        tab._images = TerminalImages(tab.terminal)..cell = images.cell;
+        images.dispose();
+      }
       tab.renderGeneration++;
       _bindTerminal(tab, _service);
       _touch();
+    } else if (frame.graphic) {
+      final decode = tab._images?.accept(frame.text, replay: frame.replay);
+      if (decode != null) tab._output?.pause(decode);
     } else {
-      tab.terminal.write(frame.text);
+      final terminal = tab.terminal;
+      final output = terminal.onOutput;
+      if (frame.replay && tab._images != null) terminal.onOutput = null;
+      try {
+        terminal.write(frame.text);
+      } finally {
+        terminal.onOutput = output;
+      }
       final visible = visibleTerminalText(frame.text);
       _noteActivity(tab, bell: visible.contains('\x07'), text: visible.trim().isNotEmpty);
     }
@@ -488,10 +509,25 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   void _bindTerminal(TerminalTab tab, TerminalService service) {
     final terminal = tab.terminal;
     terminal.onOutput = (data) => _write(tab, data);
-    terminal.onResize = (w, h, _, _) {
+    tab.controller.paintImages = tab._images?.paint;
+    terminal.onResize = (w, h, cw, ch) {
       // The shell redraws its prompt after a resize; that is not activity.
       tab._resizedAt = DateTime.now();
-      unawaited(service.resize(tab.sessionId, TerminalSize(w, h)));
+      final images = tab._images;
+      if (images != null && cw > 0 && ch > 0) {
+        images.cell = Size(cw.toDouble(), ch.toDouble());
+      }
+      unawaited(
+        service.resize(
+          tab.sessionId,
+          TerminalSize(
+            w,
+            h,
+            pixelWidth: images == null ? 0 : w * images.cell.width.round(),
+            pixelHeight: images == null ? 0 : h * images.cell.height.round(),
+          ),
+        ),
+      );
     };
     terminal.onTitleChange = (title) {
       tab.title = title;
@@ -747,6 +783,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
     for (final child in _open.where((child) => child.tmuxParent == tab).toList()) {
       await close(child);
     }
+    tab._images?.dispose();
     tab._metrics.dispose();
     await _service.close(tab.sessionId);
   }
@@ -807,6 +844,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   void _closeSessions() {
     _generation++;
     for (final tab in List.of(_open)) {
+      tab._images?.dispose();
       tab._metrics.dispose();
       _invalidateInput(tab);
       unawaited(tab._output?.cancel());

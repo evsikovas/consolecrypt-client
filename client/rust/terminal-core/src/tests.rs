@@ -6,7 +6,7 @@ use std::time::Duration;
 
 /// Fake remote shell: echoes input, answers `exit` with status 0, records resizes.
 struct EchoOpener {
-    resizes: Arc<StdMutex<Vec<(u32, u32)>>>,
+    resizes: Resizes,
     fail: bool,
 }
 
@@ -49,7 +49,7 @@ impl ShellOpener for EchoOpener {
                             return;
                         }
                     }
-                    ShellInput::Resize { cols, rows } => resizes.lock().unwrap().push((cols, rows)),
+                    ShellInput::Resize { cols, rows, pixels } => resizes.lock().unwrap().push((cols, rows, pixels)),
                     ShellInput::Close => {
                         let _ = remote.events.send(ShellEvent::Closed).await;
                         return;
@@ -84,7 +84,7 @@ fn plan() -> ConnectionPlan {
     }
 }
 
-type Resizes = Arc<StdMutex<Vec<(u32, u32)>>>;
+type Resizes = Arc<StdMutex<Vec<(u32, u32, (u32, u32))>>>;
 
 fn manager(fail: bool) -> (TerminalManager, Resizes) {
     let resizes = Arc::new(StdMutex::new(Vec::new()));
@@ -292,7 +292,7 @@ async fn open_write_resize_attach_and_exit() {
             reason: None
         }
     );
-    assert_eq!(*resizes.lock().unwrap(), vec![(100, 30), (120, 40)]);
+    assert_eq!(*resizes.lock().unwrap(), vec![(100, 30, (0, 0)), (120, 40, (0, 0))]);
     assert!(matches!(
         m.write(id, b"x").await,
         Err(TerminalError::NotConnected(_))
@@ -403,7 +403,7 @@ impl ShellOpener for DelayedOpener {
         tokio::spawn(async move {
             while let Some(input) = remote.inputs.recv().await {
                 match input {
-                    ShellInput::Resize { cols, rows } => resizes.lock().unwrap().push((cols, rows)),
+                    ShellInput::Resize { cols, rows, pixels } => resizes.lock().unwrap().push((cols, rows, pixels)),
                     ShellInput::Close => {
                         closed.store(true, Ordering::Release);
                         break;
@@ -459,12 +459,13 @@ async fn pending_resize_is_installed_and_shutdown_fences_late_opens() {
     let (manager, release, _, resizes) = delayed_manager();
     let id = manager.spawn_open(plan(), TerminalSize::default());
     manager
-        .resize(
+        .resize_pixels(
             id,
             TerminalSize {
                 cols: 137,
                 rows: 49,
             },
+            (1096, 784),
         )
         .await
         .unwrap();
@@ -476,7 +477,7 @@ async fn pending_resize_is_installed_and_shutdown_fences_late_opens() {
     })
     .await
     .unwrap();
-    assert_eq!(*resizes.lock().unwrap(), vec![(137, 49)]);
+    assert_eq!(*resizes.lock().unwrap(), vec![(137, 49, (1096, 784))]);
     manager.shutdown().await;
     let late = manager.spawn_open(plan(), TerminalSize::default());
     assert!(manager.status(late).unwrap().is_terminal());
@@ -508,6 +509,7 @@ async fn shutdown_between_preparation_and_registration_cannot_publish_connected(
             lifetime: None,
             closing: false,
             size: TerminalSize::default(),
+            pixels: (0, 0),
             scrollback: Scrollback::new(1024),
             tracker: CommandTracker::new(),
             tracking_suppressed: false,

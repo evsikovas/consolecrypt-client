@@ -135,6 +135,10 @@ class BufferLine with IndexedItem {
   /// Erase cells whose index satisfies [start] <= index < [end]. Erased cells
   /// are filled with [style].
   void eraseRange(int start, int end, CursorStyle style) {
+    for (var i = _anchors.length - 1; i >= 0; i--) {
+      final anchor = _anchors[i];
+      if (anchor.invalidateOnErase && anchor.x >= start && anchor.x < end) anchor.dispose();
+    }
     // reset cell one to the left if start is second cell of a wide char
     if (start > 0 && getWidth(start - 1) == 2) {
       eraseCell(start - 1, style);
@@ -343,15 +347,15 @@ class BufferLine with IndexedItem {
     return builder.toString();
   }
 
-  CellAnchor createAnchor(int offset) {
-    final anchor = CellAnchor(offset, owner: this);
+  CellAnchor createAnchor(int offset, {bool invalidateOnErase = false}) {
+    final anchor = CellAnchor(offset, owner: this, invalidateOnErase: invalidateOnErase);
     _anchors.add(anchor);
     return anchor;
   }
 
   void dispose() {
-    for (final anchor in _anchors) {
-      anchor.dispose();
+    while (_anchors.isNotEmpty) {
+      _anchors.last.dispose();
     }
   }
 
@@ -365,7 +369,7 @@ class BufferLine with IndexedItem {
 /// of the cell. Anchors are guaranteed to be stable, retaining their relative
 /// position to each other after mutations to the buffer.
 class CellAnchor {
-  CellAnchor(int offset, {BufferLine? owner})
+  CellAnchor(int offset, {BufferLine? owner, this.invalidateOnErase = false})
       : _offset = offset,
         _owner = owner;
 
@@ -385,6 +389,7 @@ class CellAnchor {
     return CellOffset(_offset, _owner!.index);
   }
 
+  final bool invalidateOnErase;
   BufferLine? _owner;
 
   BufferLine? get line => _owner;

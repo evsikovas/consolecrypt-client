@@ -163,7 +163,11 @@ final class RustTerminalService
   }
 
   @override
-  Future<TerminalSessionHandle> openLocal({required String profileId, required TerminalSize size, String? directory}) async {
+  Future<TerminalSessionHandle> openLocal({
+    required String profileId,
+    required TerminalSize size,
+    String? directory,
+  }) async {
     final profile =
         _localProfiles[profileId] ?? (await listLocalProfiles()).profiles.where((p) => p.id == profileId).firstOrNull;
     if (profile == null) {
@@ -542,7 +546,15 @@ final class RustTerminalService
     final rustId = s.rustId;
     if (rustId == null || !s.connected) return;
     try {
-      await guard(() => rs_ssh.terminalResize(terminalId: rustId, cols: size.columns, rows: size.rows));
+      await guard(
+        () => rs_ssh.terminalResize(
+          terminalId: rustId,
+          cols: size.columns,
+          rows: size.rows,
+          pixelWidth: size.pixelWidth,
+          pixelHeight: size.pixelHeight,
+        ),
+      );
     } on AppException {
       // Session ending; ignore.
     }

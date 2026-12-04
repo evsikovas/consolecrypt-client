@@ -26,6 +26,8 @@ enum AnsiState {
     Ss3,
     Osc,
     OscEsc,
+    Apc,
+    ApcEsc,
 }
 
 /// ANSI escape stripper (stateful across chunks).
@@ -63,6 +65,7 @@ impl AnsiStripper {
                 AnsiState::Esc => match b {
                     b'[' => AnsiState::Csi,
                     b']' => AnsiState::Osc,
+                    b'_' => AnsiState::Apc,
                     b'O' => AnsiState::Ss3,
                     _ => AnsiState::None,
                 },
@@ -74,6 +77,10 @@ impl AnsiStripper {
                     }
                 }
                 AnsiState::Ss3 => AnsiState::None,
+                AnsiState::Apc if b == 0x1b => AnsiState::ApcEsc,
+                AnsiState::Apc => AnsiState::Apc,
+                AnsiState::ApcEsc if b == b'\\' => AnsiState::None,
+                AnsiState::ApcEsc => AnsiState::Apc,
                 AnsiState::Osc => match b {
                     0x07 => AnsiState::None,
                     0x1b => AnsiState::OscEsc,
@@ -410,6 +417,9 @@ mod tests {
         let mut out = s.strip(b"a\x1b[3");
         out.extend(s.strip(b"1mb"));
         assert_eq!(out, b"ab");
+        assert_eq!(s.strip(b"before\x1b_Gf=100;DATA"), b"before");
+        assert_eq!(s.strip(b"\x07MORE\x1b"), b"");
+        assert_eq!(s.strip(b"\\after"), b"after");
     }
 
     #[test]

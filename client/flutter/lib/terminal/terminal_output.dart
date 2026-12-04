@@ -12,7 +12,7 @@ import 'package:consolecrypt/terminal/terminal_encoding.dart';
 /// promise a CPU time limit for xterm handling an unusually costly command.
 ///
 /// Holds one decoded input event plus at most 2MiB UTF-16 units of an incomplete
-/// escape token. An over-limit control token is discarded through its normal
+/// escape token (16MiB for legacy inline images in local graphics mode). An over-limit control token is discarded through its normal
 /// terminator, preserving the ordinary text after it. Its partial prefix never
 /// reaches xterm, including at EOF. Upstream transport/FRB buffers are separate.
 /// Cancelling releases the strings/timer and cancels the source explicitly.
@@ -24,24 +24,28 @@ Stream<String> yieldingTerminalOutput(Stream<List<int>> source, {int maxCodeUnit
 }
 
 final class TerminalRenderFrame {
-  const TerminalRenderFrame(this.text, {this.reset = false});
+  const TerminalRenderFrame(this.text, {this.reset = false, this.graphic = false, this.replay = false});
   final String text;
   final bool reset;
+  final bool graphic;
+  final bool replay;
 }
 
 Stream<TerminalRenderFrame> yieldingTerminalFrames(
   Stream<TerminalOutputFrame> source, {
   int maxCodeUnitsPerTurn = 4096,
   TerminalEncoding Function()? encoding,
+  bool inlineImages = false,
 }) {
   if (maxCodeUnitsPerTurn < 2) throw RangeError.range(maxCodeUnitsPerTurn, 2, null, 'maxCodeUnitsPerTurn');
-  return _TerminalOutputPump(source, maxCodeUnitsPerTurn, encoding).stream;
+  return _TerminalOutputPump(source, maxCodeUnitsPerTurn, encoding, inlineImages).stream;
 }
 
+const inlineImageTokenLimit = 16 * 1024 * 1024;
 const terminalEscapeTokenLimit = 2 * 1024 * 1024;
 
 final class _TerminalOutputPump {
-  _TerminalOutputPump(this._source, this._limit, this._encoding) {
+  _TerminalOutputPump(this._source, this._limit, this._encoding, this._inlineImages) {
     _controller = StreamController<TerminalRenderFrame>(
       sync: true,
       onListen: _listen,
@@ -53,6 +57,7 @@ final class _TerminalOutputPump {
 
   final Stream<TerminalOutputFrame> _source;
   final int _limit;
+  final bool _inlineImages;
   // ignore: close_sinks
   late final StreamController<TerminalRenderFrame> _controller;
   // ignore: cancel_subscriptions
@@ -63,6 +68,8 @@ final class _TerminalOutputPump {
   String? _pending;
   StringBuffer? _token;
   int _tokenUnits = 0;
+  bool _imageToken = false;
+  bool _replay = false;
   bool _discardToken = false;
   _EscapeMode _mode = _EscapeMode.text;
   int _offset = 0;
@@ -76,6 +83,7 @@ final class _TerminalOutputPump {
   void _listen() {
     _input = _source.listen(
       (frame) {
+        _replay = frame.reset;
         final encoding = _encoding?.call() ?? TerminalEncoding.utf8;
         if (frame.reset || encoding != _decoder?.encoding) {
           _decoder?.dispose();
@@ -133,7 +141,9 @@ final class _TerminalOutputPump {
         // input would. Never rescan it while waiting for more source frames.
         final tail = _token?.toString();
         _token = null;
-        if (tail != null && tail.isNotEmpty) _controller.add(TerminalRenderFrame(tail));
+        if (tail != null && tail.isNotEmpty && !(_inlineImages && (tail.startsWith('\x1b_') || _imageToken))) {
+          _controller.add(TerminalRenderFrame(tail));
+        }
         if (!_cancelled) unawaited(_controller.close());
       }
       return;
@@ -150,7 +160,7 @@ final class _TerminalOutputPump {
       _pending = null;
       _offset = 0;
     }
-    if (part.isNotEmpty) _controller.add(TerminalRenderFrame(part));
+    if (part.isNotEmpty) _controller.add(TerminalRenderFrame(part, replay: _replay));
     // A synchronous consumer can cancel/pause while parsing this slice.
     if (_cancelled || _paused) return;
     if (_pending != null || _inputDone) {
@@ -169,6 +179,7 @@ final class _TerminalOutputPump {
       switch (_mode) {
         case _EscapeMode.text:
           if (char == 0x1b) {
+            _imageToken = false;
             output.write(chunk.substring(runStart, i));
             _token = StringBuffer();
             _tokenUnits = 0;
@@ -180,6 +191,7 @@ final class _TerminalOutputPump {
           _mode = switch (char) {
             0x5b => _EscapeMode.csi,
             0x5d => _EscapeMode.osc,
+            0x5f when _inlineImages => _EscapeMode.apc,
             0x28 || 0x29 => _EscapeMode.charset,
             _ => _EscapeMode.text,
           };
@@ -192,12 +204,33 @@ final class _TerminalOutputPump {
         case _EscapeMode.oscEscape:
           // Match xterm4: OSC ends after ESC plus any next scalar, not just ST.
           complete = true;
+        case _EscapeMode.apc:
+          if (char == 0x1b) _mode = _EscapeMode.apcEscape;
+        case _EscapeMode.apcEscape:
+          complete = char == 0x5c;
+          if (!complete) _mode = _EscapeMode.apc;
         case _EscapeMode.charset:
           complete = true;
       }
       if (complete) {
         _appendToken(chunk, runStart, i + 1);
-        if (!_discardToken) output.write(_token);
+        if (!_discardToken) {
+          final token = _token.toString();
+          if (_inlineImages &&
+              (token.startsWith('\x1b_') ||
+                  (token.startsWith('\x1b]1337;File=') ||
+                      token.startsWith('\x1b]1337;MultipartFile=') ||
+                      token.startsWith('\x1b]1337;FilePart=') ||
+                      token.startsWith('\x1b]1337;FileEnd')))) {
+            if (output.isNotEmpty) {
+              _controller.add(TerminalRenderFrame(output.toString(), replay: _replay));
+              output.clear();
+            }
+            _controller.add(TerminalRenderFrame(token, graphic: true, replay: _replay));
+          } else {
+            output.write(token);
+          }
+        }
         _token = null;
         _tokenUnits = 0;
         _discardToken = false;
@@ -216,7 +249,11 @@ final class _TerminalOutputPump {
   void _appendToken(String chunk, int start, int end) {
     if (_discardToken) return;
     final length = end - start;
-    if (_tokenUnits + length > terminalEscapeTokenLimit) {
+    if (_inlineImages && !_imageToken && _tokenUnits < 16) {
+      final head = _token.toString() + chunk.substring(start, (start + 16).clamp(start, end));
+      _imageToken = head.startsWith('\x1b]1337;File=');
+    }
+    if (_tokenUnits + length > (_imageToken ? inlineImageTokenLimit : terminalEscapeTokenLimit)) {
       _token = null;
       _tokenUnits = 0;
       _discardToken = true;
@@ -254,7 +291,7 @@ final class _TerminalOutputPump {
   }
 }
 
-enum _EscapeMode { text, escape, csi, osc, oscEscape, charset }
+enum _EscapeMode { text, escape, csi, osc, oscEscape, apc, apcEscape, charset }
 
 bool _isHighSurrogate(int codeUnit) => codeUnit >= 0xd800 && codeUnit <= 0xdbff;
 bool _isLowSurrogate(int codeUnit) => codeUnit >= 0xdc00 && codeUnit <= 0xdfff;

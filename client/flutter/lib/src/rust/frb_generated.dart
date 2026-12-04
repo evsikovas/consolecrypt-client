@@ -1929,7 +1929,13 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> crateApiSshTerminalOpenTcpdump({required String hostId, String? peerId, required bool sudo});
 
-  Future<void> crateApiSshTerminalResize({required String terminalId, required int cols, required int rows});
+  Future<void> crateApiSshTerminalResize({
+    required String terminalId,
+    required int cols,
+    required int rows,
+    required int pixelWidth,
+    required int pixelHeight,
+  });
 
   Future<String> crateApiSshTerminalTmux({required String terminalId, required String requestJson});
 
@@ -15255,7 +15261,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "terminal_open_tcpdump", argNames: ["hostId", "peerId", "sudo"]);
 
   @override
-  Future<void> crateApiSshTerminalResize({required String terminalId, required int cols, required int rows}) {
+  Future<void> crateApiSshTerminalResize({
+    required String terminalId,
+    required int cols,
+    required int rows,
+    required int pixelWidth,
+    required int pixelHeight,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -15263,18 +15275,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(terminalId, serializer);
           sse_encode_u_32(cols, serializer);
           sse_encode_u_32(rows, serializer);
+          sse_encode_u_32(pixelWidth, serializer);
+          sse_encode_u_32(pixelHeight, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 588, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_bridge_error),
         constMeta: kCrateApiSshTerminalResizeConstMeta,
-        argValues: [terminalId, cols, rows],
+        argValues: [terminalId, cols, rows, pixelWidth, pixelHeight],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiSshTerminalResizeConstMeta =>
-      const TaskConstMeta(debugName: "terminal_resize", argNames: ["terminalId", "cols", "rows"]);
+  TaskConstMeta get kCrateApiSshTerminalResizeConstMeta => const TaskConstMeta(
+    debugName: "terminal_resize",
+    argNames: ["terminalId", "cols", "rows", "pixelWidth", "pixelHeight"],
+  );
 
   @override
   Future<String> crateApiSshTerminalTmux({required String terminalId, required String requestJson}) {

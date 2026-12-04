@@ -177,7 +177,7 @@ impl Default for PtyRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShellInput {
     Data(Bytes),
-    Resize { cols: u32, rows: u32 },
+    Resize { cols: u32, rows: u32, pixels: (u32, u32) },
     Eof,
     Close,
 }
@@ -215,7 +215,10 @@ impl ShellWriter {
         self.send(ShellInput::Data(data.into())).await
     }
     pub async fn resize(&self, cols: u32, rows: u32) -> Result<(), SshError> {
-        self.send(ShellInput::Resize { cols, rows }).await
+        self.resize_pixels(cols, rows, (0, 0)).await
+    }
+    pub async fn resize_pixels(&self, cols: u32, rows: u32, pixels: (u32, u32)) -> Result<(), SshError> {
+        self.send(ShellInput::Resize { cols, rows, pixels }).await
     }
     pub async fn eof(&self) -> Result<(), SshError> {
         self.send(ShellInput::Eof).await
@@ -1586,8 +1589,8 @@ impl SshSession {
             while let Some(input) = in_rx.recv().await {
                 let r = match input {
                     ShellInput::Data(d) => write.data_bytes(d).await,
-                    ShellInput::Resize { cols, rows } => {
-                        write.window_change(cols, rows, 0, 0).await
+                    ShellInput::Resize { cols, rows, pixels } => {
+                        write.window_change(cols, rows, pixels.0, pixels.1).await
                     }
                     ShellInput::Eof => write.eof().await,
                     ShellInput::Close => {
@@ -1792,7 +1795,8 @@ mod tests {
             remote.inputs.recv().await,
             Some(ShellInput::Resize {
                 cols: 100,
-                rows: 40
+                rows: 40,
+                pixels: (0, 0)
             })
         );
     }

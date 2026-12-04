@@ -144,7 +144,11 @@ impl StandaloneLocalTerminals {
     }
 
     pub async fn resize(&self, id: &str, cols: u32, rows: u32) -> AppResult<()> {
-        Ok(self.terminals.resize(parse_terminal_id(id)?, TerminalSize { cols, rows }).await?)
+        self.resize_pixels(id, cols, rows, (0, 0)).await
+    }
+
+    pub async fn resize_pixels(&self, id: &str, cols: u32, rows: u32, pixels: (u32, u32)) -> AppResult<()> {
+        Ok(self.terminals.resize_pixels(parse_terminal_id(id)?, TerminalSize { cols, rows }, pixels).await?)
     }
 
     pub async fn close(&self, id: &str) -> AppResult<()> {
@@ -325,12 +329,23 @@ impl AppCore {
         cols: u32,
         rows: u32,
     ) -> AppResult<()> {
+        self.terminal_resize_pixels(terminal_id, cols, rows, (0, 0)).await
+    }
+
+    pub async fn terminal_resize_pixels(
+        &self,
+        terminal_id: String,
+        cols: u32,
+        rows: u32,
+        pixels: (u32, u32),
+    ) -> AppResult<()> {
         let (_, u) = self.unlocked().await?;
         Ok(u.ssh
             .terminals
-            .resize(
+            .resize_pixels(
                 parse_terminal_id(&terminal_id)?,
                 TerminalSize { cols, rows },
+                pixels,
             )
             .await?)
     }

@@ -100,7 +100,7 @@ impl AppCore {
                     event = remote.inputs.recv() => {
                         let command = match event {
                             Some(ShellInput::Data(bytes)) => PodTerminalInput::Stdin(zeroize::Zeroizing::new(bytes.to_vec())),
-                            Some(ShellInput::Resize { cols, rows }) => PodTerminalInput::Resize {
+                            Some(ShellInput::Resize { cols, rows, .. }) => PodTerminalInput::Resize {
                                 columns: cols.clamp(1,65535) as u16, rows: rows.clamp(1,65535) as u16,
                             },
                             Some(ShellInput::Eof) => PodTerminalInput::Eof,

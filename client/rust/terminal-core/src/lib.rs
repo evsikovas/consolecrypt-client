@@ -231,6 +231,7 @@ struct Inner {
     lifetime: Option<Arc<dyn ShellLifetime>>,
     closing: bool,
     size: TerminalSize,
+    pixels: (u32, u32),
     scrollback: Scrollback,
     tracker: CommandTracker,
     tracking_suppressed: bool,
@@ -360,6 +361,7 @@ impl TerminalManager {
                 lifetime: None,
                 closing: false,
                 size,
+                pixels: (0, 0),
                 scrollback: Scrollback::new(self.config.scrollback_bytes),
                 tracker: CommandTracker::new(),
                 tracking_suppressed: false,
@@ -457,6 +459,7 @@ impl TerminalManager {
                 lifetime: None,
                 closing: self.stopped.load(Ordering::Acquire),
                 size,
+                pixels: (0, 0),
                 scrollback: Scrollback::new(self.config.scrollback_bytes),
                 tracker: CommandTracker::new(),
                 tracking_suppressed: false,
@@ -521,6 +524,7 @@ impl TerminalManager {
                 lifetime: None,
                 closing: self.stopped.load(Ordering::Acquire),
                 size,
+                pixels: (0, 0),
                 scrollback: Scrollback::new(self.config.scrollback_bytes),
                 tracker: CommandTracker::new(),
                 tracking_suppressed: false,
@@ -588,6 +592,7 @@ impl TerminalManager {
                 lifetime: None,
                 closing: self.stopped.load(Ordering::Acquire),
                 size,
+                pixels: (0, 0),
                 scrollback: Scrollback::new(self.config.scrollback_bytes),
                 tracker: CommandTracker::new(),
                 tracking_suppressed: background,
@@ -613,9 +618,9 @@ impl TerminalManager {
         let owned = opened.session;
         let lifetime = opened.lifetime;
         loop {
-            let (size, closed) = {
+            let (size, pixels, closed) = {
                 let inner = session.lock();
-                (inner.size, inner.closing)
+                (inner.size, inner.pixels, inner.closing)
             };
             if closed {
                 if let Some(lifetime) = lifetime {
@@ -630,9 +635,9 @@ impl TerminalManager {
             }
             // Resize before publishing Connected, retrying if the UI resized
             // during the await. No stale initial size can overwrite a later one.
-            let _ = writer.resize(size.cols, size.rows).await;
+            let _ = writer.resize_pixels(size.cols, size.rows, pixels).await;
             let mut inner = session.lock();
-            if inner.closing || inner.size != size {
+            if inner.closing || inner.size != size || inner.pixels != pixels {
                 continue;
             }
             inner.writer = Some(writer.clone());
@@ -751,14 +756,19 @@ impl TerminalManager {
 
     /// Resize the PTY.
     pub async fn resize(&self, id: TerminalId, size: TerminalSize) -> Result<(), TerminalError> {
+        self.resize_pixels(id, size, (0, 0)).await
+    }
+
+    pub async fn resize_pixels(&self, id: TerminalId, size: TerminalSize, pixels: (u32, u32)) -> Result<(), TerminalError> {
         let s = self.get(id)?;
         let writer = {
             let mut inner = s.lock();
             inner.size = size;
+            inner.pixels = pixels;
             inner.writer.clone()
         };
         if let Some(w) = writer {
-            w.resize(size.cols, size.rows)
+            w.resize_pixels(size.cols, size.rows, pixels)
                 .await
                 .map_err(|_| TerminalError::NotConnected(id))?;
         }

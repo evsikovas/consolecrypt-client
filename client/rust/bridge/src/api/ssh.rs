@@ -213,11 +213,11 @@ pub async fn terminal_tmux(terminal_id: String, request_json: String) -> Result<
 pub async fn terminal_command_history(terminal_id: String) -> Result<Vec<String>, BridgeError> {
     with_core(move |c| async move { Ok(c.terminal_command_history(terminal_id).await?) }).await
 }
-pub async fn terminal_resize(terminal_id: String, cols: u32, rows: u32) -> Result<(), BridgeError> {
+pub async fn terminal_resize(terminal_id: String, cols: u32, rows: u32, pixel_width: u32, pixel_height: u32) -> Result<(), BridgeError> {
     if let Some(terminals) = TERMINAL_ONLY.get() {
-        return state::run(async move { Ok(terminals.resize(&terminal_id, cols, rows).await?) }).await;
+        return state::run(async move { Ok(terminals.resize_pixels(&terminal_id, cols, rows, (pixel_width, pixel_height)).await?) }).await;
     }
-    with_core(move |c| async move { Ok(c.terminal_resize(terminal_id, cols, rows).await?) }).await
+    with_core(move |c| async move { Ok(c.terminal_resize_pixels(terminal_id, cols, rows, (pixel_width, pixel_height)).await?) }).await
 }
 
 /// Close the channel and forget the (local-only) scrollback.

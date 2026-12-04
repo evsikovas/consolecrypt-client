@@ -421,6 +421,15 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
       );
     }
 
+    final paintImages = _controller.paintImages;
+    if (paintImages != null) {
+      canvas.save();
+      final viewport = offset & size;
+      canvas.clipRect(viewport);
+      paintImages(canvas, offset.translate(0, _lineOffset), _painter.cellSize, viewport);
+      canvas.restore();
+    }
+
     if (_terminal.buffer.absoluteCursorY >= effectFirstLine &&
         _terminal.buffer.absoluteCursorY <= effectLastLine) {
       if (_isComposingText) {

@@ -421,7 +421,7 @@ mod transport {
         closing: AtomicBool,
         read_stop: AtomicBool,
         output_progress: AtomicU64,
-        size: Mutex<Option<TerminalSize>>,
+        size: Mutex<Option<PtySize>>,
     }
     #[derive(Debug)]
     struct Lifetime(Arc<State>);
@@ -436,13 +436,23 @@ mod transport {
         }
     }
 
-    fn pty_size(size: TerminalSize) -> PtySize {
+    #[cfg(all(test, unix))]
+    #[test]
+    fn native_pty_reports_total_pixels_to_local_programs() {
+        let size = TerminalSize { cols: 80, rows: 24 };
+        let pair = native_pty_system().openpty(pty_size(size, (640, 384))).unwrap();
+        pair.master.resize(pty_size(size, (720, 432))).unwrap();
+        let actual = pair.master.get_size().unwrap();
+        assert_eq!((actual.cols, actual.rows, actual.pixel_width, actual.pixel_height), (80, 24, 720, 432));
+    }
+
+    fn pty_size(size: TerminalSize, pixels: (u32, u32)) -> PtySize {
         // ConPTY uses signed 16-bit cells; zero is invalid on both platforms.
         PtySize {
             cols: size.cols.clamp(1, 32767) as u16,
             rows: size.rows.clamp(1, 32767) as u16,
-            pixel_width: 0,
-            pixel_height: 0,
+            pixel_width: pixels.0.min(u16::MAX.into()) as u16,
+            pixel_height: pixels.1.min(u16::MAX.into()) as u16,
         }
     }
 
@@ -511,7 +521,7 @@ mod transport {
         size: TerminalSize,
     ) -> Result<OpenedShell, TerminalError> {
         let error = |e: anyhow::Error| TerminalError::Open(e.to_string());
-        let pair = native_pty_system().openpty(pty_size(size)).map_err(error)?;
+        let pair = native_pty_system().openpty(pty_size(size, (0, 0))).map_err(error)?;
         #[cfg(unix)]
         unix::nonblocking(pair.master.as_ref()).map_err(|e| TerminalError::Open(e.to_string()))?;
         let mut command = CommandBuilder::new(&profile.program);
@@ -637,9 +647,9 @@ mod transport {
                             }
                         }
                     }
-                    Some(ShellInput::Resize { cols, rows }) => {
+                    Some(ShellInput::Resize { cols, rows, pixels }) => {
                         *input_state.size.lock().unwrap_or_else(|p| p.into_inner()) =
-                            Some(TerminalSize { cols, rows });
+                            Some(pty_size(TerminalSize { cols, rows }, pixels));
                     }
                     Some(ShellInput::Eof) => {
                         if !queue_write(&write_tx, &input_state, Bytes::from_static(b"\x04")).await
@@ -677,7 +687,7 @@ mod transport {
                     .unwrap_or_else(|p| p.into_inner())
                     .take()
                 {
-                    let _ = pair.master.resize(pty_size(size));
+                    let _ = pair.master.resize(size);
                 }
                 match child.try_wait() {
                     Ok(Some(status)) => break Some(status),

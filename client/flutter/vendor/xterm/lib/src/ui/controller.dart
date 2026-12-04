@@ -18,6 +18,9 @@ class TerminalController with ChangeNotifier {
         _pointerInputs = pointerInputs,
         _suspendPointerInputs = suspendPointerInput;
 
+  /// Optional graphics layer, in scrollback coordinates, below the cursor and selection.
+  void Function(Canvas canvas, Offset origin, Size cell, Rect viewport)? paintImages;
+
   CellAnchor? _selectionBase;
   CellAnchor? _selectionExtent;
 

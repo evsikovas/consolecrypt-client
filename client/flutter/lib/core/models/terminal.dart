@@ -177,18 +177,25 @@ final class TerminalOutputFrame {
 
 /// PTY size in character cells.
 final class TerminalSize {
-  const TerminalSize(this.columns, this.rows);
+  const TerminalSize(this.columns, this.rows, {this.pixelWidth = 0, this.pixelHeight = 0});
 
   static const initial = TerminalSize(120, 32);
 
   final int columns;
   final int rows;
+  final int pixelWidth;
+  final int pixelHeight;
 
   @override
-  bool operator ==(Object other) => other is TerminalSize && other.columns == columns && other.rows == rows;
+  bool operator ==(Object other) =>
+      other is TerminalSize &&
+      other.columns == columns &&
+      other.rows == rows &&
+      other.pixelWidth == pixelWidth &&
+      other.pixelHeight == pixelHeight;
 
   @override
-  int get hashCode => Object.hash(columns, rows);
+  int get hashCode => Object.hash(columns, rows, pixelWidth, pixelHeight);
 
   @override
   String toString() => '${columns}x$rows';

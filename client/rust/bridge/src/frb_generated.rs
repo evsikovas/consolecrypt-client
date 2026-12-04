@@ -23283,13 +23283,20 @@ fn wire__crate__api__ssh__terminal_resize_impl(
             let api_terminal_id = <String>::sse_decode(&mut deserializer);
             let api_cols = <u32>::sse_decode(&mut deserializer);
             let api_rows = <u32>::sse_decode(&mut deserializer);
+            let api_pixel_width = <u32>::sse_decode(&mut deserializer);
+            let api_pixel_height = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::api::error::BridgeError>(
                     (move || async move {
-                        let output_ok =
-                            crate::api::ssh::terminal_resize(api_terminal_id, api_cols, api_rows)
-                                .await?;
+                        let output_ok = crate::api::ssh::terminal_resize(
+                            api_terminal_id,
+                            api_cols,
+                            api_rows,
+                            api_pixel_width,
+                            api_pixel_height,
+                        )
+                        .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,

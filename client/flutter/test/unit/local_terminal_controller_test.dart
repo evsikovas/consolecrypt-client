@@ -7,6 +7,7 @@ import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/security/secret_text.dart';
 import 'package:consolecrypt/core/services/app_services.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,6 +15,46 @@ const ubuntu = LocalShellProfile(id: 'wsl:Ubuntu', kind: 'wsl', label: 'Ubuntu',
 const debian = LocalShellProfile(id: 'wsl:Debian', kind: 'wsl', label: 'Debian', shell: 'sh', distribution: 'Debian');
 
 void main() {
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.linux, TargetPlatform.windows]) {
+    test('local terminal graphics and PTY geometry on $platform', () async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final backend = MockBackend(config: const MockConfig.test());
+      final service = _DelayedTerminal();
+      final providers = ProviderContainer(
+        overrides: [
+          appServicesProvider.overrideWithValue(backend.services),
+          terminalServiceProvider.overrideWithValue(service),
+        ],
+      );
+      addTearDown(backend.dispose);
+      addTearDown(providers.dispose);
+      await backend.debugSignInDemoAndUnlock();
+      final controller = providers.read(terminalTabsProvider.notifier);
+      final output = StreamController<Uint8List>();
+      service.opened.complete(
+        TerminalSessionHandle(
+          id: service.id,
+          output: output.stream,
+          events: Stream.value(const TerminalStateChanged(SessionConnectionState.connected)),
+        ),
+      );
+      final profile = LocalShellProfile(id: '$platform:shell', label: 'Shell', shell: 'sh', kind: 'sh');
+      final tab = await controller.openTarget(LocalTerminalTarget(profile));
+      tab.terminal.resize(80, 24, 9, 17);
+      final enabled = platform != TargetPlatform.windows;
+      expect(service.sizes.last, TerminalSize(80, 24, pixelWidth: enabled ? 720 : 0, pixelHeight: enabled ? 408 : 0));
+      expect(tab.controller.paintImages != null, enabled);
+      if (enabled) {
+        output.add(Uint8List.fromList('\x1b_Ga=q,i=42;AAAA\x1b\\'.codeUnits));
+        await pumpEventQueue(times: 12);
+        expect(service.writes, contains('\x1b_Gi=42;OK\x1b\\'));
+      }
+      await output.close();
+      await controller.close(tab);
+    });
+  }
+
   test('two WSL distributions and SSH coexist without creating host objects', () async {
     final backend = MockBackend(config: const MockConfig.test());
     backend.terminal.localShellProfiles = const LocalShellProfiles(profiles: [ubuntu, debian]);
@@ -203,6 +244,7 @@ final class _DelayedTerminal implements TerminalService, LocalTerminalService, R
   final closed = <TerminalSessionId>[];
   final runtimeIds = <String>[];
   final writes = <String>[];
+  final sizes = <TerminalSize>[];
   @override
   Future<RuntimeTerminalAttachment> attachRuntime(String runtimeId, {TerminalSize size = TerminalSize.initial}) {
     runtimeIds.add(runtimeId);
@@ -221,7 +263,7 @@ final class _DelayedTerminal implements TerminalService, LocalTerminalService, R
   @override
   Future<void> write(TerminalSessionId id, Uint8List data) async => writes.add(String.fromCharCodes(data));
   @override
-  Future<void> resize(TerminalSessionId id, TerminalSize size) async {}
+  Future<void> resize(TerminalSessionId id, TerminalSize size) async => sizes.add(size);
   @override
   Future<void> reconnect(TerminalSessionId id) async {}
   @override

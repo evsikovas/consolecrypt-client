@@ -87,8 +87,19 @@ Future<String> terminalTmux({required String terminalId, required String request
 Future<List<String>> terminalCommandHistory({required String terminalId}) =>
     RustLib.instance.api.crateApiSshTerminalCommandHistory(terminalId: terminalId);
 
-Future<void> terminalResize({required String terminalId, required int cols, required int rows}) =>
-    RustLib.instance.api.crateApiSshTerminalResize(terminalId: terminalId, cols: cols, rows: rows);
+Future<void> terminalResize({
+  required String terminalId,
+  required int cols,
+  required int rows,
+  required int pixelWidth,
+  required int pixelHeight,
+}) => RustLib.instance.api.crateApiSshTerminalResize(
+  terminalId: terminalId,
+  cols: cols,
+  rows: rows,
+  pixelWidth: pixelWidth,
+  pixelHeight: pixelHeight,
+);
 
 /// Close the channel and forget the (local-only) scrollback.
 Future<void> terminalClose({required String terminalId}) =>

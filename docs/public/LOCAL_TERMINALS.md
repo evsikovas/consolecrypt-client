@@ -47,6 +47,16 @@ SSH-подключения. В 0.5 они доступны на macOS и Windows
 
 [Многострочная вставка в PowerShell](https://consolecrypt.dev/guide?lang=ru#local-terminals-powershell-paste)
 
+### Изображения в терминале
+
+В локальной вкладке macOS или Linux можно вывести картинку рядом с текстом. Если установлен комплект утилит kitty, выполните:
+
+```sh
+kitten icat ./photo.png
+```
+
+Для утилиты iTerm2 используйте `imgcat ./photo.jpg`. Изображение остаётся в истории при прокрутке. Для анимированных файлов отображается статичный кадр. Поддержка рассчитана на прямой вывод в локальную оболочку.
+
 ### ИИ и сниппеты
 
 Палитра и чат получают тип выбранной оболочки: zsh, PowerShell, cmd либо
@@ -88,6 +98,10 @@ Windows или WSL. Проверки установленного пакета �
 - **Linux.** Open **ConsoleCrypt Terminal** from the application menu, or run `consolecrypt --terminal-only`.
 
 Terminal Only starts the system shell without opening your vault. Press `Ctrl+T` or `Ctrl+N` (`⌘T` or `⌘N` on Mac) to choose a shell for a new tab. Use `Ctrl+K` (`⌘K`) for the command palette. The button next to the palette moves the tabs to the top or the left.
+
+### Inline images
+
+In a local macOS or Linux tab, run the installed kitty command `kitten icat ./photo.png` or the iTerm2 utility `imgcat ./photo.jpg`. The image appears alongside terminal output and scrolls with it. Animated files show a still frame. Use a direct local shell for these commands.
 
 ### Local shells in the main app
 
