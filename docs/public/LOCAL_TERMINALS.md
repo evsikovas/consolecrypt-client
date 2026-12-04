@@ -55,7 +55,9 @@ SSH-подключения. В 0.5 они доступны на macOS и Windows
 kitten icat ./photo.png
 ```
 
-Для утилиты iTerm2 используйте `imgcat ./photo.jpg`. Можно нажимать Enter и вводить новые команды: картинка прокручивается вместе с выводом и видна при прокрутке назад. Ctrl+L убирает видимое превью. Для анимированных файлов отображается статичный кадр. Поддержка рассчитана на прямой вывод в локальную оболочку.
+Для установленной утилиты iTerm2 используйте `imgcat ./photo.jpg`. В локальных zsh и bash КК автоматически выбирает быструю передачу одним блоком, если утилита поддерживает `--legacy`. Настраивать алиас не требуется. В tmux и screen способ передачи выбирает сама утилита.
+
+Можно нажимать Enter и вводить новые команды: картинка прокручивается вместе с выводом и видна при прокрутке назад. Ctrl+L убирает видимое превью. Для анимированных файлов отображается статичный кадр.
 
 Для сравнения скорости откройте один и тот же файл командами `time imgcat ./photo.jpg` и `time imgcat --legacy ./photo.jpg`. В режиме `--legacy` утилита iTerm2 передаёт изображение одним сообщением, что может заметно ускорить просмотр. Для проверки подойдёт картинка размером около 1 МБ.
 
@@ -103,7 +105,9 @@ Terminal Only starts the system shell without opening your vault. Press `Ctrl+T`
 
 ### Inline images
 
-In a local macOS or Linux tab, run the installed kitty command `kitten icat ./photo.png` or the iTerm2 utility `imgcat ./photo.jpg`. Press Enter or run another command to continue. The image scrolls with the output and remains visible when you scroll back. Ctrl+L dismisses a visible `imgcat` preview. Animated files show a still frame. Use a direct local shell for these commands.
+In a local macOS or Linux tab, run the installed kitty command `kitten icat ./photo.png` or the iTerm2 utility `imgcat ./photo.jpg`. Local zsh and bash sessions automatically use single-block transfer when the installed sender supports `--legacy`. No alias is needed. Inside tmux or screen, the sender selects its own transport.
+
+Press Enter or run another command to continue. The image scrolls with the output and remains visible when you scroll back. Ctrl+L dismisses a visible `imgcat` preview. Animated files show a still frame.
 
 To compare speeds, open the same file with `time imgcat ./photo.jpg` and `time imgcat --legacy ./photo.jpg`. In legacy mode iTerm2 imgcat sends the image in one message, which can substantially shorten the transfer. An image around 1 MB works well for this comparison.
 

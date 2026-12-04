@@ -5,6 +5,8 @@ use crate::{OpenedShell, ShellLifetime, TerminalError, TerminalSize};
 use serde::{Deserialize, Serialize};
 
 mod wsl_discovery;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod shell_integration;
 pub use wsl_discovery::WslDiscoveryStatus;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -554,6 +556,10 @@ mod transport {
             for (name, value) in environment {
                 command.env(name, value);
             }
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if profile.environment.is_none() {
+            super::shell_integration::configure(&mut command, &profile.info.kind);
         }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");

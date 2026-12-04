@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import re
 import select
+import shlex
+import shutil
 import struct
 import subprocess
 import sys
@@ -67,6 +69,12 @@ def probe(imgcat=None, image=None):
                 time.sleep(0.1)
             else:
                 raise RuntimeError("The packaged terminal did not pass pixel geometry to zsh")
+            if os.environ.get("CC_PROBE_IMAGE"):
+                # The last real imgcat command in .zshrc must already have been
+                # decoded and moved the cursor through its three image rows.
+                row, = reply(fd, b"\r\x1b[6n", rb"\x1b\[(\d+);1R")
+                if int(row) != 4:
+                    raise RuntimeError(f"Interactive imgcat did not advance to row 4: {row!r}")
             st = b"\x1b\\"
             reply(fd, b"\x1b_Ga=q,f=32,s=1,v=1,i=99;AAAAAA==" + st, rb"\x1b_Gi=99;OK\x1b\\")
             reply(fd, b"\x1b_Ga=T,f=100,i=100;" + PNG + st, rb"\x1b_Gi=100;OK\x1b\\")
@@ -81,18 +89,51 @@ def probe(imgcat=None, image=None):
             termios.tcsetattr(fd, termios.TCSANOW, attrs)
 
 
-def check_app(app, imgcat=None, image=None):
-    import shlex
+def check_app(app, imgcat=None, image=None, launcher=None):
     exe = app.resolve() / "Contents/MacOS/ConsoleCrypt"
     with tempfile.TemporaryDirectory(prefix="cc-terminal-images-") as work:
         root = Path(work)
         result = root / "probe-result"
         command = [sys.executable, str(Path(__file__).resolve()), "--probe", str(result)]
+        # Exercise the user's login flow, including a custom ZDOTDIR and PATH
+        # rebuilt by .zshrc. The pinned external sender has no alias or patches.
+        (root / ".zshenv").write_text("export CC_PROBE_USER_INIT=loaded\n")
+        startup = ""
         if imgcat:
-            command.extend(["--imgcat", str(imgcat.resolve()), "--image", str(image.resolve())])
-        (root / ".zshrc").write_text("exec " + shlex.join(command) + "\n")
+            (root / "bin").mkdir()
+            binary = root / "bin/imgcat"
+            shutil.copyfile(imgcat, binary)
+            binary.chmod(0o755)
+            startup = """
+export PATH="$ZDOTDIR/bin:$PATH"
+fail_probe() { print -r -- "ERROR $1" > "$ZDOTDIR/probe-result"; exit 1; }
+[[ $CC_PROBE_USER_INIT == loaded && $+functions[imgcat] == 1 ]] || fail_probe "missing user init or imgcat integration"
+zmodload zsh/datetime
+imgcat "$CC_PROBE_IMAGE" > "$ZDOTDIR/automatic" || fail_probe "automatic sender failed"
+command imgcat --legacy "$CC_PROBE_IMAGE" > "$ZDOTDIR/legacy" || fail_probe "legacy sender failed"
+cmp -s "$ZDOTDIR/automatic" "$ZDOTDIR/legacy" || fail_probe "plain imgcat did not send the legacy protocol"
+for mode in automatic legacy; do
+  printf '\\033[2J\\033[H'
+  started=$EPOCHREALTIME
+  if [[ $mode == automatic ]]; then
+    imgcat -W 2 -H 3 -s "$CC_PROBE_IMAGE"
+  else
+    command imgcat --legacy -W 2 -H 3 -s "$CC_PROBE_IMAGE"
+  fi || fail_probe "terminal transfer failed"
+  printf '%s %.3fs\\n' "$mode" "$((EPOCHREALTIME - started))" >> "$ZDOTDIR/sender-times"
+done
+"""
+        (root / ".zshrc").write_text(startup + "exec " + shlex.join(command) + "\n")
         env = dict(os.environ, HOME=work, ZDOTDIR=work, SHELL="/bin/zsh", CONSOLECRYPT_DATA_DIR=str(root / "data"))
-        with subprocess.Popen([str(exe), "--terminal-only"], env=env) as process:
+        if image:
+            env["CC_PROBE_IMAGE"] = str(image.resolve())
+        launch = [str(exe), "--terminal-only"]
+        if launcher:
+            launch = ["/usr/bin/open", "-n", "-a", str(launcher.resolve())]
+            for name in ("ZDOTDIR", "HOME", "SHELL", "CONSOLECRYPT_DATA_DIR", "CC_PROBE_IMAGE"):
+                if name in env:
+                    launch.extend(["--env", f"{name}={env[name]}"])
+        with subprocess.Popen(launch, env=env) as process:
             try:
                 for _ in range(5000 if imgcat else 600):
                     # The standalone app exits with its shell. Check the result
@@ -103,8 +144,11 @@ def check_app(app, imgcat=None, image=None):
                         if not message.startswith("OK "):
                             raise RuntimeError(message)
                         print(message, flush=True)
+                        if imgcat:
+                            print("Interactive zsh, seconds to send:", (root / "sender-times").read_text().strip())
                         return
-                    if status is not None:
+                    # The Finder launcher hands off to the real app and exits.
+                    if status is not None and (not launcher or status != 0):
                         raise RuntimeError(f"Terminal Only exited with status {status}")
                     time.sleep(0.1)
                 raise RuntimeError("The packaged Terminal Only shell did not finish its inline image checks")
@@ -122,13 +166,14 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--app", type=Path)
     modes.add_argument("--probe", type=Path)
+    parser.add_argument("--launcher", type=Path, help="Open the packaged Terminal launcher through Launch Services")
     parser.add_argument("--imgcat", type=Path, help="iTerm2 imgcat script to benchmark")
     parser.add_argument("--image", type=Path, help="image for the imgcat benchmark")
     args = parser.parse_args()
     if bool(args.imgcat) != bool(args.image):
         parser.error("--imgcat and --image must be specified together")
     if args.app:
-        check_app(args.app, args.imgcat, args.image)
+        check_app(args.app, args.imgcat, args.image, args.launcher)
     else:
         try:
             message = "OK " + probe(args.imgcat, args.image)

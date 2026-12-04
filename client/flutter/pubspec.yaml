@@ -108,6 +108,9 @@ flutter:
     # Kit only: the PDF standard fonts have no Cyrillic. Not a UI font family.
     - assets/fonts/
     - assets/licenses/
+    - assets/terminal-shell/.zshenv
+    - assets/terminal-shell/sh-env.sh
+    - assets/terminal-shell/imgcat.sh
     - assets/kubernetes/
     - assets/nerd-fonts/symbols.json
     - assets/nerd-fonts/LICENSE
