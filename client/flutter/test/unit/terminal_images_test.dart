@@ -56,7 +56,8 @@ void main() {
           ? '\x1b]1337;MultipartFile=inline=1\x07\x1b]1337;FilePart=$first$_st'
                 '\x1b]1337;FilePart=$last\x07\x1b]1337;FileEnd\x07'
           : '\x1b]1337;File=inline=1:$_png$_st';
-      await _feed(images, 'header\r\n$transfer\r\nnext');
+      await _feed(images, '\x1b[6nheader\r\n$transfer\x1b[6n\r\nnext');
+      expect(replies, ['\x1b[1;1R', '\x1b[4;3R']);
       expect(terminal.buffer.cursorY, 4);
       expect(terminal.buffer.lines[4].getText().trim(), 'next');
       expect(await _pixel(images, 3, 10), [255, 0, 0, 255]);

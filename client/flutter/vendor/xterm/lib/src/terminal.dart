@@ -551,7 +551,8 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
 
   @override
   void sendCursorPosition() {
-    onOutput?.call(_emitter.cursorPosition(_buffer.cursorX, _buffer.cursorY));
+    // DSR reports one-based cell coordinates; Buffer stores zero-based offsets.
+    onOutput?.call(_emitter.cursorPosition(_buffer.cursorX + 1, _buffer.cursorY + 1));
   }
 
   @override
