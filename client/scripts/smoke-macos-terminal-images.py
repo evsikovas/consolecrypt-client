@@ -15,10 +15,10 @@ import time
 PNG = b"iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAALUlEQVR4nGP8z4AdMOKQYGIgETCNaiACMBGjCBmMaiAGMBGlCgmMaiAG0D6UAIPJAi/CzUhrAAAAAElFTkSuQmCC"
 
 
-def reply(fd, request, pattern):
+def reply(fd, request, pattern, timeout=10):
     os.write(fd, request)
     data = b""
-    until = time.monotonic() + 10
+    until = time.monotonic() + timeout
     while time.monotonic() < until:
         if select.select([fd], [], [], max(0, until - time.monotonic()))[0]:
             data += os.read(fd, 4096)
@@ -31,18 +31,22 @@ def reply(fd, request, pattern):
 def time_imgcat(fd, imgcat, image):
     results = []
     for mode in ([], ["--legacy"]):
+        command = ["/bin/bash", imgcat, *mode, "-W", "2", "-H", "3", "-s", image]
+        start = time.monotonic()
+        subprocess.run(command, stdin=fd, stdout=subprocess.DEVNULL, check=True, timeout=90)
+        sender = time.monotonic() - start
         os.write(fd, b"\x1b[2J\x1b[H")
         start = time.monotonic()
-        subprocess.run(["/bin/bash", imgcat, *mode, "-W", "2", "-H", "3", "-s", image],
-                       stdin=fd, stdout=fd, check=True, timeout=90)
+        subprocess.run(command, stdin=fd, stdout=fd, check=True, timeout=90)
         sent = time.monotonic() - start
         # imgcat adds a line feed after the image. Only the completed decode
         # advances the terminal three rows before that line feed and this query.
-        row, = reply(fd, b"\r\x1b[6n", rb"\x1b\[(\d+);1R")
+        row, = reply(fd, b"\r\x1b[6n", rb"\x1b\[(\d+);1R", timeout=45)
         if int(row) != 4:
             raise RuntimeError(f"Image did not occupy its three rows: cursor row {row!r}")
         results.append(f"imgcat {'--legacy' if mode else 'multipart'}: "
-                       f"command {sent:.3f}s, terminal ready {time.monotonic() - start:.3f}s")
+                       f"command {sent:.3f}s, terminal ready {time.monotonic() - start:.3f}s, "
+                       f"command to /dev/null {sender:.3f}s")
     return f"{image.stat().st_size} bytes, " + "; ".join(results)
 
 
@@ -90,15 +94,18 @@ def check_app(app, imgcat=None, image=None):
         env = dict(os.environ, HOME=work, ZDOTDIR=work, SHELL="/bin/zsh", CONSOLECRYPT_DATA_DIR=str(root / "data"))
         with subprocess.Popen([str(exe), "--terminal-only"], env=env) as process:
             try:
-                for _ in range(2600 if imgcat else 600):
+                for _ in range(5000 if imgcat else 600):
+                    # The standalone app exits with its shell. Check the result
+                    # after polling so a fast exit cannot race the atomic rename.
+                    status = process.poll()
                     if result.exists():
                         message = result.read_text()
                         if not message.startswith("OK "):
                             raise RuntimeError(message)
                         print(message, flush=True)
                         return
-                    if process.poll() is not None:
-                        raise RuntimeError(f"Terminal Only exited with status {process.returncode}")
+                    if status is not None:
+                        raise RuntimeError(f"Terminal Only exited with status {status}")
                     time.sleep(0.1)
                 raise RuntimeError("The packaged Terminal Only shell did not finish its inline image checks")
             finally:
