@@ -4,8 +4,8 @@ import 'dart:typed_data';
 import 'package:consolecrypt/core/models/terminal.dart';
 import 'package:consolecrypt/terminal/terminal_encoding.dart';
 
-/// Decodes terminal bytes incrementally, yielding to the event queue before
-/// each bounded ordinary-text parser call. Surrogate pairs stay together.
+/// Decodes terminal bytes incrementally, yielding to the event queue between
+/// bounded slices of work. Surrogate pairs stay together.
 /// ANSI tokens are emitted atomically: xterm reparses incomplete CSI/OSC from
 /// their start, so splitting a long token would introduce quadratic work.
 /// A single escape token may exceed the ordinary-text quantum; this does not
@@ -69,6 +69,8 @@ final class _TerminalOutputPump {
   StringBuffer? _token;
   int _tokenUnits = 0;
   bool _imageToken = false;
+  bool _multipartImage = false;
+  int _remainingInTurn = 0;
   bool _replay = false;
   bool _discardToken = false;
   _EscapeMode _mode = _EscapeMode.text;
@@ -90,6 +92,9 @@ final class _TerminalOutputPump {
           _decoder = TerminalByteDecoder(encoding, _receive);
           _token = null;
           _tokenUnits = 0;
+          _imageToken = false;
+          _multipartImage = false;
+          _remainingInTurn = 0;
           _discardToken = false;
           _mode = _EscapeMode.text;
           if (frame.reset) _controller.add(const TerminalRenderFrame('', reset: true));
@@ -107,6 +112,15 @@ final class _TerminalOutputPump {
 
   void _receive(String chunk) {
     if (_cancelled || chunk.isEmpty) return;
+    // imgcat can write the header, payload and terminator separately for
+    // thousands of tiny FileParts. Share one parser budget across PTY reads.
+    final readingImage = _multipartImage || _imageToken || _mode == _EscapeMode.apc;
+    if (readingImage && !_paused && _pending == null && chunk.length <= _remainingInTurn) {
+      _remainingInTurn -= chunk.length;
+      final text = _scan(chunk, 0, chunk.length);
+      if (text.isNotEmpty) _controller.add(TerminalRenderFrame(text, replay: _replay));
+      return;
+    }
     _pending = (_pending == null ? '' : _pending!.substring(_offset)) + chunk;
     _offset = 0;
     _pauseInput();
@@ -154,6 +168,7 @@ final class _TerminalOutputPump {
     if (end < chunk.length && _isHighSurrogate(chunk.codeUnitAt(end - 1)) && _isLowSurrogate(chunk.codeUnitAt(end))) {
       end--;
     }
+    _remainingInTurn = _limit - (end - _offset);
     final part = _scan(chunk, _offset, end);
     _offset = end;
     if (end == chunk.length) {
@@ -222,17 +237,22 @@ final class _TerminalOutputPump {
                       token.startsWith('\x1b]1337;MultipartFile=') ||
                       token.startsWith('\x1b]1337;FilePart=') ||
                       token.startsWith('\x1b]1337;FileEnd')))) {
+            if (!token.startsWith('\x1b]1337;FilePart=')) {
+              _multipartImage = token.startsWith('\x1b]1337;MultipartFile=');
+            }
             if (output.isNotEmpty) {
               _controller.add(TerminalRenderFrame(output.toString(), replay: _replay));
               output.clear();
             }
             _controller.add(TerminalRenderFrame(token, graphic: true, replay: _replay));
           } else {
+            _multipartImage = false;
             output.write(token);
           }
         }
         _token = null;
         _tokenUnits = 0;
+        _imageToken = false;
         _discardToken = false;
         _mode = _EscapeMode.text;
         runStart = i + 1;
@@ -243,6 +263,7 @@ final class _TerminalOutputPump {
     } else {
       _appendToken(chunk, runStart, end);
     }
+    if (output.isNotEmpty) _multipartImage = false;
     return output.toString();
   }
 

@@ -92,6 +92,7 @@ class BufferLine with IndexedItem {
   }
 
   void setContent(int index, int value) {
+    if (_anchors.isNotEmpty) _invalidateCoveredCells(index, index + 1);
     _data[index * _cellSize + _cellContent] = value;
   }
 
@@ -101,6 +102,7 @@ class BufferLine with IndexedItem {
   }
 
   void setCell(int index, int char, int witdh, CursorStyle style) {
+    if (_anchors.isNotEmpty) _invalidateCoveredCells(index, index + 1);
     final offset = index * _cellSize;
     _data[offset + _cellForeground] = style.foreground;
     _data[offset + _cellBackground] = style.background;
@@ -109,6 +111,7 @@ class BufferLine with IndexedItem {
   }
 
   void setCellData(int index, CellData cellData) {
+    if (_anchors.isNotEmpty) _invalidateCoveredCells(index, index + 1);
     final offset = index * _cellSize;
     _data[offset + _cellForeground] = cellData.foreground;
     _data[offset + _cellBackground] = cellData.background;
@@ -132,13 +135,18 @@ class BufferLine with IndexedItem {
     _data[offset + _cellContent] = 0;
   }
 
+  void _invalidateCoveredCells(int start, int end) {
+    if (start >= end) return;
+    for (var i = _anchors.length - 1; i >= 0; i--) {
+      final anchor = _anchors[i];
+      if (anchor.invalidateOnErase && anchor.x < end && start < anchor.x + anchor.columns) anchor.dispose();
+    }
+  }
+
   /// Erase cells whose index satisfies [start] <= index < [end]. Erased cells
   /// are filled with [style].
   void eraseRange(int start, int end, CursorStyle style) {
-    for (var i = _anchors.length - 1; i >= 0; i--) {
-      final anchor = _anchors[i];
-      if (anchor.invalidateOnErase && anchor.x >= start && anchor.x < end) anchor.dispose();
-    }
+    _invalidateCoveredCells(start, end);
     // reset cell one to the left if start is second cell of a wide char
     if (start > 0 && getWidth(start - 1) == 2) {
       eraseCell(start - 1, style);
@@ -162,6 +170,7 @@ class BufferLine with IndexedItem {
     assert(count >= 0 && start + count <= _length);
 
     style ??= CursorStyle.empty;
+    if (count > 0) _invalidateCoveredCells(start, _length);
 
     if (start + count < _length) {
       final moveStart = start * _cellSize;
@@ -196,6 +205,7 @@ class BufferLine with IndexedItem {
   /// Inserts [count] cells at [start]. New cells are initialized with [style].
   void insertCells(int start, int count, [CursorStyle? style]) {
     style ??= CursorStyle.empty;
+    if (count > 0) _invalidateCoveredCells(start, _length);
 
     if (start > 0 && getWidth(start - 1) == 2) {
       eraseCell(start - 1, style);
@@ -347,8 +357,8 @@ class BufferLine with IndexedItem {
     return builder.toString();
   }
 
-  CellAnchor createAnchor(int offset, {bool invalidateOnErase = false}) {
-    final anchor = CellAnchor(offset, owner: this, invalidateOnErase: invalidateOnErase);
+  CellAnchor createAnchor(int offset, {bool invalidateOnErase = false, int columns = 1}) {
+    final anchor = CellAnchor(offset, owner: this, invalidateOnErase: invalidateOnErase, columns: columns);
     _anchors.add(anchor);
     return anchor;
   }
@@ -369,7 +379,7 @@ class BufferLine with IndexedItem {
 /// of the cell. Anchors are guaranteed to be stable, retaining their relative
 /// position to each other after mutations to the buffer.
 class CellAnchor {
-  CellAnchor(int offset, {BufferLine? owner, this.invalidateOnErase = false})
+  CellAnchor(int offset, {BufferLine? owner, this.invalidateOnErase = false, this.columns = 1})
       : _offset = offset,
         _owner = owner;
 
@@ -390,6 +400,7 @@ class CellAnchor {
   }
 
   final bool invalidateOnErase;
+  final int columns;
   BufferLine? _owner;
 
   BufferLine? get line => _owner;
