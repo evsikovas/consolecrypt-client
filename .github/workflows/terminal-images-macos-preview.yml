@@ -47,6 +47,12 @@ jobs:
           mountpoint="$(mktemp -d "$RUNNER_TEMP/cc-images.XXXXXX")"
           hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" ConsoleCrypt.dmg >/dev/null
           trap 'hdiutil detach "$mountpoint" >/dev/null' EXIT
+          check_universal() {
+            local architectures
+            architectures=" $(lipo -archs "$1") "
+            printf '%s: %s\n' "$1" "$architectures"
+            [[ "$architectures" == *' arm64 '* && "$architectures" == *' x86_64 '* ]]
+          }
           for app in "ConsoleCrypt.app" "ConsoleCrypt Terminal.app"; do
             path="$mountpoint/$app"
             codesign --verify --deep --strict "$path"
@@ -54,9 +60,9 @@ jobs:
             test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = '1.4.0'
             test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$plist")" = "$CC_BUILD_NUMBER"
             exe="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")"
-            lipo "$path/Contents/MacOS/$exe" -verify_arch arm64 x86_64
+            check_universal "$path/Contents/MacOS/$exe"
           done
-          lipo "$mountpoint/ConsoleCrypt.app/Contents/Frameworks/cc_bridge.framework/Versions/A/cc_bridge" -verify_arch arm64 x86_64
+          check_universal "$mountpoint/ConsoleCrypt.app/Contents/Frameworks/cc_bridge.framework/Versions/A/cc_bridge"
           package="ConsoleCrypt-$version-macos-universal.dmg"
           cp ConsoleCrypt.dmg "$package"
           shasum -a 256 "$package" > SHA256SUMS-macos.txt
