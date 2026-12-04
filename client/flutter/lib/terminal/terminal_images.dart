@@ -92,7 +92,7 @@ final class TerminalImages {
     if ((transfer.options['t'] ?? 'd') != 'd') transfer.invalid = true;
     if (!transfer.invalid && split >= 0) {
       try {
-        transfer.append(token.substring(split + 1, end));
+        transfer.append(token.substring(split + 1, end), allowUnpadded: options['m'] != '1');
       } on FormatException {
         transfer.invalid = true;
         transfer.data.clear();
@@ -123,6 +123,8 @@ final class TerminalImages {
 
   Future<void> _displayEncoded(String text, Map<String, String> options) async {
     try {
+      // Some base64 utilities wrap at 76 columns. A PTY can turn LF into CRLF.
+      if (text.contains('\n')) text = text.replaceAll('\n', '').replaceAll('\r', '');
       await _finish(base64.decode(text), options, kitty: false);
     } on FormatException {
       // Ignore malformed inline data and continue with the following text.
@@ -168,7 +170,7 @@ final class TerminalImages {
         frame.image.dispose();
         return;
       }
-      final entry = _Picture(frame.image, kitty ? _number(options, 'i') : 0);
+      final entry = _Picture(frame.image, kitty ? _number(options, 'i') : 0, kitty: kitty);
       if (entry.id > 0) {
         for (final old in _images.where((e) => e.id == entry.id).toList()) {
           _remove(old);
@@ -238,27 +240,50 @@ final class TerminalImages {
     final height = stretch && h != null ? math.min(h, maxH) : ih * scale;
     final dx = kitty ? _number(opts, 'X').clamp(0, cell.width.ceil() - 1) / cell.width : 0.0;
     final dy = kitty ? _number(opts, 'Y').clamp(0, cell.height.ceil() - 1) / cell.height : 0.0;
-    final anchor = buf.currentLine.createAnchor(buf.cursorX, invalidateOnErase: true);
-    if (entry.placements.length >= 32) entry.placements.removeAt(0).anchor.dispose();
-    entry.placements.add(_Placement(buf, anchor, ui.Rect.fromLTWH(dx, dy, width / cell.width, height / cell.height)));
+    final cells = ui.Rect.fromLTWH(dx, dy, width / cell.width, height / cell.height);
+    final first = buf.currentLine.createAnchor(buf.cursorX, invalidateOnErase: true, columns: cells.right.ceil());
     if (!kitty || opts['C'] != '1') {
-      for (int i = 1; i < (dy + height / cell.height).ceil(); i++) {
+      for (int i = 1; i < cells.bottom.ceil(); i++) {
         buf.index();
       }
       buf.setCursorX(buf.cursorX + (dx + width / cell.width).ceil());
     }
+    if (first.attached) {
+      final rows = [
+        first,
+        for (var row = 1; row < cells.bottom.ceil() && first.y + row < buf.height; row++)
+          buf.lines[first.y + row].createAnchor(first.x, invalidateOnErase: true, columns: cells.right.ceil()),
+      ];
+      if (entry.placements.length >= 32) entry.placements.removeAt(0).dispose();
+      entry.placements.add(_Placement(buf, rows, cells));
+    }
     terminal.notifyListeners();
+  }
+
+  void dismissVisiblePreviews() {
+    final buffer = terminal.buffer;
+    final top = buffer.scrollBack;
+    var changed = false;
+    for (final entry in _images.toList()) {
+      if (entry.kitty) continue;
+      if (entry.placements.any((p) => p.buffer == buffer && p.rows.any((row) => row.attached && row.y >= top))) {
+        _remove(entry);
+        changed = true;
+      }
+    }
+    if (changed) terminal.notifyListeners();
   }
 
   void paint(ui.Canvas canvas, ui.Offset origin, ui.Size cellSize, ui.Rect viewport) {
     final paint = ui.Paint()..filterQuality = ui.FilterQuality.low;
     for (final entry in _images) {
       for (final p in entry.placements) {
-        if (p.buffer != terminal.buffer || !p.anchor.attached) continue;
+        if (p.buffer != terminal.buffer || !p.intact) continue;
+        final anchor = p.rows.first;
         final r = p.cells;
         final dest = ui.Rect.fromLTWH(
-          origin.dx + (p.anchor.x + r.left) * cellSize.width,
-          origin.dy + (p.anchor.y + r.top) * cellSize.height,
+          origin.dx + (anchor.x + r.left) * cellSize.width,
+          origin.dy + (anchor.y + r.top) * cellSize.height,
           r.width * cellSize.width,
           r.height * cellSize.height,
         );
@@ -276,7 +301,7 @@ final class TerminalImages {
 
   void _remove(_Picture picture) {
     for (final p in picture.placements) {
-      p.anchor.dispose();
+      p.dispose();
     }
     picture.image.dispose();
     _images.remove(picture);
@@ -293,17 +318,32 @@ final class TerminalImages {
 }
 
 final class _Picture {
-  _Picture(this.image, this.id);
+  _Picture(this.image, this.id, {required this.kitty});
   final ui.Image image;
   final int id;
+  final bool kitty;
   final placements = <_Placement>[];
 }
 
 final class _Placement {
-  _Placement(this.buffer, this.anchor, this.cells);
+  _Placement(this.buffer, this.rows, this.cells);
   final Buffer buffer;
-  final CellAnchor anchor;
+  final List<CellAnchor> rows;
   final ui.Rect cells;
+
+  bool get intact {
+    final first = rows.first;
+    for (var i = 0; i < rows.length; i++) {
+      if (!rows[i].attached || rows[i].x != first.x || rows[i].y != first.y + i) return false;
+    }
+    return true;
+  }
+
+  void dispose() {
+    for (final row in rows) {
+      row.dispose();
+    }
+  }
 }
 
 final class _Transfer {
@@ -311,8 +351,12 @@ final class _Transfer {
   final Map<String, String> options;
   final data = BytesBuilder();
   bool invalid = false;
-  void append(String encoded, {int chunkLimit = 4096}) {
+  // Current kitten icat can send 128 KiB of base64 in one direct-transfer APC.
+  void append(String encoded, {int chunkLimit = 128 * 1024, bool allowUnpadded = false}) {
     if (encoded.length > chunkLimit) throw const FormatException();
+    if (allowUnpadded && encoded.length % 4 != 0) {
+      encoded = encoded.padRight(((encoded.length + 3) ~/ 4) * 4, '=');
+    }
     final chunk = base64.decode(encoded);
     if (data.length + chunk.length > _maxBytes) throw const FormatException();
     if (chunk.isNotEmpty) data.add(chunk);

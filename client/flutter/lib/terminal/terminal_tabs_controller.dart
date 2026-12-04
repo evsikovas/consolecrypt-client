@@ -643,6 +643,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
       tab.encodingRejected = false;
       _touch();
     }
+    if (data == '\r' || data == '\n' || data == '\x0c') tab._images?.dismissVisiblePreviews();
     tab._input.add(bytes);
     if (tab._sendingInput) return;
     tab._sendingInput = true;

@@ -370,9 +370,11 @@ mod transport {
     #[allow(unsafe_code)]
     mod unix {
         use portable_pty::MasterPty;
+        use std::fs::File;
         use std::io;
+        use std::os::fd::{AsRawFd, BorrowedFd};
 
-        pub(super) fn nonblocking(master: &dyn MasterPty) -> io::Result<()> {
+        pub(super) fn open_reader(master: &dyn MasterPty) -> io::Result<File> {
             let fd = master
                 .as_raw_fd()
                 .ok_or_else(|| io::Error::other("PTY master fd unavailable"))?;
@@ -383,7 +385,27 @@ mod transport {
             {
                 return Err(io::Error::last_os_error());
             }
-            // dup'd reader/writer descriptors share these file status flags.
+            // SAFETY: master owns fd during duplication. The worker keeps its own
+            // descriptor even if the supervisor closes the master during shutdown.
+            let owned = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned()?;
+            Ok(File::from(owned))
+        }
+
+        pub(super) fn wait_readable(reader: &File) -> io::Result<()> {
+            let mut fd = libc::pollfd {
+                fd: reader.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            // Wake as soon as the shell writes more bytes. The timeout only bounds
+            // how long an idle reader can take to observe the shutdown flag.
+            // SAFETY: reader owns fd and poll receives one live pollfd for this call.
+            if unsafe { libc::poll(&mut fd, 1, 50) } < 0 {
+                let error = io::Error::last_os_error();
+                if error.kind() != io::ErrorKind::Interrupted {
+                    return Err(error);
+                }
+            }
             Ok(())
         }
 
@@ -523,7 +545,8 @@ mod transport {
         let error = |e: anyhow::Error| TerminalError::Open(e.to_string());
         let pair = native_pty_system().openpty(pty_size(size, (0, 0))).map_err(error)?;
         #[cfg(unix)]
-        unix::nonblocking(pair.master.as_ref()).map_err(|e| TerminalError::Open(e.to_string()))?;
+        let mut reader =
+            unix::open_reader(pair.master.as_ref()).map_err(|e| TerminalError::Open(e.to_string()))?;
         let mut command = CommandBuilder::new(&profile.program);
         command.args(&profile.args);
         if let Some(environment) = &profile.environment {
@@ -550,6 +573,7 @@ mod transport {
         if let Some(directory) = profile.directory {
             command.cwd(directory);
         }
+        #[cfg(not(unix))]
         let mut reader = pair.master.try_clone_reader().map_err(error)?;
         let mut writer = pair.master.take_writer().map_err(error)?;
         let mut child = pair.slave.spawn_command(command).map_err(error)?;
@@ -585,6 +609,11 @@ mod transport {
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        #[cfg(unix)]
+                        if unix::wait_readable(&reader).is_err() {
+                            break;
+                        }
+                        #[cfg(not(unix))]
                         std::thread::sleep(IO_POLL)
                     }
                     Err(_) => break, // Unix PTY EIO is normal after the slave exits.

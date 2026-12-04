@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -71,6 +72,36 @@ void main() {
     });
   }
 
+  test('legacy imgcat accepts line-wrapped base64 from a PTY', () async {
+    final wrapped = '${_png.substring(0, 76)}\r\n${_png.substring(76)}';
+    await _feed(images, '\x1b]1337;File=inline=1:$wrapped\x07');
+    expect(await _pixel(images, 3, 5), [255, 0, 0, 255]);
+  });
+
+  test('fragmented imgcat output shares parser turns and yields during transfer', () async {
+    const begin = '\x1b]1337;MultipartFile=inline=1\x07';
+    const part = '\x1b]1337;FilePart=YWFh\x07';
+    const end = '\x1b]1337;FileEnd\x07';
+    final input = 'before$begin${part * 80}${end}after';
+    var turns = 0;
+    final frames = await runZoned(
+      () => yieldingTerminalFrames(
+        Stream.fromIterable(utf8.encode(input).map((b) => TerminalOutputFrame(Uint8List.fromList([b])))),
+        inlineImages: true,
+        maxCodeUnitsPerTurn: 64,
+      ).toList(),
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, callback) {
+          if (duration == Duration.zero) turns++;
+          return parent.createTimer(zone, duration, callback);
+        },
+      ),
+    );
+    expect(frames.map((f) => f.text).join(), input);
+    expect(frames.where((f) => f.graphic).length, 82);
+    expect(turns, inInclusiveRange(20, 180));
+  });
+
   test('icat negotiates direct transfers and parses compressed multipart RGB', () async {
     await _feed(images, '\x1b_Ga=q,i=12,s=1,v=1;AAAA$_st\x1b_Ga=q,t=f,i=13;L3RtcA==$_st');
     expect(replies, ['\x1b_Gi=12;OK$_st', '\x1b_Gi=13;ENOTSUP:direct transfer only$_st']);
@@ -89,6 +120,18 @@ void main() {
     expect(await _pixel(images, 16, 12), [0, 0, 0, 0]);
   });
 
+  test('icat displays a 128 KiB part followed by an unpadded final part', () async {
+    final rgba = Uint8List(256 * 97 * 4);
+    for (var i = 0; i < rgba.length; i += 4) {
+      rgba[i] = rgba[i + 3] = 255;
+    }
+    final data = base64.encode(rgba).replaceAll('=', '');
+    const split = 128 * 1024;
+    await images.accept('\x1b_Ga=T,f=32,s=256,v=97,m=1;${data.substring(0, split)}$_st');
+    await images.accept('\x1b_Ga=T;${data.substring(split)}$_st');
+    expect(await _pixel(images, 3, 5), [255, 0, 0, 255]);
+  });
+
   test('scrollback keeps image placements anchored to their text row', () async {
     terminal.resize(10, 4);
     await _feed(images, 'header\r\n\x1b]1337;File=inline=1:$_png\x07\r\nnext\r\nlast');
@@ -96,6 +139,39 @@ void main() {
     expect(await _pixel(images, 3, 10), [255, 0, 0, 255]);
     final origin = ui.Offset(0, -terminal.buffer.scrollBack * images.cell.height);
     expect(await _pixel(images, 3, 2, origin: origin), [255, 0, 0, 255]);
+  });
+
+  test('rewriting the middle of a preview reveals the new text', () async {
+    await _feed(images, '\x1b]1337;File=inline=1:$_png\x07\r\nnext');
+    expect(await _pixel(images, 12, 12), [0, 255, 0, 255]);
+    terminal.write('\x1b[2;4H!'); // Outside the two image columns.
+    expect(await _pixel(images, 12, 12), [0, 255, 0, 255]);
+    terminal.write('\x1b[2;2HX');
+    expect(terminal.buffer.lines[1].getText(), contains('X'));
+    expect(await _pixel(images, 12, 12), [0, 0, 0, 0]);
+  });
+
+  test('clear removes the visible tail when the image starts in scrollback', () async {
+    terminal.resize(10, 4);
+    await _feed(images, '\x1b]1337;File=inline=1:$_png\x07\r\nnext\r\nlast');
+    final origin = ui.Offset(0, -terminal.buffer.scrollBack * images.cell.height);
+    expect(await _pixel(images, 3, 2, origin: origin), [255, 0, 0, 255]);
+    terminal.write('\x1b[H\x1b[2Jnew prompt');
+    expect(await _pixel(images, 3, 2, origin: origin), [0, 0, 0, 0]);
+  });
+
+  test('dismissing a preview affects only visible imgcat output in the active buffer', () async {
+    terminal.resize(10, 4);
+    await _feed(images, '\x1b]1337;File=inline=1:$_png\x07\r\n\r\n\r\n\r\n\r\n');
+    await _feed(images, '\x1b]1337;File=inline=1:$_png\x07');
+    final origin = ui.Offset(0, -terminal.buffer.scrollBack * images.cell.height);
+    terminal.write('\x1b[?1049h');
+    images.dismissVisiblePreviews();
+    terminal.write('\x1b[?1049l');
+    expect(await _pixel(images, 3, 12, origin: origin), [255, 0, 0, 255]);
+    images.dismissVisiblePreviews();
+    expect(await _pixel(images, 3, 12, origin: origin), [0, 0, 0, 0]);
+    expect(await _pixel(images, 3, 2), [255, 0, 0, 255]);
   });
 
   test('restoring an image from scrollback does not send stale replies into the shell', () async {

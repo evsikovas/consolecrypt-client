@@ -28,7 +28,25 @@ def reply(fd, request, pattern):
     raise RuntimeError(f"Timed out waiting for {pattern!r} in the packaged terminal")
 
 
-def probe():
+def time_imgcat(fd, imgcat, image):
+    results = []
+    for mode in ([], ["--legacy"]):
+        os.write(fd, b"\x1b[2J\x1b[H")
+        start = time.monotonic()
+        subprocess.run(["/bin/bash", imgcat, *mode, "-W", "2", "-H", "3", "-s", image],
+                       stdin=fd, stdout=fd, check=True, timeout=90)
+        sent = time.monotonic() - start
+        # imgcat adds a line feed after the image. Only the completed decode
+        # advances the terminal three rows before that line feed and this query.
+        row, = reply(fd, b"\r\x1b[6n", rb"\x1b\[(\d+);1R")
+        if int(row) != 4:
+            raise RuntimeError(f"Image did not occupy its three rows: cursor row {row!r}")
+        results.append(f"imgcat {'--legacy' if mode else 'multipart'}: "
+                       f"command {sent:.3f}s, terminal ready {time.monotonic() - start:.3f}s")
+    return f"{image.stat().st_size} bytes, " + "; ".join(results)
+
+
+def probe(imgcat=None, image=None):
     import fcntl
     import termios
     import tty
@@ -53,24 +71,26 @@ def probe():
             row, col = reply(fd, b"\x1b[6n", rb"\x1b\[(\d+);(\d+)R")
             if (int(row), int(col)) != (3, 3):
                 raise RuntimeError(f"Expected imgcat cursor at (3, 3), got {(row, col)!r}")
-            return f"Kitty and imgcat accepted by Terminal Only at {cols}x{rows} cells, {w}x{h} pixels"
+            message = f"Kitty and imgcat accepted by Terminal Only at {cols}x{rows} cells, {w}x{h} pixels"
+            return message + ("\n" + time_imgcat(fd, imgcat, image) if imgcat else "")
         finally:
             termios.tcsetattr(fd, termios.TCSANOW, attrs)
 
 
-def check_app(app):
+def check_app(app, imgcat=None, image=None):
     import shlex
     exe = app.resolve() / "Contents/MacOS/ConsoleCrypt"
     with tempfile.TemporaryDirectory(prefix="cc-terminal-images-") as work:
         root = Path(work)
         result = root / "probe-result"
-        (root / ".zshrc").write_text(
-            "exec " + shlex.join([sys.executable, str(Path(__file__).resolve()), "--probe", str(result)]) + "\n"
-        )
+        command = [sys.executable, str(Path(__file__).resolve()), "--probe", str(result)]
+        if imgcat:
+            command.extend(["--imgcat", str(imgcat.resolve()), "--image", str(image.resolve())])
+        (root / ".zshrc").write_text("exec " + shlex.join(command) + "\n")
         env = dict(os.environ, HOME=work, ZDOTDIR=work, SHELL="/bin/zsh", CONSOLECRYPT_DATA_DIR=str(root / "data"))
         with subprocess.Popen([str(exe), "--terminal-only"], env=env) as process:
             try:
-                for _ in range(600):
+                for _ in range(2600 if imgcat else 600):
                     if result.exists():
                         message = result.read_text()
                         if not message.startswith("OK "):
@@ -95,12 +115,16 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--app", type=Path)
     modes.add_argument("--probe", type=Path)
+    parser.add_argument("--imgcat", type=Path, help="iTerm2 imgcat script to benchmark")
+    parser.add_argument("--image", type=Path, help="image for the imgcat benchmark")
     args = parser.parse_args()
+    if bool(args.imgcat) != bool(args.image):
+        parser.error("--imgcat and --image must be specified together")
     if args.app:
-        check_app(args.app)
+        check_app(args.app, args.imgcat, args.image)
     else:
         try:
-            message = "OK " + probe()
+            message = "OK " + probe(args.imgcat, args.image)
         except Exception as error:
             message = f"ERROR {error}"
         temporary = args.probe.with_suffix(".tmp")

@@ -55,7 +55,9 @@ SSH-подключения. В 0.5 они доступны на macOS и Windows
 kitten icat ./photo.png
 ```
 
-Для утилиты iTerm2 используйте `imgcat ./photo.jpg`. Изображение остаётся в истории при прокрутке. Для анимированных файлов отображается статичный кадр. Поддержка рассчитана на прямой вывод в локальную оболочку.
+Для утилиты iTerm2 используйте `imgcat ./photo.jpg`. Изображение прокручивается вместе с выводом. Enter или Ctrl+L убирает видимое превью `imgcat`, а изображение, которое уже целиком ушло в историю, можно увидеть при прокрутке назад. Для анимированных файлов отображается статичный кадр. Поддержка рассчитана на прямой вывод в локальную оболочку.
+
+Для сравнения скорости откройте один и тот же файл командами `time imgcat ./photo.jpg` и `time imgcat --legacy ./photo.jpg`. В режиме `--legacy` утилита iTerm2 передаёт изображение одним сообщением, что может заметно ускорить просмотр. Для проверки подойдёт картинка размером около 1 МБ.
 
 ### ИИ и сниппеты
 
@@ -101,7 +103,9 @@ Terminal Only starts the system shell without opening your vault. Press `Ctrl+T`
 
 ### Inline images
 
-In a local macOS or Linux tab, run the installed kitty command `kitten icat ./photo.png` or the iTerm2 utility `imgcat ./photo.jpg`. The image appears alongside terminal output and scrolls with it. Animated files show a still frame. Use a direct local shell for these commands.
+In a local macOS or Linux tab, run the installed kitty command `kitten icat ./photo.png` or the iTerm2 utility `imgcat ./photo.jpg`. The image scrolls with terminal output. Enter or Ctrl+L dismisses a visible `imgcat` preview. Images that have already scrolled completely into history can be viewed by scrolling back. Animated files show a still frame. Use a direct local shell for these commands.
+
+To compare speeds, open the same file with `time imgcat ./photo.jpg` and `time imgcat --legacy ./photo.jpg`. In legacy mode iTerm2 imgcat sends the image in one message, which can substantially shorten the transfer. An image around 1 MB works well for this comparison.
 
 ### Local shells in the main app
 
