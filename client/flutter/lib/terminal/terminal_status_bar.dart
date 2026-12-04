@@ -16,52 +16,55 @@ class TerminalEncodingButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final l = context.l10n;
-    String group(TerminalEncoding e) => switch (e) {
-      TerminalEncoding.utf8 => '',
-      TerminalEncoding.gb2312 ||
-      TerminalEncoding.gbk ||
-      TerminalEncoding.gb18030 => l.terminalEncodingSimplifiedChinese,
-      TerminalEncoding.big5 => l.terminalEncodingTraditionalChinese,
-      TerminalEncoding.shiftJis || TerminalEncoding.eucJp => l.terminalEncodingJapanese,
-      TerminalEncoding.eucKr => l.terminalEncodingKorean,
-      TerminalEncoding.windows1252 ||
-      TerminalEncoding.latin1 ||
-      TerminalEncoding.latin9 => l.terminalEncodingWesternEuropean,
-      TerminalEncoding.windows1250 || TerminalEncoding.latin2 => l.terminalEncodingCentralEuropean,
-      TerminalEncoding.windows1251 || TerminalEncoding.koi8r => l.terminalEncodingCyrillic,
-    };
-    return GlassMenuButton<TerminalEncoding>(
-      entries: [
-        for (final e in TerminalEncoding.values) ...[
-          if (const {
-            TerminalEncoding.gb2312,
-            TerminalEncoding.big5,
-            TerminalEncoding.shiftJis,
-            TerminalEncoding.eucKr,
-            TerminalEncoding.windows1252,
-            TerminalEncoding.windows1251,
-          }.contains(e))
-            const GlassMenuDivider(),
-          GlassMenuItem(
-            value: e,
-            checked: tab.encoding == e,
-            label: [e.label, if (group(e).isNotEmpty) group(e)].join(' · '),
-          ),
-        ],
-      ],
-      onSelected: (e) => ref.read(terminalTabsProvider.notifier).setEncoding(tab, e),
-      builder: (_, open) => GlassIconButton(
-        key: const ValueKey('terminal-encoding'),
-        icon: Icons.translate_rounded,
-        tooltip: '${l.dbCsvEncoding} · ${tab.encoding.label}',
-        size: GlassSizes.tab,
-        iconSize: GlassSizes.iconRow,
-        style: GlassIconButtonStyle.plain,
-        onPressed: open,
-      ),
+    return GlassIconButton(
+      key: const ValueKey('terminal-encoding'),
+      icon: Icons.translate_rounded,
+      tooltip: '${context.l10n.dbCsvEncoding} · ${tab.encoding.label}',
+      size: GlassSizes.tab,
+      iconSize: GlassSizes.iconRow,
+      style: GlassIconButtonStyle.plain,
+      onPressed: () => showTerminalEncodingMenu(context, ref, tab),
     );
   }
+}
+
+Future<void> showTerminalEncodingMenu(BuildContext context, WidgetRef ref, TerminalTab tab) async {
+  final l = context.l10n;
+  String group(TerminalEncoding e) => switch (e) {
+    TerminalEncoding.utf8 => '',
+    TerminalEncoding.gb2312 || TerminalEncoding.gbk || TerminalEncoding.gb18030 => l.terminalEncodingSimplifiedChinese,
+    TerminalEncoding.big5 => l.terminalEncodingTraditionalChinese,
+    TerminalEncoding.shiftJis || TerminalEncoding.eucJp => l.terminalEncodingJapanese,
+    TerminalEncoding.eucKr => l.terminalEncodingKorean,
+    TerminalEncoding.windows1252 ||
+    TerminalEncoding.latin1 ||
+    TerminalEncoding.latin9 => l.terminalEncodingWesternEuropean,
+    TerminalEncoding.windows1250 || TerminalEncoding.latin2 => l.terminalEncodingCentralEuropean,
+    TerminalEncoding.windows1251 || TerminalEncoding.koi8r => l.terminalEncodingCyrillic,
+  };
+  final encoding = await showGlassMenu<TerminalEncoding>(
+    context: context,
+    anchor: glassAnchorRect(context),
+    entries: [
+      for (final e in TerminalEncoding.values) ...[
+        if (const {
+          TerminalEncoding.gb2312,
+          TerminalEncoding.big5,
+          TerminalEncoding.shiftJis,
+          TerminalEncoding.eucKr,
+          TerminalEncoding.windows1252,
+          TerminalEncoding.windows1251,
+        }.contains(e))
+          const GlassMenuDivider(),
+        GlassMenuItem(
+          value: e,
+          checked: tab.encoding == e,
+          label: [e.label, if (group(e).isNotEmpty) group(e)].join(' · '),
+        ),
+      ],
+    ],
+  );
+  if (encoding != null && context.mounted) ref.read(terminalTabsProvider.notifier).setEncoding(tab, encoding);
 }
 
 extension TerminalMetricPresentation on TerminalMetric {

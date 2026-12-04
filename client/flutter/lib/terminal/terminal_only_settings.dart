@@ -17,6 +17,7 @@ final class TerminalOnlySettings implements SettingsService {
     terminalTabColumnCollapsed: true,
     terminalTabSubtitle: TerminalTabSubtitle.off,
   );
+  static const _transparencyKey = 'terminal_window_transparency';
   static const _keys = {
     'theme_mode',
     'glass_mode',
@@ -24,6 +25,7 @@ final class TerminalOnlySettings implements SettingsService {
     'ui_font_scale_version',
     'ui_accent_color',
     'ui_background_color',
+    _transparencyKey,
     'terminal_font_size',
     'terminal_font_family',
     'terminal_color_scheme',
@@ -56,7 +58,8 @@ final class TerminalOnlySettings implements SettingsService {
   }
 
   static Json _display(LocalSettings settings) =>
-      localSettingsToJson(settings)..removeWhere((key, _) => !_keys.contains(key));
+      (localSettingsToJson(settings)..[_transparencyKey] = settings.terminalWindowTransparency)
+        ..removeWhere((key, _) => !_keys.contains(key));
 
   static Future<Json> _read(File file) async {
     try {
@@ -73,7 +76,11 @@ final class TerminalOnlySettings implements SettingsService {
   static Future<TerminalOnlySettings> open({File? file}) async {
     final target = file ?? _defaultFile();
     final values = {..._display(defaults), ...await _read(target)};
-    return TerminalOnlySettings._(target, localSettingsFromJson(values));
+    final percent = values[_transparencyKey];
+    return TerminalOnlySettings._(
+      target,
+      localSettingsFromJson(values).copyWith(terminalWindowTransparency: percent is int ? percent : 0),
+    );
   }
 
   @override

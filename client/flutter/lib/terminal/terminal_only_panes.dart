@@ -34,37 +34,59 @@ class TerminalOnlyPanes extends StatelessWidget {
           );
         case TerminalPaneLeaf(:final tab):
           final active = identical(tab, host.focused);
-          return Listener(
+          return DecoratedBox(
             key: GlobalObjectKey(tab),
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: (_) => controller.focusPane(tab),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(GlassSpacing.s8),
-                border: multiple
-                    ? Border.all(
-                        color: active ? tokens.palette.accent.withValues(alpha: .6) : foreground.withValues(alpha: .16),
-                      )
-                    : null,
-              ),
-              child: Padding(
-                padding: EdgeInsets.all(multiple ? GlassSpacing.s4 : 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (tab.encodingRejected) Text(l.terminalEncodingError),
-                    if (tab.state == SessionConnectionState.connecting) const LinearProgressIndicator(),
-                    Expanded(
-                      child: TerminalPane(
-                        key: ValueKey((tab.sessionId, tab.renderGeneration)),
-                        tab: tab,
-                        active: active,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(GlassSpacing.s8),
+              border: multiple
+                  ? Border.all(
+                      color: active ? tokens.palette.accent.withValues(alpha: .6) : foreground.withValues(alpha: .16),
+                    )
+                  : null,
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(multiple ? GlassSpacing.s4 : 0),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: (_) => controller.focusPane(tab),
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.only(end: multiple ? GlassSizes.tab : 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (tab.encodingRejected) Text(l.terminalEncodingError),
+                          if (tab.state == SessionConnectionState.connecting) const LinearProgressIndicator(),
+                          Expanded(
+                            child: TerminalPane(
+                              key: ValueKey((tab.sessionId, tab.renderGeneration)),
+                              tab: tab,
+                              active: active,
+                            ),
+                          ),
+                          if (tab.state == SessionConnectionState.disconnected)
+                            Text(tab.exited ? l.terminalOnlyShellExited : l.terminalOnlyShellError),
+                        ],
                       ),
                     ),
-                    if (tab.state == SessionConnectionState.disconnected)
-                      Text(tab.exited ? l.terminalOnlyShellExited : l.terminalOnlyShellError),
-                  ],
-                ),
+                  ),
+                  if (multiple)
+                    PositionedDirectional(
+                      top: 0,
+                      end: 0,
+                      child: GlassIconButton(
+                        key: ValueKey('terminal-only-close-${tab.sessionId.value}'),
+                        tooltip: l.terminalClosePane,
+                        icon: Icons.close_rounded,
+                        size: GlassSizes.tab,
+                        iconSize: GlassSizes.iconRow,
+                        style: GlassIconButtonStyle.plain,
+                        onPressed: () => controller.close(tab),
+                      ),
+                    ),
+                ],
               ),
             ),
           );

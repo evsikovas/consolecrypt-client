@@ -1,3 +1,4 @@
+import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/models/terminal.dart';
 import 'package:consolecrypt/terminal/terminal_only_app.dart';
@@ -7,6 +8,7 @@ import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:xterm/xterm.dart' show TerminalView;
 
 import '../helpers/test_app.dart' show tapKey, testBackend;
 
@@ -17,7 +19,7 @@ void main() {
     addTearDown(binding.platformDispatcher.clearLocalesTestValue);
   });
 
-  testWidgets('terminal-only starts the default shell and exposes only local shells and new windows', (tester) async {
+  testWidgets('terminal palette opens local shells, commands and new windows', (tester) async {
     const defaultShell = LocalShellProfile(id: 'macos:zsh', kind: 'zsh', label: 'zsh', shell: 'zsh');
     const bash = LocalShellProfile(id: 'macos:bash', kind: 'bash', label: 'bash', shell: 'bash');
     final backend = testBackend(seed: false);
@@ -81,6 +83,30 @@ void main() {
     expect(lastShell, findsNothing);
     await tapKey(tester, 'terminal-only-new-window');
     expect(windows, 1);
+    await tapKey(tester, 'terminal-only-palette');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TerminalPane>(find.byType(TerminalPane)).tab.target.label, 'bash');
+    await tapKey(tester, 'terminal-only-palette');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('theme-mode')), findsOneWidget);
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'terminal-only-palette');
+    await tester.enterText(search, 'кодировка');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('UTF-8'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'terminal-only-palette');
+    await tester.enterText(search, 'найти');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('terminal-find-input')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
@@ -111,7 +137,20 @@ void main() {
     expect(splitRight.right, lessThanOrEqualTo(splitDown.left));
     expect(splitDown.right, lessThanOrEqualTo(add.left));
     expect(splitDown.center.dy, closeTo(add.center.dy, 1));
+    String closeKey(TerminalTab tab) => 'terminal-only-close-${tab.sessionId.value}';
+    Future<void> chord(LogicalKeyboardKey key) async {
+      final modifier = AppPlatform.usesMeta ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.controlLeft;
+      await tester.sendKeyDownEvent(modifier);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(modifier);
+      await tester.pumpAndSettle();
+    }
+
     final topLeft = focused();
+    expect(find.byTooltip('Закрыть панель'), findsNothing);
+    expect(find.byKey(ValueKey(closeKey(topLeft))), findsNothing);
+    await chord(LogicalKeyboardKey.keyW);
+    expect(focused(), same(topLeft));
     await tapKey(tester, 'terminal-only-split-vertical');
     final bottom = focused();
     final originalBottom = tester.getRect(pane(bottom));
@@ -125,7 +164,7 @@ void main() {
     await tester.tap(pane(topLeft));
     await tester.pumpAndSettle();
     expect(focused(), same(topLeft));
-    await tapKey(tester, 'terminal-only-split-horizontal');
+    await chord(LogicalKeyboardKey.bracketLeft);
     final topRight = focused();
     expect(buttonRect('terminal-only-split-vertical'), splitDown);
     final left = tester.getRect(pane(topLeft));
@@ -154,23 +193,26 @@ void main() {
     await tapKey(tester, 'terminal-only-split-vertical');
     expect(find.byType(TerminalPane), findsNWidgets(4));
     expect(tester.widget<IconButton>(find.byKey(const ValueKey('terminal-only-split-horizontal'))).onPressed, isNull);
-    expect(
-      find.descendant(of: toolbar, matching: find.byKey(const ValueKey('terminal-only-close-pane'))),
-      findsOneWidget,
-    );
-    await tapKey(tester, 'terminal-only-close-pane');
+    expect(find.descendant(of: toolbar, matching: find.byIcon(Icons.close_rounded)), findsNothing);
+    await chord(LogicalKeyboardKey.keyW);
     expect(tester.getRect(pane(topRight)), right);
     await tester.tap(pane(topLeft));
     await tester.pumpAndSettle();
-    await tapKey(tester, 'terminal-only-close-pane');
+    await tapKey(tester, closeKey(topLeft));
     expect(find.byType(TerminalPane), findsNWidgets(2));
     expect(tester.getRect(pane(bottom)), originalBottom);
     expect(tester.getSize(pane(topRight)).width, originalBottom.width);
     await tester.tap(pane(bottom));
     await tester.pumpAndSettle();
-    await tapKey(tester, 'terminal-only-close-pane');
+    await tapKey(tester, closeKey(bottom));
     expect(focused(), same(topRight));
     expect(find.byType(TerminalPane), findsOneWidget);
+    expect(find.byKey(ValueKey(closeKey(topRight))), findsNothing);
+    await chord(LogicalKeyboardKey.bracketRight);
+    final newLeft = focused();
+    expect(tester.getRect(pane(newLeft)).right, lessThan(tester.getRect(pane(topRight)).left));
+    await tapKey(tester, closeKey(topRight));
+    expect(focused(), same(newLeft));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux}));
@@ -234,6 +276,25 @@ void main() {
     expect(find.byKey(const ValueKey('settings-reopen-last-profile')), findsNothing);
     await tapKey(tester, 'ui-accent-swatch-2275501');
     expect(backend.settings.currentLocal.uiAccentColor, 0x22b8ad);
+    final originalBackground = tester.widget<TerminalView>(find.byType(TerminalView)).theme.background;
+    await tapKey(tester, 'ui-background-swatch-2275501');
+    expect(tester.widget<TerminalView>(find.byType(TerminalView)).theme.background, isNot(originalBackground));
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor,
+      tester.widget<TerminalView>(find.byType(TerminalView)).theme.background,
+    );
+    final windowCalls = <MethodCall>[];
+    const channel = MethodChannel('consolecrypt/window');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      windowCalls.add(call);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    tester.widget<Slider>(find.byKey(const ValueKey('terminal-window-transparency'), skipOffstage: false)).onChanged!(
+      25,
+    );
+    await tester.pumpAndSettle();
+    expect(windowCalls.where((call) => call.method == 'setTerminalWindowTransparency').last.arguments, 25);
     await tester.tap(find.widgetWithText(Tab, 'Безопасность'));
     await tester.pumpAndSettle();
     await tapKey(tester, 'terminal-allow-multiline-paste');

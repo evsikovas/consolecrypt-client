@@ -227,6 +227,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       localSettingsProvider.select((s) => s.value?.terminalColorScheme ?? TerminalColorScheme.system),
     );
     final custom = ref.watch(localSettingsProvider.select((s) => s.value?.customTerminalColors));
+    final tint = standalone ? ref.watch(localSettingsProvider.select((s) => s.value?.uiBackgroundColor)) : null;
     if (!standalone) {
       ref.listen(workspaceToolsProvider.select((s) => s.selected), (previous, next) {
         if (previous == null || next != null) return;
@@ -282,7 +283,12 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
               scrollController: _scroll,
               autofocus: widget.active,
               keyboardType: TextInputType.text,
-              theme: AppTheme.terminalTheme(Theme.of(context).brightness, scheme: scheme, custom: custom),
+              theme: AppTheme.terminalTheme(
+                Theme.of(context).brightness,
+                scheme: scheme,
+                custom: custom,
+                backgroundTint: tint,
+              ),
               textStyle: TerminalStyle(fontSize: fontSize, fontFamily: font.family, fontFamilyFallback: font.fallback),
               onCopy: (text) => copyTerminalSelection(context, ref, text),
               onSecondaryTapUp: (details, _) {

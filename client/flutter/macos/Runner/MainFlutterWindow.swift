@@ -199,6 +199,12 @@ final class FullscreenBridge: NSObject {
         result(FlutterError(code: "window_unavailable", message: nil, details: nil)); return
       }
       switch call.method {
+      case "setTerminalWindowTransparency":
+        guard let percent = call.arguments as? Int, (0...25).contains(percent) else {
+          result(FlutterError(code: "bad_args", message: nil, details: nil)); return
+        }
+        window.alphaValue = 1 - CGFloat(percent) / 100
+        result(nil)
       case "getTrafficLightsLeading":
         guard let content = window.contentView else {
           result(nil); return
