@@ -116,6 +116,11 @@ void main() {
     final bottom = focused();
     final originalBottom = tester.getRect(pane(bottom));
     expect(tester.getBottomLeft(pane(topLeft)).dy, lessThan(originalBottom.top));
+    for (final tab in [topLeft, bottom]) {
+      final frame = find.byKey(GlobalObjectKey(tab));
+      expect(find.descendant(of: frame, matching: find.text(tab.displayTitle)), findsNothing);
+      expect(tester.getTopLeft(pane(tab)).dy - tester.getTopLeft(frame).dy, GlassSpacing.s4);
+    }
 
     await tester.tap(pane(topLeft));
     await tester.pumpAndSettle();
@@ -147,16 +152,23 @@ void main() {
     expect(topRight.terminal.buffer.getText(), contains('right_only'));
 
     await tapKey(tester, 'terminal-only-split-vertical');
-    final fourth = focused();
     expect(find.byType(TerminalPane), findsNWidgets(4));
     expect(tester.widget<IconButton>(find.byKey(const ValueKey('terminal-only-split-horizontal'))).onPressed, isNull);
-    await tapKey(tester, 'terminal-only-close-${fourth.sessionId.value}');
+    expect(
+      find.descendant(of: toolbar, matching: find.byKey(const ValueKey('terminal-only-close-pane'))),
+      findsOneWidget,
+    );
+    await tapKey(tester, 'terminal-only-close-pane');
     expect(tester.getRect(pane(topRight)), right);
-    await tapKey(tester, 'terminal-only-close-${topLeft.sessionId.value}');
+    await tester.tap(pane(topLeft));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'terminal-only-close-pane');
     expect(find.byType(TerminalPane), findsNWidgets(2));
     expect(tester.getRect(pane(bottom)), originalBottom);
     expect(tester.getSize(pane(topRight)).width, originalBottom.width);
-    await tapKey(tester, 'terminal-only-close-${bottom.sessionId.value}');
+    await tester.tap(pane(bottom));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'terminal-only-close-pane');
     expect(focused(), same(topRight));
     expect(find.byType(TerminalPane), findsOneWidget);
     expect(tester.takeException(), isNull);

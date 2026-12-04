@@ -254,6 +254,17 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
         splitButton(Axis.horizontal, l.terminalSplitRight),
         splitButton(Axis.vertical, l.terminalSplitDown),
         GlassIconButton(
+          key: const ValueKey('terminal-only-close-pane'),
+          icon: Icons.close_rounded,
+          tooltip: l.terminalClosePane,
+          size: GlassSizes.tab,
+          iconSize: GlassSizes.iconRow,
+          style: GlassIconButtonStyle.plain,
+          onPressed: active != null && host!.panes.isNotEmpty
+              ? () => unawaited(ref.read(terminalTabsProvider.notifier).close(active))
+              : null,
+        ),
+        GlassIconButton(
           key: const ValueKey('glass-tab-add'),
           icon: Icons.add_rounded,
           tooltip: GlassStrings.of(context).newTab,

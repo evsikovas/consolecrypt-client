@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/terminal.dart';
@@ -54,33 +52,6 @@ class TerminalOnlyPanes extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (multiple)
-                      SizedBox(
-                        height: GlassSizes.tab,
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                tab.displayTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.typography.caption.copyWith(
-                                  color: foreground.withValues(alpha: active ? .85 : .6),
-                                ),
-                              ),
-                            ),
-                            GlassIconButton(
-                              key: ValueKey('terminal-only-close-${tab.sessionId.value}'),
-                              icon: Icons.close_rounded,
-                              tooltip: l.terminalClosePane,
-                              size: GlassSizes.tab,
-                              iconSize: GlassSizes.iconRow,
-                              style: GlassIconButtonStyle.plain,
-                              onPressed: () => unawaited(controller.close(tab)),
-                            ),
-                          ],
-                        ),
-                      ),
                     if (tab.encodingRejected) Text(l.terminalEncodingError),
                     if (tab.state == SessionConnectionState.connecting) const LinearProgressIndicator(),
                     Expanded(
