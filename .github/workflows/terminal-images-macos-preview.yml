@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 180
     env:
       CARGO_BUILD_JOBS: '3'
-      CC_BUILD_NUMBER: '101023'
+      CC_BUILD_NUMBER: '101024'
       CC_CODESIGN_IDENTITY: ${{ vars.CC_CODESIGN_IDENTITY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -30,33 +30,8 @@ jobs:
           cd "$RUNNER_TEMP"
           curl --fail --location --retry 3 -o cc-perf-imgcat https://raw.githubusercontent.com/gnachman/iTerm2/af1e480412526ecbc359235230af5d4d231feeca/OtherResources/Utilities/imgcat
           echo 'b4ffcbb836fbf66d416f0389a22705e3076c51bf71daa6ddbdb3d7fc62e1e26e  cc-perf-imgcat' | shasum -a 256 --check
-      - name: Time the previous 101022 build on the same Mac
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          previous=dist/macos/ConsoleCrypt.app
-          if [[ ! -d "$previous" ]] || [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$previous/Contents/Info.plist")" != 101022 ]]; then
-            baseline="$(mktemp -d "$RUNNER_TEMP/cc-imgcat-old.XXXXXX")"
-            curl --fail --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
-              -o "$baseline/previous.zip" https://api.github.com/repos/evsikovas/consolecrypt-client/actions/artifacts/15829919792/zip
-            unzip -q "$baseline/previous.zip" -d "$baseline"
-            (cd "$baseline" && shasum -a 256 --check SHA256SUMS-macos.txt)
-            mkdir "$baseline/mount"
-            hdiutil attach -nobrowse -readonly -mountpoint "$baseline/mount" "$baseline/ConsoleCrypt-1.4.0+101022-macos-universal.dmg" >/dev/null
-            trap 'hdiutil detach "$baseline/mount" >/dev/null' EXIT
-            previous="$baseline/mount/ConsoleCrypt.app"
-          fi
-          python3 client/scripts/smoke-macos-terminal-images.py --app "$previous" --imgcat "$RUNNER_TEMP/cc-perf-imgcat" --image docs/public/release-covers/1.3.5.png
       - name: Build universal test DMG
         run: |
-          # This application already passed the packaging job. Reuse it only
-          # for probe-only changes and only with the verified build identity.
-          if [[ -f dist/macos/ConsoleCrypt.version && "$(cat dist/macos/ConsoleCrypt.version)" == "1.4.0+$CC_BUILD_NUMBER" ]] &&
-             git diff --quiet 8fabb8744304ce667c3788e6dc633d183cb3977d HEAD -- client crates runner ':!client/scripts/smoke-macos-terminal-images.py' &&
-             (cd dist/macos && shasum -a 256 --check ConsoleCrypt.dmg.sha256); then
-            exit 0
-          fi
           git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
           caffeinate -i bash client/scripts/build-macos.sh
       - name: Verify the DMG and both launchers
@@ -96,10 +71,10 @@ jobs:
           retention-days: 14
           compression-level: 0
           path: |
-            dist/macos/ConsoleCrypt-1.4.0+101023-macos-universal.dmg
+            dist/macos/ConsoleCrypt-1.4.0+101024-macos-universal.dmg
             dist/macos/SHA256SUMS-macos.txt
       - name: Check Kitty and imgcat in the packaged Terminal Only process
         run: python3 client/scripts/smoke-macos-terminal-images.py --app dist/macos/ConsoleCrypt.app --imgcat "$RUNNER_TEMP/cc-perf-imgcat" --image docs/public/release-covers/1.3.5.png
       - name: Check the Mac terminal renderer and standalone window
         working-directory: client/flutter
-        run: flutter test --no-pub test/unit/terminal_images_test.dart test/widget/terminal_only_app_test.dart --reporter expanded
+        run: flutter test --no-pub test/unit/terminal_images_test.dart test/unit/local_terminal_controller_test.dart test/widget/terminal_only_app_test.dart --reporter expanded
