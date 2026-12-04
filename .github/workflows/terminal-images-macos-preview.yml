@@ -1,0 +1,68 @@
+name: Terminal images macOS preview
+on:
+  push:
+    branches: ['preview/terminal-images-140']
+permissions:
+  contents: read
+concurrency:
+  group: terminal-images-macos-preview
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    if: github.repository == 'evsikovas/consolecrypt-client'
+    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    timeout-minutes: 180
+    env:
+      CARGO_BUILD_JOBS: '3'
+      CC_BUILD_NUMBER: '101021'
+      CC_CODESIGN_IDENTITY: ${{ vars.CC_CODESIGN_IDENTITY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Load native tools
+        run: source client/scripts/ci-macos-tools.sh --xcode
+      - name: Build universal test DMG
+        run: |
+          git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
+          caffeinate -i bash client/scripts/build-macos.sh
+      - name: Verify the DMG and both launchers
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist/macos
+          version="$(cat ConsoleCrypt.version)"
+          test "$version" = "1.4.0+$CC_BUILD_NUMBER"
+          hdiutil verify ConsoleCrypt.dmg >/dev/null
+          mountpoint="$(mktemp -d "$RUNNER_TEMP/cc-images.XXXXXX")"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" ConsoleCrypt.dmg >/dev/null
+          trap 'hdiutil detach "$mountpoint" >/dev/null' EXIT
+          for app in "ConsoleCrypt.app" "ConsoleCrypt Terminal.app"; do
+            path="$mountpoint/$app"
+            codesign --verify --deep --strict "$path"
+            plist="$path/Contents/Info.plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = '1.4.0'
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$plist")" = "$CC_BUILD_NUMBER"
+            exe="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")"
+            lipo -verify_arch arm64 x86_64 "$path/Contents/MacOS/$exe"
+          done
+          lipo -verify_arch arm64 x86_64 "$mountpoint/ConsoleCrypt.app/Contents/Frameworks/cc_bridge.framework/Versions/A/cc_bridge"
+          package="ConsoleCrypt-$version-macos-universal.dmg"
+          cp ConsoleCrypt.dmg "$package"
+          shasum -a 256 "$package" > SHA256SUMS-macos.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macos-terminal-images
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          path: |
+            dist/macos/ConsoleCrypt-1.4.0+101021-macos-universal.dmg
+            dist/macos/SHA256SUMS-macos.txt
+      - name: Check Kitty and imgcat in the packaged Terminal Only process
+        run: python3 client/scripts/smoke-macos-terminal-images.py --app dist/macos/ConsoleCrypt.app
+      - name: Check the Mac terminal renderer and standalone window
+        working-directory: client/flutter
+        run: flutter test --no-pub test/unit/terminal_images_test.dart test/widget/terminal_only_app_test.dart --reporter expanded
