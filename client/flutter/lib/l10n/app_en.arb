@@ -5294,6 +5294,12 @@
   "@terminalSplit": {
     "description": "Terminal toolbar: split menu"
   },
+  "terminalSplitLeft": "Split left",
+  "terminalWindowTransparencyError": "Could not apply window transparency.",
+  "@terminalWindowTransparencyError": {"description":"The window manager could not change window opacity."},
+  "terminalWindowTransparency": "Window transparency",
+  "@terminalSplitLeft": {"description": "Open a new shell to the left of the focused pane."},
+  "@terminalWindowTransparency": {"description": "Transparency of the entire standalone terminal window."},
   "terminalSplitRight": "Split right",
   "@terminalSplitRight": {
     "description": "Terminal: open another session beside the focused pane"

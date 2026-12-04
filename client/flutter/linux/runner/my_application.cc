@@ -34,7 +34,15 @@ static void window_method_call(FlMethodChannel* channel, FlMethodCall* call, gpo
   const gchar* method = fl_method_call_get_name(call);
   g_autoptr(FlValue) value = nullptr;
   g_autoptr(FlMethodResponse) response = nullptr;
-  if (g_strcmp0(method, "toggleTerminalFullscreen") == 0) {
+  if (g_strcmp0(method, "setTerminalWindowTransparency") == 0) {
+    FlValue* args = fl_method_call_get_args(call);
+    if (!args || fl_value_get_type(args) != FL_VALUE_TYPE_INT ||
+        fl_value_get_int(args) < 0 || fl_value_get_int(args) > 25) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new("bad_args", nullptr, nullptr));
+    } else {
+      gtk_widget_set_opacity(GTK_WIDGET(state->window), 1.0 - fl_value_get_int(args) / 100.0);
+    }
+  } else if (g_strcmp0(method, "toggleTerminalFullscreen") == 0) {
     if (!state->leased) {
       if (is_fullscreen(state->window)) gtk_window_unfullscreen(state->window);
       else gtk_window_fullscreen(state->window);
@@ -79,6 +87,10 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
+  if (g_str_has_suffix(g_application_get_application_id(application), ".terminal")) {
+    GdkVisual* visual = gdk_screen_get_rgba_visual(gtk_window_get_screen(window));
+    if (visual) gtk_widget_set_visual(GTK_WIDGET(window), visual);
+  }
   // Use a header bar when running in GNOME as this is the common style used
   // by applications and is the setup most users will be using (e.g. Ubuntu
   // desktop).

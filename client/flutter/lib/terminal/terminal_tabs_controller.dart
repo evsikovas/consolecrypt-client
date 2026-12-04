@@ -463,7 +463,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   /// Opens another session beside the focused pane. The standalone terminal
   /// splits just that pane; the workspace arranges its panes along one axis.
   /// Returns null when the tab is full or went away meanwhile.
-  Future<TerminalTab?> split(TerminalTab tab, Axis axis) async {
+  Future<TerminalTab?> split(TerminalTab tab, Axis axis, {bool before = false}) async {
     final host = tab.owner ?? tab;
     final nested = ref.read(terminalOnlyModeProvider);
     if (host.allPanes.length >= maxPanes) return null;
@@ -485,7 +485,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
       final layout = host.paneLayout ?? TerminalPaneLeaf(host);
       host.paneLayout = layout.replace(
         source,
-        TerminalPanePair(axis, TerminalPaneLeaf(source), TerminalPaneLeaf(pane)),
+        TerminalPanePair(axis, TerminalPaneLeaf(before ? pane : source), TerminalPaneLeaf(before ? source : pane)),
       );
     }
     if (host.panes.isEmpty) host.splitAxis = axis;

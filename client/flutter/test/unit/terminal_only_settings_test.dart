@@ -22,6 +22,7 @@ void main() {
         terminalTabGrouped: true,
         allowMultilinePaste: true,
         uiAccentColor: 0x22B8AD,
+        terminalWindowTransparency: 25,
         themeMode: AppThemeMode.dark,
         terminalFontFamily: 'Consolas',
       ),
@@ -40,6 +41,9 @@ void main() {
     expect(reopened.themeMode, AppThemeMode.dark);
     expect(reopened.terminalFontFamily, 'Consolas');
     expect(reopened.terminalFontSize, 17);
+    expect(reopened.terminalWindowTransparency, 25);
+    await first.updateLocal(first.currentLocal.copyWith(terminalWindowTransparency: 0));
+    expect((await TerminalOnlySettings.open(file: file)).currentLocal.terminalWindowTransparency, 0);
     final stored = jsonDecode(await file.readAsString()) as Map;
     expect(stored.containsKey('external_vault_connections'), isFalse);
     expect(stored.containsKey('password_vault_files'), isFalse);

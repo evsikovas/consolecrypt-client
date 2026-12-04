@@ -62,6 +62,8 @@ class GlassWindowBridge {
   static flutter::EncodableMap ToMap(const Signals& signals);
   void SendSignalsIfChanged();
 
+  bool SetTerminalTransparency(int percent);
+  bool terminal_added_layer_ = false;
   bool BeginFullscreen();
   bool EndFullscreen();
   HWND window_;

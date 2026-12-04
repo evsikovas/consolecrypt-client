@@ -386,13 +386,18 @@ abstract final class AppTheme {
     Brightness brightness, {
     TerminalColorScheme scheme = TerminalColorScheme.system,
     TerminalColors? custom,
-  }) => switch (scheme) {
-    TerminalColorScheme.system => brightness == Brightness.dark ? _darkTerminal : _lightTerminal,
-    TerminalColorScheme.dark => _darkTerminal,
-    TerminalColorScheme.light => _lightTerminal,
-    TerminalColorScheme.custom => custom == null ? _darkTerminal : customTerminalPalette(custom),
-    _ => terminalPalette(scheme),
-  };
+    int? backgroundTint,
+  }) {
+    final theme = switch (scheme) {
+      TerminalColorScheme.system => brightness == Brightness.dark ? _darkTerminal : _lightTerminal,
+      TerminalColorScheme.dark => _darkTerminal,
+      TerminalColorScheme.light => _lightTerminal,
+      TerminalColorScheme.custom => custom == null ? _darkTerminal : customTerminalPalette(custom),
+      _ => terminalPalette(scheme),
+    };
+    if (backgroundTint == null) return theme;
+    return theme.withBackground(Color.lerp(theme.background, Color(0xff000000 | backgroundTint), .16)!);
+  }
 
   static final _darkSurfaces = GlassSurfaces.resolve(Brightness.dark, highContrast: false);
 

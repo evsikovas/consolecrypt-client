@@ -8,6 +8,7 @@ import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/settings_service.dart';
 import 'package:consolecrypt/core/services/terminal_service.dart';
+import 'package:consolecrypt/core/widgets/common.dart' show LabeledValue;
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/settings/appearance_controls.dart';
 import 'package:consolecrypt/settings/clipboard_settings.dart';
@@ -83,10 +84,24 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
   bool _opening = false;
   bool _paletteOpen = false;
   String? _error;
+  final _encodingAnchor = GlobalKey();
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addEarlyKeyEventHandler(_shortcut);
+    ref.listenManual(
+      localSettingsProvider.select(
+        (s) =>
+            s.value?.terminalWindowTransparency ??
+            ref.read(settingsServiceProvider).currentLocal.terminalWindowTransparency,
+      ),
+      (previous, next) {
+        if (next != (previous ?? 0)) {
+          unawaited(_applyTransparency(next));
+        }
+      },
+      fireImmediately: true,
+    );
     if (widget.initialShell case final profile?) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_openShell(profile));
@@ -98,6 +113,14 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_shortcut);
     super.dispose();
+  }
+
+  Future<void> _applyTransparency(int percent) async {
+    try {
+      await const MethodChannel('consolecrypt/window').invokeMethod<void>('setTerminalWindowTransparency', percent);
+    } on PlatformException {
+      if (mounted) showSnack(context, context.l10n.terminalWindowTransparencyError, error: true);
+    }
   }
 
   Future<void> _openShell(LocalShellProfile profile) => _open(() async {
@@ -122,16 +145,70 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
   Future<void> _palette() async {
     if (_paletteOpen) return;
     _paletteOpen = true;
-    final loadProfiles = ref.read(terminalServiceProvider).localProfiles;
+    final l = context.l10n;
+    final tabs = ref.read(terminalTabsProvider);
+    final active = tabs.active;
+    final canSplit = active != null && !_opening && tabs.activeTab!.allPanes.length < TerminalTabsController.maxPanes;
+    final route = DialogRoute<VoidCallback>(
+      context: context,
+      builder: (_) => _ShellPalette(
+        loadProfiles: ref.read(terminalServiceProvider).localProfiles,
+        openShell: _openShell,
+        commands: [
+          _PaletteEntry('new-window', l.terminalOnlyNewWindow, Icons.open_in_new_rounded, _newWindow),
+          if (canSplit) ...[
+            _PaletteEntry(
+              'split-right',
+              l.terminalSplitRight,
+              Icons.vertical_split_outlined,
+              () => _split(Axis.horizontal),
+              shortcut: AppPlatform.shortcutLabel(LogicalKeyboardKey.bracketLeft),
+            ),
+            _PaletteEntry(
+              'split-left',
+              l.terminalSplitLeft,
+              Icons.vertical_split_outlined,
+              () => _split(Axis.horizontal, before: true),
+              shortcut: AppPlatform.shortcutLabel(LogicalKeyboardKey.bracketRight),
+            ),
+            _PaletteEntry(
+              'split-down',
+              l.terminalSplitDown,
+              Icons.horizontal_split_outlined,
+              () => _split(Axis.vertical),
+            ),
+          ],
+          if (active != null) ...[
+            _PaletteEntry(
+              'find',
+              l.terminalFindText,
+              Icons.search_rounded,
+              () => ref.read(terminalTabsProvider.notifier).showFind(active, true),
+            ),
+            _PaletteEntry('encoding', l.dbCsvEncoding, Icons.translate_rounded, () {
+              final anchor = _encodingAnchor.currentContext;
+              if (anchor != null) unawaited(showTerminalEncodingMenu(anchor, ref, active));
+            }),
+          ],
+          _PaletteEntry('settings', l.navSettings, Icons.settings_outlined, _settings),
+        ],
+      ),
+    );
     try {
-      final selection = await showDialog<LocalShellProfile>(
-        context: context,
-        builder: (_) => _ShellPalette(loadProfiles: loadProfiles, openWindow: widget.openWindow),
-      );
-      if (mounted && selection != null) await _openShell(selection);
+      final action = await Navigator.of(context).push(route);
+      await route.completed;
+      if (mounted) action?.call();
     } finally {
       _paletteOpen = false;
     }
+  }
+
+  Future<void> _split(Axis axis, {bool before = false}) async {
+    final active = ref.read(terminalTabsProvider).active;
+    if (active == null) return;
+    await _open(() async {
+      await ref.read(terminalTabsProvider.notifier).split(active, axis, before: before);
+    });
   }
 
   Future<void> _newWindow() async {
@@ -156,6 +233,23 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
     if (!keys.isShiftPressed && (logical == LogicalKeyboardKey.enter || logical == LogicalKeyboardKey.numpadEnter)) {
       if (event is KeyDownEvent) unawaited(toggleTerminalFullscreen());
       return KeyEventResult.handled;
+    }
+    if (!keys.isShiftPressed) {
+      final splitRight = logical == LogicalKeyboardKey.bracketLeft || physical == PhysicalKeyboardKey.bracketLeft;
+      final splitLeft = logical == LogicalKeyboardKey.bracketRight || physical == PhysicalKeyboardKey.bracketRight;
+      if (splitRight || splitLeft) {
+        if (event is KeyDownEvent) unawaited(_split(Axis.horizontal, before: splitLeft));
+        return KeyEventResult.handled;
+      }
+      if (logical == LogicalKeyboardKey.keyW || physical == PhysicalKeyboardKey.keyW) {
+        final tabs = ref.read(terminalTabsProvider);
+        if (tabs.activeTab?.panes.isNotEmpty == true || tabs.tabs.length > 1) {
+          if (event is KeyDownEvent) unawaited(ref.read(terminalTabsProvider.notifier).close(tabs.active!));
+          return KeyEventResult.handled;
+        }
+        // In a lone Windows/Linux shell Ctrl+W retains its word-erase binding.
+        return AppPlatform.usesMeta ? KeyEventResult.handled : KeyEventResult.ignored;
+      }
     }
     final newWindow =
         keys.isShiftPressed && (physical == PhysicalKeyboardKey.keyN || logical == LogicalKeyboardKey.keyN);
@@ -195,7 +289,11 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
                   children: [
                     SingleChildScrollView(
                       child: Column(
-                        children: [ThemeAndGlassControls(), InterfaceAppearanceControls(showProfilePreference: false)],
+                        children: [
+                          ThemeAndGlassControls(),
+                          InterfaceAppearanceControls(showProfilePreference: false),
+                          _WindowTransparencyControl(),
+                        ],
                       ),
                     ),
                     SingleChildScrollView(child: MultilinePasteSetting()),
@@ -239,31 +337,17 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
         },
       ),
       tooltip: full ? '$label · ${l.terminalSplitFull(TerminalTabsController.maxPanes)}' : label,
-      onPressed: active == null || full || _opening
-          ? null
-          : () => unawaited(
-              _open(() async {
-                await ref.read(terminalTabsProvider.notifier).split(active, axis);
-              }),
-            ),
+      onPressed: active == null || full || _opening ? null : () => _split(axis),
     );
     return GlassToolbarGroup(
       key: const ValueKey('terminal-only-toolbar'),
       children: [
-        if (active != null) ...[TerminalFindButton(tab: active), TerminalEncodingButton(tab: active)],
+        if (active != null) ...[
+          TerminalFindButton(tab: active),
+          TerminalEncodingButton(key: _encodingAnchor, tab: active),
+        ],
         splitButton(Axis.horizontal, l.terminalSplitRight),
         splitButton(Axis.vertical, l.terminalSplitDown),
-        GlassIconButton(
-          key: const ValueKey('terminal-only-close-pane'),
-          icon: Icons.close_rounded,
-          tooltip: l.terminalClosePane,
-          size: GlassSizes.tab,
-          iconSize: GlassSizes.iconRow,
-          style: GlassIconButtonStyle.plain,
-          onPressed: active != null && host!.panes.isNotEmpty
-              ? () => unawaited(ref.read(terminalTabsProvider.notifier).close(active))
-              : null,
-        ),
         GlassIconButton(
           key: const ValueKey('glass-tab-add'),
           icon: Icons.add_rounded,
@@ -358,6 +442,7 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
       Theme.of(context).brightness,
       scheme: local.terminalColorScheme,
       custom: local.customTerminalColors,
+      backgroundTint: local.uiBackgroundColor,
     );
     final background = terminalColors.background;
     final items = [
@@ -394,7 +479,7 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
             tabs: items,
             activeIndex: selected,
             onSelect: controller.activate,
-            onClose: closeTab,
+            onClose: items.length > 1 ? closeTab : null,
             onContextMenu: menu,
             onReorder: controller.moveTab,
           );
@@ -448,7 +533,7 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
                             ),
                             collapsed: local.terminalTabColumnCollapsed,
                             onSelect: controller.activate,
-                            onClose: closeTab,
+                            onClose: items.length > 1 ? closeTab : null,
                             onContextMenu: menu,
                             onReorder: controller.moveTab,
                             onResize: (width) =>
@@ -535,11 +620,51 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
   }
 }
 
+class _WindowTransparencyControl extends ConsumerWidget {
+  const _WindowTransparencyControl();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsServiceProvider);
+    final percent = (ref.watch(localSettingsProvider).value ?? settings.currentLocal).terminalWindowTransparency;
+    return LabeledValue(
+      label: context.l10n.terminalWindowTransparency,
+      value: Row(
+        children: [
+          Expanded(
+            child: Slider(
+              key: const ValueKey('terminal-window-transparency'),
+              value: percent.toDouble(),
+              max: LocalSettings.maxTerminalWindowTransparency.toDouble(),
+              divisions: LocalSettings.maxTerminalWindowTransparency,
+              label: '$percent%',
+              onChanged: (value) => runWithFeedback(
+                context,
+                () => settings.updateLocal(settings.currentLocal.copyWith(terminalWindowTransparency: value.round())),
+              ),
+            ),
+          ),
+          SizedBox(width: 48, child: Text('$percent%', textAlign: TextAlign.end)),
+        ],
+      ),
+    );
+  }
+}
+
+class _PaletteEntry {
+  const _PaletteEntry(this.id, this.label, this.icon, this.run, {this.shortcut, this.keywords = ''});
+  final String id, label, keywords;
+  final IconData icon;
+  final String? shortcut;
+  final VoidCallback run;
+}
+
 class _ShellPalette extends StatefulWidget {
-  const _ShellPalette({required this.loadProfiles, required this.openWindow});
+  const _ShellPalette({required this.loadProfiles, required this.openShell, required this.commands});
 
   final Future<LocalShellProfiles> Function() loadProfiles;
-  final Future<void> Function() openWindow;
+  final ValueChanged<LocalShellProfile> openShell;
+  final List<_PaletteEntry> commands;
 
   @override
   State<_ShellPalette> createState() => _ShellPaletteState();
@@ -547,28 +672,68 @@ class _ShellPalette extends StatefulWidget {
 
 class _ShellPaletteState extends State<_ShellPalette> {
   late final Future<LocalShellProfiles> _profiles = widget.loadProfiles();
+  final _scroll = ScrollController();
+  final _search = TextEditingController();
   String _query = '';
-  bool _openingWindow = false, _windowFailed = false;
+  int _selected = 0;
+  List<_PaletteEntry> _entries = const [];
+  List<_PaletteEntry> _matches = const [];
+  void _filter() {
+    _matches = _entries.where((entry) => '${entry.label} ${entry.keywords}'.toLowerCase().contains(_query)).toList();
+  }
 
-  Future<void> _openWindow() async {
-    if (_openingWindow) return;
-    setState(() => _openingWindow = true);
-    try {
-      await widget.openWindow();
-      if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
-    } on Object {
-      if (mounted) {
-        setState(() {
-          _windowFailed = true;
-          _openingWindow = false;
-        });
+  double _rowHeight = 36;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addEarlyKeyEventHandler(_navigate);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_navigate);
+    _search.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _choose(int index) {
+    if (index >= 0 && index < _matches.length && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.pop(context, _matches[index].run);
+    }
+  }
+
+  KeyEventResult _navigate(KeyEvent event) {
+    if (event is KeyUpEvent ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        !_search.value.composing.isCollapsed ||
+        _matches.isEmpty) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+      if (event is KeyDownEvent) _choose(_selected);
+      return KeyEventResult.handled;
+    }
+    if (key != LogicalKeyboardKey.arrowDown && key != LogicalKeyboardKey.arrowUp) return KeyEventResult.ignored;
+    setState(() => _selected = (_selected + (key == LogicalKeyboardKey.arrowDown ? 1 : -1)) % _matches.length);
+    if (_scroll.hasClients) {
+      final start = _selected * _rowHeight;
+      final end = start + _rowHeight - _scroll.position.viewportDimension;
+      if (start < _scroll.offset) {
+        _scroll.jumpTo(start);
+      } else if (end > _scroll.offset) {
+        _scroll.jumpTo(end.clamp(0, _scroll.position.maxScrollExtent));
       }
     }
+    return KeyEventResult.handled;
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    _rowHeight = 20 + MediaQuery.textScalerOf(context).scale(16);
     return Dialog(
       backgroundColor: Theme.of(context).colorScheme.surface,
       child: SizedBox(
@@ -578,10 +743,18 @@ class _ShellPaletteState extends State<_ShellPalette> {
           child: FutureBuilder<LocalShellProfiles>(
             future: _profiles,
             builder: (context, snapshot) {
-              final matches = (snapshot.data?.profiles ?? const <LocalShellProfile>[])
-                  .where((p) => '${p.label} ${p.id} ${p.shell}'.toLowerCase().contains(_query))
-                  .toList();
-              final showNewWindow = l.terminalOnlyNewWindow.toLowerCase().contains(_query);
+              _entries = [
+                for (final p in snapshot.data?.profiles ?? const <LocalShellProfile>[])
+                  _PaletteEntry(
+                    'shell-${p.id}',
+                    p.label,
+                    Icons.terminal_rounded,
+                    () => widget.openShell(p),
+                    keywords: '${p.id} ${p.shell}',
+                  ),
+                ...widget.commands,
+              ];
+              _filter();
               return Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -592,51 +765,47 @@ class _ShellPaletteState extends State<_ShellPalette> {
                     const SizedBox(height: 12),
                     TextField(
                       key: const ValueKey('terminal-only-search'),
+                      controller: _search,
                       autofocus: true,
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search_rounded),
-                        hintText: l.terminalLocalShellSearch,
+                        hintText: l.commonSearch,
                       ),
-                      onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
-                      onSubmitted: (_) {
-                        if (matches.isNotEmpty) {
-                          Navigator.pop(context, matches.first);
-                        } else if (showNewWindow) {
-                          unawaited(_openWindow());
-                        }
+                      onChanged: (value) {
+                        setState(() {
+                          _query = value.trim().toLowerCase();
+                          _selected = 0;
+                          _filter();
+                        });
+                        if (_scroll.hasClients) _scroll.jumpTo(0);
                       },
+                      onSubmitted: (_) => _choose(_selected),
                     ),
-                    if (snapshot.connectionState == ConnectionState.waiting)
-                      const LinearProgressIndicator()
-                    else if (snapshot.hasError)
-                      Text(l.terminalOnlyShellError)
-                    else if (matches.isEmpty)
-                      Text(_query.isEmpty ? l.terminalLocalUnavailable : l.terminalLocalShellNoMatch)
-                    else
-                      Flexible(
-                        child: ListView.builder(
-                          shrinkWrap: true,
-                          primary: false,
-                          itemCount: matches.length,
-                          itemBuilder: (context, index) {
-                            final profile = matches[index];
-                            return ListTile(
-                              key: ValueKey('terminal-only-shell-${profile.id}'),
-                              leading: const Icon(Icons.terminal_rounded),
-                              title: Text(profile.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              onTap: _openingWindow ? null : () => Navigator.pop(context, profile),
-                            );
-                          },
-                        ),
+                    const SizedBox(height: 6),
+                    if (snapshot.connectionState == ConnectionState.waiting) const LinearProgressIndicator(),
+                    if (snapshot.hasError) Text(l.terminalOnlyShellError),
+                    if (_matches.isEmpty) Text(l.terminalLocalShellNoMatch),
+                    Flexible(
+                      child: ListView.builder(
+                        controller: _scroll,
+                        shrinkWrap: true,
+                        itemExtent: _rowHeight,
+                        itemCount: _matches.length,
+                        itemBuilder: (_, i) {
+                          final entry = _matches[i];
+                          return ListTile(
+                            key: ValueKey('terminal-only-${entry.id}'),
+                            dense: true,
+                            selected: i == _selected,
+                            selectedTileColor: GlassTokens.of(context).surfaces.fillHover,
+                            leading: Icon(entry.icon, size: 18),
+                            title: Text(entry.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            trailing: entry.shortcut == null ? null : Text(entry.shortcut!),
+                            onTap: () => _choose(i),
+                          );
+                        },
                       ),
-                    if (_windowFailed) Text(l.terminalOnlyWindowError),
-                    if (showNewWindow)
-                      ListTile(
-                        key: const ValueKey('terminal-only-new-window'),
-                        leading: const Icon(Icons.open_in_new_rounded),
-                        title: Text(l.terminalOnlyNewWindow),
-                        onTap: _openingWindow ? null : () => unawaited(_openWindow()),
-                      ),
+                    ),
                   ],
                 ),
               );

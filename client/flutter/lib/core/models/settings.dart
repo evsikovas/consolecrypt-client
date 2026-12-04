@@ -230,6 +230,7 @@ final class LocalSettings {
     this.uiFontScale = 1,
     this.uiAccentColor,
     this.uiBackgroundColor,
+    this.terminalWindowTransparency = 0,
     this.terminalColorScheme = TerminalColorScheme.system,
     this.customTerminalColors,
     this.reopenLastProfile = false,
@@ -286,6 +287,8 @@ final class LocalSettings {
   /// Optional opaque RGB colours (0x000000–0xFFFFFF), never synced.
   final int? uiAccentColor;
   final int? uiBackgroundColor;
+  static const maxTerminalWindowTransparency = 25;
+  final int terminalWindowTransparency;
   final TerminalColorScheme terminalColorScheme;
   final TerminalColors? customTerminalColors;
 
@@ -299,6 +302,7 @@ final class LocalSettings {
   static const passwordVaultRecentLimit = 5;
   final Map<String, List<String>> passwordVaultRecentByProfile;
   final List<Map<String, String>> externalVaultConnections;
+
   /// Broker connection metadata per profile and vault (device only, without passwords).
   final Map<String, String> queueConnections;
   final Map<String, String> remoteFileConnections;
@@ -415,6 +419,7 @@ final class LocalSettings {
     double? uiFontScale,
     int? uiAccentColor,
     int? uiBackgroundColor,
+    int? terminalWindowTransparency,
     bool resetUiColors = false,
     TerminalColorScheme? terminalColorScheme,
     TerminalColors? customTerminalColors,
@@ -472,6 +477,10 @@ final class LocalSettings {
     uiFontScale: uiFontScale ?? this.uiFontScale,
     uiAccentColor: resetUiColors ? null : (uiAccentColor ?? this.uiAccentColor),
     uiBackgroundColor: resetUiColors ? null : (uiBackgroundColor ?? this.uiBackgroundColor),
+    terminalWindowTransparency: (terminalWindowTransparency ?? this.terminalWindowTransparency).clamp(
+      0,
+      maxTerminalWindowTransparency,
+    ),
     terminalColorScheme: terminalColorScheme ?? this.terminalColorScheme,
     customTerminalColors: customTerminalColors ?? this.customTerminalColors,
     reopenLastProfile: reopenLastProfile ?? this.reopenLastProfile,

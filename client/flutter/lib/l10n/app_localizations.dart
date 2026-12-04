@@ -8068,6 +8068,24 @@ abstract class AppLocalizations {
   /// **'Split'**
   String get terminalSplit;
 
+  /// Open a new shell to the left of the focused pane.
+  ///
+  /// In en, this message translates to:
+  /// **'Split left'**
+  String get terminalSplitLeft;
+
+  /// The window manager could not change window opacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not apply window transparency.'**
+  String get terminalWindowTransparencyError;
+
+  /// Transparency of the entire standalone terminal window.
+  ///
+  /// In en, this message translates to:
+  /// **'Window transparency'**
+  String get terminalWindowTransparency;
+
   /// Terminal: open another session beside the focused pane
   ///
   /// In en, this message translates to:

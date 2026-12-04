@@ -119,6 +119,17 @@ GlassWindowBridge::GlassWindowBridge(flutter::BinaryMessenger* messenger,
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
+        if (call.method_name() == "setTerminalWindowTransparency") {
+          const auto* percent = call.arguments() ? std::get_if<int32_t>(call.arguments()) : nullptr;
+          if (!percent || *percent < 0 || *percent > 25) {
+            result->Error("bad_args", "Expected a percentage between 0 and 25.");
+          } else if (!SetTerminalTransparency(*percent)) {
+            result->Error("window_opacity", "Could not set window opacity.");
+          } else {
+            result->Success();
+          }
+          return;
+        }
         if (call.method_name() == "toggleTerminalFullscreen") {
           if (fullscreen_) EndFullscreen(); else BeginFullscreen();
           terminal_fullscreen_ = fullscreen_;
@@ -216,6 +227,24 @@ const char* GlassWindowBridge::SetCaptureExcluded(bool excluded) {
   return SetWindowDisplayAffinity(window_, WDA_MONITOR) ? "monitor" : nullptr;
 }
 
+bool GlassWindowBridge::SetTerminalTransparency(int percent) {
+  const LONG_PTR style = GetWindowLongPtr(window_, GWL_EXSTYLE);
+  if (percent == 0 && !(style & WS_EX_LAYERED)) return true;
+  if (!(style & WS_EX_LAYERED)) {
+    SetLastError(0);
+    if (!SetWindowLongPtr(window_, GWL_EXSTYLE, style | WS_EX_LAYERED) && GetLastError()) return false;
+    terminal_added_layer_ = true;
+  }
+  const BYTE alpha = static_cast<BYTE>((255 * (100 - percent) + 50) / 100);
+  if (!SetLayeredWindowAttributes(window_, 0, alpha, LWA_ALPHA)) return false;
+  if (percent == 0 && terminal_added_layer_) {
+    SetLastError(0);
+    if (!SetWindowLongPtr(window_, GWL_EXSTYLE, style & ~WS_EX_LAYERED) && GetLastError()) return false;
+    terminal_added_layer_ = false;
+  }
+  return true;
+}
+
 bool GlassWindowBridge::IsFullscreen() const {
   if (!fullscreen_ || (GetWindowLongPtr(window_, GWL_STYLE) & WS_OVERLAPPEDWINDOW) != 0) return false;
   if (IsIconic(window_)) return true;  // OS minimize preserves fullscreen on restore.
@@ -259,7 +288,9 @@ bool GlassWindowBridge::EndFullscreen() {
   if (!fullscreen_ && restore_succeeded_) return true;
   fullscreen_ = false;
   SetWindowLongPtr(window_, GWL_STYLE, previous_style_);
-  SetWindowLongPtr(window_, GWL_EXSTYLE, previous_ex_style_);
+  // The user can adjust window transparency while fullscreen.
+  const LONG_PTR layered = GetWindowLongPtr(window_, GWL_EXSTYLE) & WS_EX_LAYERED;
+  SetWindowLongPtr(window_, GWL_EXSTYLE, (previous_ex_style_ & ~WS_EX_LAYERED) | layered);
   const bool placed = SetWindowPlacement(window_, &previous_placement_) != FALSE;
   const bool framed = SetWindowPos(window_, nullptr, 0, 0, 0, 0,
       SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED) != FALSE;
