@@ -88,6 +88,7 @@ def stage_bundle(root: Path, bundle: Path, stage: Path, version: str) -> dict:
         'consolecrypt-terminal.desktop': 'usr/share/applications/io.consolecrypt.consolecrypt.terminal.desktop',
         'consolecrypt.metainfo.xml': 'usr/share/metainfo/io.consolecrypt.consolecrypt.metainfo.xml',
         'consolecrypt.svg': 'usr/share/icons/hicolor/scalable/apps/io.consolecrypt.consolecrypt.svg',
+        'consolecrypt-terminal.svg': 'usr/share/icons/hicolor/scalable/apps/io.consolecrypt.consolecrypt.terminal.svg',
     }
     for source, target in copies.items():
         destination = stage / target
@@ -166,6 +167,7 @@ def build_packages(root: Path, bundle: Path, output: Path, version: str) -> dict
             '/usr/share/applications/io.consolecrypt.consolecrypt.terminal.desktop\n'
             '/usr/share/metainfo/io.consolecrypt.consolecrypt.metainfo.xml\n'
             '/usr/share/icons/hicolor/scalable/apps/io.consolecrypt.consolecrypt.svg\n'
+            '/usr/share/icons/hicolor/scalable/apps/io.consolecrypt.consolecrypt.terminal.svg\n'
             '/usr/share/doc/consolecrypt\n')
         subprocess.run(['rpmbuild', '-bb', '--define', f'_topdir {rpm_top}',
                         '--define', '_buildhost reproducible', str(spec)], check=True)

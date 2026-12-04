@@ -40,6 +40,11 @@ class MainFlutterWindow: NSWindow {
     pasteboardBridge = SecretPasteboardBridge(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
+    if CommandLine.arguments.contains("--terminal-only"),
+       let url = Bundle.main.url(forResource: "TerminalIcon", withExtension: "icns"),
+       let icon = NSImage(contentsOf: url) {
+      NSApp.applicationIconImage = icon
+    }
   }
 }
 
