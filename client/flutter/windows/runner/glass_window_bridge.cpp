@@ -121,8 +121,8 @@ GlassWindowBridge::GlassWindowBridge(flutter::BinaryMessenger* messenger,
                  result) {
         if (call.method_name() == "setTerminalWindowTransparency") {
           const auto* percent = call.arguments() ? std::get_if<int32_t>(call.arguments()) : nullptr;
-          if (!percent || *percent < 0 || *percent > 25) {
-            result->Error("bad_args", "Expected a percentage between 0 and 25.");
+          if (!percent || *percent < 0 || *percent > 75) {
+            result->Error("bad_args", "Expected a percentage between 0 and 75.");
           } else if (!SetTerminalTransparency(*percent)) {
             result->Error("window_opacity", "Could not set window opacity.");
           } else {

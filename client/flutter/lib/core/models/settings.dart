@@ -287,7 +287,7 @@ final class LocalSettings {
   /// Optional opaque RGB colours (0x000000–0xFFFFFF), never synced.
   final int? uiAccentColor;
   final int? uiBackgroundColor;
-  static const maxTerminalWindowTransparency = 25;
+  static const maxTerminalWindowTransparency = 75;
   final int terminalWindowTransparency;
   final TerminalColorScheme terminalColorScheme;
   final TerminalColors? customTerminalColors;

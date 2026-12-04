@@ -70,6 +70,21 @@ class TerminalOnlyApp extends StatelessWidget {
 
 enum _TerminalOption { top, left, settings }
 
+enum _PaneSplit {
+  right(Axis.horizontal, LogicalKeyboardKey.bracketLeft, PhysicalKeyboardKey.bracketLeft),
+  down(Axis.vertical, LogicalKeyboardKey.bracketRight, PhysicalKeyboardKey.bracketRight);
+
+  const _PaneSplit(this.axis, this.key, this.physicalKey);
+  final Axis axis;
+  final LogicalKeyboardKey key;
+  final PhysicalKeyboardKey physicalKey;
+
+  String label(AppLocalizations l) => switch (this) {
+    right => l.terminalSplitRight,
+    down => l.terminalSplitDown,
+  };
+}
+
 class _TerminalOnlyScreen extends ConsumerStatefulWidget {
   const _TerminalOnlyScreen({required this.initialShell, required this.openWindow});
 
@@ -156,28 +171,15 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
         openShell: _openShell,
         commands: [
           _PaletteEntry('new-window', l.terminalOnlyNewWindow, Icons.open_in_new_rounded, _newWindow),
-          if (canSplit) ...[
-            _PaletteEntry(
-              'split-right',
-              l.terminalSplitRight,
-              Icons.vertical_split_outlined,
-              () => _split(Axis.horizontal),
-              shortcut: AppPlatform.shortcutLabel(LogicalKeyboardKey.bracketLeft),
-            ),
-            _PaletteEntry(
-              'split-left',
-              l.terminalSplitLeft,
-              Icons.vertical_split_outlined,
-              () => _split(Axis.horizontal, before: true),
-              shortcut: AppPlatform.shortcutLabel(LogicalKeyboardKey.bracketRight),
-            ),
-            _PaletteEntry(
-              'split-down',
-              l.terminalSplitDown,
-              Icons.horizontal_split_outlined,
-              () => _split(Axis.vertical),
-            ),
-          ],
+          if (canSplit)
+            for (final split in _PaneSplit.values)
+              _PaletteEntry(
+                'split-${split.name}',
+                split.label(l),
+                split == _PaneSplit.right ? Icons.vertical_split_outlined : Icons.horizontal_split_outlined,
+                () => _split(split.axis),
+                shortcut: AppPlatform.shortcutLabel(split.key),
+              ),
           if (active != null) ...[
             _PaletteEntry(
               'find',
@@ -203,11 +205,11 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
     }
   }
 
-  Future<void> _split(Axis axis, {bool before = false}) async {
+  Future<void> _split(Axis axis) async {
     final active = ref.read(terminalTabsProvider).active;
     if (active == null) return;
     await _open(() async {
-      await ref.read(terminalTabsProvider.notifier).split(active, axis, before: before);
+      await ref.read(terminalTabsProvider.notifier).split(active, axis);
     });
   }
 
@@ -235,11 +237,11 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
       return KeyEventResult.handled;
     }
     if (!keys.isShiftPressed) {
-      final splitRight = logical == LogicalKeyboardKey.bracketLeft || physical == PhysicalKeyboardKey.bracketLeft;
-      final splitLeft = logical == LogicalKeyboardKey.bracketRight || physical == PhysicalKeyboardKey.bracketRight;
-      if (splitRight || splitLeft) {
-        if (event is KeyDownEvent) unawaited(_split(Axis.horizontal, before: splitLeft));
-        return KeyEventResult.handled;
+      for (final split in _PaneSplit.values) {
+        if (logical == split.key || physical == split.physicalKey) {
+          if (event is KeyDownEvent) unawaited(_split(split.axis));
+          return KeyEventResult.handled;
+        }
       }
       if (logical == LogicalKeyboardKey.keyW || physical == PhysicalKeyboardKey.keyW) {
         final tabs = ref.read(terminalTabsProvider);
@@ -346,8 +348,7 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
           TerminalFindButton(tab: active),
           TerminalEncodingButton(key: _encodingAnchor, tab: active),
         ],
-        splitButton(Axis.horizontal, l.terminalSplitRight),
-        splitButton(Axis.vertical, l.terminalSplitDown),
+        for (final split in _PaneSplit.values) splitButton(split.axis, split.label(l)),
         GlassIconButton(
           key: const ValueKey('glass-tab-add'),
           icon: Icons.add_rounded,
