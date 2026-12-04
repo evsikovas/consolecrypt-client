@@ -161,7 +161,7 @@ void main() {
     await settle(tester);
     expect(find.byType(GlassTabColumn), findsOneWidget);
     expect(backend.services.settings.currentLocal.terminalTabPlacement, TerminalTabPlacement.left);
-    await minimalKeys(tester, LogicalKeyboardKey.backslash, shift: true);
+    await minimalKeys(tester, LogicalKeyboardKey.bracketLeft);
     expect(container.read(terminalTabsProvider).activeTab!.panes, hasLength(1));
     await minimalKeys(tester, LogicalKeyboardKey.period);
     expect(container.read(workspaceToolsProvider).selected, WorkspaceTool.snippets);

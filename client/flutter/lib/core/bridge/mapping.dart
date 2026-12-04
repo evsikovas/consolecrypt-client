@@ -881,6 +881,7 @@ Json localSettingsToJson(LocalSettings s) => {
   'editor_soft_wrap': s.editorSoftWrap,
   'editor_font_size': s.editorFontSize,
   'editor_font_family': s.editorFontFamily,
+  'terminal_window_transparency': s.terminalWindowTransparency,
   'terminal_font_size': s.terminalFontSize,
   'terminal_font_family': s.terminalFontFamily,
   'terminal_tab_subtitle': s.terminalTabSubtitle.name,
@@ -996,6 +997,11 @@ LocalSettings localSettingsFromJson(Json j) {
       final String name when name.trim().isNotEmpty && name.length <= 120 => name.trim(),
       _ => null,
     },
+    terminalWindowTransparency:
+        (j['terminal_window_transparency'] is int ? j['terminal_window_transparency'] as int : 0).clamp(
+          0,
+          LocalSettings.maxTerminalWindowTransparency,
+        ),
     terminalFontSize: (j['terminal_font_size'] as num?)?.toDouble() ?? d.terminalFontSize,
     terminalFontFamily: switch ((j['terminal_font_family'] is String ? j['terminal_font_family'] as String : null)
         ?.trim()) {

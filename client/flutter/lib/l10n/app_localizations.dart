@@ -8068,16 +8068,16 @@ abstract class AppLocalizations {
   /// **'Split'**
   String get terminalSplit;
 
-  /// The window manager could not change window opacity.
+  /// Error when applying terminal background transparency.
   ///
   /// In en, this message translates to:
-  /// **'Could not apply window transparency.'**
+  /// **'Could not apply background transparency.'**
   String get terminalWindowTransparencyError;
 
-  /// Transparency of the entire standalone terminal window.
+  /// Transparency of the terminal background.
   ///
   /// In en, this message translates to:
-  /// **'Window transparency'**
+  /// **'Background transparency'**
   String get terminalWindowTransparency;
 
   /// Terminal: open another session beside the focused pane

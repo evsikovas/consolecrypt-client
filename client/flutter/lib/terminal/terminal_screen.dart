@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:consolecrypt/ai/terminal_attachment.dart';
 import 'package:consolecrypt/app/commands.dart';
@@ -24,6 +23,7 @@ import 'package:consolecrypt/terminal/terminal_context_menu.dart';
 import 'package:consolecrypt/terminal/terminal_find.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
 import 'package:consolecrypt/terminal/terminal_pane.dart';
+import 'package:consolecrypt/terminal/terminal_split_panes.dart';
 import 'package:consolecrypt/terminal/terminal_status_bar.dart';
 import 'package:consolecrypt/terminal/terminal_tab_subtitle.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
@@ -136,7 +136,7 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
         child: _TerminalCard(key: _card, state: state, active: active),
       );
       // Tab strip above the card (or the tab column beside it), banners
-      // between them, the terminal card fully opaque below (§4.9). Context
+      // between them, and the terminal card below (§4.9). Context
       // menus are transient user actions.
       body = Material(
         type: MaterialType.transparency,
@@ -323,7 +323,7 @@ class _TerminalTabs extends ConsumerWidget {
         maxWidth: maxColumnWidth.clamp(0, LocalSettings.terminalTabColumnMax),
         collapsed: layout.$2 ?? false,
         onSelect: controller.activate,
-        onClose: (i) => controller.closeTab(state.tabs[i]),
+        onClose: state.tabs.length > 1 ? (i) => controller.closeTab(state.tabs[i]) : null,
         onContextMenu: menu,
         onAdd: onNewTab,
         onReorder: controller.moveTab,
@@ -341,7 +341,7 @@ class _TerminalTabs extends ConsumerWidget {
       activeIndex: activeIndex,
       tabs: tabs,
       onSelect: controller.activate,
-      onClose: (i) => controller.closeTab(state.tabs[i]),
+      onClose: state.tabs.length > 1 ? (i) => controller.closeTab(state.tabs[i]) : null,
       onContextMenu: menu,
       onAdd: onNewTab,
       onReorder: controller.moveTab,
@@ -617,7 +617,15 @@ class _SessionToolbar extends ConsumerWidget {
           ),
           if (AppWindowLayout.isPhone(context) && tab.host != null) _TerminalSftpButton(tab: tab),
         ],
-        if (!AppWindowLayout.isPhone(context)) ...[_SplitMenu(tab: tab), const _TerminalMinimalButton()],
+        if (!AppWindowLayout.isPhone(context)) ...[
+          ...terminalSplitButtons(
+            context,
+            tab,
+            (axis) =>
+                unawaited(runWithFeedback(context, () => ref.read(terminalTabsProvider.notifier).split(tab, axis))),
+          ),
+          const _TerminalMinimalButton(),
+        ],
       ],
     );
   }
@@ -714,72 +722,10 @@ Color _terminalBackground(WidgetRef ref, BuildContext context) => AppTheme.termi
   Theme.of(context).brightness,
   scheme: ref.watch(localSettingsProvider.select((s) => s.value?.terminalColorScheme ?? TerminalColorScheme.system)),
   custom: ref.watch(localSettingsProvider.select((s) => s.value?.customTerminalColors)),
+  backgroundTint: ref.watch(localSettingsProvider.select((s) => s.value?.uiBackgroundColor)),
 ).background;
 
-/// Split the focused pane right or down (up to [TerminalTabsController.maxPanes]
-/// per tab), or close it.
-class _SplitMenu extends ConsumerWidget {
-  const _SplitMenu({required this.tab});
-
-  final TerminalTab tab;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final controller = ref.read(terminalTabsProvider.notifier);
-    final commands = ref.watch(appCommandsProvider);
-    final host = tab.owner ?? tab;
-    final room = host.allPanes.length < TerminalTabsController.maxPanes;
-    String shortcut(AppCommandId id) => commandFor(id, commands).shortcutLabel;
-    return GlassMenuButton<String>(
-      key: const ValueKey('terminal-split'),
-      entries: [
-        GlassMenuItem(
-          value: 'right',
-          label: l10n.terminalSplitRight,
-          icon: Icons.vertical_split_rounded,
-          shortcut: shortcut(AppCommandId.splitTerminalRight),
-          enabled: room,
-        ),
-        GlassMenuItem(
-          value: 'down',
-          label: l10n.terminalSplitDown,
-          icon: Icons.horizontal_split_rounded,
-          shortcut: shortcut(AppCommandId.splitTerminalDown),
-          enabled: room,
-        ),
-        if (host.panes.isNotEmpty) ...[
-          GlassMenuItem(
-            value: 'next',
-            label: l10n.terminalNextPane,
-            icon: Icons.switch_left_rounded,
-            shortcut: shortcut(AppCommandId.nextTerminalPane),
-          ),
-          const GlassMenuDivider(),
-          GlassMenuItem(value: 'close', label: l10n.terminalClosePane, icon: Icons.close_rounded),
-        ],
-      ],
-      onSelected: (action) => switch (action) {
-        'right' => unawaited(runWithFeedback(context, () => controller.split(tab, Axis.horizontal))),
-        'down' => unawaited(runWithFeedback(context, () => controller.split(tab, Axis.vertical))),
-        'next' => controller.focusNextPane(),
-        _ => unawaited(controller.close(tab)),
-      },
-      builder: (context, open) => GlassIconButton(
-        icon: host.splitAxis == Axis.vertical && host.panes.isNotEmpty
-            ? Icons.horizontal_split_rounded
-            : Icons.vertical_split_rounded,
-        tooltip: room ? l10n.terminalSplit : l10n.terminalSplitFull(TerminalTabsController.maxPanes),
-        style: GlassIconButtonStyle.plain,
-        size: GlassSizes.tab,
-        iconSize: GlassSizes.iconRow,
-        onPressed: open,
-      ),
-    );
-  }
-}
-
-/// The terminal card (§4.9): the terminal theme background, 100 % opaque,
+/// The terminal card (§4.9): the configured terminal background,
 /// `r.card`, 10 px padding in the same colour, a hairline border; the
 /// viewport itself is square. Connect-time prompts dock at its top on the
 /// secure (opaque) material — they may overlap the terminal.
@@ -797,11 +743,20 @@ class _TerminalCard extends ConsumerWidget {
       localSettingsProvider.select((s) => s.value?.terminalColorScheme ?? TerminalColorScheme.system),
     );
     final custom = ref.watch(localSettingsProvider.select((s) => s.value?.customTerminalColors));
-    final theme = AppTheme.terminalTheme(Theme.of(context).brightness, scheme: scheme, custom: custom);
-    return DecoratedBox(
+    final tint = ref.watch(localSettingsProvider.select((s) => s.value?.uiBackgroundColor));
+    final theme = AppTheme.terminalTheme(
+      Theme.of(context).brightness,
+      scheme: scheme,
+      custom: custom,
+      backgroundTint: tint,
+    );
+    final percent = AppPlatform.isMobile
+        ? 0
+        : ref.watch(localSettingsProvider.select((s) => s.value?.terminalWindowTransparency ?? 0));
+    final card = DecoratedBox(
       key: const ValueKey('terminal-card'),
       decoration: ShapeDecoration(
-        color: theme.background,
+        color: percent == 0 ? theme.background : Colors.transparent,
         shape: minimal
             ? const RoundedRectangleBorder()
             : GlassRadii.shape(tokens.radii.card).copyWith(side: BorderSide(color: tokens.surfaces.hairlineCard)),
@@ -819,9 +774,11 @@ class _TerminalCard extends ConsumerWidget {
                   for (final tab in state.tabs)
                     tab.panes.isEmpty
                         ? TerminalSessionPane(pane: tab, active: identical(tab, state.activeTab))
-                        : _SplitPanes(
+                        : TerminalSplitPanes(
                             key: ValueKey('terminal-split-${tab.sessionId.value}'),
-                            tab: tab,
+                            host: tab,
+                            controller: ref.read(terminalTabsProvider.notifier),
+                            sessionBuilder: (tab, active) => TerminalSessionPane(pane: tab, active: active),
                             current: identical(tab, state.activeTab),
                             foreground: theme.foreground,
                           ),
@@ -842,7 +799,39 @@ class _TerminalCard extends ConsumerWidget {
         ),
       ),
     );
+    return TerminalCardBackground(
+      color: theme.background,
+      percent: percent,
+      radius: minimal ? 0 : tokens.radii.card,
+      child: card,
+    );
   }
+}
+
+/// Replace the ambient backdrop under this card before compositing its children.
+class TerminalCardBackground extends StatelessWidget {
+  const TerminalCardBackground({
+    required this.color,
+    required this.percent,
+    required this.radius,
+    required this.child,
+    super.key,
+  });
+  final Color color;
+  final int percent;
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: BackdropFilter(
+      enabled: percent > 0,
+      filter: ColorFilter.mode(color.withValues(alpha: 1 - percent / 100), BlendMode.src),
+      blendMode: BlendMode.src,
+      child: child,
+    ),
+  );
 }
 
 /// One session with its connect-time prompt docked at the top (the
@@ -871,6 +860,7 @@ class TerminalSessionPane extends StatelessWidget {
         Positioned.fill(
           child: TerminalPane(
             key: ValueKey('${pane.sessionId.value}:${pane.renderGeneration}'),
+            surfacePaintsBackground: true,
             tab: pane,
             active: active && docked == null,
           ),
@@ -889,132 +879,6 @@ class TerminalSessionPane extends StatelessWidget {
   }
 }
 
-/// A tab split into panes (TODO-07) along its axis: each pane has a slim
-/// title row with its close button; a click gives it the keyboard; the
-/// dividers resize neighbours.
-class _SplitPanes extends ConsumerWidget {
-  const _SplitPanes({required this.tab, required this.current, required this.foreground, super.key});
-
-  final TerminalTab tab;
-  final bool current;
-  final Color foreground;
-
-  static const _divider = 9.0;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = GlassTokens.of(context);
-    final l10n = context.l10n;
-    final controller = ref.read(terminalTabsProvider.notifier);
-    final panes = tab.allPanes;
-    final horizontal = tab.splitAxis == Axis.horizontal;
-    // Leave room to drag a divider even when all nine panes share one axis.
-    final minShare = math.min(.12, .75 / panes.length);
-    return LayoutBuilder(
-      builder: (context, box) {
-        final total = (horizontal ? box.maxWidth : box.maxHeight) - _divider * (panes.length - 1);
-        final children = <Widget>[];
-        for (final (i, pane) in panes.indexed) {
-          final focused = i == tab.focusedPane;
-          if (i > 0) {
-            children.add(
-              MouseRegion(
-                cursor: horizontal ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow,
-                child: GestureDetector(
-                  key: ValueKey('terminal-pane-divider-$i'),
-                  behavior: HitTestBehavior.opaque,
-                  onPanUpdate: (details) {
-                    if (total <= 0) return;
-                    final delta = (horizontal ? details.delta.dx : details.delta.dy) / total;
-                    final shares = [...tab.paneShares];
-                    if (shares.length != panes.length) return;
-                    final before = shares[i - 1] + delta, after = shares[i] - delta;
-                    if (before < minShare || after < minShare) return;
-                    shares[i - 1] = before;
-                    shares[i] = after;
-                    controller.resizePanes(tab, shares);
-                  },
-                  child: SizedBox(
-                    width: horizontal ? _divider : null,
-                    height: horizontal ? null : _divider,
-                    child: Center(
-                      child: Container(
-                        width: horizontal ? 1 : null,
-                        height: horizontal ? null : 1,
-                        color: foreground.withValues(alpha: .18),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }
-          final share = i < tab.paneShares.length ? tab.paneShares[i] : 1 / panes.length;
-          children.add(
-            Expanded(
-              flex: (share * 1000).round().clamp(1, 1000),
-              child: Listener(
-                key: ValueKey('terminal-pane-$i'),
-                behavior: HitTestBehavior.translucent,
-                onPointerDown: (_) => controller.focusPane(pane),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      height: 22,
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            margin: const EdgeInsets.only(right: GlassSpacing.s6),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: focused ? tokens.palette.accent : foreground.withValues(alpha: .25),
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              pane.displayTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: tokens.typography.caption.copyWith(
-                                color: foreground.withValues(alpha: focused ? .9 : .5),
-                                fontWeight: focused ? FontWeight.w600 : FontWeight.w400,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            key: ValueKey('terminal-pane-close-$i'),
-                            tooltip: l10n.terminalClosePane,
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            iconSize: 14,
-                            constraints: const BoxConstraints.tightFor(width: 22, height: 22),
-                            color: foreground.withValues(alpha: .6),
-                            icon: const Icon(Icons.close_rounded),
-                            onPressed: () => unawaited(controller.close(pane)),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: TerminalSessionPane(pane: pane, active: current && focused),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }
-        return Flex(direction: tab.splitAxis, crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
-      },
-    );
-  }
-}
-
-/// Unknown host key (TOFU with confirmation): a trust decision on the secure
-/// material — host, fingerprint on `surface.inset`, reject / once / save.
 class _HostKeyPromptCard extends ConsumerWidget {
   const _HostKeyPromptCard({required this.tab, required this.hostKey});
 
@@ -1309,7 +1173,12 @@ class _MobileTerminalKeys extends ConsumerWidget {
               ),
               const _TerminalMinimalButton(),
               const MobileSessionActions(),
-              _SplitMenu(tab: tab),
+              ...terminalSplitButtons(
+                context,
+                tab,
+                (axis) =>
+                    unawaited(runWithFeedback(context, () => ref.read(terminalTabsProvider.notifier).split(tab, axis))),
+              ),
               for (final chord in [
                 ('Esc', TerminalKey.escape, false),
                 ('Tab', TerminalKey.tab, false),

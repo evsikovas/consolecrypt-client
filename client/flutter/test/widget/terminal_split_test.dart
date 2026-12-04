@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/router.dart';
@@ -6,7 +7,9 @@ import 'package:consolecrypt/core/mock/mock_backend.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/teams/team_providers.dart';
 import 'package:consolecrypt/terminal/terminal_pane.dart';
+import 'package:consolecrypt/terminal/terminal_screen.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +56,52 @@ Future<void> _closed(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a transparent terminal card replaces the desktop backdrop but leaves content opaque', (tester) async {
+    final boundary = GlobalKey();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: RepaintBoundary(
+            key: boundary,
+            child: const SizedBox(
+              width: 40,
+              height: 40,
+              child: ColoredBox(
+                color: Color(0xffeeeeee),
+                child: TerminalCardBackground(
+                  color: Color(0xff204060),
+                  percent: 75,
+                  radius: 0,
+                  child: Center(
+                    child: SizedBox(width: 10, height: 10, child: ColoredBox(color: Color(0xffffffff))),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      final image = await (boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage();
+      try {
+        final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!;
+        expect(bytes.getUint8((3 * 40 + 3) * 4 + 3), closeTo(64, 1));
+        expect(bytes.getUint32((20 * 40 + 20) * 4), 0xffffffff);
+      } finally {
+        image.dispose();
+      }
+    });
+  });
+  testWidgets('primary comma opens app settings from a focused terminal', (tester) async {
+    await _terminal(tester);
+    await tester.tap(find.byType(TerminalPane).last);
+    await _keys(tester, [LogicalKeyboardKey.metaLeft], LogicalKeyboardKey.comma);
+    final container = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
+    expect(container.read(routerProvider).state.matchedLocation, AppRoutes.settings);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('split right and down: panes share the tab, the focused one is the active session', (tester) async {
     final (_, container) = await _terminal(tester);
     final controller = container.read(terminalTabsProvider.notifier);
@@ -60,46 +109,28 @@ void main() {
     final host = state().activeTab!;
     expect(find.byType(TerminalPane, skipOffstage: false), findsNWidgets(2), reason: 'one per tab');
 
-    await tester.tap(find.byKey(const ValueKey('terminal-split')));
-    await settle(tester);
-    await tester.tap(find.text('Split right').last);
-    await settle(tester);
+    Finder pane(TerminalTab tab) => find.byWidgetPredicate((w) => w is TerminalPane && identical(w.tab, tab));
+    await tapKey(tester, 'terminal-only-split-horizontal');
     expect(host.panes, hasLength(1));
-    expect(host.splitAxis, Axis.horizontal);
-    expect(state().tabs, hasLength(2), reason: 'a pane is not a tab of the strip');
-    expect(identical(state().active, host.panes.first), isTrue, reason: 'the new pane takes the keyboard');
-    expect(
-      identical(host.panes.first.target, host.target) || host.panes.first.target.label == host.target.label,
-      isTrue,
-    );
-    expect(find.byKey(const ValueKey('terminal-pane-0')), findsOneWidget);
-    expect(find.byKey(const ValueKey('terminal-pane-1')), findsOneWidget);
-    final left = tester.getRect(find.byKey(const ValueKey('terminal-pane-0')));
-    final right = tester.getRect(find.byKey(const ValueKey('terminal-pane-1')));
-    expect(right.left, greaterThan(left.right - 1));
-
-    // Ctrl+Shift+- joins the same axis (one axis per tab); Ctrl+] moves on.
-    await _keys(tester, [LogicalKeyboardKey.control, LogicalKeyboardKey.shift], LogicalKeyboardKey.minus);
-    expect(host.panes, hasLength(2));
-    expect(host.focusedPane, 2);
+    expect(state().tabs, hasLength(2));
+    final right = host.focused;
+    final leftRect = tester.getRect(pane(host));
+    expect(tester.getRect(pane(right)).left, greaterThan(leftRect.right));
     await _keys(tester, [LogicalKeyboardKey.control], LogicalKeyboardKey.bracketRight);
-    expect(host.focusedPane, 0);
-    expect(identical(state().active, host), isTrue);
+    expect(host.panes, hasLength(2));
+    final bottom = host.focused;
+    expect(tester.getRect(pane(host)), leftRect);
+    expect(tester.getRect(pane(bottom)).top, greaterThan(tester.getRect(pane(right)).bottom));
+    await _keys(tester, [LogicalKeyboardKey.control, LogicalKeyboardKey.shift], LogicalKeyboardKey.bracketRight);
+    expect(state().active, same(host));
 
-    // A click focuses a pane; dragging a divider moves the space.
-    await tester.tap(find.byKey(const ValueKey('terminal-pane-1')));
+    await tester.tap(pane(right));
     await settle(tester);
-    expect(host.focusedPane, 1);
-    final before = host.paneShares.first;
-    await tester.drag(find.byKey(const ValueKey('terminal-pane-divider-1')), const Offset(80, 0));
+    expect(state().active, same(right));
+    await tester.drag(find.byKey(ObjectKey(host.paneLayout)), const Offset(80, 0));
     await settle(tester);
-    expect(host.paneShares.first, greaterThan(before));
-    expect(host.paneShares.fold<double>(0, (a, b) => a + b), closeTo(1, 1e-9));
-
-    // Closing a pane keeps the tab; closing the tab's own session hands the
-    // tab to its first pane; closing the tab closes all of them.
-    expect(find.byKey(const ValueKey('terminal-pane-close-2')).hitTestable(), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('terminal-pane-close-2')));
+    expect(tester.getRect(pane(host)).width, greaterThan(leftRect.width));
+    await tapKey(tester, 'terminal-only-close-${bottom.sessionId.value}');
     await _closed(tester);
     expect(host.panes, hasLength(1));
     final heir = host.panes.first;
@@ -113,11 +144,29 @@ void main() {
 
     await controller.split(heir, Axis.vertical);
     await settle(tester);
-    expect(heir.splitAxis, Axis.vertical);
+    expect((heir.paneLayout! as TerminalPanePair).axis, Axis.vertical);
     unawaited(controller.closeTab(heir));
     await _closed(tester);
     expect(state().tabs, hasLength(1));
     expect(tester.takeException(), isNull);
+  }, variant: _desktop);
+
+  testWidgets('app palette can split the active session and find text', (tester) async {
+    final (_, container) = await _terminal(tester);
+    final host = container.read(terminalTabsProvider).activeTab!;
+    Future<void> run(String text) async {
+      await _keys(tester, [LogicalKeyboardKey.controlLeft], LogicalKeyboardKey.keyK);
+      final search = find.byKey(const ValueKey('palette-input'));
+      await tester.enterText(search, text);
+      await settle(tester);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+    }
+
+    await run('Split down');
+    expect(host.allPanes, hasLength(2));
+    await run('Find in terminal');
+    expect(find.byKey(const ValueKey('terminal-find-input')), findsOneWidget);
   }, variant: _desktop);
 
   testWidgets('a tab holds nine panes and their dividers still resize', (tester) async {
@@ -130,13 +179,12 @@ void main() {
     expect(await controller.split(host, Axis.horizontal), isNull);
     expect(host.allPanes, hasLength(9));
     await settle(tester);
-    final before = host.paneShares.first;
-    await tester.drag(find.byKey(const ValueKey('terminal-pane-divider-1')), const Offset(12, 0), touchSlopX: 0);
+    final root = host.paneLayout! as TerminalPanePair;
+    final before = root.fraction;
+    await tester.drag(find.byKey(ObjectKey(root)), const Offset(8, 0), touchSlopX: 0);
     await settle(tester);
-    expect(host.paneShares.first, greaterThan(before));
-    await tester.tap(find.byKey(const ValueKey('terminal-split')));
-    await settle(tester);
-    expect(find.text('Next pane'), findsOneWidget);
+    expect(root.fraction, isNot(before));
+    expect(tester.widget<IconButton>(find.byKey(const ValueKey('terminal-only-split-horizontal'))).onPressed, isNull);
     expect(tester.takeException(), isNull);
   }, variant: _desktop);
 

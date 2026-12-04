@@ -24,9 +24,16 @@ Future<void> toggleTerminalFullscreen() =>
 /// Keeps native terminal selection and mouse reporting; selected text or
 /// Shift+right-click opts into the local menu even in a mouse-aware TUI.
 class TerminalPane extends ConsumerStatefulWidget {
-  const TerminalPane({required this.tab, this.active = true, this.onShortcut, super.key});
+  const TerminalPane({
+    required this.tab,
+    this.active = true,
+    this.surfacePaintsBackground = false,
+    this.onShortcut,
+    super.key,
+  });
   final TerminalTab tab;
   final bool active;
+  final bool surfacePaintsBackground;
   final bool Function(KeyEvent)? onShortcut;
 
   @override
@@ -227,7 +234,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       localSettingsProvider.select((s) => s.value?.terminalColorScheme ?? TerminalColorScheme.system),
     );
     final custom = ref.watch(localSettingsProvider.select((s) => s.value?.customTerminalColors));
-    final tint = standalone ? ref.watch(localSettingsProvider.select((s) => s.value?.uiBackgroundColor)) : null;
+    final tint = ref.watch(localSettingsProvider.select((s) => s.value?.uiBackgroundColor));
     if (!standalone) {
       ref.listen(workspaceToolsProvider.select((s) => s.selected), (previous, next) {
         if (previous == null || next != null) return;
@@ -278,6 +285,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
             child: TerminalView(
               tab.terminal,
               key: _view,
+              backgroundOpacity: widget.surfacePaintsBackground ? 0 : 1,
               controller: tab.controller,
               focusNode: _focus,
               scrollController: _scroll,

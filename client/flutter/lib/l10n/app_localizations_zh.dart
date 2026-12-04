@@ -4353,10 +4353,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get terminalSplit => '分开';
 
   @override
-  String get terminalWindowTransparencyError => '无法更改窗口透明度。';
+  String get terminalWindowTransparencyError => '无法更改背景透明度。';
 
   @override
-  String get terminalWindowTransparency => '窗口透明度';
+  String get terminalWindowTransparency => '背景透明度';
 
   @override
   String get terminalSplitRight => '向右分割';

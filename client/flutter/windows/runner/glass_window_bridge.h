@@ -63,7 +63,6 @@ class GlassWindowBridge {
   void SendSignalsIfChanged();
 
   bool SetTerminalTransparency(int percent);
-  bool terminal_added_layer_ = false;
   bool BeginFullscreen();
   bool EndFullscreen();
   HWND window_;

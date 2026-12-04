@@ -228,21 +228,17 @@ const char* GlassWindowBridge::SetCaptureExcluded(bool excluded) {
 }
 
 bool GlassWindowBridge::SetTerminalTransparency(int percent) {
-  const LONG_PTR style = GetWindowLongPtr(window_, GWL_EXSTYLE);
-  if (percent == 0 && !(style & WS_EX_LAYERED)) return true;
-  if (!(style & WS_EX_LAYERED)) {
-    SetLastError(0);
-    if (!SetWindowLongPtr(window_, GWL_EXSTYLE, style | WS_EX_LAYERED) && GetLastError()) return false;
-    terminal_added_layer_ = true;
-  }
-  const BYTE alpha = static_cast<BYTE>((255 * (100 - percent) + 50) / 100);
-  if (!SetLayeredWindowAttributes(window_, 0, alpha, LWA_ALPHA)) return false;
-  if (percent == 0 && terminal_added_layer_) {
-    SetLastError(0);
-    if (!SetWindowLongPtr(window_, GWL_EXSTYLE, style & ~WS_EX_LAYERED) && GetLastError()) return false;
-    terminal_added_layer_ = false;
-  }
-  return true;
+  // Let DWM composite the alpha channel of Flutter's framebuffer. An empty
+  // off-screen blur region enables alpha without blurring the terminal glyphs.
+  HRGN region = percent > 0 ? CreateRectRgn(0, 0, -1, -1) : nullptr;
+  if (percent > 0 && !region) return false;
+  DWM_BLURBEHIND blur{};
+  blur.dwFlags = DWM_BB_ENABLE | (region ? DWM_BB_BLURREGION : 0);
+  blur.fEnable = percent > 0;
+  blur.hRgnBlur = region;
+  const HRESULT result = DwmEnableBlurBehindWindow(window_, &blur);
+  if (region) DeleteObject(region);
+  return SUCCEEDED(result);
 }
 
 bool GlassWindowBridge::IsFullscreen() const {
@@ -288,9 +284,7 @@ bool GlassWindowBridge::EndFullscreen() {
   if (!fullscreen_ && restore_succeeded_) return true;
   fullscreen_ = false;
   SetWindowLongPtr(window_, GWL_STYLE, previous_style_);
-  // The user can adjust window transparency while fullscreen.
-  const LONG_PTR layered = GetWindowLongPtr(window_, GWL_EXSTYLE) & WS_EX_LAYERED;
-  SetWindowLongPtr(window_, GWL_EXSTYLE, (previous_ex_style_ & ~WS_EX_LAYERED) | layered);
+  SetWindowLongPtr(window_, GWL_EXSTYLE, previous_ex_style_);
   const bool placed = SetWindowPlacement(window_, &previous_placement_) != FALSE;
   const bool framed = SetWindowPos(window_, nullptr, 0, 0, 0, 0,
       SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED) != FALSE;

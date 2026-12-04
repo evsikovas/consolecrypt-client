@@ -509,6 +509,7 @@ class _TerminalSection extends ConsumerWidget {
             ),
             const SizedBox(height: GlassSpacing.s12),
           ],
+          if (!AppPlatform.isMobile) const TerminalBackgroundControl(),
           const TerminalDeviceControls(),
         ],
       ),

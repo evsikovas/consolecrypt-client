@@ -747,3 +747,34 @@ class ThemeAndGlassControls extends ConsumerWidget {
     );
   }
 }
+
+class TerminalBackgroundControl extends ConsumerWidget {
+  const TerminalBackgroundControl({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsServiceProvider);
+    final percent = (ref.watch(localSettingsProvider).value ?? settings.currentLocal).terminalWindowTransparency;
+    return LabeledValue(
+      label: context.l10n.terminalWindowTransparency,
+      value: Row(
+        children: [
+          Expanded(
+            child: Slider(
+              key: const ValueKey('terminal-window-transparency'),
+              value: percent.toDouble(),
+              max: LocalSettings.maxTerminalWindowTransparency.toDouble(),
+              divisions: LocalSettings.maxTerminalWindowTransparency,
+              label: '$percent%',
+              onChanged: (value) => runWithFeedback(
+                context,
+                () => settings.updateLocal(settings.currentLocal.copyWith(terminalWindowTransparency: value.round())),
+              ),
+            ),
+          ),
+          SizedBox(width: 48, child: Text('$percent%', textAlign: TextAlign.end)),
+        ],
+      ),
+    );
+  }
+}

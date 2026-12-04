@@ -250,6 +250,18 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux}));
 
+  testWidgets('primary comma opens terminal settings with the shell focused', (tester) async {
+    await openLocalTerminal(tester);
+    await tester.tap(find.byType(TerminalPane));
+    final modifier = AppPlatform.usesMeta ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.controlLeft;
+    await tester.sendKeyDownEvent(modifier);
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await tester.sendKeyUpEvent(modifier);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('theme-mode')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows}));
+
   testWidgets('nine shells in one tab can be focused, closed and split again', (tester) async {
     await openLocalTerminal(tester);
     final panes = find.byType(TerminalPane);
