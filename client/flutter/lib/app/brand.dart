@@ -67,8 +67,9 @@ class BrandMark extends StatelessWidget {
 
 /// Coordinates use a 32-point grid and remain legible at small icon sizes.
 class BrandSymbolPainter extends CustomPainter {
-  const BrandSymbolPainter({required this.color});
+  const BrandSymbolPainter({required this.color, this.terminal = false});
   final Color color;
+  final bool terminal;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -90,17 +91,23 @@ class BrandSymbolPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(shield, ink);
-    canvas.drawPath(
-      Path()
-        ..moveTo(10, 11)
-        ..lineTo(14, 15)
-        ..lineTo(10, 19),
-      ink,
-    );
-    canvas.drawLine(const Offset(17, 19), const Offset(22, 19), ink);
+    if (terminal) {
+      ink.strokeWidth = 2.8;
+      canvas.drawLine(const Offset(11, 10.5), const Offset(21, 10.5), ink);
+      canvas.drawLine(const Offset(16, 10.5), const Offset(16, 21), ink);
+    } else {
+      canvas.drawPath(
+        Path()
+          ..moveTo(10, 11)
+          ..lineTo(14, 15)
+          ..lineTo(10, 19),
+        ink,
+      );
+      canvas.drawLine(const Offset(17, 19), const Offset(22, 19), ink);
+    }
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(BrandSymbolPainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(BrandSymbolPainter oldDelegate) => oldDelegate.color != color || oldDelegate.terminal != terminal;
 }

@@ -10,7 +10,7 @@ import 'package:consolecrypt/app/theme/glass_palette.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-Future<Uint8List> iconPng(int size, {required bool mac}) async {
+Future<Uint8List> iconPng(int size, {required bool mac, bool terminal = false}) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
   canvas.scale(size / 1024);
@@ -44,7 +44,7 @@ Future<Uint8List> iconPng(int size, {required bool mac}) async {
   );
   final glyphSize = bounds.width * .68;
   canvas.translate((1024 - glyphSize) / 2, (1024 - glyphSize) / 2);
-  const BrandSymbolPainter(color: GlassPalette.brandBlue).paint(canvas, Size.square(glyphSize));
+  BrandSymbolPainter(color: GlassPalette.brandBlue, terminal: terminal).paint(canvas, Size.square(glyphSize));
   final picture = recorder.endRecording();
   final image = await picture.toImage(size, size);
   final data = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
@@ -73,9 +73,8 @@ void main() {
   test('render launch-screen marks from the shared vector', () async {
     for (final scale in [1, 2, 3]) {
       final suffix = scale == 1 ? '' : '@${scale}x';
-      await File(
-        'ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage$suffix.png',
-      ).writeAsBytes(await launchPng(120, scale));
+      await File('ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage$suffix.png')
+          .writeAsBytes(await launchPng(120, scale));
     }
     // Android before 12 (12+ shows the launcher icon itself).
     for (final entry in {'mdpi': 1.0, 'hdpi': 1.5, 'xhdpi': 2.0, 'xxhdpi': 3.0, 'xxxhdpi': 4.0}.entries) {
@@ -101,30 +100,61 @@ void main() {
       await File('android/app/src/main/res/mipmap-${entry.key}/ic_launcher.png')
           .writeAsBytes(await iconPng(entry.value, mac: false));
     }
-    const sizes = [16, 24, 32, 48, 64, 128, 256];
-    final images = <Uint8List>[];
-    for (final size in sizes) {
-      images.add(await iconPng(size, mac: false));
-    }
-    final header = ByteData(6 + 16 * sizes.length)
-      ..setUint16(2, 1, Endian.little)
-      ..setUint16(4, sizes.length, Endian.little);
-    var offset = header.lengthInBytes;
-    for (var i = 0; i < sizes.length; i++) {
-      final at = 6 + 16 * i;
-      header
-        ..setUint8(at, sizes[i] % 256)
-        ..setUint8(at + 1, sizes[i] % 256)
-        ..setUint16(at + 4, 1, Endian.little)
-        ..setUint16(at + 6, 32, Endian.little)
-        ..setUint32(at + 8, images[i].length, Endian.little)
-        ..setUint32(at + 12, offset, Endian.little);
-      offset += images[i].length;
-    }
-    final ico = BytesBuilder()..add(header.buffer.asUint8List());
-    for (final image in images) {
-      ico.add(image);
-    }
-    await File('windows/runner/resources/app_icon.ico').writeAsBytes(ico.takeBytes());
+    await renderWindowsIcon('app_icon', terminal: false);
   });
+
+  test('render standalone terminal icons from the shared vector', () async {
+    // ICNS chunks store the pixel size and Retina scale in their four-byte type.
+    final chunks = BytesBuilder();
+    for (final (size, types) in [
+      (16, ['icp4']),
+      (32, ['icp5', 'ic11']),
+      (64, ['ic12']),
+      (128, ['ic07']),
+      (256, ['ic08', 'ic13']),
+      (512, ['ic09', 'ic14']),
+      (1024, ['ic10']),
+    ]) {
+      final png = await iconPng(size, mac: true, terminal: true);
+      for (final type in types) {
+        chunks.add(type.codeUnits);
+        chunks.add((ByteData(4)..setUint32(0, 8 + png.length)).buffer.asUint8List());
+        chunks.add(png);
+      }
+    }
+    final icns = BytesBuilder()
+      ..add('icns'.codeUnits)
+      ..add((ByteData(4)..setUint32(0, 8 + chunks.length)).buffer.asUint8List())
+      ..add(chunks.takeBytes());
+    await File('macos/Runner/TerminalIcon.icns').writeAsBytes(icns.takeBytes());
+    await renderWindowsIcon('terminal_icon', terminal: true);
+  });
+}
+
+Future<void> renderWindowsIcon(String name, {required bool terminal}) async {
+  const sizes = [16, 24, 32, 48, 64, 128, 256];
+  final images = <Uint8List>[];
+  for (final size in sizes) {
+    images.add(await iconPng(size, mac: false, terminal: terminal));
+  }
+  final header = ByteData(6 + 16 * sizes.length)
+    ..setUint16(2, 1, Endian.little)
+    ..setUint16(4, sizes.length, Endian.little);
+  var offset = header.lengthInBytes;
+  for (var i = 0; i < sizes.length; i++) {
+    final at = 6 + 16 * i;
+    header
+      ..setUint8(at, sizes[i] % 256)
+      ..setUint8(at + 1, sizes[i] % 256)
+      ..setUint16(at + 4, 1, Endian.little)
+      ..setUint16(at + 6, 32, Endian.little)
+      ..setUint32(at + 8, images[i].length, Endian.little)
+      ..setUint32(at + 12, offset, Endian.little);
+    offset += images[i].length;
+  }
+  final ico = BytesBuilder()..add(header.buffer.asUint8List());
+  for (final image in images) {
+    ico.add(image);
+  }
+  await File('windows/runner/resources/$name.ico').writeAsBytes(ico.takeBytes());
 }

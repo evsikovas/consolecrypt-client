@@ -27,9 +27,7 @@ TERMINAL="$STAGING/ConsoleCrypt Terminal.app"
 CONTENTS="$TERMINAL/Contents"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
 cp "$ASSETS/TerminalLauncher.plist" "$CONTENTS/Info.plist"
-if [[ -f "$APP/Contents/Resources/AppIcon.icns" ]]; then
-  cp "$APP/Contents/Resources/AppIcon.icns" "$CONTENTS/Resources/"
-fi
+cp "$APP/Contents/Resources/TerminalIcon.icns" "$CONTENTS/Resources/"
 for key in CFBundleShortVersionString CFBundleVersion; do
   value="$(/usr/libexec/PlistBuddy -c "Print $key" "$APP/Contents/Info.plist")"
   plutil -insert "$key" -string "$value" "$CONTENTS/Info.plist"
