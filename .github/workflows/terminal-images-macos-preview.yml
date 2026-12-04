@@ -29,7 +29,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           curl --fail --location --retry 3 -o cc-perf-imgcat https://raw.githubusercontent.com/gnachman/iTerm2/af1e480412526ecbc359235230af5d4d231feeca/OtherResources/Utilities/imgcat
-          echo 'b4ffcbb836fbf66d416f0389a22705e3076c51bf71daa6ddbddb3d7fc62e1e26e  cc-perf-imgcat' | shasum -a 256 --check
+          echo 'b4ffcbb836fbf66d416f0389a22705e3076c51bf71daa6ddbdb3d7fc62e1e26e  cc-perf-imgcat' | shasum -a 256 --check
       - name: Time the previous 101022 build on the same Mac
         continue-on-error: true
         env:
