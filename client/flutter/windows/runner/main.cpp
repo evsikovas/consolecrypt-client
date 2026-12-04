@@ -43,9 +43,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (terminal_only) {
     HWND hwnd = window.GetHandle();
     for (int kind : {ICON_SMALL, ICON_BIG}) {
-      int size = GetSystemMetrics(kind == ICON_SMALL ? SM_CXSMICON : SM_CXICON);
+      const int icon_size = GetSystemMetrics(kind == ICON_SMALL ? SM_CXSMICON : SM_CXICON);
       HANDLE icon = LoadImageW(instance, MAKEINTRESOURCEW(IDI_TERMINAL_ICON),
-                               IMAGE_ICON, size, size, LR_SHARED);
+                               IMAGE_ICON, icon_size, icon_size, LR_SHARED);
       if (icon) SendMessageW(hwnd, WM_SETICON, kind, reinterpret_cast<LPARAM>(icon));
     }
   }
