@@ -10,6 +10,7 @@ import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xterm/xterm.dart' show TerminalKey;
 
 const ubuntu = LocalShellProfile(id: 'wsl:Ubuntu', kind: 'wsl', label: 'Ubuntu', shell: 'sh', distribution: 'Ubuntu');
 const debian = LocalShellProfile(id: 'wsl:Debian', kind: 'wsl', label: 'Debian', shell: 'sh', distribution: 'Debian');
@@ -49,6 +50,28 @@ void main() {
         output.add(Uint8List.fromList('\x1b_Ga=q,i=42;AAAA\x1b\\'.codeUnits));
         await pumpEventQueue(times: 12);
         expect(service.writes, contains('\x1b_Gi=42;OK\x1b\\'));
+
+        const gif = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+        final terminal = tab.terminal;
+        final ready = Completer<void>();
+        void onOutput() {
+          if (!ready.isCompleted && terminal.buffer.getText().contains('prompt')) ready.complete();
+        }
+
+        terminal.addListener(onOutput);
+        output.add(Uint8List.fromList('\x1b]1337;File=inline=1:$gif\x07\r\nprompt'.codeUnits));
+        await ready.future.timeout(const Duration(seconds: 5));
+        terminal.removeListener(onOutput);
+        final imageRow = terminal.buffer.lines.first.anchors.singleWhere((a) => a.invalidateOnErase);
+        for (var i = 0; i < 3; i++) {
+          terminal.keyInput(TerminalKey.enter);
+          output.add(Uint8List.fromList('\r\nprompt'.codeUnits));
+        }
+        await pumpEventQueue();
+        expect(service.writes.where((data) => data == '\r'), hasLength(3));
+        expect(imageRow.attached, isTrue);
+        terminal.keyInput(TerminalKey.keyL, ctrl: true);
+        expect(imageRow.attached, isFalse);
       }
       await output.close();
       await controller.close(tab);
