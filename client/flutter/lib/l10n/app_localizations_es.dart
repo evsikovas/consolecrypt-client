@@ -4500,10 +4500,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get terminalSplit => 'Dividir';
 
   @override
-  String get terminalWindowTransparencyError => 'No se pudo cambiar la transparencia de la ventana.';
+  String get terminalWindowTransparencyError => 'No se pudo cambiar la transparencia del fondo.';
 
   @override
-  String get terminalWindowTransparency => 'Transparencia de la ventana';
+  String get terminalWindowTransparency => 'Transparencia del fondo';
 
   @override
   String get terminalSplitRight => 'Dividir derecho';

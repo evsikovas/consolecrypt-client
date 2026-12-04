@@ -8,17 +8,17 @@ import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/settings_service.dart';
 import 'package:consolecrypt/core/services/terminal_service.dart';
-import 'package:consolecrypt/core/widgets/common.dart' show LabeledValue;
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/settings/appearance_controls.dart';
 import 'package:consolecrypt/settings/clipboard_settings.dart';
 import 'package:consolecrypt/terminal/terminal_find.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
-import 'package:consolecrypt/terminal/terminal_only_panes.dart';
 import 'package:consolecrypt/terminal/terminal_pane.dart' show toggleTerminalFullscreen;
+import 'package:consolecrypt/terminal/terminal_split_panes.dart';
 import 'package:consolecrypt/terminal/terminal_status_bar.dart';
 import 'package:consolecrypt/terminal/terminal_tab_subtitle.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
+import 'package:consolecrypt/terminal/terminal_window_background.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,7 +60,9 @@ class TerminalOnlyApp extends StatelessWidget {
           // material_ui widgets look up their own Material and Cupertino delegates.
           localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
           localeListResolutionCallback: resolveSystemLocale,
-          builder: (_, child) => GlassAppScope(unifiedTitlebar: AppPlatform.isMacOS, child: child!),
+          builder: (_, child) => TerminalWindowBackground(
+            child: GlassAppScope(unifiedTitlebar: AppPlatform.isMacOS, child: child!),
+          ),
           home: _TerminalOnlyScreen(initialShell: initialShell, openWindow: openWindow),
         );
       },
@@ -104,19 +106,6 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
   void initState() {
     super.initState();
     FocusManager.instance.addEarlyKeyEventHandler(_shortcut);
-    ref.listenManual(
-      localSettingsProvider.select(
-        (s) =>
-            s.value?.terminalWindowTransparency ??
-            ref.read(settingsServiceProvider).currentLocal.terminalWindowTransparency,
-      ),
-      (previous, next) {
-        if (next != (previous ?? 0)) {
-          unawaited(_applyTransparency(next));
-        }
-      },
-      fireImmediately: true,
-    );
     if (widget.initialShell case final profile?) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_openShell(profile));
@@ -128,14 +117,6 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_shortcut);
     super.dispose();
-  }
-
-  Future<void> _applyTransparency(int percent) async {
-    try {
-      await const MethodChannel('consolecrypt/window').invokeMethod<void>('setTerminalWindowTransparency', percent);
-    } on PlatformException {
-      if (mounted) showSnack(context, context.l10n.terminalWindowTransparencyError, error: true);
-    }
   }
 
   Future<void> _openShell(LocalShellProfile profile) => _open(() async {
@@ -237,6 +218,10 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
       return KeyEventResult.handled;
     }
     if (!keys.isShiftPressed) {
+      if (logical == LogicalKeyboardKey.comma || physical == PhysicalKeyboardKey.comma) {
+        if (event is KeyDownEvent) unawaited(_settings());
+        return KeyEventResult.handled;
+      }
       for (final split in _PaneSplit.values) {
         if (logical == split.key || physical == split.physicalKey) {
           if (event is KeyDownEvent) unawaited(_split(split.axis));
@@ -266,81 +251,56 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
     return KeyEventResult.ignored;
   }
 
-  Future<void> _settings() => showAppDialog<void>(
-    context,
-    builder: (context) {
-      final l = context.l10n;
-      return GlassDialog(
-        width: 840,
-        title: l.navSettings,
-        content: DefaultTabController(
-          length: 3,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TabBar(
-                tabs: [
-                  Tab(text: l.settingsAppearanceTitle),
-                  Tab(text: l.settingsSecurityTitle),
-                  Tab(text: l.settingsTerminalTitle),
-                ],
-              ),
-              const SizedBox(height: GlassSpacing.s12),
-              const Flexible(
-                child: TabBarView(
-                  children: [
-                    SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          ThemeAndGlassControls(),
-                          InterfaceAppearanceControls(showProfilePreference: false),
-                          _WindowTransparencyControl(),
-                        ],
-                      ),
-                    ),
-                    SingleChildScrollView(child: MultilinePasteSetting()),
-                    SingleChildScrollView(child: TerminalDeviceControls(showServerMetrics: false)),
+  Future<void> _settings() async {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    await showAppDialog<void>(
+      context,
+      builder: (context) {
+        final l = context.l10n;
+        return GlassDialog(
+          width: 840,
+          title: l.navSettings,
+          content: DefaultTabController(
+            length: 3,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TabBar(
+                  tabs: [
+                    Tab(text: l.settingsAppearanceTitle),
+                    Tab(text: l.settingsSecurityTitle),
+                    Tab(text: l.settingsTerminalTitle),
                   ],
                 ),
-              ),
-            ],
+                const SizedBox(height: GlassSpacing.s12),
+                const Flexible(
+                  child: TabBarView(
+                    children: [
+                      SingleChildScrollView(
+                        child: Column(
+                          children: [
+                            ThemeAndGlassControls(),
+                            InterfaceAppearanceControls(showProfilePreference: false),
+                            TerminalBackgroundControl(),
+                          ],
+                        ),
+                      ),
+                      SingleChildScrollView(child: MultilinePasteSetting()),
+                      SingleChildScrollView(child: TerminalDeviceControls(showServerMetrics: false)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        primaryAction: GlassButton(label: l.commonDone, onPressed: () => closeDialog<void>(context)),
-      );
-    },
-  );
+          primaryAction: GlassButton(label: l.commonDone, onPressed: () => closeDialog<void>(context)),
+        );
+      },
+    );
+  }
 
   Widget _toolbar(TerminalTabPlacement placement, TerminalTab? active) {
     final l = context.l10n;
-    final host = active?.owner ?? active;
-    final full = host != null && host.allPanes.length >= TerminalTabsController.maxPanes;
-    Widget splitButton(Axis axis, String label) => IconButton(
-      key: ValueKey('terminal-only-split-${axis.name}'),
-      constraints: const BoxConstraints.tightFor(width: GlassSizes.tab, height: GlassSizes.tab),
-      padding: EdgeInsets.zero,
-      icon: Builder(
-        builder: (context) {
-          final ink = IconTheme.of(context).color ?? Theme.of(context).colorScheme.onSurface;
-          return Container(
-            width: 16,
-            height: 12,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              border: Border.all(color: ink, width: 1.4),
-              borderRadius: BorderRadius.circular(2),
-            ),
-            child: SizedBox(
-              width: axis == Axis.horizontal ? 1.4 : double.infinity,
-              height: axis == Axis.vertical ? 1.4 : double.infinity,
-              child: ColoredBox(color: ink),
-            ),
-          );
-        },
-      ),
-      tooltip: full ? '$label · ${l.terminalSplitFull(TerminalTabsController.maxPanes)}' : label,
-      onPressed: active == null || full || _opening ? null : () => _split(axis),
-    );
     return GlassToolbarGroup(
       key: const ValueKey('terminal-only-toolbar'),
       children: [
@@ -348,7 +308,7 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
           TerminalFindButton(tab: active),
           TerminalEncodingButton(key: _encodingAnchor, tab: active),
         ],
-        for (final split in _PaneSplit.values) splitButton(split.axis, split.label(l)),
+        ...terminalSplitButtons(context, active, _split, busy: _opening),
         GlassIconButton(
           key: const ValueKey('glass-tab-add'),
           icon: Icons.add_rounded,
@@ -485,7 +445,7 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
             onReorder: controller.moveTab,
           );
     final screen = Scaffold(
-      backgroundColor: background,
+      backgroundColor: background.withValues(alpha: 1 - local.terminalWindowTransparency / 100),
       body: GlassBlurSuppressor(
         budget: chrome.budget,
         child: FocusScope(
@@ -548,7 +508,7 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
                             padding: const EdgeInsets.all(GlassSpacing.s4),
                             child: ContentSurface(
                               kind: ContentSurfaceKind.solid,
-                              color: background,
+                              color: Colors.transparent,
                               padding: const EdgeInsets.all(GlassSpacing.s8),
                               child: Column(
                                 children: [
@@ -559,7 +519,7 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
                                         ? Center(
                                             child: GlassButton(label: l.paletteNewLocalTerminal, onPressed: newTab),
                                           )
-                                        : TerminalOnlyPanes(
+                                        : TerminalSplitPanes(
                                             host: tabs.activeTab!,
                                             controller: controller,
                                             foreground: terminalColors.foreground,
@@ -583,11 +543,16 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
     if (!AppPlatform.isMacOS) return screen;
     return PlatformMenuBar(
       menus: [
-        const PlatformMenu(
+        PlatformMenu(
           label: 'ConsoleCrypt',
           menus: [
-            PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.hide),
-            PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.quit),
+            PlatformMenuItem(
+              label: l.navSettings,
+              shortcut: AppPlatform.primary(LogicalKeyboardKey.comma),
+              onSelected: _settings,
+            ),
+            const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.hide),
+            const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.quit),
           ],
         ),
         PlatformMenu(
@@ -617,37 +582,6 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
         ),
       ],
       child: screen,
-    );
-  }
-}
-
-class _WindowTransparencyControl extends ConsumerWidget {
-  const _WindowTransparencyControl();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsServiceProvider);
-    final percent = (ref.watch(localSettingsProvider).value ?? settings.currentLocal).terminalWindowTransparency;
-    return LabeledValue(
-      label: context.l10n.terminalWindowTransparency,
-      value: Row(
-        children: [
-          Expanded(
-            child: Slider(
-              key: const ValueKey('terminal-window-transparency'),
-              value: percent.toDouble(),
-              max: LocalSettings.maxTerminalWindowTransparency.toDouble(),
-              divisions: LocalSettings.maxTerminalWindowTransparency,
-              label: '$percent%',
-              onChanged: (value) => runWithFeedback(
-                context,
-                () => settings.updateLocal(settings.currentLocal.copyWith(terminalWindowTransparency: value.round())),
-              ),
-            ),
-          ),
-          SizedBox(width: 48, child: Text('$percent%', textAlign: TextAlign.end)),
-        ],
-      ),
     );
   }
 }

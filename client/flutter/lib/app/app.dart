@@ -18,6 +18,7 @@ import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/sharing/enrollment_automation.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
+import 'package:consolecrypt/terminal/terminal_window_background.dart';
 import 'package:consolecrypt/updates/update_settings.dart';
 import 'package:consolecrypt/vault/vault_key_mismatch.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -59,22 +60,26 @@ class ConsoleCryptApp extends ConsumerWidget {
       // through `MacosToolbarPassthrough` (ADR-0101 §11).
       builder: (context, child) {
         final phone = AppWindowLayout.phoneFor(MediaQuery.sizeOf(context));
-        return AppWindowLayout(
-          phone: phone,
-          child: CaptureProtectionScope(
-            child: AutoLockScope(
-              child: GlassAppScope(
-                ambient: !phone,
-                unifiedTitlebar: AppPlatform.isMacOS,
-                localProfileCue: localProfile,
-                child: ColoredBox(
-                  color: phone ? GlassTokens.of(context).ambient.base : Colors.transparent,
-                  child: UpdateNoticeScope(
-                    navigatorKey: rootNavigatorKey,
-                    child: VaultKeyAlarmScope(
+        return TerminalWindowBackground(
+          child: AppWindowLayout(
+            phone: phone,
+            child: CaptureProtectionScope(
+              child: AutoLockScope(
+                child: GlassAppScope(
+                  ambient: !phone,
+                  unifiedTitlebar: AppPlatform.isMacOS,
+                  localProfileCue: localProfile,
+                  child: ColoredBox(
+                    color: phone ? GlassTokens.of(context).ambient.base : Colors.transparent,
+                    child: UpdateNoticeScope(
                       navigatorKey: rootNavigatorKey,
-                      child: EnrollmentAutomationScope(
-                        child: DesignGalleryShortcut(child: AppCommandsScope(child: child ?? const SizedBox.shrink())),
+                      child: VaultKeyAlarmScope(
+                        navigatorKey: rootNavigatorKey,
+                        child: EnrollmentAutomationScope(
+                          child: DesignGalleryShortcut(
+                            child: AppCommandsScope(child: child ?? const SizedBox.shrink()),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -104,7 +109,7 @@ class AppCommandsScope extends ConsumerWidget {
     Widget result = Shortcuts(
       shortcuts: {
         if (!capturing)
-          for (final c in commands) ?c.activator: AppCommandIntent(c.id),
+          for (final c in commands) ?c.keyboardActivator: AppCommandIntent(c.id),
       },
       child: Actions(
         actions: {

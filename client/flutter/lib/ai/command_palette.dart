@@ -29,6 +29,7 @@ import 'package:consolecrypt/kubernetes/kube_service.dart';
 import 'package:consolecrypt/rdp/rdp_launcher.dart';
 import 'package:consolecrypt/snippets/run_flow.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
+import 'package:consolecrypt/terminal/terminal_status_bar.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:consolecrypt/terminal/terminal_target_picker.dart';
 import 'package:flutter/services.dart';
@@ -697,6 +698,8 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
     final passwordQuery = passwordPaletteQuery(q);
     if (passwordQuery != null) return _passwordItems(passwordQuery);
     final router = GoRouter.of(context);
+    final tabs = router.state.matchedLocation == AppRoutes.terminal ? ref.watch(terminalTabsProvider) : null;
+    final activeTerminal = tabs?.active;
     final aiProviders = ref.watch(aiProvidersProvider);
     final endpointState = ref.watch(_hostEndpointsProvider);
     final endpoints = endpointState.isLoading
@@ -882,6 +885,41 @@ class _CommandPaletteState extends ConsumerState<CommandPalette> {
             ),
           ),
         ),
+      if (activeTerminal != null) ...[
+        if (tabs!.activeTab!.allPanes.length < TerminalTabsController.maxPanes)
+          for (final (axis, label, icon) in [
+            (Axis.horizontal, l10n.terminalSplitRight, Icons.vertical_split_outlined),
+            (Axis.vertical, l10n.terminalSplitDown, Icons.horizontal_split_outlined),
+          ])
+            _Item(
+              group: _Group.actions,
+              icon: icon,
+              title: label,
+              onSelect: () {
+                final controller = ref.read(terminalTabsProvider.notifier);
+                unawaited(runWithFeedback(context, () => controller.split(activeTerminal, axis)));
+                _close();
+              },
+            ),
+        _Item(
+          group: _Group.actions,
+          icon: Icons.search_rounded,
+          title: l10n.terminalFindText,
+          onSelect: () {
+            ref.read(terminalTabsProvider.notifier).showFind(activeTerminal, true);
+            _close();
+          },
+        ),
+        _Item(
+          group: _Group.actions,
+          icon: Icons.translate_rounded,
+          title: l10n.dbCsvEncoding,
+          onSelect: () async {
+            await showTerminalEncodingMenu(context, ref, activeTerminal);
+            if (mounted) _close();
+          },
+        ),
+      ],
       if (!AppPlatform.isMobile)
         _Item(
           key: const ValueKey('palette-new-local-terminal'),

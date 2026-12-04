@@ -181,6 +181,26 @@ final class ShortcutBinding {
   int get hashCode => Object.hash(key, primary, shift, alt);
 }
 
+/// Keep punctuation shortcuts on the same physical keys in non-Latin layouts.
+class _PhysicalCommandActivator extends ShortcutActivator {
+  const _PhysicalCommandActivator(this.binding, this.physical);
+  final ShortcutBinding binding;
+  final PhysicalKeyboardKey physical;
+
+  @override
+  String debugDescribeKeys() => binding.activator.debugDescribeKeys();
+
+  @override
+  bool accepts(KeyEvent event, HardwareKeyboard state) =>
+      binding.activator.accepts(event, state) ||
+      (event is KeyDownEvent &&
+          event.physicalKey == physical &&
+          state.isMetaPressed == binding.activator.meta &&
+          state.isControlPressed == binding.activator.control &&
+          state.isAltPressed == binding.alt &&
+          state.isShiftPressed == binding.shift);
+}
+
 /// A global command with its shortcut. Shown in the macOS menu bar and
 /// handled in-app everywhere. [binding] is null when the user turned the
 /// shortcut off.
@@ -191,6 +211,18 @@ final class AppCommand {
   final ShortcutBinding? binding;
 
   SingleActivator? get activator => binding?.activator;
+
+  ShortcutActivator? get keyboardActivator {
+    final shortcut = binding;
+    if (shortcut == null) return null;
+    final physical = switch (shortcut.key) {
+      LogicalKeyboardKey.comma => PhysicalKeyboardKey.comma,
+      LogicalKeyboardKey.bracketLeft => PhysicalKeyboardKey.bracketLeft,
+      LogicalKeyboardKey.bracketRight => PhysicalKeyboardKey.bracketRight,
+      _ => null,
+    };
+    return physical == null ? shortcut.activator : _PhysicalCommandActivator(shortcut, physical);
+  }
 
   String get shortcutLabel => binding?.label ?? '';
 
@@ -226,10 +258,9 @@ const appCommands = [
   AppCommand(AppCommandId.snippets, ShortcutBinding(LogicalKeyboardKey.period)),
   AppCommand(AppCommandId.toggleSidebar, ShortcutBinding(LogicalKeyboardKey.keyS, shift: true)),
   AppCommand(AppCommandId.customizeSidebar, ShortcutBinding(LogicalKeyboardKey.keyB, shift: true)),
-  // ⇧\ is `|` (side by side), ⇧- is `_` (one under the other).
-  AppCommand(AppCommandId.splitTerminalRight, ShortcutBinding(LogicalKeyboardKey.backslash, shift: true)),
-  AppCommand(AppCommandId.splitTerminalDown, ShortcutBinding(LogicalKeyboardKey.minus, shift: true)),
-  AppCommand(AppCommandId.nextTerminalPane, ShortcutBinding(LogicalKeyboardKey.bracketRight)),
+  AppCommand(AppCommandId.splitTerminalRight, ShortcutBinding(LogicalKeyboardKey.bracketLeft)),
+  AppCommand(AppCommandId.splitTerminalDown, ShortcutBinding(LogicalKeyboardKey.bracketRight)),
+  AppCommand(AppCommandId.nextTerminalPane, ShortcutBinding(LogicalKeyboardKey.bracketRight, shift: true)),
   AppCommand(AppCommandId.previousTerminalTab, ShortcutBinding(LogicalKeyboardKey.arrowLeft)),
   AppCommand(AppCommandId.nextTerminalTab, ShortcutBinding(LogicalKeyboardKey.arrowRight)),
   AppCommand(AppCommandId.toggleTerminalMinimalMode, ShortcutBinding(LogicalKeyboardKey.keyM, shift: true)),
@@ -334,7 +365,7 @@ final class AppCommandDispatcher {
   bool handleKeyEvent(KeyEvent event) {
     if (event is! KeyDownEvent || !enabled || _ref.read(shortcutCaptureProvider)) return false;
     for (final command in _ref.read(appCommandsProvider)) {
-      if (command.activator?.accepts(event, HardwareKeyboard.instance) ?? false) {
+      if (command.keyboardActivator?.accepts(event, HardwareKeyboard.instance) ?? false) {
         invoke(command.id);
         return true;
       }

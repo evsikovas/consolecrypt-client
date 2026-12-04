@@ -203,7 +203,12 @@ final class FullscreenBridge: NSObject {
         guard let percent = call.arguments as? Int, (0...75).contains(percent) else {
           result(FlutterError(code: "bad_args", message: nil, details: nil)); return
         }
-        window.alphaValue = 1 - CGFloat(percent) / 100
+        let clear = percent > 0
+        window.isOpaque = !clear
+        window.backgroundColor = clear ? .clear : .windowBackgroundColor
+        // macos_window_utils hosts Flutter above an NSVisualEffectView.
+        // Mask its material so transparent pixels reveal the desktop.
+        (window.contentViewController?.view as? NSVisualEffectView)?.maskImage = clear ? NSImage() : nil
         result(nil)
       case "getTrafficLightsLeading":
         guard let content = window.contentView else {

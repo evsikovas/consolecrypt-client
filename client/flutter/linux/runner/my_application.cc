@@ -19,6 +19,7 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 // maximized window and an already-fullscreen window restore correctly.
 struct FullscreenState {
   GtkWindow* window;
+  FlView* view;
   gboolean leased = FALSE;
   gboolean was_fullscreen = FALSE;
   gboolean restore_fullscreen = FALSE;
@@ -40,7 +41,12 @@ static void window_method_call(FlMethodChannel* channel, FlMethodCall* call, gpo
         fl_value_get_int(args) < 0 || fl_value_get_int(args) > 75) {
       response = FL_METHOD_RESPONSE(fl_method_error_response_new("bad_args", nullptr, nullptr));
     } else {
-      gtk_widget_set_opacity(GTK_WIDGET(state->window), 1.0 - fl_value_get_int(args) / 100.0);
+      const bool clear = fl_value_get_int(args) > 0;
+      GdkRGBA background;
+      gdk_rgba_parse(&background, clear ? "rgba(0,0,0,0)" : "#0B1120");
+      gtk_widget_set_app_paintable(GTK_WIDGET(state->window), clear);
+      fl_view_set_background_color(state->view, &background);
+      gtk_widget_queue_draw(GTK_WIDGET(state->window));
     }
   } else if (g_strcmp0(method, "toggleTerminalFullscreen") == 0) {
     if (!state->leased) {
@@ -87,7 +93,7 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
-  if (g_str_has_suffix(g_application_get_application_id(application), ".terminal")) {
+  {
     GdkVisual* visual = gdk_screen_get_rgba_visual(gtk_window_get_screen(window));
     if (visual) gtk_widget_set_visual(GTK_WIDGET(window), visual);
   }
@@ -147,7 +153,7 @@ static void my_application_activate(GApplication* application) {
       fl_engine_get_binary_messenger(fl_view_get_engine(view)),
       "consolecrypt/window", FL_METHOD_CODEC(codec));
   // Channel and handler state have exactly the top-level window's lifetime.
-  auto* fullscreen = new FullscreenState{window};
+  auto* fullscreen = new FullscreenState{window, view};
   fl_method_channel_set_method_call_handler(window_channel, window_method_call,
       fullscreen, [](gpointer data) { delete static_cast<FullscreenState*>(data); });
   g_object_set_data_full(G_OBJECT(window), "consolecrypt-window-channel", window_channel, g_object_unref);
