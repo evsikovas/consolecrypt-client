@@ -13,7 +13,8 @@ import 'package:consolecrypt/settings/appearance_controls.dart';
 import 'package:consolecrypt/settings/clipboard_settings.dart';
 import 'package:consolecrypt/terminal/terminal_find.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
-import 'package:consolecrypt/terminal/terminal_pane.dart';
+import 'package:consolecrypt/terminal/terminal_only_panes.dart';
+import 'package:consolecrypt/terminal/terminal_pane.dart' show toggleTerminalFullscreen;
 import 'package:consolecrypt/terminal/terminal_status_bar.dart';
 import 'package:consolecrypt/terminal/terminal_tab_subtitle.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
@@ -99,14 +100,18 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
     super.dispose();
   }
 
-  Future<void> _openShell(LocalShellProfile profile) async {
+  Future<void> _openShell(LocalShellProfile profile) => _open(() async {
+    await ref.read(terminalTabsProvider.notifier).openTarget(LocalTerminalTarget(profile));
+  });
+
+  Future<void> _open(Future<void> Function() action) async {
     if (_opening) return;
     setState(() {
       _opening = true;
       _error = null;
     });
     try {
-      await ref.read(terminalTabsProvider.notifier).openTarget(LocalTerminalTarget(profile));
+      await action();
     } on Object {
       if (mounted) setState(() => _error = context.l10n.terminalOnlyShellError);
     } finally {
@@ -206,15 +211,48 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
     },
   );
 
-  Widget _toolbar(TerminalTabPlacement placement) {
+  Widget _toolbar(TerminalTabPlacement placement, TerminalTab? active) {
     final l = context.l10n;
+    final host = active?.owner ?? active;
+    final full = host != null && host.allPanes.length >= TerminalTabsController.maxPanes;
+    Widget splitButton(Axis axis, String label) => IconButton(
+      key: ValueKey('terminal-only-split-${axis.name}'),
+      constraints: const BoxConstraints.tightFor(width: GlassSizes.tab, height: GlassSizes.tab),
+      padding: EdgeInsets.zero,
+      icon: Builder(
+        builder: (context) {
+          final ink = IconTheme.of(context).color ?? Theme.of(context).colorScheme.onSurface;
+          return Container(
+            width: 16,
+            height: 12,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              border: Border.all(color: ink, width: 1.4),
+              borderRadius: BorderRadius.circular(2),
+            ),
+            child: SizedBox(
+              width: axis == Axis.horizontal ? 1.4 : double.infinity,
+              height: axis == Axis.vertical ? 1.4 : double.infinity,
+              child: ColoredBox(color: ink),
+            ),
+          );
+        },
+      ),
+      tooltip: full ? '$label · ${l.terminalSplitFull(TerminalTabsController.maxPanes)}' : label,
+      onPressed: active == null || full || _opening
+          ? null
+          : () => unawaited(
+              _open(() async {
+                await ref.read(terminalTabsProvider.notifier).split(active, axis);
+              }),
+            ),
+    );
     return GlassToolbarGroup(
       key: const ValueKey('terminal-only-toolbar'),
       children: [
-        if (ref.read(terminalTabsProvider).active case final tab?) ...[
-          TerminalFindButton(tab: tab),
-          TerminalEncodingButton(tab: tab),
-        ],
+        if (active != null) ...[TerminalFindButton(tab: active), TerminalEncodingButton(tab: active)],
+        splitButton(Axis.horizontal, l.terminalSplitRight),
+        splitButton(Axis.vertical, l.terminalSplitDown),
         GlassIconButton(
           key: const ValueKey('glass-tab-add'),
           icon: Icons.add_rounded,
@@ -303,7 +341,7 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
     final settings = ref.watch(settingsServiceProvider);
     final local = ref.watch(localSettingsProvider).value ?? settings.currentLocal;
     final left = local.terminalTabPlacement == TerminalTabPlacement.left;
-    final toolbar = _toolbar(local.terminalTabPlacement);
+    final toolbar = _toolbar(local.terminalTabPlacement, active);
     final chrome = GlassScope.of(context);
     final terminalColors = AppTheme.terminalTheme(
       Theme.of(context).brightness,
@@ -417,27 +455,19 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
                               padding: const EdgeInsets.all(GlassSpacing.s8),
                               child: Column(
                                 children: [
-                                  if (active?.encodingRejected == true) Text(l.terminalEncodingError),
-                                  if (_opening || active?.state == SessionConnectionState.connecting)
-                                    const LinearProgressIndicator(),
+                                  if (_opening) const LinearProgressIndicator(),
                                   if (_error != null) Padding(padding: const EdgeInsets.all(8), child: Text(_error!)),
                                   Expanded(
                                     child: active == null
                                         ? Center(
                                             child: GlassButton(label: l.paletteNewLocalTerminal, onPressed: newTab),
                                           )
-                                        : TerminalPane(
-                                            key: ValueKey((active.sessionId, active.renderGeneration)),
-                                            tab: active,
+                                        : TerminalOnlyPanes(
+                                            host: tabs.activeTab!,
+                                            controller: controller,
+                                            foreground: terminalColors.foreground,
                                           ),
                                   ),
-                                  if (active?.state == SessionConnectionState.disconnected)
-                                    Padding(
-                                      padding: const EdgeInsets.all(8),
-                                      child: Text(
-                                        active!.exited ? l.terminalOnlyShellExited : l.terminalOnlyShellError,
-                                      ),
-                                    ),
                                 ],
                               ),
                             ),

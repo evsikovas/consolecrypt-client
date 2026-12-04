@@ -116,6 +116,7 @@ final class TerminalTab {
   /// only owners are in the tab strip.
   final List<TerminalTab> panes = [];
   Axis splitAxis = Axis.horizontal;
+  TerminalPaneLayout? paneLayout;
 
   /// Share of the space of each pane, this tab first.
   List<double> paneShares = const [1];
@@ -160,6 +161,34 @@ final _escSequence = RegExp(r'\x1b(?:[()#%][0-9A-Za-z]|[=>78DEHMNOZc\\])');
 @visibleForTesting
 String visibleTerminalText(String text) =>
     text.replaceAll(_oscSequence, '').replaceAll(_csiSequence, '').replaceAll(_escSequence, '');
+
+sealed class TerminalPaneLayout {
+  const TerminalPaneLayout();
+
+  TerminalPaneLayout? replace(TerminalTab pane, TerminalPaneLayout? replacement) {
+    switch (this) {
+      case TerminalPaneLeaf(:final tab):
+        return identical(tab, pane) ? replacement : this;
+      case TerminalPanePair(:final axis, :final first, :final second):
+        final a = first.replace(pane, replacement);
+        final b = second.replace(pane, replacement);
+        if (a == null) return b;
+        if (b == null) return a;
+        return identical(a, first) && identical(b, second) ? this : TerminalPanePair(axis, a, b);
+    }
+  }
+}
+
+final class TerminalPaneLeaf extends TerminalPaneLayout {
+  const TerminalPaneLeaf(this.tab);
+  final TerminalTab tab;
+}
+
+final class TerminalPanePair extends TerminalPaneLayout {
+  const TerminalPanePair(this.axis, this.first, this.second);
+  final Axis axis;
+  final TerminalPaneLayout first, second;
+}
 
 final class TerminalTabsState {
   const TerminalTabsState({this.tabs = const [], this.activeIndex = 0, this.revision = 0});
@@ -431,26 +460,38 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   /// Most panes in one tab.
   static const maxPanes = 4;
 
-  /// Opens another session to the focused pane's target beside it
-  /// (TODO-07). The first split sets the [axis]; later panes join it.
+  /// Opens another session beside the focused pane. The standalone terminal
+  /// splits just that pane; the workspace arranges its panes along one axis.
   /// Returns null when the tab is full or went away meanwhile.
   Future<TerminalTab?> split(TerminalTab tab, Axis axis) async {
     final host = tab.owner ?? tab;
+    final nested = ref.read(terminalOnlyModeProvider);
     if (host.allPanes.length >= maxPanes) return null;
     final generation = _generation;
     final service = ref.read(terminalServiceProvider);
-    final target = _current(host.focused.target);
+    final source = host.focused;
+    final target = _current(source.target);
     final handle = await service.openTarget(target: target, size: TerminalSize.initial);
-    if (_disposed || generation != _generation || !state.tabs.contains(host) || host.allPanes.length >= maxPanes) {
+    if (_disposed ||
+        generation != _generation ||
+        !state.tabs.contains(host) ||
+        !_open.contains(source) ||
+        host.allPanes.length >= maxPanes) {
       await service.close(handle.id);
       return null;
     }
     final pane = _adopt(target, handle)..owner = host;
+    if (nested) {
+      final layout = host.paneLayout ?? TerminalPaneLeaf(host);
+      host.paneLayout = layout.replace(
+        source,
+        TerminalPanePair(axis, TerminalPaneLeaf(source), TerminalPaneLeaf(pane)),
+      );
+    }
     if (host.panes.isEmpty) host.splitAxis = axis;
     host.panes.add(pane);
-    host
-      ..paneShares = _equal(host.allPanes.length)
-      ..focusedPane = host.panes.length;
+    host.paneShares = _equal(host.allPanes.length);
+    if (!nested || identical(host.focused, source)) host.focusedPane = host.panes.length;
     _touch();
     return pane;
   }
@@ -753,11 +794,13 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
     if (owner != null) {
       final index = owner.allPanes.indexOf(tab);
       owner.panes.remove(tab);
+      owner.paneLayout = owner.panes.isEmpty ? null : owner.paneLayout?.replace(tab, null);
       tab.owner = null;
       if (owner.focusedPane >= index && owner.focusedPane > 0) owner.focusedPane--;
       owner.paneShares = _equal(owner.allPanes.length);
       _touch();
     } else if (tab.panes.isNotEmpty && state.tabs.contains(tab)) {
+      final focused = tab.focused;
       final heir = tab.panes.removeAt(0)..owner = null;
       heir.panes.addAll(tab.panes);
       for (final pane in heir.panes) {
@@ -765,10 +808,12 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
       }
       heir
         ..splitAxis = tab.splitAxis
-        ..focusedPane = 0
+        ..paneLayout = heir.panes.isEmpty ? null : tab.paneLayout?.replace(tab, null)
+        ..focusedPane = tab.paneLayout != null && !identical(focused, tab) ? heir.allPanes.indexOf(focused) : 0
         ..paneShares = _equal(heir.allPanes.length)
         ..customTitle ??= tab.customTitle;
       tab.panes.clear();
+      tab.paneLayout = null;
       final tabs = [...state.tabs];
       tabs[tabs.indexOf(tab)] = heir;
       state = state.copyWith(tabs: tabs);
