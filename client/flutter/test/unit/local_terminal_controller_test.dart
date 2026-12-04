@@ -62,7 +62,7 @@ void main() {
         output.add(Uint8List.fromList('\x1b]1337;File=inline=1:$gif\x07\r\nprompt'.codeUnits));
         await ready.future.timeout(const Duration(seconds: 5));
         terminal.removeListener(onOutput);
-        final imageRow = terminal.buffer.lines.first.anchors.singleWhere((a) => a.invalidateOnErase);
+        final imageRow = terminal.buffer.lines[0].anchors.singleWhere((a) => a.invalidateOnErase);
         for (var i = 0; i < 3; i++) {
           terminal.keyInput(TerminalKey.enter);
           output.add(Uint8List.fromList('\r\nprompt'.codeUnits));
