@@ -26,6 +26,14 @@ jobs:
         run: source client/scripts/ci-macos-tools.sh --xcode
       - name: Build universal test DMG
         run: |
+          # A previous run completed packaging this exact application revision.
+          # Only the preview verification commands have changed since that run.
+          if [[ -f dist/macos/ConsoleCrypt.version && "$(cat dist/macos/ConsoleCrypt.version)" == "1.4.0+$CC_BUILD_NUMBER" ]] &&
+             git diff --quiet 30774b19bef751cef64ad22907767b0d79410729 HEAD -- client crates runner &&
+             (cd dist/macos && shasum -a 256 --check ConsoleCrypt.dmg.sha256); then
+            echo 'Reusing the verified 1.4.0 disk image from the previous packaging step.'
+            exit 0
+          fi
           git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
           caffeinate -i bash client/scripts/build-macos.sh
       - name: Verify the DMG and both launchers
@@ -46,9 +54,9 @@ jobs:
             test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = '1.4.0'
             test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$plist")" = "$CC_BUILD_NUMBER"
             exe="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")"
-            lipo -verify_arch arm64 x86_64 "$path/Contents/MacOS/$exe"
+            lipo "$path/Contents/MacOS/$exe" -verify_arch arm64 x86_64
           done
-          lipo -verify_arch arm64 x86_64 "$mountpoint/ConsoleCrypt.app/Contents/Frameworks/cc_bridge.framework/Versions/A/cc_bridge"
+          lipo "$mountpoint/ConsoleCrypt.app/Contents/Frameworks/cc_bridge.framework/Versions/A/cc_bridge" -verify_arch arm64 x86_64
           package="ConsoleCrypt-$version-macos-universal.dmg"
           cp ConsoleCrypt.dmg "$package"
           shasum -a 256 "$package" > SHA256SUMS-macos.txt
