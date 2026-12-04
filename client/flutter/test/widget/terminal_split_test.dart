@@ -120,16 +120,20 @@ void main() {
     expect(tester.takeException(), isNull);
   }, variant: _desktop);
 
-  testWidgets('a tab holds at most four panes', (tester) async {
+  testWidgets('a tab holds nine panes and their dividers still resize', (tester) async {
     final (_, container) = await _terminal(tester);
     final controller = container.read(terminalTabsProvider.notifier);
     final host = container.read(terminalTabsProvider).activeTab!;
-    for (var i = 0; i < 3; i++) {
+    for (var i = 1; i < 9; i++) {
       expect(await controller.split(host, Axis.horizontal), isNotNull);
     }
     expect(await controller.split(host, Axis.horizontal), isNull);
-    expect(host.allPanes, hasLength(TerminalTabsController.maxPanes));
+    expect(host.allPanes, hasLength(9));
     await settle(tester);
+    final before = host.paneShares.first;
+    await tester.drag(find.byKey(const ValueKey('terminal-pane-divider-1')), const Offset(12, 0), touchSlopX: 0);
+    await settle(tester);
+    expect(host.paneShares.first, greaterThan(before));
     await tester.tap(find.byKey(const ValueKey('terminal-split')));
     await settle(tester);
     expect(find.text('Next pane'), findsOneWidget);

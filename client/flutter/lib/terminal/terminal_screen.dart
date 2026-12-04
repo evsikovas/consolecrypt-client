@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:consolecrypt/ai/terminal_attachment.dart';
 import 'package:consolecrypt/app/commands.dart';
@@ -899,7 +900,6 @@ class _SplitPanes extends ConsumerWidget {
   final Color foreground;
 
   static const _divider = 9.0;
-  static const _minShare = .12;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -908,6 +908,8 @@ class _SplitPanes extends ConsumerWidget {
     final controller = ref.read(terminalTabsProvider.notifier);
     final panes = tab.allPanes;
     final horizontal = tab.splitAxis == Axis.horizontal;
+    // Leave room to drag a divider even when all nine panes share one axis.
+    final minShare = math.min(.12, .75 / panes.length);
     return LayoutBuilder(
       builder: (context, box) {
         final total = (horizontal ? box.maxWidth : box.maxHeight) - _divider * (panes.length - 1);
@@ -927,7 +929,7 @@ class _SplitPanes extends ConsumerWidget {
                     final shares = [...tab.paneShares];
                     if (shares.length != panes.length) return;
                     final before = shares[i - 1] + delta, after = shares[i] - delta;
-                    if (before < _minShare || after < _minShare) return;
+                    if (before < minShare || after < minShare) return;
                     shares[i - 1] = before;
                     shares[i] = after;
                     controller.resizePanes(tab, shares);

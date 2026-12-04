@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/terminal.dart';
@@ -19,17 +21,40 @@ class TerminalOnlyPanes extends StatelessWidget {
     final tokens = GlassTokens.of(context);
     final multiple = host.panes.isNotEmpty;
 
-    Widget buildNode(TerminalPaneLayout node) {
+    // Bisect the focused pane as usual, giving a crowded branch enough space
+    // for its terminal rows and close buttons when it is split repeatedly.
+    double preferredExtent(TerminalPaneLayout node, Axis direction) => switch (node) {
+      TerminalPaneLeaf() => direction == Axis.horizontal ? 128 : 72,
+      TerminalPanePair(:final axis, :final first, :final second) =>
+        axis == direction
+            ? preferredExtent(first, direction) + GlassSpacing.s4 + preferredExtent(second, direction)
+            : math.max(preferredExtent(first, direction), preferredExtent(second, direction)),
+    };
+
+    Widget buildNode(TerminalPaneLayout node, Size size) {
       switch (node) {
         case TerminalPanePair(:final axis, :final first, :final second):
+          final horizontal = axis == Axis.horizontal;
+          final extent = horizontal ? size.width : size.height;
+          final gap = math.min(GlassSpacing.s4, extent);
+          final available = extent - gap;
+          final firstMinimum = preferredExtent(first, axis);
+          final secondMinimum = preferredExtent(second, axis);
+          final preferredTotal = firstMinimum + secondMinimum;
+          final firstExtent = available >= preferredTotal
+              ? (available / 2).clamp(firstMinimum, available - secondMinimum).toDouble()
+              : available * firstMinimum / preferredTotal;
+          Size childSize(double length) => horizontal ? Size(length, size.height) : Size(size.width, length);
+
+          final firstSize = childSize(firstExtent);
           return Flex(
             direction: axis,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             textDirection: TextDirection.ltr,
             children: [
-              Expanded(child: buildNode(first)),
-              const SizedBox.square(dimension: GlassSpacing.s4),
-              Expanded(child: buildNode(second)),
+              SizedBox.fromSize(size: firstSize, child: buildNode(first, firstSize)),
+              SizedBox.square(dimension: gap),
+              Expanded(child: buildNode(second, childSize(available - firstExtent))),
             ],
           );
         case TerminalPaneLeaf(:final tab):
@@ -93,6 +118,6 @@ class TerminalOnlyPanes extends StatelessWidget {
       }
     }
 
-    return buildNode(host.paneLayout ?? TerminalPaneLeaf(host));
+    return LayoutBuilder(builder: (_, bounds) => buildNode(host.paneLayout ?? TerminalPaneLeaf(host), bounds.biggest));
   }
 }

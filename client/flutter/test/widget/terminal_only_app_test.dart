@@ -111,7 +111,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
-  testWidgets('splits only the focused pane and preserves the other sessions', (tester) async {
+  Future<void> openLocalTerminal(WidgetTester tester) async {
     const shell = LocalShellProfile(id: 'local:zsh', kind: 'zsh', label: 'zsh', shell: 'zsh');
     final backend = testBackend(seed: false);
     addTearDown(backend.dispose);
@@ -121,6 +121,10 @@ void main() {
       TerminalOnlyApp(settings: backend.settings, service: backend.terminal, initialShell: shell),
     );
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('splits only the focused pane and preserves the other sessions', (tester) async {
+    await openLocalTerminal(tester);
     Finder pane(TerminalTab tab) => find.byWidgetPredicate((w) => w is TerminalPane && identical(w.tab, tab));
     TerminalTab focused() =>
         tester.widgetList<TerminalPane>(find.byType(TerminalPane)).singleWhere((p) => p.active).tab;
@@ -192,7 +196,10 @@ void main() {
 
     await tapKey(tester, 'terminal-only-split-vertical');
     expect(find.byType(TerminalPane), findsNWidgets(4));
-    expect(tester.widget<IconButton>(find.byKey(const ValueKey('terminal-only-split-horizontal'))).onPressed, isNull);
+    expect(
+      tester.widget<IconButton>(find.byKey(const ValueKey('terminal-only-split-horizontal'))).onPressed,
+      isNotNull,
+    );
     expect(find.descendant(of: toolbar, matching: find.byIcon(Icons.close_rounded)), findsNothing);
     await chord(LogicalKeyboardKey.keyW);
     expect(tester.getRect(pane(topRight)), right);
@@ -242,6 +249,80 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux}));
+
+  testWidgets('nine shells in one tab can be focused, closed and split again', (tester) async {
+    await openLocalTerminal(tester);
+    final panes = find.byType(TerminalPane);
+    TerminalTab focused() => tester.widgetList<TerminalPane>(panes).singleWhere((p) => p.active).tab;
+    Finder pane(TerminalTab tab) => find.byWidgetPredicate((w) => w is TerminalPane && identical(w.tab, tab));
+    final right = find.byKey(const ValueKey('terminal-only-split-horizontal'));
+    final down = find.byKey(const ValueKey('terminal-only-split-vertical'));
+    final columns = [focused()];
+    for (var i = 1; i < 3; i++) {
+      await tapKey(tester, 'terminal-only-split-horizontal');
+      columns.add(focused());
+    }
+    final rowsByColumn = <List<TerminalTab>>[];
+    for (final top in columns) {
+      await tester.tap(pane(top));
+      await tester.pumpAndSettle();
+      final rows = [top];
+      for (var i = 1; i < 3; i++) {
+        await tapKey(tester, 'terminal-only-split-vertical');
+        rows.add(focused());
+      }
+      rowsByColumn.add(rows);
+    }
+    expect(panes, findsNWidgets(9));
+    final all = rowsByColumn.expand((rows) => rows).toList();
+    expect(all.map((tab) => tab.sessionId).toSet(), hasLength(9));
+    for (final rows in rowsByColumn) {
+      final rects = rows.map((tab) => tester.getRect(pane(tab))).toList();
+      expect(rects.map((r) => r.left).toSet(), hasLength(1));
+      expect(rects[0].bottom, lessThan(rects[1].top));
+      expect(rects[1].bottom, lessThan(rects[2].top));
+    }
+    expect(columns.map((tab) => tester.getRect(pane(tab)).left).toSet(), hasLength(3));
+    expect(tester.widget<IconButton>(right).onPressed, isNull);
+    expect(tester.widget<IconButton>(down).onPressed, isNull);
+    final middle = rowsByColumn[1][1];
+    await tester.tap(pane(middle));
+    await tester.pumpAndSettle();
+    expect(focused(), same(middle));
+    tester.testTextInput.enterText('middle_only');
+    await tester.pumpAndSettle();
+    expect(middle.terminal.buffer.getText(), contains('middle_only'));
+    for (final tab in all.where((t) => t != middle)) {
+      expect(tab.terminal.buffer.getText(), isNot(contains('middle_only')));
+    }
+    await tapKey(tester, 'terminal-only-close-${middle.sessionId.value}');
+    expect(panes, findsNWidgets(8));
+    await tapKey(tester, 'terminal-only-split-horizontal');
+    expect(panes, findsNWidgets(9));
+    for (final tab in all.where((t) => t != middle)) {
+      expect(pane(tab), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux}));
+
+  for (final axis in Axis.values) {
+    testWidgets('nine consecutive splits keep each pane usable on the ${axis.name} axis', (tester) async {
+      await openLocalTerminal(tester);
+      for (var i = 1; i < 9; i++) {
+        await tapKey(tester, 'terminal-only-split-${axis.name}');
+      }
+      final panes = find.byType(TerminalPane);
+      expect(panes, findsNWidgets(9));
+      for (final element in panes.evaluate()) {
+        final size = tester.getSize(find.byWidget(element.widget));
+        expect(size.width, greaterThan(32));
+        expect(size.height, greaterThan(32));
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
 
   testWidgets('Ctrl shortcuts select a shell and tabs can move without reconnecting', (tester) async {
     const powershell = LocalShellProfile(
