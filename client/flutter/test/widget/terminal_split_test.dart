@@ -151,21 +151,26 @@ void main() {
     expect(tester.takeException(), isNull);
   }, variant: _desktop);
 
-  testWidgets('app palette can split the active session and find text', (tester) async {
+  Future<void> runPaletteCommand(WidgetTester tester, String query) async {
+    await _keys(tester, [LogicalKeyboardKey.controlLeft], LogicalKeyboardKey.keyK);
+    final input = find.byKey(const ValueKey('palette-input'));
+    expect(input, findsOneWidget);
+    await tester.enterText(input, query);
+    await settle(tester);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+  }
+
+  testWidgets('app palette splits the active session', (tester) async {
     final (_, container) = await _terminal(tester);
     final host = container.read(terminalTabsProvider).activeTab!;
-    Future<void> run(String text) async {
-      await _keys(tester, [LogicalKeyboardKey.controlLeft], LogicalKeyboardKey.keyK);
-      final search = find.byKey(const ValueKey('palette-input'));
-      await tester.enterText(search, text);
-      await settle(tester);
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await settle(tester);
-    }
-
-    await run('Split down');
+    await runPaletteCommand(tester, 'Split down');
     expect(host.allPanes, hasLength(2));
-    await run('Find in terminal');
+  }, variant: _desktop);
+
+  testWidgets('app palette opens search in the active terminal', (tester) async {
+    await _terminal(tester);
+    await runPaletteCommand(tester, 'Find in terminal');
     expect(find.byKey(const ValueKey('terminal-find-input')), findsOneWidget);
   }, variant: _desktop);
 
