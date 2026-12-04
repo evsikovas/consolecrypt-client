@@ -458,7 +458,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   }
 
   /// Most panes in one tab.
-  static const maxPanes = 4;
+  static const maxPanes = 9;
 
   /// Opens another session beside the focused pane. The standalone terminal
   /// splits just that pane; the workspace arranges its panes along one axis.
