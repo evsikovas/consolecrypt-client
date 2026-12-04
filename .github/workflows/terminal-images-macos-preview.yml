@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 180
     env:
       CARGO_BUILD_JOBS: '3'
-      CC_BUILD_NUMBER: '101025'
+      CC_BUILD_NUMBER: '101026'
       CC_CODESIGN_IDENTITY: ${{ vars.CC_CODESIGN_IDENTITY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -79,7 +79,7 @@ jobs:
           retention-days: 14
           compression-level: 0
           path: |
-            dist/macos/ConsoleCrypt-1.4.0+101025-macos-universal.dmg
+            dist/macos/ConsoleCrypt-1.4.0+101026-macos-universal.dmg
             dist/macos/SHA256SUMS-macos.txt
       - name: Check Kitty and imgcat in the packaged Terminal Only process
         run: |
