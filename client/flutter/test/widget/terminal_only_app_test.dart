@@ -208,11 +208,37 @@ void main() {
     expect(focused(), same(topRight));
     expect(find.byType(TerminalPane), findsOneWidget);
     expect(find.byKey(ValueKey(closeKey(topRight))), findsNothing);
-    await chord(LogicalKeyboardKey.bracketRight);
-    final newLeft = focused();
-    expect(tester.getRect(pane(newLeft)).right, lessThan(tester.getRect(pane(topRight)).left));
-    await tapKey(tester, closeKey(topRight));
-    expect(focused(), same(newLeft));
+    await tapKey(tester, 'terminal-only-split-horizontal');
+    final rightColumn = focused();
+    final untouched = tester.getRect(pane(topRight));
+    expect(untouched.right, lessThan(tester.getRect(pane(rightColumn)).left));
+
+    // All three ways to split down must divide just the right-hand pane.
+    Future<void> paletteDown() async {
+      await tapKey(tester, 'terminal-only-palette');
+      await tester.enterText(find.byKey(const ValueKey('terminal-only-search')), 'разделить');
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(Dialog), matching: find.byType(ListTile)), findsNWidgets(2));
+      expect(find.text(AppPlatform.shortcutLabel(LogicalKeyboardKey.bracketRight)), findsOneWidget);
+      await tapKey(tester, 'terminal-only-split-down');
+    }
+
+    for (final splitDown in [
+      () => tapKey(tester, 'terminal-only-split-vertical'),
+      () => chord(LogicalKeyboardKey.bracketRight),
+      paletteDown,
+    ]) {
+      await splitDown();
+      final below = focused();
+      final upper = tester.getRect(pane(rightColumn));
+      final lower = tester.getRect(pane(below));
+      expect(lower.top, greaterThan(upper.bottom));
+      expect(lower.left, upper.left);
+      expect(lower.right, upper.right);
+      expect(tester.getRect(pane(topRight)), untouched);
+      await tapKey(tester, closeKey(below));
+      expect(focused(), same(rightColumn));
+    }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux}));
@@ -290,11 +316,13 @@ void main() {
       return null;
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
-    tester.widget<Slider>(find.byKey(const ValueKey('terminal-window-transparency'), skipOffstage: false)).onChanged!(
-      25,
+    final slider = tester.widget<Slider>(
+      find.byKey(const ValueKey('terminal-window-transparency'), skipOffstage: false),
     );
+    expect(slider.max, 75);
+    slider.onChanged!(slider.max);
     await tester.pumpAndSettle();
-    expect(windowCalls.where((call) => call.method == 'setTerminalWindowTransparency').last.arguments, 25);
+    expect(windowCalls.where((call) => call.method == 'setTerminalWindowTransparency').last.arguments, 75);
     await tester.tap(find.widgetWithText(Tab, 'Безопасность'));
     await tester.pumpAndSettle();
     await tapKey(tester, 'terminal-allow-multiline-paste');

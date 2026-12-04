@@ -1330,7 +1330,6 @@
   "terminalCloseTab": "Cerrar pestaña",
   "terminalNewTabTooltip": "Nueva pestaña {shortcut} )",
   "terminalSplit": "Dividir",
-  "terminalSplitLeft": "Dividir a la izquierda",
   "terminalWindowTransparencyError": "No se pudo cambiar la transparencia de la ventana.",
   "terminalWindowTransparency": "Transparencia de la ventana",
   "terminalSplitRight": "Dividir derecho",

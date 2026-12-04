@@ -8068,12 +8068,6 @@ abstract class AppLocalizations {
   /// **'Split'**
   String get terminalSplit;
 
-  /// Open a new shell to the left of the focused pane.
-  ///
-  /// In en, this message translates to:
-  /// **'Split left'**
-  String get terminalSplitLeft;
-
   /// The window manager could not change window opacity.
   ///
   /// In en, this message translates to:

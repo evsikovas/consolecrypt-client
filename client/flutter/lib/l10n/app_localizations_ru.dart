@@ -4605,9 +4605,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get terminalSplit => 'Разделить';
 
   @override
-  String get terminalSplitLeft => 'Разделить влево';
-
-  @override
   String get terminalWindowTransparencyError => 'Не удалось изменить прозрачность окна.';
 
   @override

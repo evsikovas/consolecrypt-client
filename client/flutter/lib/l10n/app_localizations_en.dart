@@ -4469,9 +4469,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get terminalSplit => 'Split';
 
   @override
-  String get terminalSplitLeft => 'Split left';
-
-  @override
   String get terminalWindowTransparencyError => 'Could not apply window transparency.';
 
   @override

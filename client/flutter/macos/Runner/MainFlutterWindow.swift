@@ -200,7 +200,7 @@ final class FullscreenBridge: NSObject {
       }
       switch call.method {
       case "setTerminalWindowTransparency":
-        guard let percent = call.arguments as? Int, (0...25).contains(percent) else {
+        guard let percent = call.arguments as? Int, (0...75).contains(percent) else {
           result(FlutterError(code: "bad_args", message: nil, details: nil)); return
         }
         window.alphaValue = 1 - CGFloat(percent) / 100

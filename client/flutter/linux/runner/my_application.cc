@@ -37,7 +37,7 @@ static void window_method_call(FlMethodChannel* channel, FlMethodCall* call, gpo
   if (g_strcmp0(method, "setTerminalWindowTransparency") == 0) {
     FlValue* args = fl_method_call_get_args(call);
     if (!args || fl_value_get_type(args) != FL_VALUE_TYPE_INT ||
-        fl_value_get_int(args) < 0 || fl_value_get_int(args) > 25) {
+        fl_value_get_int(args) < 0 || fl_value_get_int(args) > 75) {
       response = FL_METHOD_RESPONSE(fl_method_error_response_new("bad_args", nullptr, nullptr));
     } else {
       gtk_widget_set_opacity(GTK_WIDGET(state->window), 1.0 - fl_value_get_int(args) / 100.0);
