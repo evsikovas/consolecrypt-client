@@ -21563,6 +21563,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get automationInventoryFileTargets => 'Хосты из INI/YAML';
 
   @override
+  String get automationRunModeLabel => 'Режим запуска';
+
+  @override
   String get automationMoreHosts => 'Показать ещё хосты';
 
   @override

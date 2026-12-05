@@ -1161,7 +1161,14 @@ void main() {
     final l = tester.element(find.byKey(const ValueKey('automation-run-scroll'))).l10n;
     Rect fieldBounds(String name) =>
         tester.getRect(find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == name));
-    final mode = tester.getRect(find.byType(GlassSelect<bool>));
+    final mode = tester.getRect(find.byKey(const ValueKey('automation-run-mode')));
+    final heading = tester.getRect(find.byKey(const ValueKey('automation-targets-heading')));
+    final fileAction = tester.getRect(find.byKey(const ValueKey('automation-run-inventory-file')));
+    final folder = tester.getRect(find.byKey(const ValueKey('automation-run-folder')));
+    expect(fileAction.left, greaterThan(heading.right));
+    expect(fileAction.center.dy, closeTo(heading.center.dy, 1));
+    expect(folder.center.dy, closeTo(fileAction.center.dy, 1));
+    expect(fieldBounds(l.automationTimeout).height, closeTo(mode.height, 1));
     expect(fieldBounds(l.automationTimeout).center.dy, closeTo(mode.center.dy, 1));
     expect(fieldBounds(l.automationForks).center.dy, closeTo(mode.center.dy, 1));
     expect(fieldBounds(l.automationTags).top, fieldBounds(l.automationSkipTags).top);
@@ -2518,7 +2525,7 @@ void main() {
     final service = _Api();
     await _open(tester, service, size: const Size(500, 850));
     final targetRect = tester.getRect(find.byKey(ValueKey('automation-target-${service.host.id}')));
-    final modeRect = tester.getRect(find.byType(GlassSelect<bool>));
+    final modeRect = tester.getRect(find.byKey(const ValueKey('automation-run-mode')));
     expect(tester.getSize(find.byKey(const ValueKey('automation-run-targets'))).height, lessThanOrEqualTo(100));
     expect(modeRect.top - targetRect.bottom, inInclusiveRange(16, 100));
     await captureAutomationWorkspace(tester, 'run-composer-narrow');

@@ -37585,6 +37585,12 @@ abstract class AppLocalizations {
   /// **'Hosts from INI/YAML'**
   String get automationInventoryFileTargets;
 
+  /// Execution mode in the Automation job settings form.
+  ///
+  /// In en, this message translates to:
+  /// **'Run mode'**
+  String get automationRunModeLabel;
+
   /// Automation job target selection and validation.
   ///
   /// In en, this message translates to:

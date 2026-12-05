@@ -1231,19 +1231,6 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(l.automationTargets, style: Theme.of(context).textTheme.titleSmall),
-                              if (inventoryLoading) const LinearProgressIndicator(),
-                              if (inventoryError != null)
-                                Text(
-                                  inventoryError is FormatException
-                                      ? (inventoryError as FormatException).message
-                                      : errorMessage(l, inventoryError!),
-                                ),
-                              if (inventoryConfiguration != null)
-                                Text(externalOnly ? l.automationInventoryExternalOnly : l.automationInventoryMixed),
-                              if (hosts.isLoading) const LinearProgressIndicator(),
-                              if (hosts.hasError) Text(errorMessage(l, hosts.error!)),
-                              const SizedBox(height: 8),
                               LayoutBuilder(
                                 builder: (context, box) {
                                   final groups = folders.value ?? const <Group>[];
@@ -1281,72 +1268,116 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                                       .toList();
                                   final columns = (box.maxWidth / 225).floor().clamp(1, 6);
                                   final width = (box.maxWidth - (columns - 1) * 6) / columns;
+                                  final actions = <Widget>[
+                                    if (widget.service is AutomationSourceInventoryService &&
+                                        widget.retryOf == null &&
+                                        !currentProject.readOnly)
+                                      GlassButton(
+                                        key: const ValueKey('automation-run-inventory-file'),
+                                        onPressed: busy || inventoryLoading ? null : chooseInventoryFile,
+                                        icon: Icons.folder_open,
+                                        label: l.automationInventoryFileTargets,
+                                      ),
+                                    if (byGroup.isNotEmpty)
+                                      SizedBox(
+                                        width: box.maxWidth.clamp(0.0, 220.0),
+                                        child: GlassSelect<String?>(
+                                          key: const ValueKey('automation-run-folder'),
+                                          value: null,
+                                          expand: true,
+                                          semanticLabel: l.automationInventoryFolder,
+                                          items: [
+                                            GlassSelectItem(value: null, label: l.automationInventoryFolder),
+                                            for (final g in groups)
+                                              if (byGroup.containsKey(g.id.value))
+                                                GlassSelectItem(value: g.id.value, label: g.name),
+                                          ],
+                                          onChanged: busy
+                                              ? null
+                                              : (id) {
+                                                  if (id == null) return;
+                                                  setState(() {
+                                                    selectedHosts.addAll(byGroup[id]!.map((h) => h.id.value));
+                                                    _draftGeneration++;
+                                                  });
+                                                },
+                                        ),
+                                      ),
+                                    if (eligible.length > 8)
+                                      SizedBox(
+                                        width: box.maxWidth.clamp(0.0, 220.0),
+                                        child: TextField(
+                                          decoration: InputDecoration(
+                                            isDense: true,
+                                            hintText: l.hostPickerSearchHint,
+                                            prefixIcon: const Icon(Icons.search, size: 16),
+                                          ),
+                                          onChanged: (value) => setState(() {
+                                            targetQuery = value.trim().toLowerCase();
+                                            targetLimit = 48;
+                                          }),
+                                        ),
+                                      ),
+                                  ];
+                                  final sources = (inventoryConfiguration?['sources'] as List<Object?>? ?? const [])
+                                      .whereType<AutomationJson>()
+                                      .map((source) => source['path'])
+                                      .whereType<String>();
+                                  final description = [
+                                    if (inventoryConfiguration != null)
+                                      externalOnly ? l.automationInventoryExternalOnly : l.automationInventoryMixed,
+                                    ...sources,
+                                  ].join(' · ');
                                   return Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
-                                      Wrap(
-                                        spacing: 8,
-                                        runSpacing: 6,
-                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                      OverflowBar(
+                                        alignment: MainAxisAlignment.spaceBetween,
+                                        overflowAlignment: OverflowBarAlignment.start,
+                                        spacing: 12,
+                                        overflowSpacing: 6,
                                         children: [
-                                          if (widget.service is AutomationSourceInventoryService &&
-                                              widget.retryOf == null &&
-                                              !currentProject.readOnly)
-                                            GlassButton(
-                                              key: const ValueKey('automation-run-inventory-file'),
-                                              onPressed: busy || inventoryLoading ? null : chooseInventoryFile,
-                                              icon: Icons.folder_open,
-                                              label: l.automationInventoryFileTargets,
-                                            ),
-                                          if (byGroup.isNotEmpty)
-                                            SizedBox(
-                                              width: box.maxWidth.clamp(0.0, 220.0),
-                                              child: GlassSelect<String?>(
-                                                key: const ValueKey('automation-run-folder'),
-                                                value: null,
-                                                expand: true,
-                                                semanticLabel: l.automationInventoryFolder,
-                                                items: [
-                                                  GlassSelectItem(value: null, label: l.automationInventoryFolder),
-                                                  for (final g in groups)
-                                                    if (byGroup.containsKey(g.id.value))
-                                                      GlassSelectItem(value: g.id.value, label: g.name),
-                                                ],
-                                                onChanged: busy
-                                                    ? null
-                                                    : (id) {
-                                                        if (id == null) return;
-                                                        setState(() {
-                                                          selectedHosts.addAll(byGroup[id]!.map((h) => h.id.value));
-                                                          _draftGeneration++;
-                                                        });
-                                                      },
-                                              ),
-                                            ),
-                                          if (eligible.length > 8)
-                                            SizedBox(
-                                              width: box.maxWidth.clamp(0.0, 220.0),
-                                              child: TextField(
-                                                decoration: InputDecoration(
-                                                  isDense: true,
-                                                  hintText: l.hostPickerSearchHint,
-                                                  prefixIcon: const Icon(Icons.search, size: 16),
+                                          ConstrainedBox(
+                                            constraints: BoxConstraints(maxWidth: math.min(320, box.maxWidth)),
+                                            child: Column(
+                                              key: const ValueKey('automation-targets-heading'),
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  l.automationTargets,
+                                                  style: Theme.of(context).textTheme.titleSmall,
                                                 ),
-                                                onChanged: (value) => setState(() {
-                                                  targetQuery = value.trim().toLowerCase();
-                                                  targetLimit = 48;
-                                                }),
-                                              ),
+                                                if (description.isNotEmpty)
+                                                  Tooltip(
+                                                    message: description,
+                                                    child: Text(
+                                                      description,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: Theme.of(context).textTheme.bodySmall,
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                          if (actions.isNotEmpty)
+                                            Wrap(
+                                              spacing: 8,
+                                              runSpacing: 6,
+                                              crossAxisAlignment: WrapCrossAlignment.center,
+                                              children: actions,
                                             ),
                                         ],
                                       ),
-                                      if (inventoryConfiguration?['sources'] case final List<Object?> sources)
+                                      if (inventoryLoading) const LinearProgressIndicator(),
+                                      if (inventoryError != null)
                                         Text(
-                                          sources
-                                              .whereType<AutomationJson>()
-                                              .map((source) => source['path'])
-                                              .join(', '),
+                                          inventoryError is FormatException
+                                              ? (inventoryError as FormatException).message
+                                              : errorMessage(l, inventoryError!),
                                         ),
+                                      if (hosts.isLoading) const LinearProgressIndicator(),
+                                      if (hosts.hasError) Text(errorMessage(l, hosts.error!)),
                                       const SizedBox(height: 6),
                                       Wrap(
                                         key: const ValueKey('automation-run-targets'),
@@ -1422,10 +1453,10 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                         const SizedBox(height: 16),
                         const Divider(),
                         compactFields([
-                          GlassSelect<bool>(
+                          GlassDropdownField<bool>(
+                            key: const ValueKey('automation-run-mode'),
                             value: apply,
-                            expand: true,
-                            semanticLabel: l.automationRunSetup,
+                            label: l.automationRunModeLabel,
                             onChanged: busy ? null : (value) => setState(() => apply = value),
                             items: [
                               GlassSelectItem(value: false, label: l.automationCheckMode),

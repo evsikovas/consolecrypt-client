@@ -26259,6 +26259,10 @@
   "@automationInventoryFileTargets": {
     "description": "Open project inventory sources from the job target picker."
   },
+  "automationRunModeLabel": "Run mode",
+  "@automationRunModeLabel": {
+    "description": "Execution mode in the Automation job settings form."
+  },
   "automationMoreHosts": "Show more hosts",
   "@automationMoreHosts": {
     "description": "Automation job target selection and validation."

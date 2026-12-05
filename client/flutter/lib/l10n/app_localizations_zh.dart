@@ -20387,6 +20387,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationInventoryFileTargets => '从 INI/YAML 选择主机';
 
   @override
+  String get automationRunModeLabel => '运行模式';
+
+  @override
   String get automationMoreHosts => '显示更多主机';
 
   @override

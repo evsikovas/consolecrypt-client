@@ -21221,6 +21221,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get automationInventoryFileTargets => 'Hosts from INI/YAML';
 
   @override
+  String get automationRunModeLabel => 'Run mode';
+
+  @override
   String get automationMoreHosts => 'Show more hosts';
 
   @override
