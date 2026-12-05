@@ -44,6 +44,43 @@ class LinuxPackagingTest(unittest.TestCase):
     def tearDown(self):
         self.temporary.cleanup()
 
+    def make_arm64_bundle(self):
+        for name in packaging.REQUIRED_ELFS:
+            path = self.bundle / name
+            header = bytearray(path.read_bytes())
+            struct.pack_into('<H', header, 18, 183)
+            path.write_bytes(header)
+
+    def test_arm64_receipt_and_mixed_architecture_rejection(self):
+        self.make_arm64_bundle()
+        receipt = packaging.stage_bundle(ROOT, self.bundle, self.folder / 'arm-stage', '1.4.1+101031', 'arm64')
+        self.assertEqual(receipt['platform'], 'linux-arm64')
+        self.assertEqual(receipt['minimum_glibc'], '2.39')
+        plugin = self.bundle / 'lib/optional-plugin.so'
+        header = bytearray((self.bundle / 'consolecrypt').read_bytes())
+        struct.pack_into('<H', header, 18, 62)
+        plugin.write_bytes(header)
+        with self.assertRaisesRegex(ValueError, 'ARM64 ELF: lib/optional-plugin.so'):
+            packaging.validate_bundle(self.bundle, '1.4.1+101031', 'arm64')
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('dpkg-deb') and shutil.which('rpmbuild'),
+                         'Requires real Linux packaging tools')
+    def test_real_arm64_package_architecture_checksums_and_payload(self):
+        self.make_arm64_bundle()
+        output = self.folder / 'arm-output'
+        receipt = packaging.build_packages(ROOT, self.bundle, output, '1.4.1+101031', 'arm64')
+        deb = output / 'ConsoleCrypt-1.4.1+101031-linux-arm64.deb'
+        rpm = output / 'ConsoleCrypt-1.4.1+101031-linux-arm64.rpm'
+        self.assertEqual(subprocess.check_output(['dpkg-deb', '-f', str(deb), 'Architecture'], text=True).strip(), 'arm64')
+        self.assertIn('libc6 (>= 2.39)', subprocess.check_output(['dpkg-deb', '-f', str(deb), 'Depends'], text=True))
+        self.assertEqual(subprocess.check_output(['rpm', '-qp', '--qf', '%{ARCH}', str(rpm)], text=True), 'aarch64')
+        extracted = self.folder / 'arm-extracted'
+        subprocess.run(['dpkg-deb', '-x', str(deb), str(extracted)], check=True)
+        for name, expected in receipt['native_sha256'].items():
+            self.assertEqual(packaging.digest(extracted / 'opt/consolecrypt' / name), expected)
+        for name, expected in receipt['packages'].items():
+            self.assertEqual(packaging.digest(output / name), expected['sha256'])
+
     def test_complete_bundle_licence_launcher_and_build_metadata(self):
         stage = self.folder / 'stage'
         receipt = packaging.stage_bundle(ROOT, self.bundle, stage, '0.2.5+123')
@@ -189,7 +226,7 @@ class LinuxPackagingTest(unittest.TestCase):
         self.assertIn('gnome-keyring', packages)
         self.assertIn('xvfb', packages)
 
-    @unittest.skipUnless(os.uname().sysname == 'Linux' and
+    @unittest.skipUnless(os.name == 'posix' and os.uname().sysname == 'Linux' and os.uname().machine == 'x86_64' and
                          all(shutil.which(tool) for tool in ('gcc', 'dpkg-deb', 'rpm', 'rpmbuild')),
                          'real Linux packaging toolchain required')
     def test_real_deb_rpm_contents_dependencies_and_rebuild_guard(self):

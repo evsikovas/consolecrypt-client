@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Experimental native ARM64 packages. Does not reserve a release or publish feeds.
+set -euo pipefail
+repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$repo_dir"
+[[ "$(uname -s)" == Linux && "$(uname -m)" == aarch64 ]]
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-1}"
+export CMAKE_BUILD_PARALLEL_LEVEL=1 CARGO_INCREMENTAL=0
+python3 client/scripts/verify-release-identity.py
+python3 -m unittest discover -s client/scripts -p test_linux_packaging.py -v
+version="$(python3 -c "import re,pathlib; print(re.search(r'^version: (.+)$',pathlib.Path('client/flutter/pubspec.yaml').read_text(),re.M)[1])")"
+cd client/flutter
+if [[ ! -e build && ! -L build ]]; then
+  mkdir -p /opt/cc-arm64/flutter-build-3.47.5
+  ln -s /opt/cc-arm64/flutter-build-3.47.5 build
+fi
+flutter pub get
+flutter build linux --release --target-platform linux-arm64 --dart-define=CC_MOCK=false
+cd "$repo_dir/client/rust"
+cargo build --release --locked -p cc-cli
+bundle="$repo_dir/client/flutter/build/linux/arm64/release/bundle"
+install -m 0755 "${CARGO_TARGET_DIR:-$repo_dir/client/rust/target}/release/consolecrypt-cli" "$bundle/consolecrypt-cli"
+cd "$repo_dir"
+python3 client/scripts/package-linux.py --root "$repo_dir" --bundle "$bundle" \
+  --output "$repo_dir/dist/linux-arm64" --version "$version" --architecture arm64
+"$bundle/consolecrypt-cli" --help >/dev/null
+for binary in "$bundle/consolecrypt" "$bundle/lib/libcc_bridge.so"; do
+  if ldd "$binary" | grep 'not found'; then
+    echo "Missing runtime dependency: $binary" >&2
+    exit 1
+  fi
+done
+python3 client/ci/linux-arm64/smoke.py "$bundle"
+python3 - "$version" <<'PY'
+import json, os, pathlib, platform, subprocess, sys
+path = pathlib.Path('dist/linux-arm64/experimental-build.json')
+path.write_text(json.dumps({
+    'experimental': True, 'version': sys.argv[1], 'platform': 'linux-arm64',
+    'source': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
+    'runner': os.environ.get('RUNNER_NAME'), 'machine': platform.machine(),
+    'release_published': False, 'feed_updated': False,
+    'validation': ['packaging-tests', 'all-bundle-ELF-architecture', 'CLI-help', 'native-loader', 'headless-window'],
+}, indent=2) + '\n')
+PY

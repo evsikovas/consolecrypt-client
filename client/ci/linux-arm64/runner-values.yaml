@@ -1,0 +1,58 @@
+# Experimental scale set only. Install in arc-runners beside the existing set.
+githubConfigUrl: https://github.com/evsikovas/consolecrypt-client
+githubConfigSecret: github-app
+runnerScaleSetName: cc-linux-arm64-osaka
+minRunners: 0
+maxRunners: 1
+controllerServiceAccount:
+  namespace: arc-systems
+  name: arc-gha-rs-controller
+template:
+  metadata:
+    labels:
+      consolecrypt.dev/runner: arm64-osaka
+  spec:
+    nodeSelector:
+      kubernetes.io/hostname: osaka
+      kubernetes.io/arch: arm64
+    tolerations:
+      - key: arch
+        operator: Equal
+        value: arm64
+        effect: NoSchedule
+    automountServiceAccountToken: false
+    terminationGracePeriodSeconds: 60
+    securityContext:
+      fsGroup: 1001
+      fsGroupChangePolicy: OnRootMismatch
+    containers:
+      - name: runner
+        image: ghcr.io/actions/actions-runner:2.338.2@sha256:6d0b2d80d80f143f77dcb676e50920100bbb547e39e883454d57f45ab8c31300
+        imagePullPolicy: IfNotPresent
+        command: [/home/runner/run.sh]
+        env:
+          - name: CARGO_BUILD_JOBS
+            value: "1"
+          - name: CMAKE_BUILD_PARALLEL_LEVEL
+            value: "1"
+        resources:
+          requests:
+            cpu: "1"
+            memory: 3Gi
+            ephemeral-storage: 6Gi
+          limits:
+            cpu: "3"
+            memory: 6Gi
+            ephemeral-storage: 12Gi
+        volumeMounts:
+          - name: work
+            mountPath: /home/runner/_work
+          - name: cache
+            mountPath: /opt/cc-arm64
+    volumes:
+      - name: work
+        emptyDir:
+          sizeLimit: 12Gi
+      - name: cache
+        persistentVolumeClaim:
+          claimName: cc-linux-arm64-osaka-cache
