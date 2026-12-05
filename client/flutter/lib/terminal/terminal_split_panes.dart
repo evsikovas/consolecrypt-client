@@ -107,33 +107,30 @@ class TerminalSplitPanes extends StatelessWidget {
                   Listener(
                     behavior: HitTestBehavior.translucent,
                     onPointerDown: (_) => controller.focusPane(tab),
-                    child: Padding(
-                      padding: EdgeInsetsDirectional.only(end: multiple ? GlassSizes.tab : 0),
-                      child:
-                          sessionBuilder?.call(tab, active) ??
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (tab.encodingRejected) Text(l.terminalEncodingError),
-                              if (tab.state == SessionConnectionState.connecting) const LinearProgressIndicator(),
-                              Expanded(
-                                child: TerminalPane(
-                                  key: ValueKey((tab.sessionId, tab.renderGeneration)),
-                                  surfacePaintsBackground: true,
-                                  tab: tab,
-                                  active: active,
-                                ),
+                    child:
+                        sessionBuilder?.call(tab, active) ??
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (tab.encodingRejected) Text(l.terminalEncodingError),
+                            if (tab.state == SessionConnectionState.connecting) const LinearProgressIndicator(),
+                            Expanded(
+                              child: TerminalPane(
+                                key: ValueKey((tab.sessionId, tab.renderGeneration)),
+                                surfacePaintsBackground: true,
+                                tab: tab,
+                                active: active,
                               ),
-                              if (tab.state == SessionConnectionState.disconnected)
-                                Text(tab.exited ? l.terminalOnlyShellExited : l.terminalOnlyShellError),
-                            ],
-                          ),
-                    ),
+                            ),
+                            if (tab.state == SessionConnectionState.disconnected)
+                              Text(tab.exited ? l.terminalOnlyShellExited : l.terminalOnlyShellError),
+                          ],
+                        ),
                   ),
                   if (multiple)
-                    PositionedDirectional(
+                    Positioned(
                       top: 0,
-                      end: 0,
+                      right: 0,
                       child: GlassIconButton(
                         key: ValueKey('terminal-only-close-${tab.sessionId.value}'),
                         tooltip: l.terminalClosePane,

@@ -1152,6 +1152,8 @@
   "groupsNewJumpProfile": "新建跳跃配置",
   "groupsEditJumpProfile": "编辑跳转配置",
   "groupsJumpProfilesEmpty": "可重用命令的跳转主机链。",
+  "settingsSearchHint": "搜索设置",
+  "settingsSearchEmpty": "未找到匹配的设置",
   "settingsTitle": "设置",
   "settingsRenameProfileTitle": "重命名配置文件",
   "settingsRemoveProfileTitle": "从此设备中删除配置文件{name} ?",

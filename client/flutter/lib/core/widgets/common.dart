@@ -23,6 +23,7 @@ class PageScaffold extends StatelessWidget {
     this.scrollable = false,
     this.maxWidth,
     this.embedded = false,
+    this.keepHeaderWithKeyboard = false,
   });
 
   /// Page heading and accessible region name.
@@ -33,6 +34,7 @@ class PageScaffold extends StatelessWidget {
   final bool scrollable;
   final double? maxWidth;
   final bool embedded;
+  final bool keepHeaderWithKeyboard;
 
   @override
   Widget build(BuildContext context) {
@@ -100,7 +102,10 @@ class PageScaffold extends StatelessWidget {
             if (actions.isNotEmpty) ...[
               const SizedBox(width: GlassSpacing.s12),
               ConstrainedBox(
-                constraints: BoxConstraints(minHeight: GlassSizes.pageHeaderContent, maxWidth: constraints.maxWidth * .6),
+                constraints: BoxConstraints(
+                  minHeight: GlassSizes.pageHeaderContent,
+                  maxWidth: constraints.maxWidth * .6,
+                ),
                 child: actionRow,
               ),
             ],
@@ -111,7 +116,9 @@ class PageScaffold extends StatelessWidget {
     final viewport = MediaQuery.of(context);
     final compact = viewport.size.width < 600;
     final headerGap = compact && !embedded ? GlassSpacing.s8 : GlassSpacing.s12;
-    final showHeader = embedded ? subtitle != null || actions.isNotEmpty : !compact || viewport.viewInsets.bottom == 0;
+    final showHeader = embedded
+        ? subtitle != null || actions.isNotEmpty
+        : keepHeaderWithKeyboard || !compact || viewport.viewInsets.bottom == 0;
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -172,12 +179,24 @@ class SectionCard extends StatefulWidget {
   final bool collapsible;
   final bool initiallyExpanded;
 
+  /// Open the card containing a settings search result before scrolling to it.
+  static void expand(BuildContext target) {
+    final state = target is StatefulElement && target.state is _SectionCardState
+        ? target.state as _SectionCardState
+        : target.findAncestorStateOfType<_SectionCardState>();
+    state?.expand();
+  }
+
   @override
   State<SectionCard> createState() => _SectionCardState();
 }
 
 class _SectionCardState extends State<SectionCard> {
   late bool _expanded = widget.initiallyExpanded;
+
+  void expand() {
+    if (!_expanded) setState(() => _expanded = true);
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -3958,6 +3958,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get groupsJumpProfilesEmpty => 'Упорядоченные цепочки jump-хостов для повторного использования.';
 
   @override
+  String get settingsSearchHint => 'Поиск по настройкам';
+
+  @override
+  String get settingsSearchEmpty => 'Параметры не найдены';
+
+  @override
   String get settingsTitle => 'Настройки';
 
   @override

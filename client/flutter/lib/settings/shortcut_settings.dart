@@ -5,6 +5,7 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/settings/settings_search.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -57,9 +58,12 @@ class ShortcutSettingsSection extends ConsumerWidget {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            command.label(l),
-                            style: tokens.typography.body.copyWith(color: tokens.palette.label),
+                          child: SettingsSearchLabel(
+                            label: command.label(l),
+                            child: Text(
+                              command.label(l),
+                              style: tokens.typography.body.copyWith(color: tokens.palette.label),
+                            ),
                           ),
                         ),
                         if (command.binding?.reserved ?? false)

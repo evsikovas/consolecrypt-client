@@ -9,10 +9,9 @@ import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/settings_service.dart';
 import 'package:consolecrypt/core/services/terminal_service.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
-import 'package:consolecrypt/settings/appearance_controls.dart';
-import 'package:consolecrypt/settings/clipboard_settings.dart';
 import 'package:consolecrypt/terminal/terminal_find.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
+import 'package:consolecrypt/terminal/terminal_only_settings_dialog.dart';
 import 'package:consolecrypt/terminal/terminal_pane.dart' show toggleTerminalFullscreen;
 import 'package:consolecrypt/terminal/terminal_split_panes.dart';
 import 'package:consolecrypt/terminal/terminal_status_bar.dart';
@@ -253,50 +252,7 @@ class _TerminalOnlyScreenState extends ConsumerState<_TerminalOnlyScreen> {
 
   Future<void> _settings() async {
     if (ModalRoute.of(context)?.isCurrent != true) return;
-    await showAppDialog<void>(
-      context,
-      builder: (context) {
-        final l = context.l10n;
-        return GlassDialog(
-          width: 840,
-          title: l.navSettings,
-          content: DefaultTabController(
-            length: 3,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TabBar(
-                  tabs: [
-                    Tab(text: l.settingsAppearanceTitle),
-                    Tab(text: l.settingsSecurityTitle),
-                    Tab(text: l.settingsTerminalTitle),
-                  ],
-                ),
-                const SizedBox(height: GlassSpacing.s12),
-                const Flexible(
-                  child: TabBarView(
-                    children: [
-                      SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            ThemeAndGlassControls(),
-                            InterfaceAppearanceControls(showProfilePreference: false),
-                            TerminalBackgroundControl(),
-                          ],
-                        ),
-                      ),
-                      SingleChildScrollView(child: MultilinePasteSetting()),
-                      SingleChildScrollView(child: TerminalDeviceControls(showServerMetrics: false)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          primaryAction: GlassButton(label: l.commonDone, onPressed: () => closeDialog<void>(context)),
-        );
-      },
-    );
+    await showAppDialog<void>(context, builder: (_) => const TerminalOnlySettingsDialog());
   }
 
   Widget _toolbar(TerminalTabPlacement placement, TerminalTab? active) {

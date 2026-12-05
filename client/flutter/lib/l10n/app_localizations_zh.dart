@@ -3751,6 +3751,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get groupsJumpProfilesEmpty => '可重用命令的跳转主机链。';
 
   @override
+  String get settingsSearchHint => '搜索设置';
+
+  @override
+  String get settingsSearchEmpty => '未找到匹配的设置';
+
+  @override
   String get settingsTitle => '设置';
 
   @override

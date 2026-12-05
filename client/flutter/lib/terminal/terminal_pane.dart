@@ -398,26 +398,50 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
         ),
       ),
     );
+    final split = tab.owner != null || tab.panes.isNotEmpty;
+    final inset = EdgeInsets.only(right: split ? GlassSizes.tab : 0);
+    Widget viewport = Padding(padding: inset, child: view);
+    if (split && !AppPlatform.isMobile) {
+      // The terminal reserves room for the close button. Its scrollbar owns
+      // the outer edge of that gutter and starts below the button.
+      viewport = RawScrollbar(
+        key: ValueKey(('terminal-split-scrollbar', tab.sessionId)),
+        controller: _scroll,
+        interactive: true,
+        scrollbarOrientation: ScrollbarOrientation.right,
+        padding: EdgeInsets.only(top: widget.active && tab.findOpen ? 0 : GlassSizes.tab + GlassSpacing.s4),
+        thickness: 6,
+        radius: const Radius.circular(3),
+        thumbColor: GlassTokens.of(context).palette.label.withValues(alpha: .28),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: viewport,
+        ),
+      );
+    }
     return Column(
       children: [
         if (widget.active && tab.findOpen)
-          TerminalFindBar(
-            key: ValueKey((tab.sessionId, tab.renderGeneration)),
-            tab: tab,
-            close: () {
-              ref.read(terminalTabsProvider.notifier).showFind(tab, false);
-              _activate();
-            },
-            reveal: (row) {
-              final render = _view.currentState?.renderTerminal;
-              if (render == null || !_scroll.hasClients) return;
-              final p = _scroll.position, top = row * render.lineHeight;
-              if (top < p.pixels || top + render.lineHeight > p.pixels + p.viewportDimension) {
-                _scroll.jumpTo((top - p.viewportDimension / 3).clamp(p.minScrollExtent, p.maxScrollExtent));
-              }
-            },
+          Padding(
+            padding: inset,
+            child: TerminalFindBar(
+              key: ValueKey((tab.sessionId, tab.renderGeneration)),
+              tab: tab,
+              close: () {
+                ref.read(terminalTabsProvider.notifier).showFind(tab, false);
+                _activate();
+              },
+              reveal: (row) {
+                final render = _view.currentState?.renderTerminal;
+                if (render == null || !_scroll.hasClients) return;
+                final p = _scroll.position, top = row * render.lineHeight;
+                if (top < p.pixels || top + render.lineHeight > p.pixels + p.viewportDimension) {
+                  _scroll.jumpTo((top - p.viewportDimension / 3).clamp(p.minScrollExtent, p.maxScrollExtent));
+                }
+              },
+            ),
           ),
-        Expanded(child: view),
+        Expanded(child: viewport),
       ],
     );
   }
