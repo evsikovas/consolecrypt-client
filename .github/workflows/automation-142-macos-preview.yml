@@ -13,7 +13,7 @@ jobs:
     runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
     timeout-minutes: 180
     env:
-      CC_BUILD_NUMBER: '104041'
+      CC_BUILD_NUMBER: '104043'
       CARGO_BUILD_JOBS: '3'
       CC_CODESIGN_IDENTITY: ${{ vars.CC_CODESIGN_IDENTITY }}
     steps:

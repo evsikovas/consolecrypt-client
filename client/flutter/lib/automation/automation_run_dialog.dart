@@ -1012,6 +1012,19 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     autocorrect: false,
     enableSuggestions: false,
   );
+  Widget optionRow({required String label, required bool value, required ValueChanged<bool?>? onChanged}) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+    borderRadius: BorderRadius.circular(8),
+    clipBehavior: Clip.antiAlias,
+    child: CheckboxListTile(
+      value: value,
+      title: Text(label),
+      dense: true,
+      contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+      onChanged: onChanged,
+    ),
+  );
+
   Widget fact(String label, Object? value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: Column(
@@ -1162,22 +1175,25 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                         ],
                         const SizedBox(height: 12),
                         compactFields([
-                          GlassSelect<String?>(
+                          GlassDropdownField<String?>(
                             key: const ValueKey('automation-run-runner'),
                             value: runner,
-                            expand: true,
-                            semanticLabel: l.automationChooseRunner,
+                            label: l.automationDependencyRunner,
                             onChanged: busy ? null : (value) => setState(() => runner = value),
                             items: [
                               GlassSelectItem(value: null, label: l.automationChooseRunner),
                               for (final item in visibleRunners)
-                                GlassSelectItem(value: item.id, label: item.name ?? item.id),
+                                GlassSelectItem(
+                                  key: ValueKey('automation-run-runner-option-${item.id}'),
+                                  value: item.id,
+                                  label: item.name ?? item.id,
+                                ),
                             ],
                           ),
-                          GlassSelect<String?>(
+                          GlassDropdownField<String?>(
+                            key: const ValueKey('automation-run-playbook'),
                             value: playbook,
-                            expand: true,
-                            semanticLabel: l.automationPlaybook,
+                            label: l.automationPlaybook,
                             onChanged: busy ? null : (value) => setState(() => playbook = value),
                             items: [
                               GlassSelectItem(value: null, label: l.automationPlaybook),
@@ -1501,17 +1517,20 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                           ),
                           if (launchPasswords?.hasAny == true) Text(l.automationRunPasswordsConfigured),
                         ],
-                        if (!widget.scheduleOnly)
-                          CheckboxListTile(
+                        const SizedBox(height: 8),
+                        if (!widget.scheduleOnly) ...[
+                          optionRow(
                             value: cancelOnLock,
-                            title: Text(l.automationCancelOnLock),
+                            label: l.automationCancelOnLock,
                             onChanged: busy || hasLaunchPasswords
                                 ? null
                                 : (value) => setState(() => cancelOnLock = value ?? true),
                           ),
-                        CheckboxListTile(
+                          const SizedBox(height: 6),
+                        ],
+                        optionRow(
                           value: diff,
-                          title: Text(l.automationDiff),
+                          label: l.automationDiff,
                           onChanged: busy || vaultEnabled || launchPasswords?.hasVault == true
                               ? null
                               : (value) => setState(() => diff = value ?? false),

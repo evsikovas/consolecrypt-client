@@ -980,8 +980,7 @@ Future<ProviderContainer> _open(
     await tester.tap(find.text('Remote Runner fixture').last);
     await settle(tester);
   } else if (selectRunner) {
-    final select = find.byKey(const ValueKey('automation-run-runner'));
-    tester.widget<GlassSelect<String?>>(select).onChanged!('runner');
+    await selectRunRunner(tester);
   }
   await tester.pump();
   if (selectTarget) {
@@ -990,6 +989,11 @@ Future<ProviderContainer> _open(
   }
   await tester.pump();
   return container;
+}
+
+Future<void> selectRunRunner(WidgetTester tester) async {
+  await tapKey(tester, 'automation-run-runner');
+  await tapKey(tester, 'automation-run-runner-option-runner');
 }
 
 Future<void> _revealRunField(WidgetTester tester, Finder field) async {
@@ -1176,7 +1180,20 @@ void main() {
     list.controller!.jumpTo(0);
     await tester.pump();
     await captureAutomationWorkspace(tester, 'automation-target-cells');
-    final formRunner = tester.widget<GlassSelect<String?>>(find.byKey(const ValueKey('automation-run-runner'))).value;
+    final runner = find.byKey(const ValueKey('automation-run-runner'));
+    final playbook = find.byKey(const ValueKey('automation-run-playbook'));
+    expect(tester.getSize(runner).height, closeTo(mode.height, 1));
+    expect(tester.getSize(playbook).height, closeTo(mode.height, 1));
+    expect(tester.getCenter(runner).dy, closeTo(tester.getCenter(playbook).dy, 1));
+    final formRunner = tester.state<FormFieldState<String?>>(runner).value;
+    final diff = find.widgetWithText(CheckboxListTile, l.automationDiff);
+    final cancel = find.widgetWithText(CheckboxListTile, l.automationCancelOnLock);
+    await tester.ensureVisible(diff);
+    await tester.pump();
+    expect(tester.getTopLeft(diff).dy - tester.getBottomLeft(cancel).dy, greaterThan(0));
+    await captureAutomationWorkspace(tester, 'automation-run-options');
+    list.controller!.jumpTo(0);
+    await tester.pump();
     await tapKey(tester, 'automation-run-inventory-file');
     final picker = find.byKey(const ValueKey('automation-inventory-runner'));
     expect(tester.widget<GlassSelect<String?>>(picker).value, formRunner);
@@ -1228,8 +1245,7 @@ void main() {
       viaMobileMenu: true,
       selectTarget: false,
     );
-    final selector = tester.widget<GlassSelect<String?>>(find.byKey(const ValueKey('automation-run-runner')));
-    expect(selector.items.map((item) => item.value), [null, 'runner']);
+    expect(tester.state<FormFieldState<String?>>(find.byKey(const ValueKey('automation-run-runner'))).value, 'runner');
     expect(service.connected, isEmpty);
     await tapKey(tester, 'automation-target-${service.host.id}');
     await tapKey(tester, 'automation-validate-run');
@@ -1928,11 +1944,9 @@ void main() {
     final runner = find.byKey(const ValueKey('automation-run-runner'));
     final form = find.byKey(const ValueKey('automation-run-scroll'));
     await tester.dragUntilVisible(runner, form, const Offset(0, 250));
-    expect(tester.widget<GlassSelect<String?>>(runner).value, 'runner');
-    final playbook = find.byWidgetPredicate(
-      (w) => w is GlassSelect<String?> && w.semanticLabel == l.automationPlaybook,
-    );
-    expect(tester.widget<GlassSelect<String?>>(playbook).value, 'playbook.yml');
+    expect(tester.state<FormFieldState<String?>>(runner).value, 'runner');
+    final playbook = find.byKey(const ValueKey('automation-run-playbook'));
+    expect(tester.state<FormFieldState<String?>>(playbook).value, 'playbook.yml');
     expect(service.catalogs, greaterThanOrEqualTo(2));
     expect(service.setupCalls, isEmpty);
     expect(service.requests.length, 1);
@@ -2253,7 +2267,7 @@ void main() {
     await tapKey(tester, 'automation-confirm-run');
     await tapKey(tester, 'automation-workspace-jobs');
     await tapKey(tester, 'automation-retry-job-fixture');
-    tester.widget<GlassSelect<String?>>(find.byType(GlassSelect<String?>).first).onChanged!('runner');
+    await selectRunRunner(tester);
     await tester.pump();
     await _revealRunField(tester, find.byKey(ValueKey('automation-target-${service.host.id}')));
     await tapKey(tester, 'automation-target-${service.host.id}');
@@ -2392,8 +2406,7 @@ void main() {
     expect(service.prepared, isNull);
     expect(service.confirmations, 1);
     expect(find.textContaining('This is a new job.'), findsOneWidget);
-    final selects = find.byType(GlassSelect<String?>);
-    tester.widget<GlassSelect<String?>>(selects.first).onChanged!('runner');
+    await selectRunRunner(tester);
     await tester.pump();
     final target = find.byKey(ValueKey('automation-target-${service.host.id}'));
     await _revealRunField(tester, target);
