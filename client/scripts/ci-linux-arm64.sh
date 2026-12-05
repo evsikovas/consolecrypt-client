@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Experimental native ARM64 packages. Does not reserve a release or publish feeds.
+# Native ARM64 packages for the release workflow or an unpublished experiment.
 set -euo pipefail
 repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_dir"
@@ -7,6 +7,13 @@ cd "$repo_dir"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 export CMAKE_BUILD_PARALLEL_LEVEL=1 CARGO_INCREMENTAL=0
 python3 client/scripts/verify-release-identity.py
+if [[ "${CC_ARM64_RELEASE:-false}" == true ]]; then
+  # Release candidates always compile this checkout; cached repackaging is only
+  # for explicitly requested experiments, never for a tagged release.
+  [[ "$#" == 0 && -n "${CC_BUILD_NUMBER:-}" ]]
+  python3 client/scripts/bump-version.py --root "$repo_dir"
+  python3 client/scripts/verify-release-identity.py
+fi
 python3 -m unittest discover -s client/scripts -p test_linux_packaging.py -v
 python3 -m unittest discover -s client/ci/linux-arm64 -p test_bundle_cache.py -v
 version="$(python3 -c "import re,pathlib; print(re.search(r'^version: (.+)$',pathlib.Path('client/flutter/pubspec.yaml').read_text(),re.M)[1])")"
@@ -57,7 +64,8 @@ python3 - "$version" <<'PY'
 import json, os, pathlib, platform, subprocess, sys
 path = pathlib.Path('dist/linux-arm64/experimental-build.json')
 path.write_text(json.dumps({
-    'experimental': True, 'version': sys.argv[1], 'platform': 'linux-arm64',
+    'experimental': True, 'release_candidate': os.environ.get('CC_ARM64_RELEASE') == 'true',
+    'version': sys.argv[1], 'platform': 'linux-arm64',
     'source': os.environ['CC_ARM64_BINARY_SOURCE'],
     'packaging_source': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
     'reused_native_bundle': os.environ['CC_ARM64_BINARY_SOURCE'] != subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),

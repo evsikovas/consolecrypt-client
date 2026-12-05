@@ -63,8 +63,9 @@ class LinuxPackagingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'ARM64 ELF: lib/optional-plugin.so'):
             packaging.validate_bundle(self.bundle, '1.4.1+101031', 'arm64')
 
-    @unittest.skipUnless(os.name == 'posix' and shutil.which('dpkg-deb') and shutil.which('rpmbuild'),
-                         'Requires real Linux packaging tools')
+    @unittest.skipUnless(os.name == 'posix' and os.uname().sysname == 'Linux' and os.uname().machine == 'aarch64'
+                         and shutil.which('dpkg-deb') and shutil.which('rpmbuild'),
+                         'Requires native Linux ARM64 packaging tools')
     def test_real_arm64_package_architecture_checksums_and_payload(self):
         self.make_arm64_bundle()
         output = self.folder / 'arm-output'

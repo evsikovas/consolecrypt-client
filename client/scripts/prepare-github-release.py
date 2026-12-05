@@ -9,13 +9,15 @@ import shutil
 MAX_INSTALLER_BYTES = 500 * 1024 * 1024  # The serving update mirror applies this cap to every package.
 
 
-def prepare(artifacts, output, version):
+def prepare(artifacts, output, version, *, require_linux_arm64=False):
     if not re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)', version):
         raise ValueError('Invalid stable version')
     if output.exists() and any(output.iterdir()):
         raise ValueError('Release destination must be empty')
     files = []
     platforms = ['macos', 'windows', 'linux', 'android']
+    if require_linux_arm64 or (artifacts / 'linux-arm64').exists():
+        platforms.append('linux-arm64')
     if int(version.split('.')[0]) >= 1:
         platforms.append('ios-preview')
     if tuple(map(int, version.split('.'))) >= (1, 1, 0):
@@ -36,6 +38,8 @@ def prepare(artifacts, output, version):
             'android': [('ConsoleCrypt-android-arm64.apk', f'{prefix}-android-arm64.apk')],
             'linux': [(f'{prefix}-linux-x64.deb', f'{prefix}-linux-x64.deb'),
                       (f'{prefix}-linux-x64.rpm', f'{prefix}-linux-x64.rpm')],
+            'linux-arm64': [(f'{prefix}-linux-arm64.deb', f'{prefix}-linux-arm64.deb'),
+                            (f'{prefix}-linux-arm64.rpm', f'{prefix}-linux-arm64.rpm')],
             'ios-preview': [(f'{prefix}-ios-simulator-universal.zip', f'{prefix}-ios-simulator-universal.zip')],
             'android-rustore': [(f'{prefix}-rustore-arm64.apk', f'{prefix}-rustore-arm64.apk'),
                                (f'{prefix}-rustore-arm64.aab', f'{prefix}-rustore-arm64.aab')],
@@ -64,5 +68,8 @@ if __name__ == '__main__':
     parser.add_argument('--artifacts', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--version', required=True)
+    parser.add_argument('--require-linux-arm64', action='store_true',
+                        help='Refuse to publish without the matching ARM64 DEB and RPM')
     args = parser.parse_args()
-    print('\n'.join(prepare(args.artifacts, args.output, args.version)))
+    print('\n'.join(prepare(args.artifacts, args.output, args.version,
+                            require_linux_arm64=args.require_linux_arm64)))

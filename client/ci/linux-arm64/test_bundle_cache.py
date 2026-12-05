@@ -28,6 +28,7 @@ class BundleCacheTest(unittest.TestCase):
             else:
                 path.mkdir(parents=True)
                 (path / 'source.txt').write_text('product fixture')
+        (self.repo / 'client/flutter/pubspec.yaml').write_text('version: 1.4.2+123456\n')
         self.commit()
         self.source = self.git('rev-parse', 'HEAD').strip()
         self.bundle = self.root / 'bundle'
@@ -35,6 +36,7 @@ class BundleCacheTest(unittest.TestCase):
         (self.bundle / 'consolecrypt-cli').write_bytes(b'compiled fixture')
         self.manifest = self.root / 'manifest.json'
         self.manifest.write_text(json.dumps({'source': self.source,
+            'version': cache.build_version(self.repo),
             'trees': cache.trees(self.repo, self.source), 'files': cache.hashes(self.bundle)}))
 
     def tearDown(self):
@@ -70,6 +72,14 @@ class BundleCacheTest(unittest.TestCase):
         result = self.verify()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('hashes do not match', result.stderr)
+
+    def test_reserved_build_number_must_match_cached_binaries(self):
+        # A release changes the version in the working tree without changing
+        # HEAD. An experiment at the same commit must not relabel those binaries.
+        (self.repo / 'client/flutter/pubspec.yaml').write_text('version: 1.4.2+123466\n')
+        result = self.verify()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('provenance or hashes do not match', result.stderr)
 
 
 if __name__ == '__main__':

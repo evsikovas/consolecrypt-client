@@ -31,6 +31,8 @@ ROWS = {
     "windows-x64.zip": ("Windows x64", "Portable ZIP"),
     "linux-x64.deb": ("Linux x64", "DEB"),
     "linux-x64.rpm": ("Linux x64", "RPM"),
+    "linux-arm64.deb": ("Linux ARM64 · экспериментально, glibc 2.39+", "DEB"),
+    "linux-arm64.rpm": ("Linux ARM64 · экспериментально, glibc 2.39+", "RPM"),
     "android-arm64.apk": ("Android ARM64", "APK"),
     "ios-simulator-universal.zip": ("iOS Simulator на Mac (не iPhone)", "Simulator ZIP"),
     "rustore-arm64.apk": ("Android ARM64 · RuStore", "APK"),
@@ -88,7 +90,7 @@ def old_builds(html: str, old: str) -> dict[str, int]:
     builds = {}
     for suffix in ROWS:
         found = set(re.findall(rf"ConsoleCrypt-{re.escape(old)}%2B(\d+)-{re.escape(suffix)}", html))
-        if not found and (suffix == 'ios-simulator-universal.zip' or suffix.startswith('rustore-')):
+        if not found and (suffix == 'ios-simulator-universal.zip' or suffix.startswith(('rustore-', 'linux-arm64.'))):
             continue  # First 1.0 release adds this download after verification.
         if len(found) != 1:
             raise SystemExit(f"download.html: expected one {suffix} link of {old}, found {sorted(found)}")

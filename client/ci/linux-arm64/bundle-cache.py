@@ -34,6 +34,14 @@ def hashes(bundle):
     return result
 
 
+def build_version(repo):
+    text = (repo / 'client/flutter/pubspec.yaml').read_text()
+    versions = re.findall(r'^version: (\d+\.\d+\.\d+\+[1-9]\d*)$', text, re.M)
+    if len(versions) != 1:
+        raise ValueError('Expected one native bundle version')
+    return versions[0]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('record', 'verify'))
@@ -47,13 +55,14 @@ def main():
     if expected != trees(args.repo, head):
         raise ValueError('Product source differs; a native rebuild is required')
     actual = hashes(args.bundle.resolve())
+    version = build_version(args.repo)
     if args.mode == 'record':
         args.manifest.write_text(json.dumps({'source': args.source, 'trees': expected,
-                                            'files': actual}, indent=2) + '\n')
+                                            'version': version, 'files': actual}, indent=2) + '\n')
     else:
         recorded = json.loads(args.manifest.read_text())
         if (recorded.get('source') != args.source or recorded.get('trees') != expected
-                or recorded.get('files') != actual):
+                or recorded.get('version') != version or recorded.get('files') != actual):
             raise ValueError('Cached binary provenance or hashes do not match')
     print(f'Cached native bundle {args.mode}: {args.source}, {len(actual)} files')
 

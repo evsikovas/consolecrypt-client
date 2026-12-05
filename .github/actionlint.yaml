@@ -3,3 +3,4 @@ self-hosted-runner:
     - consolecrypt
     - client
     - cc-linux-k3s
+    - cc-linux-arm64-osaka
