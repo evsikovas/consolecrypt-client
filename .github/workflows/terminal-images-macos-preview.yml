@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 180
     env:
       CARGO_BUILD_JOBS: '3'
-      CC_BUILD_NUMBER: '101029'
+      CC_BUILD_NUMBER: '101030'
       CC_CODESIGN_IDENTITY: ${{ vars.CC_CODESIGN_IDENTITY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -79,7 +79,7 @@ jobs:
           retention-days: 14
           compression-level: 0
           path: |
-            dist/macos/ConsoleCrypt-1.4.0+101029-macos-universal.dmg
+            dist/macos/ConsoleCrypt-1.4.0+101030-macos-universal.dmg
             dist/macos/SHA256SUMS-macos.txt
       - name: Check Kitty and imgcat in the packaged Terminal Only process
         run: |
@@ -105,4 +105,4 @@ jobs:
           PY
       - name: Check the Mac terminal renderer and standalone window
         working-directory: client/flutter
-        run: flutter test --no-pub test/unit/terminal_images_test.dart test/unit/local_terminal_controller_test.dart test/widget/terminal_only_app_test.dart test/widget/terminal_split_test.dart --reporter expanded
+        run: flutter test --no-pub test/unit/terminal_images_test.dart test/unit/local_terminal_controller_test.dart test/widget/terminal_only_app_test.dart test/widget/terminal_split_test.dart test/widget/settings_sections_collapse_test.dart --reporter expanded
