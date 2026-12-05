@@ -36,12 +36,15 @@ PACKAGES = {
     "windows-x64.zip": ("windows", "zip"),
     "linux-x64.deb": ("linux", "deb"),
     "linux-x64.rpm": ("linux", "rpm"),
+    "linux-arm64.deb": ("linux-arm64", "deb"),
+    "linux-arm64.rpm": ("linux-arm64", "rpm"),
     "android-arm64.apk": ("android", "apk"),
     "ios-simulator-universal.zip": ("ios", "simulator-zip"),
     "rustore-arm64.apk": ("android", "rustore-apk"),
     "rustore-arm64.aab": ("android", "rustore-aab"),
 }
 FEEDS = {"stable.json", "legacy-stable.json", "linux-stable.json"}
+ARM64_PACKAGES = {"linux-arm64.deb", "linux-arm64.rpm"}
 
 
 class ReleaseError(ValueError):
@@ -49,7 +52,9 @@ class ReleaseError(ValueError):
 
 
 def expected_packages(version):
-    expected = set(PACKAGES)
+    # Historical releases predate Linux ARM64. If present, both packages are
+    # required by validate(); the current publishing workflow always requires it.
+    expected = set(PACKAGES) - ARM64_PACKAGES
     if int(version.split('.')[0]) < 1:
         expected.remove('ios-simulator-universal.zip')
     if tuple(map(int, version.split('.'))) < (1, 1, 0):
@@ -115,6 +120,8 @@ def validate(release: dict, checksum_text: str) -> dict:
             "url": f"https://github.com/{REPOSITORY}/releases/download/{tag}/" + quote(name, safe="-._"),
         })
     expected = expected_packages(version)
+    if seen & ARM64_PACKAGES:
+        expected |= ARM64_PACKAGES
     if seen != expected or set(checksums) != {item["name"] for item in installers}:
         raise ReleaseError("The installer or checksum set is incomplete or has extra files")
     installers.sort(key=lambda item: list(PACKAGES).index(item["suffix"]))

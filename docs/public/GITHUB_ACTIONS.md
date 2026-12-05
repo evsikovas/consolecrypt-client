@@ -2,17 +2,19 @@
 
 The `Client tag release` workflow publishes only an exact stable `vX.Y.Z`
 tag whose version matches `pubspec.yaml` and whose commit belongs to `main`.
-A manual dispatch on the current `main` runs the same audit, tests and six
+A manual dispatch on the current `main` runs the same audit, tests and seven
 packaging jobs as an unpublished candidate. Dispatches on other branches
 are rejected before persistent runners receive code. Candidates do not publish
-releases, sign update feeds or send announcements. Branch pushes do not build.
+releases, sign update feeds or send announcements. Branch pushes do not start
+release packaging.
 No pull request code executes on persistent native runners.
 
 | Runner | Jobs | Required tools |
 |---|---|---|
 | Dedicated `self-hosted, macOS, ARM64, consolecrypt, client` | Android, iOS Simulator; macOS unless overridden | Flutter 3.47.5, Rust 1.98, Python; Android SDK 36, build-tools 36.0.0, NDK 28.2.13676358, CMake 3.22.1; full Xcode and CocoaPods |
 | GitHub-hosted `windows-2025` | Windows x64 | MSVC C++/ATL and Windows SDK; `ci-windows.ps1` provisions Flutter, Perl and Inno Setup |
-| GitHub-hosted `ubuntu-24.04` | Linux DEB/RPM | Isolated Ubuntu 22.04 Docker builder, native Secret Service/FFI tests, Kubernetes acceptance and Linux CPU local-AI inference smoke |
+| GitHub-hosted `ubuntu-24.04` | Linux x64 DEB/RPM | Isolated Ubuntu 22.04 Docker builder, native Secret Service/FFI tests, Kubernetes acceptance and Linux CPU local-AI inference smoke |
+| ARC `cc-linux-arm64-osaka`, pinned to `osaka` | Linux ARM64 DEB/RPM (experimental) | Ubuntu 24.04 ARM64, glibc 2.39+, Flutter 3.47.5, Rust 1.98/stable; persistent dependency/build cache, native CLI and Xvfb window smoke |
 
 Repository variable `MACOS_BUILD_RUNNER` overrides only the macOS job using a
 JSON label array, for example `["macos-26"]`. Android and iOS use the dedicated
@@ -21,14 +23,23 @@ the pinned Flutter SDK when absent. One dedicated Mac serializes its jobs.
 The iOS job compiles, installs and launches the application in a disposable
 Simulator. It does not require Apple provisioning credentials or produce an IPA.
 
-Native build jobs have `contents: read`. After the five platform builds and the separate
-RuStore signing job succeed, the publisher checks their receipts. It attaches nine files
-to the draft release, covering the macOS DMG, Windows installer and portable ZIP, Linux DEB and RPM,
+Native build jobs have `contents: read`. After the six platform builds and the separate
+RuStore signing job succeed, the publisher checks their receipts. It attaches eleven files
+to the draft release, covering the macOS DMG, Windows installer and portable ZIP, Linux x64 and ARM64 DEB and RPM,
 direct Android APK, universal iOS Simulator ZIP, and the RuStore APK and AAB.
 It uploads the SHA-256 manifest before publishing. Only the publisher receives
 `contents: write` and `actions: write`. It requests `update-feeds.yml` on trusted
 `main` after publication. Website and server deployment have independent tag
 workflows. Simulator archives are for Xcode on Mac, not physical iPhones.
+
+ARM64 is a required job after the hosted validation gate, with a six-hour timeout.
+It shares the tagged source version, reserves its own build identity, and always
+compiles that checkout, reusing compiled dependencies. A failure or missing ARM64
+installer blocks the whole release. A separate manual `Linux ARM64 (osaka)` run
+on `main` retains experimental Actions artifacts without publishing anything.
+See [ARM64 runner setup and recovery](../../client/ci/linux-arm64/README.md).
+The ARM64 packages currently use manual installer updates; the signed Linux feed
+and existing x64 automatic updates are unchanged.
 
 Dependency checks run only on GitHub-hosted `ubuntu-24.04`. The release
 `validate` job runs `client/scripts/dependency-audit.py` (pinned `cargo-deny`
@@ -60,10 +71,10 @@ checkout/cache until the new location is verified.
 
 ```text
 10000 + GITHUB_RUN_NUMBER * 1000 + GITHUB_RUN_ATTEMPT * 10 + platform
-platform: macOS=1, Windows=2, Linux=3, Android=4, iOS=5
+platform: macOS=1, Windows=2, Linux x64=3, Android=4, iOS=5, Linux ARM64=6
 ```
 
-The formula yields `11011`–`11015` for the first run/attempt. Each native job
+The formula yields `11011`–`11016` for the first run/attempt. Each native job
 also checks that its reserved number exceeds the current source build floor.
 Retries receive new numbers. Attempts above 99 and Android versionCode overflow
 fail closed. Do not reset/recreate this workflow and reuse its run-number sequence

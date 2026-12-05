@@ -4,7 +4,7 @@ import argparse
 import os
 from pathlib import Path
 
-PLATFORMS = {'macos': 1, 'windows': 2, 'linux': 3, 'android': 4, 'ios': 5}
+PLATFORMS = {'macos': 1, 'windows': 2, 'linux': 3, 'android': 4, 'ios': 5, 'linux-arm64': 6}
 BASE = 10000  # Above every published GitLab artifact (last release: build 1393).
 
 
