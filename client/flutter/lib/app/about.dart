@@ -72,7 +72,7 @@ class AboutConsoleCryptContent extends ConsumerWidget {
             // The OS may have no handler for this scheme.
           }
           if (context.mounted) {
-            ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(l10n.aboutOpenLinkError)));
+            showSnack(context, l10n.aboutOpenLinkError, error: true);
           }
         },
         child: Padding(

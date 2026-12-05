@@ -66,7 +66,7 @@ final class TerminalImages {
     if (replay) options['q'] = '2';
     final action = options['a'] ?? 't';
     if (action == 'q') {
-      _reply(options, (options['t'] ?? 'd') == 'd' ? 'OK' : 'ENOTSUP:direct transfer only');
+      _reply(options, (options['t'] ?? 'd') == 'd' ? 'OK' : 'ENOTSUP:direct transfer only'); // l10n-ignore: Kitty protocol reply.
       return null;
     }
     if (action == 'd') {
@@ -84,7 +84,7 @@ final class TerminalImages {
       final id = _number(options, 'i');
       final entry = _images.where((e) => id > 0 && e.id == id).lastOrNull;
       if (entry != null) _place(entry, options, kitty: true);
-      _reply(options, entry == null ? 'ENOENT:unknown image' : 'OK');
+      _reply(options, entry == null ? 'ENOENT:unknown image' : 'OK'); // l10n-ignore: Kitty protocol reply.
       return null;
     }
     if (action != 'T' && action != 't') return null;
@@ -101,7 +101,7 @@ final class TerminalImages {
     if (options['m'] == '1') return null;
     _transfer = null;
     if (transfer.invalid) {
-      _reply(transfer.options, 'EINVAL:unsupported image transfer');
+      _reply(transfer.options, 'EINVAL:unsupported image transfer'); // l10n-ignore: Kitty protocol reply.
       return null;
     }
     return _finish(transfer.data.takeBytes(), transfer.options, kitty: true);
@@ -186,7 +186,7 @@ final class TerminalImages {
       if (!kitty || options['a'] == 'T') _place(entry, options, kitty: kitty);
       if (kitty) _reply(options, 'OK');
     } on Exception {
-      if (kitty) _reply(options, 'EINVAL:invalid image');
+      if (kitty) _reply(options, 'EINVAL:invalid image'); // l10n-ignore: Kitty protocol reply.
     } finally {
       codec?.dispose();
       descriptor?.dispose();
