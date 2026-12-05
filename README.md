@@ -8,11 +8,11 @@ ConsoleCrypt is an open-source client for administering servers. Open an SSH ter
 
 ![An SSH session with CPU, memory and network monitoring alongside the terminal. The host uses demo data.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-en.png)
 
-## What changed in 1.3.5
+## What changed in 1.4.2
 
-ConsoleCrypt 1.3.5 adds Queues and Storage. Check why a Kafka consumer is falling behind, inspect a RabbitMQ message, or fetch a file from S3. Keep your connections open in tabs as you switch between them.
+Split a terminal tab into independent sessions, check an Ansible playbook against a host group, then apply it with the same settings. Linux ARM64 joins the release with experimental DEB and RPM packages.
 
-[1.3.5 release notes](docs/public/RELEASE_1_3_5.md#english) · [All releases](https://github.com/evsikovas/consolecrypt-client/releases)
+[1.4.2 release notes](docs/public/RELEASE_1_4_2.md#english) · [All releases](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## Installation
 
@@ -21,10 +21,11 @@ ConsoleCrypt 1.3.5 adds Queues and Storage. Check why a Kafka consumer is fallin
 | Windows x64 | Run the EXE installer or extract the portable ZIP. |
 | macOS · Intel and Apple silicon | Open the universal DMG. Drag ConsoleCrypt, ConsoleCrypt Terminal, or both into Applications. |
 | Linux x64 | Use the DEB on Debian/Ubuntu or the RPM on Fedora. The graphical session needs an unlocked, persistent Secret Service keyring. |
+| Linux ARM64 | Experimental DEB and RPM packages are available for 64-bit ARM Linux with glibc 2.39 or later. Raspberry Pi needs a compatible 64-bit OS and a graphical desktop session. Install ARM64 updates from the download page. |
 | Android 11+ · ARM64 | Install the direct APK or use [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt). The release also includes a separate APK and AAB for the store. |
 | iOS Simulator | Open the universal Simulator ZIP on a Mac with Xcode. This package runs only in Simulator. |
 
-To verify a download, compare its SHA-256 checksum with the entry for that filename. [SHA-256 checksums for 1.3.5](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.5/SHA256SUMS-1.3.5.txt).
+To verify a download, compare its SHA-256 checksum with the entry for that filename. [SHA-256 checksums for 1.4.2](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.4.2/SHA256SUMS-1.4.2.txt).
 
 ## First connection
 

@@ -983,6 +983,38 @@ Future<void> captureJobGuide(WidgetTester tester, AppLocale locale) async {
   await captureAutomationWorkspace(tester, 'automation-run-${locale.wireName}');
 }
 
+/// Capture the same production job form and settings used in the desktop app.
+Future<void> captureRelease142(WidgetTester tester, AppLocale locale) async {
+  final api = _InventoryFileJobs()..mixed = true;
+  final group = Group.create('Edge');
+  final hosts = [
+    api.host.withGroup(group.id),
+    Host.create(name: 'Gateway', address: 'gateway.example.test').withGroup(group.id),
+  ];
+  final app = await _open(
+    tester,
+    api,
+    size: const Size(1400, 900),
+    locale: locale,
+    groups: [group],
+    targetHosts: hosts,
+    selectTarget: false,
+  );
+  await tapKey(tester, 'automation-run-folder');
+  await tester.tap(find.text('Edge').last);
+  await settle(tester);
+  tester.widget<ListView>(find.byKey(const ValueKey('automation-run-scroll'))).controller!.jumpTo(0);
+  await settle(tester);
+  await captureAutomationWorkspace(tester, 'automation-targets-${locale.wireName}');
+  app.read(routerProvider).go(AppRoutes.settings);
+  await settle(tester);
+  await tapKey(tester, 'settings-section-5');
+  await tapKey(tester, 'editor-auto-save');
+  await Scrollable.ensureVisible(tester.element(find.byKey(const ValueKey('editor-auto-save'))), alignment: 0.35);
+  await settle(tester);
+  await captureAutomationWorkspace(tester, 'editor-autosave-${locale.wireName}');
+}
+
 Future<ProviderContainer> _open(
   WidgetTester tester,
   _Api service, {

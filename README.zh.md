@@ -8,11 +8,11 @@ ConsoleCrypt 是一款开源的服务器管理客户端。你可以在同一个�
 
 ![SSH 终端旁的监控面板显示 CPU、内存和网络数据。图中使用的是演示主机。](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-zh.png)
 
-## 1.3.5 版有哪些变化
+## 1.4.2 版有哪些变化
 
-查看队列中等待处理的消息，再打开存储连接下载所需文件。ConsoleCrypt 1.3.5 新增了队列和存储两个工作区。
+在同一个终端标签页中打开多个独立会话，对一组主机检查 Ansible playbook，再用相同参数执行。Linux ARM64 新增实验性 DEB 和 RPM 软件包。
 
-[1.3.5 发行说明](docs/public/RELEASE_1_3_5.md#简体中文) · [历史版本](https://github.com/evsikovas/consolecrypt-client/releases)
+[1.4.2 发行说明](docs/public/RELEASE_1_4_2.md#简体中文) · [历史版本](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## 安装
 
@@ -21,10 +21,11 @@ ConsoleCrypt 是一款开源的服务器管理客户端。你可以在同一个�
 | Windows x64 | 运行 EXE 安装程序，或解压 ZIP 使用便携版。 |
 | macOS · Intel 和 Apple 芯片 | 打开通用 DMG，将 ConsoleCrypt、ConsoleCrypt Terminal 或两者一起拖入“应用程序”文件夹。 |
 | Linux x64 | Debian/Ubuntu 使用 DEB，Fedora 使用 RPM。图形会话需要已解锁且支持持久存储的 Secret Service 密钥环。 |
+| Linux ARM64 | 为采用 glibc 2.39 或更高版本的 64 位 ARM Linux 提供实验性 DEB 和 RPM 软件包。Raspberry Pi 需要兼容的 64 位系统和图形桌面。请通过下载页面获取 ARM64 更新。 |
 | Android 11 及以上 · ARM64 | 可以直接安装 APK，也可以从 [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt) 下载。发行文件中还包含商店专用的 APK 和 AAB。 |
 | iOS Simulator | 在安装了 Xcode 的 Mac 上解压通用 ZIP。此包仅供模拟器使用。 |
 
-下载后，计算文件的 SHA-256 校验值，并与清单中同名文件的值进行比对。 [1.3.5 版 SHA-256 校验清单](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.5/SHA256SUMS-1.3.5.txt)。
+下载后，计算文件的 SHA-256 校验值，并与清单中同名文件的值进行比对。 [1.4.2 版 SHA-256 校验清单](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.4.2/SHA256SUMS-1.4.2.txt)。
 
 ## 首次连接
 

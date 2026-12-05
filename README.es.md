@@ -8,11 +8,11 @@ ConsoleCrypt es un cliente de código abierto para administrar servidores. Desde
 
 ![Sesión SSH con un panel que muestra el uso de CPU y memoria y el tráfico de red. El servidor contiene datos de ejemplo.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-es.png)
 
-## Novedades de la versión 1.3.5
+## Novedades de la versión 1.4.2
 
-Consulta los mensajes pendientes en una cola y abre una conexión de almacenamiento para descargar un archivo. ConsoleCrypt 1.3.5 incorpora dos secciones para estas tareas: Colas y Almacenamiento.
+Divide una pestaña del terminal en sesiones independientes, comprueba un playbook de Ansible en un grupo de hosts y ejecútalo con los mismos parámetros. Linux ARM64 se incorpora con paquetes DEB y RPM experimentales.
 
-[Notas de la versión 1.3.5](docs/public/RELEASE_1_3_5.md#español) · [Historial de versiones](https://github.com/evsikovas/consolecrypt-client/releases)
+[Notas de la versión 1.4.2](docs/public/RELEASE_1_4_2.md#español) · [Historial de versiones](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## Instalación
 
@@ -21,10 +21,11 @@ Consulta los mensajes pendientes en una cola y abre una conexión de almacenamie
 | Windows x64 | Ejecuta el instalador EXE o extrae la versión portátil del ZIP. |
 | macOS · Intel y Apple Silicon | Abre el DMG universal. Arrastra ConsoleCrypt, ConsoleCrypt Terminal o ambas aplicaciones a la carpeta Aplicaciones. |
 | Linux x64 | Instala el DEB en Debian/Ubuntu o el RPM en Fedora. La sesión gráfica necesita un llavero persistente de Secret Service desbloqueado. |
+| Linux ARM64 | Paquetes DEB y RPM experimentales para ARM Linux de 64 bits con glibc 2.39 o posterior. Raspberry Pi requiere un sistema de 64 bits compatible con escritorio gráfico. Instala las actualizaciones ARM64 desde la página de descargas. |
 | Android 11 o posterior · ARM64 | Instala el APK directamente o descarga la aplicación desde [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt). La versión también incluye un APK y un AAB específicos para la tienda. |
 | iOS Simulator | Extrae el ZIP universal en un Mac con Xcode. Este paquete se ejecuta solo en el simulador. |
 
-Para verificar la descarga, compara la suma SHA-256 del archivo con la que aparece junto a su nombre. [Sumas SHA-256 de la versión 1.3.5](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.5/SHA256SUMS-1.3.5.txt).
+Para verificar la descarga, compara la suma SHA-256 del archivo con la que aparece junto a su nombre. [Sumas SHA-256 de la versión 1.4.2](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.4.2/SHA256SUMS-1.4.2.txt).
 
 ## Primera conexión
 

@@ -75,6 +75,11 @@ def payload(release: dict) -> dict:
         {"platform": platform, "label": label, "url": f"https://consolecrypt.dev/download#{anchor}"}
         for platform, label, anchor in DOWNLOADS
     ]
+    for package in ('deb', 'rpm'):
+        arm64 = rf"ConsoleCrypt-{re.escape(tag[1:])}\+[1-9]\d*-linux-arm64\.{package}"
+        if any(re.fullmatch(arm64, asset.get("name", "")) for asset in release.get("assets", [])):
+            downloads.append({"platform": "linux", "label": f"ARM64, .{package} — на consolecrypt.dev",
+                              "url": "https://consolecrypt.dev/download#linux-arm64"})
     simulator_name = rf"ConsoleCrypt-{re.escape(tag[1:])}\+[1-9]\d*-ios-simulator-universal\.zip"
     if any(re.fullmatch(simulator_name, asset.get("name", "")) for asset in release.get("assets", [])):
         downloads.append({"platform": "ios", "label": "Simulator для Mac, не iPhone — на consolecrypt.dev",

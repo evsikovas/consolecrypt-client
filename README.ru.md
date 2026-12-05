@@ -8,11 +8,11 @@ ConsoleCrypt — клиент с открытым исходным кодом д
 
 ![SSH-сеанс и панель мониторинга процессора, памяти и сети. На снимке демонстрационный хост.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-ru.png)
 
-## Что изменилось в 1.3.5
+## Что изменилось в 1.4.2
 
-В ConsoleCrypt 1.3.5 появились «Очереди» и «Хранилища». Посмотрите, почему потребитель Kafka отстаёт, откройте сообщение RabbitMQ или скачайте файл из S3. При переключении открытые подключения остаются на своих вкладках.
+Откройте несколько терминалов в одной вкладке, проверьте Ansible-плейбук на группе хостов и запустите его с теми же параметрами. Для Linux ARM64 появились экспериментальные пакеты DEB и RPM.
 
-[Примечания к выпуску 1.3.5](docs/public/RELEASE_1_3_5.md#русский) · [Все выпуски](https://github.com/evsikovas/consolecrypt-client/releases)
+[Примечания к выпуску 1.4.2](docs/public/RELEASE_1_4_2.md#русский) · [Все выпуски](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## Установка
 
@@ -21,10 +21,11 @@ ConsoleCrypt — клиент с открытым исходным кодом д
 | Windows x64 | Запустите EXE-установщик или распакуйте переносную версию из ZIP. |
 | macOS · Intel и Apple Silicon | Откройте универсальный DMG. Перетащите ConsoleCrypt, ConsoleCrypt Terminal или оба приложения в папку «Программы». |
 | Linux x64 | Для Debian/Ubuntu используйте DEB, для Fedora — RPM. В графическом сеансе нужна разблокированная служба Secret Service с постоянным хранилищем ключей. |
+| Linux ARM64 | Доступны экспериментальные DEB и RPM для 64-битного ARM Linux с glibc 2.39 или новее. Для Raspberry Pi нужна совместимая 64-битная ОС с графическим рабочим столом. Устанавливайте обновления ARM64 со страницы загрузок. |
 | Android 11+ · ARM64 | Установите APK напрямую или скачайте приложение из [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt). В выпуске также есть отдельные APK и AAB для магазина. |
 | iOS Simulator | Распакуйте универсальный ZIP для Simulator на Mac с Xcode. Пакет предназначен только для симулятора. |
 
-Для проверки загрузки сравните SHA-256 файла со значением напротив его имени. [Контрольные суммы для 1.3.5](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.3.5/SHA256SUMS-1.3.5.txt).
+Для проверки загрузки сравните SHA-256 файла со значением напротив его имени. [Контрольные суммы для 1.4.2](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.4.2/SHA256SUMS-1.4.2.txt).
 
 ## Первое подключение
 

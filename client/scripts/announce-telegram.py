@@ -45,11 +45,13 @@ ASSETS = [
     (r"-linux-x64\.rpm$", "Linux", {"ru": "RPM", "en": "RPM"}),
     (r"-linux-x64\.AppImage$", "Linux", {"ru": "AppImage", "en": "AppImage"}),
     (r"-linux-x64\.tar\.gz$", "Linux", {"ru": "архив", "en": "archive"}),
+    (r"-linux-arm64\.deb$", "Linux ARM64", {"ru": "DEB", "en": "DEB"}),
+    (r"-linux-arm64\.rpm$", "Linux ARM64", {"ru": "RPM", "en": "RPM"}),
     (r"-android-arm64\.apk$", "Android", {"ru": "APK", "en": "APK"}),
     (r"-ios-simulator-universal\.zip$", "iOS", {"ru": "Simulator для Mac, не iPhone", "en": "Simulator for Mac, not iPhone"}),
     (r"\.ipa$", "iOS", {"ru": "IPA", "en": "IPA"}),
 ]
-PLATFORMS = ["macOS", "Windows", "Linux", "Android", "iOS"]
+PLATFORMS = ["macOS", "Windows", "Linux", "Linux ARM64", "Android", "iOS"]
 
 TEXT = {
     "ru": {
