@@ -61,15 +61,14 @@ pub(crate) struct RetryOrigin {
 
 pub(super) fn check_interactive_grant(
     grant: &EnrolledJobGrant,
-    request: &AutomationRunRequest,
+    project: Uuid,
+    mut targets: impl Iterator<Item = Uuid>,
+    timeout_seconds: u32,
     now: i64,
 ) -> AppResult<()> {
-    let project = Uuid::parse_str(&request.project_id).map_err(|_| invalid("invalid project"))?;
-    if grant.expires_at < now + i64::from(request.timeout_seconds)
+    if grant.expires_at < now + i64::from(timeout_seconds)
         || !grant.projects.contains(&project)
-        || request.host_ids.iter().any(|id| {
-            Uuid::parse_str(id).map_or(true, |id| !grant.hosts.contains(&id))
-        })
+        || targets.any(|id| !grant.hosts.contains(&id))
     {
         return Err(invalid("Runner grant expired or inventory changed; disconnect and reconnect Runner"));
     }
@@ -681,7 +680,13 @@ impl AppCore {
         let grant = self
             .automation_runner_authorization(owner, &review.runner, review.context.unlock.clone())
             .await?;
-        check_interactive_grant(&grant, &review.request, chrono::Utc::now().timestamp())?;
+        check_interactive_grant(
+            &grant,
+            Uuid::parse_str(&review.request.project_id).map_err(|_| invalid("invalid project"))?,
+            review.targets.iter().map(|target| target.host_id),
+            review.policy.timeout_seconds,
+            chrono::Utc::now().timestamp(),
+        )?;
         Ok(grant)
     }
 
@@ -1132,6 +1137,21 @@ fn approval_digest(approval: &SignedJobApproval) -> AppResult<String> {
 mod tests {
     use super::*;
     const PASSWORD: &str = "correct horse automation fixture 42";
+    #[test]
+    fn run_grant_checks_full_duration_and_all_targets() {
+        let project = Uuid::new_v4();
+        let host = Uuid::new_v4();
+        let grant = EnrolledJobGrant {
+            signer_id: Uuid::new_v4(), public_key: [0; 32], tenant_id: Uuid::new_v4(),
+            runner_id: Uuid::new_v4(), projects: [project].into(), hosts: [host].into(),
+            jobs_execute: true, expires_at: 4_600, max_job_seconds: 3_600,
+        };
+        assert!(check_interactive_grant(&grant, project, [host].into_iter(), 3_600, 1_000).is_ok());
+        assert!(check_interactive_grant(&grant, project, [host].into_iter(), 3_600, 1_001).is_err());
+        assert!(check_interactive_grant(&grant, project, [host, Uuid::new_v4()].into_iter(), 60, 1_000).is_err());
+        assert!(check_interactive_grant(&grant, Uuid::new_v4(), [host].into_iter(), 60, 1_000).is_err());
+    }
+
     #[test]
     fn lost_control_evidence_redacts_remote_and_io_material_and_remains_unknown() {
         use cc_automation_core::AutomationError as E;

@@ -20384,6 +20384,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationRunLimits => '请选择最多 32 个目标、1 至 3600 秒的超时时间和 1 至 5 个并行任务。';
 
   @override
+  String get automationInventoryFileTargets => '从 INI/YAML 选择主机';
+
+  @override
   String get automationMoreHosts => '显示更多主机';
 
   @override

@@ -21218,6 +21218,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get automationRunLimits => 'Choose up to 32 targets, a timeout of 1–3600 seconds, and 1–5 parallel tasks.';
 
   @override
+  String get automationInventoryFileTargets => 'Hosts from INI/YAML';
+
+  @override
   String get automationMoreHosts => 'Show more hosts';
 
   @override

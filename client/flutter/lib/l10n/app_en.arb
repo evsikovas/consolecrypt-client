@@ -26255,6 +26255,10 @@
   "@automationRunLimits": {
     "description": "Automation job target selection and validation."
   },
+  "automationInventoryFileTargets": "Hosts from INI/YAML",
+  "@automationInventoryFileTargets": {
+    "description": "Open project inventory sources from the job target picker."
+  },
   "automationMoreHosts": "Show more hosts",
   "@automationMoreHosts": {
     "description": "Automation job target selection and validation."

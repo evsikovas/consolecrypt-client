@@ -21386,6 +21386,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'Elige hasta 32 destinos, un tiempo de espera de 1 a 3600 segundos y de 1 a 5 tareas en paralelo.';
 
   @override
+  String get automationInventoryFileTargets => 'Hosts de INI/YAML';
+
+  @override
   String get automationMoreHosts => 'Mostrar más hosts';
 
   @override

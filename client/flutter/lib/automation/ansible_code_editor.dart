@@ -398,29 +398,30 @@ class _AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
                                         SingleActivator(LogicalKeyboardKey.tab): _IndentIntent(false),
                                         SingleActivator(LogicalKeyboardKey.tab, shift: true): _IndentIntent(true),
                                       },
-                                      SingleActivator(LogicalKeyboardKey.equal, control: true): _EditorZoomIntent(1),
-                                      SingleActivator(LogicalKeyboardKey.equal, control: true, shift: true):
-                                          _EditorZoomIntent(1),
-                                      SingleActivator(LogicalKeyboardKey.add, control: true): _EditorZoomIntent(1),
-                                      SingleActivator(LogicalKeyboardKey.add, control: true, shift: true):
-                                          _EditorZoomIntent(1),
-                                      SingleActivator(LogicalKeyboardKey.numpadAdd, control: true): _EditorZoomIntent(
-                                        1,
-                                      ),
-                                      SingleActivator(LogicalKeyboardKey.minus, control: true): _EditorZoomIntent(-1),
-                                      SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true):
-                                          _EditorZoomIntent(-1),
-                                      SingleActivator(LogicalKeyboardKey.equal, meta: true): _EditorZoomIntent(1),
-                                      SingleActivator(LogicalKeyboardKey.equal, meta: true, shift: true):
-                                          _EditorZoomIntent(1),
-                                      SingleActivator(LogicalKeyboardKey.add, meta: true): _EditorZoomIntent(1),
-                                      SingleActivator(LogicalKeyboardKey.add, meta: true, shift: true):
-                                          _EditorZoomIntent(1),
-                                      SingleActivator(LogicalKeyboardKey.numpadAdd, meta: true): _EditorZoomIntent(1),
-                                      SingleActivator(LogicalKeyboardKey.minus, meta: true): _EditorZoomIntent(-1),
-                                      SingleActivator(LogicalKeyboardKey.numpadSubtract, meta: true): _EditorZoomIntent(
-                                        -1,
-                                      ),
+                                      ...const <ShortcutActivator, Intent>{
+                                        SingleActivator(LogicalKeyboardKey.equal, control: true): _EditorZoomIntent(1),
+                                        SingleActivator(LogicalKeyboardKey.equal, control: true, shift: true):
+                                            _EditorZoomIntent(1),
+                                        SingleActivator(LogicalKeyboardKey.add, control: true): _EditorZoomIntent(1),
+                                        SingleActivator(LogicalKeyboardKey.add, control: true, shift: true):
+                                            _EditorZoomIntent(1),
+                                        SingleActivator(LogicalKeyboardKey.numpadAdd, control: true): _EditorZoomIntent(
+                                          1,
+                                        ),
+                                        SingleActivator(LogicalKeyboardKey.minus, control: true): _EditorZoomIntent(-1),
+                                        SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true):
+                                            _EditorZoomIntent(-1),
+                                        SingleActivator(LogicalKeyboardKey.equal, meta: true): _EditorZoomIntent(1),
+                                        SingleActivator(LogicalKeyboardKey.equal, meta: true, shift: true):
+                                            _EditorZoomIntent(1),
+                                        SingleActivator(LogicalKeyboardKey.add, meta: true): _EditorZoomIntent(1),
+                                        SingleActivator(LogicalKeyboardKey.add, meta: true, shift: true):
+                                            _EditorZoomIntent(1),
+                                        SingleActivator(LogicalKeyboardKey.numpadAdd, meta: true): _EditorZoomIntent(1),
+                                        SingleActivator(LogicalKeyboardKey.minus, meta: true): _EditorZoomIntent(-1),
+                                        SingleActivator(LogicalKeyboardKey.numpadSubtract, meta: true):
+                                            _EditorZoomIntent(-1),
+                                      },
                                     },
                                     child: Actions(
                                       actions: actions,

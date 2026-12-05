@@ -37579,6 +37579,12 @@ abstract class AppLocalizations {
   /// **'Choose up to 32 targets, a timeout of 1–3600 seconds, and 1–5 parallel tasks.'**
   String get automationRunLimits;
 
+  /// Open project inventory sources from the job target picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Hosts from INI/YAML'**
+  String get automationInventoryFileTargets;
+
   /// Automation job target selection and validation.
   ///
   /// In en, this message translates to:

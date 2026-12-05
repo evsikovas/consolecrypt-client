@@ -11872,6 +11872,7 @@
   "queueMigrationFailed": "Часть подключений с этого устройства не удалось перенести.",
   "queueSaveFailed": "Не удалось изменить сохранённое подключение к очередям.",
   "automationRunLimits": "Выберите до 32 целей, тайм-аут от 1 до 3600 секунд и от 1 до 5 параллельных задач.",
+  "automationInventoryFileTargets": "Хосты из INI/YAML",
   "automationMoreHosts": "Показать ещё хосты",
   "automationRunConnectAgain": "Переподключите Runner, чтобы обновить доступ к проекту и хостам, и повторите проверку задания.",
   "automationRunProjectChanged": "После проверки проект изменился. Проверьте текущий playbook и цели и повторите проверку.",

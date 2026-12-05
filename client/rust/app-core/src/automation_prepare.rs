@@ -651,7 +651,12 @@ impl AppCore {
         }
         if service.is_none() {
             if let Some(grant) = runner.authorization.lock().await.as_ref() {
-                super::automation_jobs::check_interactive_grant(grant, &request, chrono::Utc::now().timestamp())?;
+                let project = Uuid::parse_str(&request.project_id).map_err(|_| invalid("invalid project"))?;
+                let targets = request.host_ids.iter().map(|id| Uuid::parse_str(id))
+                    .collect::<Result<Vec<_>, _>>().map_err(|_| invalid("invalid target"))?;
+                super::automation_jobs::check_interactive_grant(
+                    grant, project, targets.into_iter(), request.timeout_seconds, chrono::Utc::now().timestamp(),
+                )?;
             }
         }
         let cancel = &cancellation.0;

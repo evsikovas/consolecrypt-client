@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:consolecrypt/app/critical_notice_providers.dart';
 import 'package:consolecrypt/app/gate.dart';
@@ -9,8 +10,8 @@ import 'package:consolecrypt/automation/automation_dependency_dialog.dart' show 
 import 'package:consolecrypt/automation/automation_deployment_environment_selection.dart';
 import 'package:consolecrypt/automation/automation_diff_dialog.dart';
 import 'package:consolecrypt/automation/automation_event_view.dart';
-import 'package:consolecrypt/automation/automation_job_result.dart';
 import 'package:consolecrypt/automation/automation_inventory_dialog.dart';
+import 'package:consolecrypt/automation/automation_job_result.dart';
 import 'package:consolecrypt/automation/automation_launch_passwords.dart';
 import 'package:consolecrypt/automation/automation_owner_confirmation.dart';
 import 'package:consolecrypt/automation/automation_owner_confirmation_dialog.dart';
@@ -424,6 +425,12 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     });
   }
 
+  void scrollToFeedback() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (current && formScroll.hasClients) formScroll.jumpTo(0);
+    });
+  }
+
   Future<void> validate() async {
     if (!current || busy || inventoryLoading || inventoryError != null) return;
     final launchPasswordsUnavailable = context.l10n.automationRunPasswordsUnavailable;
@@ -556,15 +563,14 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
           review = jsonDecode(jsonEncode(result)) as AutomationJson;
           diffReviewedDigest = null;
         });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (current && formScroll.hasClients) formScroll.jumpTo(0);
-        });
+        scrollToFeedback();
       }
     } catch (e) {
       if (current) setState(() => error = e);
     } finally {
       passwords?.wipe();
       if (identical(launchPasswords, passwords)) launchPasswords = null;
+      if (current && (error != null || reviewChanged)) scrollToFeedback();
       if (current) setState(() => busy = false);
     }
   }
@@ -765,11 +771,12 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       await service.disconnectRunner(id);
       if (!current) return;
       await service.connectRunner(id);
-      if (current)
+      if (current) {
         setState(() {
           error = null;
           runnerSettingsReturned = true;
         });
+      }
     } catch (e) {
       if (current) setState(() => error = e);
     } finally {
@@ -815,7 +822,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       final expires = review?['expires_at'];
       if (expires is int && DateTime.now().millisecondsSinceEpoch ~/ 1000 >= expires) {
         await widget.service.discardReview(review!['review_id'] as String);
-        if (!current) return;
+        if (!mounted || !current) return;
         throw FormatException(context.l10n.automationServiceReviewExpired);
       }
       if (!current) return;
@@ -859,6 +866,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
           diffReviewedDigest = null;
           reviewChanged = false;
         });
+        scrollToFeedback();
       }
     } finally {
       if (current) setState(() => busy = false);
@@ -980,16 +988,29 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     if (current && accepted == true) setState(() => diffReviewedDigest = digest);
   }
 
-  Widget field(String label, TextEditingController controller, {bool multiline = false}) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: TextField(
-      controller: controller,
-      minLines: multiline ? 3 : 1,
-      maxLines: multiline ? 6 : 1,
-      decoration: InputDecoration(labelText: label),
-      autocorrect: false,
-      enableSuggestions: false,
-    ),
+  Widget compactFields(List<Widget> fields) => LayoutBuilder(
+    builder: (context, box) {
+      const gap = 8.0;
+      final minWidth = 216 * MediaQuery.textScalerOf(context).scale(14) / 14;
+      final columns = ((box.maxWidth + gap) / (minWidth + gap)).floor().clamp(1, fields.length);
+      final available = (box.maxWidth - (columns - 1) * gap) / columns;
+      final width = columns == 1 ? available : math.min(320.0, available);
+      return Wrap(
+        spacing: gap,
+        runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [for (final field in fields) SizedBox(width: width, child: field)],
+      );
+    },
+  );
+
+  Widget field(String label, TextEditingController controller, {bool multiline = false}) => TextField(
+    controller: controller,
+    minLines: multiline ? 3 : 1,
+    maxLines: multiline ? 6 : 1,
+    decoration: InputDecoration(labelText: label),
+    autocorrect: false,
+    enableSuggestions: false,
   );
   Widget fact(String label, Object? value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
@@ -1129,344 +1150,344 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                       ],
                     ),
                   ],
-                  if (checked == null) ...[
-                    Text(widget.project.name ?? widget.project.id),
-                    if (widget.retryOf case final previous?) ...[
-                      const SizedBox(height: 8),
-                      Text(l.automationRetryWarning),
-                      fact(l.automationRetryOrigin, previous['job_id']),
-                    ],
-                    const SizedBox(height: 12),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final width = constraints.maxWidth < 480
-                            ? constraints.maxWidth
-                            : ((constraints.maxWidth - 8) / 2).clamp(0.0, 320.0);
-                        return Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            SizedBox(
-                              width: width,
-                              child: GlassSelect<String?>(
-                                key: const ValueKey('automation-run-runner'),
-                                value: runner,
-                                expand: true,
-                                semanticLabel: l.automationChooseRunner,
-                                onChanged: busy ? null : (value) => setState(() => runner = value),
-                                items: [
-                                  GlassSelectItem(value: null, label: l.automationChooseRunner),
-                                  for (final item in visibleRunners)
-                                    GlassSelectItem(value: item.id, label: item.name ?? item.id),
-                                ],
+                  if (checked == null)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(widget.project.name ?? widget.project.id),
+                        if (widget.retryOf case final previous?) ...[
+                          const SizedBox(height: 8),
+                          Text(l.automationRetryWarning),
+                          fact(l.automationRetryOrigin, previous['job_id']),
+                        ],
+                        const SizedBox(height: 12),
+                        compactFields([
+                          GlassSelect<String?>(
+                            key: const ValueKey('automation-run-runner'),
+                            value: runner,
+                            expand: true,
+                            semanticLabel: l.automationChooseRunner,
+                            onChanged: busy ? null : (value) => setState(() => runner = value),
+                            items: [
+                              GlassSelectItem(value: null, label: l.automationChooseRunner),
+                              for (final item in visibleRunners)
+                                GlassSelectItem(value: item.id, label: item.name ?? item.id),
+                            ],
+                          ),
+                          GlassSelect<String?>(
+                            value: playbook,
+                            expand: true,
+                            semanticLabel: l.automationPlaybook,
+                            onChanged: busy ? null : (value) => setState(() => playbook = value),
+                            items: [
+                              GlassSelectItem(value: null, label: l.automationPlaybook),
+                              for (final path in widget.playbooks) GlassSelectItem(value: path, label: path),
+                            ],
+                          ),
+                        ]),
+                        if (runners.hasError) Text(errorMessage(l, runners.error!)),
+                        if (widget.scheduleOnly && !runners.isLoading && visibleRunners.isEmpty)
+                          InfoBanner(tone: BannerTone.info, message: l.automationSchedulesRunnerRequired),
+                        if (mobileRunnerMissing) ...[
+                          if (!widget.scheduleOnly)
+                            InfoBanner(tone: BannerTone.info, message: l.automationMobileRunnerRequired),
+                          if (ref.watch(automationRunnerServiceProvider) != null)
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton.icon(
+                                key: const ValueKey('automation-add-mobile-runner'),
+                                onPressed: busy ? null : configureRunner,
+                                icon: const Icon(Icons.settings_ethernet),
+                                label: Text(l.automationConfigureRunner),
                               ),
                             ),
-                            SizedBox(
-                              width: width,
-                              child: GlassSelect<String?>(
-                                value: playbook,
-                                expand: true,
-                                semanticLabel: l.automationPlaybook,
-                                onChanged: busy ? null : (value) => setState(() => playbook = value),
-                                items: [
-                                  GlassSelectItem(value: null, label: l.automationPlaybook),
-                                  for (final path in widget.playbooks) GlassSelectItem(value: path, label: path),
-                                ],
+                        ],
+                        if (serviceSelected)
+                          InfoBanner(
+                            tone: BannerTone.info,
+                            message: widget.service is AutomationServiceDelegationService
+                                ? l.automationServiceUseDelegation
+                                : l.automationServiceUnavailable,
+                          ),
+                        const SizedBox(height: 12),
+                        if (widget.service case final AutomationProjectCredentialsService credentials)
+                          AutomationDeploymentEnvironmentSelection(
+                            scope: widget.scope,
+                            project: currentProject,
+                            service: credentials,
+                            busy: busy,
+                            onChanged: (ready, context, id, original) => setState(() {
+                              deploymentReady = ready;
+                              deploymentContext = context;
+                              deploymentEnvironmentId = id;
+                              deploymentCurrent = original;
+                              _draftGeneration++;
+                            }),
+                          ),
+                        const SizedBox(height: 10),
+                        ContentSurface(
+                          kind: ContentSurfaceKind.inset,
+                          padding: const EdgeInsets.all(10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(l.automationTargets, style: Theme.of(context).textTheme.titleSmall),
+                              if (inventoryLoading) const LinearProgressIndicator(),
+                              if (inventoryError != null)
+                                Text(
+                                  inventoryError is FormatException
+                                      ? (inventoryError as FormatException).message
+                                      : errorMessage(l, inventoryError!),
+                                ),
+                              if (inventoryConfiguration != null)
+                                Text(externalOnly ? l.automationInventoryExternalOnly : l.automationInventoryMixed),
+                              if (hosts.isLoading) const LinearProgressIndicator(),
+                              if (hosts.hasError) Text(errorMessage(l, hosts.error!)),
+                              const SizedBox(height: 8),
+                              LayoutBuilder(
+                                builder: (context, box) {
+                                  final groups = folders.value ?? const <Group>[];
+                                  final eligible = [
+                                    for (final host in hosts.value ?? <Host>[])
+                                      if (host.protocol == HostProtocol.ssh &&
+                                          !inventoryLoading &&
+                                          inventoryError == null &&
+                                          (boundAliases.containsKey(host.id.value) ||
+                                              !externalOnly &&
+                                                  (inventorySavedHosts == null ||
+                                                      inventorySavedHosts!.contains(host.id.value))) &&
+                                          (widget.retryOf == null ||
+                                              (widget.retryOf!['host_ids'] as List).contains(host.id.value)))
+                                        host,
+                                  ];
+                                  final byGroup = <String, List<Host>>{};
+                                  final parents = {for (final group in groups) group.id: group.parentId};
+                                  for (final host in eligible) {
+                                    var id = host.groupId;
+                                    final seen = <ObjectId>{};
+                                    while (id != null && seen.add(id)) {
+                                      (byGroup[id.value] ??= []).add(host);
+                                      id = parents[id];
+                                    }
+                                  }
+                                  final matches = eligible
+                                      .where(
+                                        (h) => [
+                                          h.name,
+                                          h.address,
+                                          boundAliases[h.id.value] ?? '',
+                                        ].any((v) => v.toLowerCase().contains(targetQuery)),
+                                      )
+                                      .toList();
+                                  final columns = (box.maxWidth / 225).floor().clamp(1, 6);
+                                  final width = (box.maxWidth - (columns - 1) * 6) / columns;
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 6,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        children: [
+                                          if (widget.service is AutomationSourceInventoryService &&
+                                              widget.retryOf == null &&
+                                              !currentProject.readOnly)
+                                            GlassButton(
+                                              key: const ValueKey('automation-run-inventory-file'),
+                                              onPressed: busy || inventoryLoading ? null : chooseInventoryFile,
+                                              icon: Icons.folder_open,
+                                              label: l.automationInventoryFileTargets,
+                                            ),
+                                          if (byGroup.isNotEmpty)
+                                            SizedBox(
+                                              width: box.maxWidth.clamp(0.0, 220.0),
+                                              child: GlassSelect<String?>(
+                                                key: const ValueKey('automation-run-folder'),
+                                                value: null,
+                                                expand: true,
+                                                semanticLabel: l.automationInventoryFolder,
+                                                items: [
+                                                  GlassSelectItem(value: null, label: l.automationInventoryFolder),
+                                                  for (final g in groups)
+                                                    if (byGroup.containsKey(g.id.value))
+                                                      GlassSelectItem(value: g.id.value, label: g.name),
+                                                ],
+                                                onChanged: busy
+                                                    ? null
+                                                    : (id) {
+                                                        if (id == null) return;
+                                                        setState(() {
+                                                          selectedHosts.addAll(byGroup[id]!.map((h) => h.id.value));
+                                                          _draftGeneration++;
+                                                        });
+                                                      },
+                                              ),
+                                            ),
+                                          if (eligible.length > 8)
+                                            SizedBox(
+                                              width: box.maxWidth.clamp(0.0, 220.0),
+                                              child: TextField(
+                                                decoration: InputDecoration(
+                                                  isDense: true,
+                                                  hintText: l.hostPickerSearchHint,
+                                                  prefixIcon: const Icon(Icons.search, size: 16),
+                                                ),
+                                                onChanged: (value) => setState(() {
+                                                  targetQuery = value.trim().toLowerCase();
+                                                  targetLimit = 48;
+                                                }),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      if (inventoryConfiguration?['sources'] case final List<Object?> sources)
+                                        Text(
+                                          sources
+                                              .whereType<AutomationJson>()
+                                              .map((source) => source['path'])
+                                              .join(', '),
+                                        ),
+                                      const SizedBox(height: 6),
+                                      Wrap(
+                                        key: const ValueKey('automation-run-targets'),
+                                        spacing: 6,
+                                        runSpacing: 6,
+                                        children: [
+                                          for (final host in matches.take(targetLimit))
+                                            SizedBox(
+                                              width: width,
+                                              child: CheckboxListTile(
+                                                key: ValueKey('automation-target-${host.id}'),
+                                                dense: true,
+                                                visualDensity: VisualDensity.compact,
+                                                contentPadding: const EdgeInsetsDirectional.only(start: 4, end: 6),
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                                tileColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+                                                selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
+                                                selected: selectedHosts.contains(host.id.value),
+                                                value: selectedHosts.contains(host.id.value),
+                                                title: Text(
+                                                  boundAliases.containsKey(host.id.value)
+                                                      ? '${boundAliases[host.id.value]} · ${host.name}'
+                                                      : host.name,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                                subtitle: Text(
+                                                  host.address,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                                secondary: IconButton(
+                                                  key: ValueKey('automation-target-settings-${host.id.value}'),
+                                                  tooltip: l.automationTargetSettings,
+                                                  icon: const Icon(Icons.tune_outlined),
+                                                  onPressed: busy ? null : () => targetSettings(host),
+                                                ),
+                                                onChanged: busy
+                                                    ? null
+                                                    : (value) => setState(() {
+                                                        _draftGeneration++;
+                                                        if (value == true) {
+                                                          selectedHosts.add(host.id.value);
+                                                        } else {
+                                                          selectedHosts.remove(host.id.value);
+                                                        }
+                                                      }),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      if (matches.isEmpty &&
+                                          !hosts.isLoading &&
+                                          !inventoryLoading &&
+                                          inventoryError == null)
+                                        Text(
+                                          targetQuery.isEmpty
+                                              ? l.automationInventoryExportNoHosts
+                                              : l.automationLibraryNoMatches,
+                                        ),
+                                      if (matches.length > targetLimit)
+                                        TextButton(
+                                          onPressed: () => setState(() => targetLimit += 48),
+                                          child: Text(l.automationMoreHosts),
+                                        ),
+                                    ],
+                                  );
+                                },
                               ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                    if (runners.hasError) Text(errorMessage(l, runners.error!)),
-                    if (widget.scheduleOnly && !runners.isLoading && visibleRunners.isEmpty)
-                      InfoBanner(tone: BannerTone.info, message: l.automationSchedulesRunnerRequired),
-                    if (mobileRunnerMissing) ...[
-                      if (!widget.scheduleOnly)
-                        InfoBanner(tone: BannerTone.info, message: l.automationMobileRunnerRequired),
-                      if (ref.watch(automationRunnerServiceProvider) != null)
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: TextButton.icon(
-                            key: const ValueKey('automation-add-mobile-runner'),
-                            onPressed: busy ? null : configureRunner,
-                            icon: const Icon(Icons.settings_ethernet),
-                            label: Text(l.automationConfigureRunner),
+                            ],
                           ),
                         ),
-                    ],
-                    if (serviceSelected)
-                      InfoBanner(
-                        tone: BannerTone.info,
-                        message: widget.service is AutomationServiceDelegationService
-                            ? l.automationServiceUseDelegation
-                            : l.automationServiceUnavailable,
-                      ),
-                    const SizedBox(height: 12),
-                    if (widget.service case final AutomationProjectCredentialsService credentials)
-                      AutomationDeploymentEnvironmentSelection(
-                        scope: widget.scope,
-                        project: currentProject,
-                        service: credentials,
-                        busy: busy,
-                        onChanged: (ready, context, id, original) => setState(() {
-                          deploymentReady = ready;
-                          deploymentContext = context;
-                          deploymentEnvironmentId = id;
-                          deploymentCurrent = original;
-                          _draftGeneration++;
-                        }),
-                      ),
-                    const SizedBox(height: 10),
-                    ContentSurface(
-                      kind: ContentSurfaceKind.inset,
-                      padding: const EdgeInsets.all(10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(l.automationTargets, style: Theme.of(context).textTheme.titleSmall),
-                          if (inventoryLoading) const LinearProgressIndicator(),
-                          if (inventoryError != null)
-                            Text(
-                              inventoryError is FormatException
-                                  ? (inventoryError as FormatException).message
-                                  : errorMessage(l, inventoryError!),
-                            ),
-                          if (inventoryConfiguration != null)
-                            Text(externalOnly ? l.automationInventoryExternalOnly : l.automationInventoryMixed),
-                          if (hosts.isLoading) const LinearProgressIndicator(),
-                          if (hosts.hasError) Text(errorMessage(l, hosts.error!)),
-                          const SizedBox(height: 8),
-                          LayoutBuilder(
-                            builder: (context, box) {
-                              final groups = folders.value ?? const <Group>[];
-                              final eligible = [
-                                for (final host in hosts.value ?? <Host>[])
-                                  if (host.protocol == HostProtocol.ssh &&
-                                      !inventoryLoading &&
-                                      inventoryError == null &&
-                                      (boundAliases.containsKey(host.id.value) ||
-                                          !externalOnly &&
-                                              (inventorySavedHosts == null ||
-                                                  inventorySavedHosts!.contains(host.id.value))) &&
-                                      (widget.retryOf == null ||
-                                          (widget.retryOf!['host_ids'] as List).contains(host.id.value)))
-                                    host,
-                              ];
-                              final byGroup = <String, List<Host>>{};
-                              final parents = {for (final group in groups) group.id: group.parentId};
-                              for (final host in eligible) {
-                                var id = host.groupId;
-                                final seen = <ObjectId>{};
-                                while (id != null && seen.add(id)) {
-                                  (byGroup[id.value] ??= []).add(host);
-                                  id = parents[id];
-                                }
-                              }
-                              final matches = eligible
-                                  .where(
-                                    (h) => [
-                                      h.name,
-                                      h.address,
-                                      boundAliases[h.id.value] ?? '',
-                                    ].any((v) => v.toLowerCase().contains(targetQuery)),
-                                  )
-                                  .toList();
-                              final columns = (box.maxWidth / 225).floor().clamp(1, 6);
-                              final width = (box.maxWidth - (columns - 1) * 6) / columns;
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    crossAxisAlignment: WrapCrossAlignment.center,
-                                    children: [
-                                      if (widget.service is AutomationSourceInventoryService &&
-                                          widget.retryOf == null &&
-                                          !currentProject.readOnly)
-                                        OutlinedButton.icon(
-                                          key: const ValueKey('automation-run-inventory-file'),
-                                          onPressed: busy || inventoryLoading ? null : chooseInventoryFile,
-                                          icon: const Icon(Icons.folder_open, size: 16),
-                                          label: Text(l.automationInventoryFilesOnly),
-                                        ),
-                                      if (byGroup.isNotEmpty)
-                                        SizedBox(
-                                          width: box.maxWidth.clamp(0.0, 220.0),
-                                          child: GlassSelect<String?>(
-                                            key: const ValueKey('automation-run-folder'),
-                                            value: null,
-                                            expand: true,
-                                            semanticLabel: l.automationInventoryFolder,
-                                            items: [
-                                              GlassSelectItem(value: null, label: l.automationInventoryFolder),
-                                              for (final g in groups)
-                                                if (byGroup.containsKey(g.id.value))
-                                                  GlassSelectItem(value: g.id.value, label: g.name),
-                                            ],
-                                            onChanged: busy
-                                                ? null
-                                                : (id) {
-                                                    if (id == null) return;
-                                                    setState(() {
-                                                      selectedHosts.addAll(byGroup[id]!.map((h) => h.id.value));
-                                                      _draftGeneration++;
-                                                    });
-                                                  },
-                                          ),
-                                        ),
-                                      if (eligible.length > 8)
-                                        SizedBox(
-                                          width: box.maxWidth.clamp(0.0, 220.0),
-                                          child: TextField(
-                                            decoration: InputDecoration(
-                                              isDense: true,
-                                              hintText: l.hostPickerSearchHint,
-                                              prefixIcon: const Icon(Icons.search, size: 16),
-                                            ),
-                                            onChanged: (value) => setState(() {
-                                              targetQuery = value.trim().toLowerCase();
-                                              targetLimit = 48;
-                                            }),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  if (inventoryConfiguration?['sources'] case final List sources)
-                                    Text(sources.map((source) => source['path']).join(', ')),
-                                  const SizedBox(height: 6),
-                                  Wrap(
-                                    key: const ValueKey('automation-run-targets'),
-                                    spacing: 6,
-                                    runSpacing: 6,
-                                    children: [
-                                      for (final host in matches.take(targetLimit))
-                                        SizedBox(
-                                          width: width,
-                                          child: CheckboxListTile(
-                                            key: ValueKey('automation-target-${host.id}'),
-                                            dense: true,
-                                            visualDensity: VisualDensity.compact,
-                                            contentPadding: const EdgeInsetsDirectional.only(start: 4, end: 6),
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                                            tileColor: Theme.of(context).colorScheme.surfaceContainerHigh,
-                                            selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
-                                            selected: selectedHosts.contains(host.id.value),
-                                            value: selectedHosts.contains(host.id.value),
-                                            title: Text(
-                                              boundAliases.containsKey(host.id.value)
-                                                  ? '${boundAliases[host.id.value]} · ${host.name}'
-                                                  : host.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            subtitle: Text(host.address, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                            secondary: IconButton(
-                                              key: ValueKey('automation-target-settings-${host.id.value}'),
-                                              tooltip: l.automationTargetSettings,
-                                              icon: const Icon(Icons.tune_outlined),
-                                              onPressed: busy ? null : () => targetSettings(host),
-                                            ),
-                                            onChanged: busy
-                                                ? null
-                                                : (value) => setState(() {
-                                                    _draftGeneration++;
-                                                    if (value == true) {
-                                                      selectedHosts.add(host.id.value);
-                                                    } else {
-                                                      selectedHosts.remove(host.id.value);
-                                                    }
-                                                  }),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  if (matches.isEmpty &&
-                                      !hosts.isLoading &&
-                                      !inventoryLoading &&
-                                      inventoryError == null)
-                                    Text(
-                                      targetQuery.isEmpty
-                                          ? l.automationInventoryExportNoHosts
-                                          : l.automationLibraryNoMatches,
-                                    ),
-                                  if (matches.length > targetLimit)
-                                    TextButton(
-                                      onPressed: () => setState(() => targetLimit += 48),
-                                      child: Text(l.automationMoreHosts),
-                                    ),
-                                ],
-                              );
-                            },
+                        const SizedBox(height: 16),
+                        const Divider(),
+                        compactFields([
+                          GlassSelect<bool>(
+                            value: apply,
+                            expand: true,
+                            semanticLabel: l.automationRunSetup,
+                            onChanged: busy ? null : (value) => setState(() => apply = value),
+                            items: [
+                              GlassSelectItem(value: false, label: l.automationCheckMode),
+                              GlassSelectItem(value: true, label: l.automationApplyMode),
+                            ],
                           ),
+                          field(l.automationTimeout, timeout),
+                          field(l.automationForks, forks),
+                        ]),
+                        const SizedBox(height: 8),
+                        Text(l.automationCheckWarning),
+                        const SizedBox(height: 12),
+                        compactFields([field(l.automationTags, tags), field(l.automationSkipTags, skipTags)]),
+                        const SizedBox(height: 12),
+                        field(l.automationVariables, variables, multiline: true),
+                        const SizedBox(height: 12),
+                        if (!widget.scheduleOnly && widget.service is AutomationVaultSelectionService)
+                          AutomationVaultSelection(
+                            scope: widget.scope,
+                            projectId: widget.project.id,
+                            service: widget.service as AutomationVaultSelectionService,
+                            busy: busy || launchPasswords?.hasVault == true,
+                            manualPassword: widget.service is AutomationRunSecretService ? manualVaultPassword : null,
+                            onManualChanged: () => setState(() {
+                              if (hasManualVaultPassword) cancelOnLock = true;
+                              _draftGeneration++;
+                            }),
+                            onChanged: (enabled, selected) => setState(() {
+                              vaultEnabled = enabled;
+                              vaultSelection = selected;
+                              _draftGeneration++;
+                              if (enabled) diff = false;
+                            }),
+                          ),
+                        if (!widget.scheduleOnly && widget.service is AutomationRunSecretService) ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            key: const ValueKey('automation-run-passwords'),
+                            onPressed: busy || serviceSelected ? null : passwordsForLaunch,
+                            icon: const Icon(Icons.password),
+                            label: Text(l.automationRunPasswords),
+                          ),
+                          if (launchPasswords?.hasAny == true) Text(l.automationRunPasswordsConfigured),
                         ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Divider(),
-                    GlassSelect<bool>(
-                      value: apply,
-                      expand: true,
-                      semanticLabel: l.automationRunSetup,
-                      onChanged: busy ? null : (value) => setState(() => apply = value),
-                      items: [
-                        GlassSelectItem(value: false, label: l.automationCheckMode),
-                        GlassSelectItem(value: true, label: l.automationApplyMode),
+                        if (!widget.scheduleOnly)
+                          CheckboxListTile(
+                            value: cancelOnLock,
+                            title: Text(l.automationCancelOnLock),
+                            onChanged: busy || hasLaunchPasswords
+                                ? null
+                                : (value) => setState(() => cancelOnLock = value ?? true),
+                          ),
+                        CheckboxListTile(
+                          value: diff,
+                          title: Text(l.automationDiff),
+                          onChanged: busy || vaultEnabled || launchPasswords?.hasVault == true
+                              ? null
+                              : (value) => setState(() => diff = value ?? false),
+                        ),
                       ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(l.automationCheckWarning),
-                    const SizedBox(height: 12),
-                    field(l.automationVariables, variables, multiline: true),
-                    field(l.automationTags, tags),
-                    field(l.automationSkipTags, skipTags),
-                    field(l.automationTimeout, timeout),
-                    field(l.automationForks, forks),
-                    if (!widget.scheduleOnly && widget.service is AutomationVaultSelectionService)
-                      AutomationVaultSelection(
-                        scope: widget.scope,
-                        projectId: widget.project.id,
-                        service: widget.service as AutomationVaultSelectionService,
-                        busy: busy || launchPasswords?.hasVault == true,
-                        manualPassword: widget.service is AutomationRunSecretService ? manualVaultPassword : null,
-                        onManualChanged: () => setState(() {
-                          if (hasManualVaultPassword) cancelOnLock = true;
-                          _draftGeneration++;
-                        }),
-                        onChanged: (enabled, selected) => setState(() {
-                          vaultEnabled = enabled;
-                          vaultSelection = selected;
-                          _draftGeneration++;
-                          if (enabled) diff = false;
-                        }),
-                      ),
-                    if (!widget.scheduleOnly && widget.service is AutomationRunSecretService) ...[
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        key: const ValueKey('automation-run-passwords'),
-                        onPressed: busy || serviceSelected ? null : passwordsForLaunch,
-                        icon: const Icon(Icons.password),
-                        label: Text(l.automationRunPasswords),
-                      ),
-                      if (launchPasswords?.hasAny == true) Text(l.automationRunPasswordsConfigured),
-                    ],
-                    if (!widget.scheduleOnly)
-                      CheckboxListTile(
-                        value: cancelOnLock,
-                        title: Text(l.automationCancelOnLock),
-                        onChanged: busy || hasLaunchPasswords
-                            ? null
-                            : (value) => setState(() => cancelOnLock = value ?? true),
-                      ),
-                    CheckboxListTile(
-                      value: diff,
-                      title: Text(l.automationDiff),
-                      onChanged: busy || vaultEnabled || launchPasswords?.hasVault == true
-                          ? null
-                          : (value) => setState(() => diff = value ?? false),
-                    ),
-                  ] else ...[
+                    )
+                  else ...[
                     Text(l.automationReviewHint),
                     if (validation?['valid'] != true)
                       Text(l.automationValidationFailed, style: TextStyle(color: Theme.of(context).colorScheme.error)),

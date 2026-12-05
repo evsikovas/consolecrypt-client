@@ -490,6 +490,19 @@ class _InventoryJobs extends _Api implements AutomationSourceInventoryService {
   Future<AutomationJson> checkInventory(String id, AutomationJson configuration) => throw UnimplementedError();
 }
 
+class _InventoryFileJobs extends _InventoryJobs {
+  @override
+  Future<AutomationProjectRevision> files(String id) async => const AutomationProjectRevision(
+    digest: 'fixture-digest',
+    bytes: 24,
+    entries: [
+      AutomationFileEntry(path: 'playbook.yml', directory: false),
+      AutomationFileEntry(path: 'hosts.ini', directory: false),
+      AutomationFileEntry(path: 'inventory.yml', directory: false),
+    ],
+  );
+}
+
 class _DiffJobs extends _Api implements AutomationDiffService {
   Completer<AutomationJson>? pendingDiff;
   bool failDiff = false;
@@ -1124,13 +1137,20 @@ class _PublicServiceJobs extends _Api implements AutomationServiceDelegationServ
 
 void main() {
   testWidgets('a folder adds its nested SSH hosts once and leaves other targets out', (tester) async {
-    final service = _Api();
+    final service = _InventoryFileJobs()..mixed = true;
     final group = Group.create('Edge');
     final child = Group.create('West', parentId: group.id);
     final first = service.host.withGroup(group.id);
     final second = Host.create(name: 'Gateway', address: 'gateway.test').withGroup(child.id);
     final outside = Host.create(name: 'Other', address: 'other.test');
-    await _open(tester, service, groups: [group, child], targetHosts: [first, second, outside], selectTarget: false);
+    await _open(
+      tester,
+      service,
+      groups: [group, child],
+      locale: AppLocale.ru,
+      targetHosts: [first, second, outside],
+      selectTarget: false,
+    );
     await tapKey(tester, 'automation-run-folder');
     await tester.tap(find.text('Edge').last);
     await settle(tester);
@@ -1138,6 +1158,28 @@ void main() {
     final b = tester.getRect(find.byKey(ValueKey('automation-target-${second.id}')));
     expect(a.top, b.top);
     expect(a.right, lessThan(b.left));
+    final l = tester.element(find.byKey(const ValueKey('automation-run-scroll'))).l10n;
+    Rect fieldBounds(String name) =>
+        tester.getRect(find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == name));
+    final mode = tester.getRect(find.byType(GlassSelect<bool>));
+    expect(fieldBounds(l.automationTimeout).center.dy, closeTo(mode.center.dy, 1));
+    expect(fieldBounds(l.automationForks).center.dy, closeTo(mode.center.dy, 1));
+    expect(fieldBounds(l.automationTags).top, fieldBounds(l.automationSkipTags).top);
+    final list = tester.widget<ListView>(find.byKey(const ValueKey('automation-run-scroll')));
+    list.controller!.jumpTo(0);
+    await tester.pump();
+    await captureAutomationWorkspace(tester, 'automation-target-cells');
+    final formRunner = tester.widget<GlassSelect<String?>>(find.byKey(const ValueKey('automation-run-runner'))).value;
+    await tapKey(tester, 'automation-run-inventory-file');
+    final picker = find.byKey(const ValueKey('automation-inventory-runner'));
+    expect(tester.widget<GlassSelect<String?>>(picker).value, formRunner);
+    expect(
+      tester.widget<CheckboxListTile>(find.byKey(const ValueKey('automation-inventory-file-hosts.ini'))).value,
+      true,
+    );
+    expect(find.byKey(const ValueKey('automation-inventory-file-inventory.yml')), findsOneWidget);
+    Navigator.of(tester.element(picker)).pop();
+    await settle(tester);
     await tapKey(tester, 'automation-validate-run');
     expect(service.prepared!['host_ids'], unorderedEquals([first.id.value, second.id.value]));
   });

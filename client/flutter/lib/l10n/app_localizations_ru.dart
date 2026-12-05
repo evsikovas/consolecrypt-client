@@ -21560,6 +21560,9 @@ class AppLocalizationsRu extends AppLocalizations {
       'Выберите до 32 целей, тайм-аут от 1 до 3600 секунд и от 1 до 5 параллельных задач.';
 
   @override
+  String get automationInventoryFileTargets => 'Хосты из INI/YAML';
+
+  @override
   String get automationMoreHosts => 'Показать ещё хосты';
 
   @override
