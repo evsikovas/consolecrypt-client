@@ -17,9 +17,15 @@ fi
 flutter pub get
 flutter build linux --release --target-platform linux-arm64 --dart-define=CC_MOCK=false
 cd "$repo_dir/client/rust"
-cargo build --release --locked -p cc-cli
+# Cargokit passes an explicit --target-dir, overriding CARGO_TARGET_DIR. Reuse
+# that same native target/toolchain for CLI dependencies rather than rebuilding
+# the complete core in a second tree on the Raspberry Pi.
+bridge_target="$repo_dir/client/flutter/build/linux/arm64/release/plugins/cc_bridge/cargokit_build"
+test -f "$bridge_target/aarch64-unknown-linux-gnu/release/libcc_bridge.so"
+cargo +stable build --release --locked --target aarch64-unknown-linux-gnu \
+  --target-dir "$bridge_target" -p cc-cli
 bundle="$repo_dir/client/flutter/build/linux/arm64/release/bundle"
-install -m 0755 "${CARGO_TARGET_DIR:-$repo_dir/client/rust/target}/release/consolecrypt-cli" "$bundle/consolecrypt-cli"
+install -m 0755 "$bridge_target/aarch64-unknown-linux-gnu/release/consolecrypt-cli" "$bundle/consolecrypt-cli"
 cd "$repo_dir"
 python3 client/scripts/package-linux.py --root "$repo_dir" --bundle "$bundle" \
   --output "$repo_dir/dist/linux-arm64" --version "$version" --architecture arm64
