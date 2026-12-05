@@ -149,7 +149,7 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                 ? 4
                 : GlassSpacing.s8,
             pad,
-            pad,
+            minimal ? pad : GlassSpacing.s6,
           ),
           child: column
               ? Column(
@@ -753,6 +753,11 @@ class _TerminalCard extends ConsumerWidget {
     final percent = AppPlatform.isMobile
         ? 0
         : ref.watch(localSettingsProvider.select((s) => s.value?.terminalWindowTransparency ?? 0));
+    final showMetrics =
+        active.host != null &&
+        active.isConnected &&
+        !active.exited &&
+        (ref.watch(localSettingsProvider.select((s) => s.value?.terminalMetricsBar)) ?? true);
     final card = DecoratedBox(
       key: const ValueKey('terminal-card'),
       decoration: ShapeDecoration(
@@ -762,7 +767,9 @@ class _TerminalCard extends ConsumerWidget {
             : GlassRadii.shape(tokens.radii.card).copyWith(side: BorderSide(color: tokens.surfaces.hairlineCard)),
       ),
       child: Padding(
-        padding: minimal ? const EdgeInsets.symmetric(horizontal: 6, vertical: 4) : const EdgeInsets.all(10),
+        padding: minimal
+            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 4)
+            : EdgeInsets.fromLTRB(10, 10, 10, showMetrics ? 3 : 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -785,10 +792,7 @@ class _TerminalCard extends ConsumerWidget {
                 ],
               ),
             ),
-            if (active.host != null &&
-                active.isConnected &&
-                !active.exited &&
-                (ref.watch(localSettingsProvider.select((s) => s.value?.terminalMetricsBar)) ?? true))
+            if (showMetrics)
               TerminalStatusBar(
                 history: active.hostMetrics,
                 foreground: theme.foreground,

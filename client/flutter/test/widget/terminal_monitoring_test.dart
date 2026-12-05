@@ -33,6 +33,8 @@ void main() {
     expect(first.isConnected, isTrue);
     final statusBar = find.byType(TerminalStatusBar);
     expect(tester.widget<TerminalStatusBar>(statusBar).history, same(first.hostMetrics));
+    final card = tester.getRect(find.byKey(const ValueKey('terminal-card')));
+    expect(card.bottom - tester.getBottomLeft(statusBar).dy, closeTo(3, .5));
     final settings = backend.services.settings;
     await settings.updateLocal(settings.currentLocal.copyWith(terminalMetricsBar: false));
     await settle(tester);

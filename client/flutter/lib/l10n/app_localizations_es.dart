@@ -21389,6 +21389,19 @@ class AppLocalizationsEs extends AppLocalizations {
   String get automationInventoryFileTargets => 'Hosts de INI/YAML';
 
   @override
+  String get automationChooseRunMode => 'Selecciona un modo';
+
+  @override
+  String get automationRunModeRequired => 'Selecciona Comprobar o Aplicar.';
+
+  @override
+  String get automationApplyChecked => 'Aplicar';
+
+  @override
+  String get automationCheckedSettingsHint =>
+      'Antes de aplicar, revisa las variables, etiquetas y credenciales de la comprobación.';
+
+  @override
   String get automationRunModeLabel => 'Modo de ejecución';
 
   @override

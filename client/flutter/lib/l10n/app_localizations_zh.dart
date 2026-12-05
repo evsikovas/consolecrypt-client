@@ -20387,6 +20387,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationInventoryFileTargets => '从 INI/YAML 选择主机';
 
   @override
+  String get automationChooseRunMode => '选择模式';
+
+  @override
+  String get automationRunModeRequired => '请选择检查或执行。';
+
+  @override
+  String get automationApplyChecked => '执行';
+
+  @override
+  String get automationCheckedSettingsHint => '执行前请核对检查时使用的变量、标签和凭据。';
+
+  @override
   String get automationRunModeLabel => '运行模式';
 
   @override

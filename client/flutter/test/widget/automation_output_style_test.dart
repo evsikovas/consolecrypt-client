@@ -359,7 +359,7 @@ void main() {
     expect(color('unreachable [192.0.2.1] — Offline'), palette.danger);
     expect(color('PLAY RECAP'), palette.info);
     expect(find.textContaining('ok=0'), findsOneWidget);
-    expect(find.textContaining('changed=—'), findsOneWidget);
+    expect(find.textContaining('changed=0'), findsOneWidget);
     expect(find.text('Technical event details'), findsNothing);
     expect(tester.takeException(), isNull);
   });

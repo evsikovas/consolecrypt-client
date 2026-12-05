@@ -7,6 +7,16 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:material_ui/material_ui.dart';
 
+Set<String> automationAppliedCheckIds(Iterable<AutomationJson> jobs) => {
+  for (final job in jobs)
+    if (job case {'manifest': {'mode': 'apply'}, 'retry_origin': {'job_id': final String id}}) id,
+};
+
+bool automationCanApplyCheck(AutomationJson? job, Set<String> applied) => switch (job) {
+  {'state': 'succeeded', 'manifest': {'mode': 'check'}, 'job_id': final String id} => !applied.contains(id),
+  _ => false,
+};
+
 String automationJobStateLabel(AppLocalizations l, String state) => switch (state) {
   'queued' => l.automationStateQueued,
   'dispatching' => l.automationStateDispatching,
@@ -102,13 +112,14 @@ List<String> automationHumanEventLines(AutomationJson event, Map<String, String>
     case 'runner_on_skipped':
       return ['skipped$suffix'];
     case 'runner_summary':
-      final stats = payload['stats'] as AutomationJson? ?? {};
+      final stats = payload['stats'] as AutomationJson?;
       return [
         'PLAY RECAP', // l10n-ignore: Ansible-compatible output heading token
-        for (final alias in aliases.keys.take(100))
-          '${aliases[alias]} : ${[
-            for (final metric in {'ok': 'ok', 'changed': 'changed', 'failures': 'failed', 'dark': 'unreachable', 'skipped': 'skipped'}.entries) '${metric.value}=${stats[metric.key] is Map ? ((stats[metric.key] as Map)[alias] ?? '—') : '—'}', // l10n-ignore: Ansible recap counter names and values
-          ].join('  ')}',
+        if (stats != null)
+          for (final alias in aliases.keys.take(100))
+            '${aliases[alias]} : ${[
+              for (final metric in {'ok': 'ok', 'changed': 'changed', 'failures': 'failed', 'dark': 'unreachable', 'skipped': 'skipped'}.entries) '${metric.value}=${(stats[metric.key] as Map?)?[alias] ?? 0}', // l10n-ignore: Ansible recap counter names and values
+            ].join('  ')}',
       ];
     default:
       return [];

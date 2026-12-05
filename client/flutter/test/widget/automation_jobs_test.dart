@@ -105,8 +105,10 @@ class _Api implements AutomationService, AutomationRunnerService, AutomationJobS
       },
     ],
     'playbook': 'playbook.yml',
-    'mode': 'check',
-    'parameters': {'extra_vars': <String, dynamic>{}, 'tags': <String>[], 'skip_tags': <String>[], 'diff': false},
+    'mode': prepared?['mode'] ?? 'check',
+    'parameters':
+        prepared?['parameters'] ??
+        {'extra_vars': <String, dynamic>{}, 'tags': <String>[], 'skip_tags': <String>[], 'diff': false},
     'policy': {
       'strict_isolation': true,
       'cancel_on_lock': true,
@@ -262,6 +264,7 @@ class _InheritanceApi extends _Api {
 
 class _Events extends _Api implements AutomationEventService {
   String state = 'running';
+  String jobMode = 'check';
   Completer<AutomationProjectRevision>? pendingFiles;
   @override
   Future<AutomationProjectRevision> files(String projectId) => pendingFiles?.future ?? super.files(projectId);
@@ -279,7 +282,7 @@ class _Events extends _Api implements AutomationEventService {
         'state': state,
         'manifest': {
           'playbook': 'playbook.yml',
-          'mode': 'check',
+          'mode': jobMode,
           'targets': [
             {'alias': 'cc_fixture', 'address': host.address},
           ],
@@ -916,6 +919,7 @@ Future<ProviderContainer> _open(
   bool selectTarget = true,
   bool openFile = false,
   bool selectRunner = true,
+  String? mode = 'check',
   bool viaMobileMenu = false,
   FileDialogService? playbookPicker,
   AppLocale locale = AppLocale.en,
@@ -988,7 +992,17 @@ Future<ProviderContainer> _open(
     await tester.tap(find.byKey(ValueKey('automation-target-${service.host.id}')));
   }
   await tester.pump();
+  if (mode != null) await selectRunMode(tester, mode);
   return container;
+}
+
+Future<void> selectRunMode(WidgetTester tester, String mode) async {
+  final list = tester.widget<ListView>(find.byKey(const ValueKey('automation-run-scroll')));
+  final offset = list.controller!.offset;
+  await tapKey(tester, 'automation-run-mode');
+  await tapKey(tester, 'automation-mode-$mode');
+  list.controller!.jumpTo(offset.clamp(0, list.controller!.position.maxScrollExtent));
+  await tester.pump();
 }
 
 Future<void> selectRunRunner(WidgetTester tester) async {
@@ -1140,6 +1154,78 @@ class _PublicServiceJobs extends _Api implements AutomationServiceDelegationServ
 }
 
 void main() {
+  testWidgets('a new run requires a mode and reveals the empty field on submit', (tester) async {
+    final service = _Api();
+    await _open(tester, service, mode: null, size: const Size(540, 650), locale: AppLocale.ru);
+    final mode = find.byKey(const ValueKey('automation-run-mode'));
+    final l = tester.element(mode).l10n;
+    expect(tester.state<FormFieldState<String>>(mode).value, isNull);
+    expect(find.text(l.automationRunModeRequired), findsNothing);
+    final list = tester.widget<ListView>(find.byKey(const ValueKey('automation-run-scroll')));
+    list.controller!.jumpTo(list.controller!.position.maxScrollExtent);
+    await tester.pump();
+    await tapKey(tester, 'automation-validate-run');
+    expect(find.text(l.automationRunModeRequired).hitTestable(), findsOneWidget);
+    expect(mode.hitTestable(), findsOneWidget);
+    expect(service.prepared, isNull);
+    expect(service.confirmations, 0);
+    await captureAutomationWorkspace(tester, 'automation-mode-required');
+    await selectRunMode(tester, 'apply');
+    expect(find.text(l.automationRunModeRequired), findsNothing);
+    expect(find.text(l.automationCheckWarning), findsNothing);
+    await tapKey(tester, 'automation-validate-run');
+    expect(service.prepared?['mode'], 'apply');
+    expect(service.confirmations, 0);
+  });
+
+  testWidgets('a finished check opens an apply review for the original runner, targets and tags', (tester) async {
+    final service = _Events();
+    await _open(tester, service, locale: AppLocale.ru);
+    final l = tester.element(find.byKey(const ValueKey('automation-run-mode'))).l10n;
+    final tags = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == l.automationTags);
+    await tester.enterText(tags, 'deploy');
+    await tapKey(tester, 'automation-validate-run');
+    await tapKey(tester, 'automation-confirm-run');
+    final check = service.prepared!;
+    final apply = find.byKey(const ValueKey('automation-console-apply'));
+    expect(apply, findsNothing);
+    service.state = 'succeeded';
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    await captureAutomationWorkspace(tester, 'automation-check-passed');
+    await tapKey(tester, 'automation-console-apply');
+    expect(service.prepared, {...check, 'mode': 'apply', 'retry_of': 'job-fixture'});
+    expect(service.confirmations, 1);
+    expect(find.text(l.automationRetryWarning), findsNothing);
+    expect(find.byKey(const ValueKey('automation-confirm-run')), findsOneWidget);
+    service.jobMode = 'apply';
+    await tapKey(tester, 'automation-confirm-run');
+    expect(service.confirmations, 2);
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(apply, findsNothing);
+    await tapKey(tester, 'automation-workspace-jobs');
+    expect(find.byKey(const ValueKey('automation-apply-job-fixture')), findsNothing);
+    expect(find.byKey(const ValueKey('automation-retry-job-fixture')), findsNothing);
+  });
+
+  testWidgets('apply from an older check restores its targets and shows the settings before validation', (
+    tester,
+  ) async {
+    final service = _Events()..state = 'succeeded';
+    await _open(tester, service, libraryOnly: true);
+    await tapKey(tester, 'automation-workspace-jobs');
+    await tapKey(tester, 'automation-apply-job-fixture');
+    final mode = find.byKey(const ValueKey('automation-run-mode'));
+    expect(tester.state<FormFieldState<String>>(mode).value, 'apply');
+    expect(find.text(tester.element(mode).l10n.automationCheckedSettingsHint), findsOneWidget);
+    expect(service.prepared, isNull);
+    await tapKey(tester, 'automation-validate-run');
+    expect(service.prepared?['runner_id'], 'runner');
+    expect(service.prepared?['host_ids'], [service.host.id.value]);
+    expect(service.prepared?['mode'], 'apply');
+    expect(service.confirmations, 0);
+  });
   testWidgets('a folder adds its nested SSH hosts once and leaves other targets out', (tester) async {
     final service = _InventoryFileJobs()..mixed = true;
     final group = Group.create('Edge');
@@ -1166,6 +1252,10 @@ void main() {
     Rect fieldBounds(String name) =>
         tester.getRect(find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == name));
     final mode = tester.getRect(find.byKey(const ValueKey('automation-run-mode')));
+    final separator = tester.getBottomLeft(find.byKey(const ValueKey('automation-run-parameters-divider'))).dy;
+    for (final label in [l.automationRunModeLabel, l.automationTimeout, l.automationForks]) {
+      expect(tester.getTopLeft(find.text(label)).dy - separator, greaterThanOrEqualTo(4));
+    }
     final heading = tester.getRect(find.byKey(const ValueKey('automation-targets-heading')));
     final fileAction = tester.getRect(find.byKey(const ValueKey('automation-run-inventory-file')));
     final folder = tester.getRect(find.byKey(const ValueKey('automation-run-folder')));
@@ -1790,7 +1880,10 @@ void main() {
       final card = find.byKey(ValueKey('automation-history-job-history-proof-$i'));
       expect(tester.getSize(card).height, lessThan(160));
       expect(find.byKey(ValueKey('automation-events-history-proof-$i')).hitTestable(), findsOneWidget);
-      expect(find.byKey(ValueKey('automation-retry-history-proof-$i')).hitTestable(), findsOneWidget);
+      expect(
+        find.byKey(ValueKey('automation-retry-history-proof-$i')).hitTestable(),
+        i == 0 ? findsNothing : findsOneWidget,
+      );
       expect(find.text('history-proof-$i'), findsNothing);
     }
     expect(find.text('deploy.yml'), findsOneWidget);
@@ -2271,6 +2364,7 @@ void main() {
     await tester.pump();
     await _revealRunField(tester, find.byKey(ValueKey('automation-target-${service.host.id}')));
     await tapKey(tester, 'automation-target-${service.host.id}');
+    await selectRunMode(tester, 'check');
     await tapKey(tester, 'automation-validate-run');
     await tapKey(tester, 'automation-workspace-projects');
     expect(service.discardedId, 'opaque-native-review');
@@ -2413,6 +2507,7 @@ void main() {
     expect(target.hitTestable(), findsOneWidget);
     await tester.tap(target);
     await tester.pump();
+    await selectRunMode(tester, 'check');
     await tapKey(tester, 'automation-validate-run');
     expect(service.prepared?['retry_of'], 'job-fixture');
     expect(service.prepared?['mode'], 'check');

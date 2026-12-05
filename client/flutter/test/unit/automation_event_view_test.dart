@@ -4,6 +4,36 @@ import 'package:consolecrypt/automation/automation_event_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('apply is offered only for a successful check without a linked apply job', () {
+    final check = <String, dynamic>{
+      'state': 'succeeded',
+      'job_id': 'a',
+      'manifest': {'mode': 'check'},
+    };
+    final applied = automationAppliedCheckIds([
+      {
+        'retry_origin': {'job_id': 'b'},
+        'manifest': {'mode': 'check'},
+      },
+      {
+        'retry_origin': {'job_id': 'a'},
+        'manifest': {'mode': 'apply'},
+      },
+    ]);
+    expect(automationCanApplyCheck(check, {}), isTrue);
+    expect(automationCanApplyCheck(check, applied), isFalse);
+    expect(automationCanApplyCheck({...check, 'job_id': 'b'}, applied), isTrue);
+    for (final state in ['queued', 'running', 'failed', 'cancelled', 'unknown']) {
+      expect(automationCanApplyCheck({...check, 'state': state}, {}), isFalse);
+    }
+    expect(
+      automationCanApplyCheck({
+        ...check,
+        'manifest': {'mode': 'apply'},
+      }, {}),
+      isFalse,
+    );
+  });
   test('no_log and censored diagnostic subtrees never expose their contents', () {
     for (final marker in ['_ansible_no_log', 'censored']) {
       final details = automationEventDiagnostics({
@@ -43,20 +73,24 @@ void main() {
     expect(projected, isNot(contains('stdout')));
     expect(projected, isNot(contains('001b')));
   });
-  test('recap preserves known zero and missing counts and ignores unapproved aliases', () {
+  test('recap shows omitted counters as zero and ignores unapproved aliases', () {
     final lines = automationHumanEventLines(
       {
         'type': 'runner_summary',
         'payload': {
           'stats': {
             'ok': {'approved': 0, 'foreign': 999},
+            'changed': {'foreign': 9},
+            'failures': {'approved': 2},
           },
         },
       },
       {'approved': '192.0.2.1'},
     ).join();
-    expect(lines, contains('ok=0'));
-    expect(lines, contains('changed=—'));
+    expect(lines, contains('ok=0  changed=0  failed=2  unreachable=0  skipped=0'));
     expect(lines, isNot(contains('999')));
+  });
+  test('a runner summary without statistics does not invent a host result', () {
+    expect(automationHumanEventLines({'type': 'runner_summary'}, {'approved': '192.0.2.1'}), ['PLAY RECAP']);
   });
 }

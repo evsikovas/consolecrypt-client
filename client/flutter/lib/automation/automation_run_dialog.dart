@@ -46,6 +46,9 @@ class AutomationRunDialog extends ConsumerStatefulWidget {
     this.initialPlaybook,
     this.initialExtraVars,
     this.retryOf,
+    this.checkedJob,
+    this.checkedParameters,
+    this.onCheckSubmitted,
     this.embedded = false,
     this.scheduleOnly = false,
     this.onClose,
@@ -64,6 +67,8 @@ class AutomationRunDialog extends ConsumerStatefulWidget {
   final String? initialPlaybook;
   final AutomationJson? initialExtraVars;
   final AutomationJson? retryOf;
+  final AutomationJson? checkedJob, checkedParameters;
+  final void Function(String jobId, AutomationJson parameters)? onCheckSubmitted;
   @override
   ConsumerState<AutomationRunDialog> createState() => _AutomationRunDialogState();
 }
@@ -80,7 +85,11 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
   String targetQuery = '';
   int targetLimit = 48;
   String? runner, playbook;
-  bool apply = false, cancelOnLock = true, diff = false, busy = false, confirmed = false;
+  String? runMode;
+  final modeFocus = FocusNode();
+  bool showModeError = false, cancelOnLock = true, diff = false, busy = false, confirmed = false;
+  bool prepareCheckedOnOpen = false;
+  AutomationJson? get sourceJob => widget.checkedJob ?? widget.retryOf;
   bool scopeValid = true;
   bool runnerSettingsReturned = false;
   bool inventoryLoading = false;
@@ -139,6 +148,22 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     playbook = widget.playbooks.contains(widget.initialPlaybook)
         ? widget.initialPlaybook
         : widget.playbooks.firstOrNull;
+    if (widget.checkedJob case final job?) {
+      runMode = 'apply';
+      runner = job['runner_id'] as String?;
+      selectedHosts.addAll((job['host_ids'] as List).cast<String>());
+      final policy = (job['manifest'] as AutomationJson)['policy'] as AutomationJson?;
+      if (policy?['timeout_seconds'] case final int seconds) timeout.text = seconds.toString();
+      if (policy?['forks'] case final int count) forks.text = count.toString();
+      cancelOnLock = policy?['cancel_on_lock'] != false;
+      if (widget.checkedParameters case final parameters?) {
+        variables.text = const JsonEncoder.withIndent('  ').convert(parameters['extra_vars'] ?? {});
+        tags.text = (parameters['tags'] as List? ?? []).join(', ');
+        skipTags.text = (parameters['skip_tags'] as List? ?? []).join(', ');
+        diff = parameters['diff'] == true;
+        prepareCheckedOnOpen = parameters['needsCredentials'] != true;
+      }
+    }
     if (widget.service case final AutomationSourceInventoryService sources) {
       inventoryLoading = true;
       loadInventory(sources);
@@ -391,6 +416,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       }
     }
     formScroll.dispose();
+    modeFocus.dispose();
     for (final controller in [variables, tags, skipTags, timeout, forks]) {
       controller.dispose();
     }
@@ -431,8 +457,23 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     });
   }
 
+  void revealMissingMode() {
+    setState(() => showModeError = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!current || runMode != null) return;
+      modeFocus.requestFocus();
+      final field = modeFocus.context;
+      if (field != null) Scrollable.ensureVisible(field, alignment: .4);
+    });
+  }
+
   Future<void> validate() async {
     if (!current || busy || inventoryLoading || inventoryError != null) return;
+    final mode = runMode;
+    if (mode == null) {
+      revealMissingMode();
+      return;
+    }
     final launchPasswordsUnavailable = context.l10n.automationRunPasswordsUnavailable;
     final selected = ref.read(automationRunnersProvider).value?.runners.where((item) => item.id == runner).firstOrNull;
     if (selected?.configuration?['kind'] == 'service_remote') {
@@ -458,7 +499,8 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     try {
       final parsedValues = jsonDecode(variables.text);
       final seconds = int.tryParse(timeout.text), parallel = int.tryParse(forks.text);
-      if (runner == null ||
+      if (selected == null ||
+          selected.readOnly ||
           playbook == null ||
           selectedHosts.isEmpty ||
           parsedValues is! Map<String, dynamic> ||
@@ -481,12 +523,12 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
         'runner_id': runner,
         'playbook': playbook,
         'host_ids': selectedHosts.toList()..sort(),
-        'mode': apply ? 'apply' : 'check',
+        'mode': mode,
         'timeout_seconds': seconds,
         'forks': parallel,
         'cancel_on_lock': cancelOnLock,
         'deployment_environment': ?environmentSelection,
-        if (widget.retryOf != null) 'retry_of': widget.retryOf!['job_id'],
+        if (sourceJob != null) 'retry_of': sourceJob!['job_id'],
         if (vaultEnabled && vaultSelection != null) ...vaultSelection!,
         'parameters': {
           'extra_vars': values,
@@ -612,10 +654,15 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     ServiceDelegationIntent? intent;
     if (!vaultEnabled &&
         deploymentAvailable &&
-        widget.retryOf == null &&
+        sourceJob == null &&
         playbook != null &&
         selectedHosts.isNotEmpty &&
         project.revision != null) {
+      final mode = runMode;
+      if (mode == null) {
+        revealMissingMode();
+        return;
+      }
       try {
         final values = jsonDecode(variables.text),
             seconds = int.tryParse(timeout.text),
@@ -629,7 +676,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
             projectRevision: project.revision!,
             run: {
               'project_id': project.id, 'runner_id': selected.id,
-              'playbook': playbook, 'host_ids': selectedHosts.toList()..sort(), 'mode': apply ? 'apply' : 'check',
+              'playbook': playbook, 'host_ids': selectedHosts.toList()..sort(), 'mode': mode,
               'timeout_seconds': seconds, 'forks': parallel,
               if (deploymentContext?.policy != null)
                 'deployment_environment': deploymentContext!.selection(deploymentEnvironmentId!),
@@ -852,6 +899,16 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       confirmed = true;
       if (!mounted) return;
       if (current) {
+        if (review?['parameters'] case final AutomationJson parameters when review?['mode'] == 'check') {
+          widget.onCheckSubmitted?.call(job['job_id'] as String, {
+            for (final name in ['extra_vars', 'tags', 'skip_tags', 'diff']) name: parameters[name],
+            'needsCredentials':
+                vaultEnabled ||
+                parameters['vault'] != null ||
+                review?['one_shot_become'] == true ||
+                review?['deployment_environment'] != null,
+          });
+        }
         if (widget.embedded) {
           widget.onSubmitted?.call(job['job_id'] as String);
         } else {
@@ -998,7 +1055,6 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       return Wrap(
         spacing: gap,
         runSpacing: 10,
-        crossAxisAlignment: WrapCrossAlignment.center,
         children: [for (final field in fields) SizedBox(width: width, child: field)],
       );
     },
@@ -1092,6 +1148,34 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
         (entry.value as AutomationJson)['host_id'] as String: entry.key,
     };
     final externalOnly = inventoryConfiguration?['mode'] == 'external_only';
+    final allowedTargets = (sourceJob?['host_ids'] as List?)?.toSet();
+    final eligible = [
+      for (final host in hosts.value ?? <Host>[])
+        if (host.protocol == HostProtocol.ssh &&
+            !inventoryLoading && inventoryError == null &&
+            (boundAliases.containsKey(host.id.value) ||
+                !externalOnly && (inventorySavedHosts == null || inventorySavedHosts!.contains(host.id.value))) &&
+            (allowedTargets == null || allowedTargets.contains(host.id.value)))
+          host,
+    ];
+    if (prepareCheckedOnOpen &&
+        deploymentAvailable &&
+        !inventoryLoading &&
+        inventoryError == null &&
+        runners.hasValue &&
+        hosts.hasValue) {
+      prepareCheckedOnOpen = false;
+      final available = eligible.map((host) => host.id.value).toSet();
+      if (serviceRunner != null &&
+          !serviceRunner.readOnly &&
+          !serviceSelected &&
+          selectedHosts.isNotEmpty &&
+          available.containsAll(selectedHosts)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (current && !busy && runMode == 'apply' && review == null) unawaited(validate());
+        });
+      }
+    }
     return PopScope(
       canPop: widget.embedded || !busy,
       child: AutomationWorkspacePanel(
@@ -1168,6 +1252,9 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(widget.project.name ?? widget.project.id),
+                        if (widget.checkedJob != null &&
+                            (widget.checkedParameters == null || widget.checkedParameters?['needsCredentials'] == true))
+                          Text(l.automationCheckedSettingsHint),
                         if (widget.retryOf case final previous?) ...[
                           const SizedBox(height: 8),
                           Text(l.automationRetryWarning),
@@ -1250,19 +1337,6 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                               LayoutBuilder(
                                 builder: (context, box) {
                                   final groups = folders.value ?? const <Group>[];
-                                  final eligible = [
-                                    for (final host in hosts.value ?? <Host>[])
-                                      if (host.protocol == HostProtocol.ssh &&
-                                          !inventoryLoading &&
-                                          inventoryError == null &&
-                                          (boundAliases.containsKey(host.id.value) ||
-                                              !externalOnly &&
-                                                  (inventorySavedHosts == null ||
-                                                      inventorySavedHosts!.contains(host.id.value))) &&
-                                          (widget.retryOf == null ||
-                                              (widget.retryOf!['host_ids'] as List).contains(host.id.value)))
-                                        host,
-                                  ];
                                   final byGroup = <String, List<Host>>{};
                                   final parents = {for (final group in groups) group.id: group.parentId};
                                   for (final host in eligible) {
@@ -1286,7 +1360,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                                   final width = (box.maxWidth - (columns - 1) * 6) / columns;
                                   final actions = <Widget>[
                                     if (widget.service is AutomationSourceInventoryService &&
-                                        widget.retryOf == null &&
+                                        sourceJob == null &&
                                         !currentProject.readOnly)
                                       GlassButton(
                                         key: const ValueKey('automation-run-inventory-file'),
@@ -1466,24 +1540,41 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        const Divider(),
+                        const SizedBox(height: 12),
+                        const Divider(key: ValueKey('automation-run-parameters-divider')),
+                        const SizedBox(height: 12),
                         compactFields([
-                          GlassDropdownField<bool>(
+                          GlassDropdownField<String>(
                             key: const ValueKey('automation-run-mode'),
-                            value: apply,
+                            value: runMode,
+                            focusNode: modeFocus,
                             label: l.automationRunModeLabel,
-                            onChanged: busy ? null : (value) => setState(() => apply = value),
+                            hint: l.automationChooseRunMode,
+                            forceErrorText: showModeError ? l.automationRunModeRequired : null,
+                            onChanged: busy
+                                ? null
+                                : (value) => setState(() {
+                                    runMode = value;
+                                    showModeError = false;
+                                    _draftGeneration++;
+                                  }),
                             items: [
-                              GlassSelectItem(value: false, label: l.automationCheckMode),
-                              GlassSelectItem(value: true, label: l.automationApplyMode),
+                              GlassSelectItem(
+                                key: const ValueKey('automation-mode-check'),
+                                value: 'check',
+                                label: l.automationCheckMode,
+                              ),
+                              GlassSelectItem(
+                                key: const ValueKey('automation-mode-apply'),
+                                value: 'apply',
+                                label: l.automationApplyMode,
+                              ),
                             ],
                           ),
                           field(l.automationTimeout, timeout),
                           field(l.automationForks, forks),
                         ]),
-                        const SizedBox(height: 8),
-                        Text(l.automationCheckWarning),
+                        if (runMode == 'check') ...[const SizedBox(height: 8), Text(l.automationCheckWarning)],
                         const SizedBox(height: 12),
                         compactFields([field(l.automationTags, tags), field(l.automationSkipTags, skipTags)]),
                         const SizedBox(height: 12),
@@ -1562,6 +1653,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                     const SizedBox(height: 12),
                     AutomationReviewCards(
                       review: checked,
+                      fromSuccessfulCheck: widget.checkedJob != null,
                       runnerName:
                           runners.value?.runners.where((r) => r.id == checked['runner_id']).firstOrNull?.name ??
                           '${checked['runner_id']}',
@@ -1576,7 +1668,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                         fact(l.automationEnvironment, validation?['environment_digest']),
                         if (checked['git_source'] case final AutomationJson source)
                           fact(l.automationGitReference, '${source['reference']} · ${source['commit']}'),
-                        if (checked['retry_origin'] case final AutomationJson previous)
+                        if (checked['retry_origin'] case final AutomationJson previous when widget.checkedJob == null)
                           fact(l.automationRetryOrigin, previous['job_id']),
                       ],
                     ),

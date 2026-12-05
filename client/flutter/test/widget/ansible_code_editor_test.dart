@@ -166,6 +166,37 @@ void main() {
     });
   }
 
+  testWidgets('macOS editor retains native input state across modifier changes and Cyrillic commits', (tester) async {
+    final controller = TextEditingController(text: 'test');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(harness(controller));
+    await tester.showKeyboard(find.byType(TextField));
+    controller.selection = const TextSelection(baseOffset: 0, extentOffset: 4);
+    await tester.pump();
+    tester.testTextInput.log.clear();
+    await tester.sendKeyEvent(LogicalKeyboardKey.fn, physicalKey: PhysicalKeyboardKey.fn);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    const first = TextEditingValue(
+      text: 'П',
+      selection: TextSelection.collapsed(offset: 1, affinity: TextAffinity.upstream),
+      composing: TextRange(start: 0, end: 1),
+    );
+    tester.testTextInput.updateEditingValue(first);
+    await tester.pump();
+    expect(controller.value, first);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    final committed = first.copyWith(composing: TextRange.empty);
+    tester.testTextInput.updateEditingValue(committed);
+    await tester.pump();
+    expect(controller.value, committed);
+    const word = TextEditingValue(text: 'Привет', selection: TextSelection.collapsed(offset: 6));
+    tester.testTextInput.updateEditingValue(word);
+    await tester.pump();
+    expect(controller.value, word);
+    expect(tester.testTextInput.log.map((call) => call.method), isNot(contains('TextInput.clearClient')));
+    expect(tester.testTextInput.log.map((call) => call.method), isNot(contains('TextInput.setClient')));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('soft wrap keeps the next logical line aligned and preserves the selected source', (tester) async {
     final line = 'some code ' * 18;
     final controller = TextEditingController(text: '$line\nnext')

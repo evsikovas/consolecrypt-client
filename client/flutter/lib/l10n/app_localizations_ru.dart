@@ -21563,6 +21563,19 @@ class AppLocalizationsRu extends AppLocalizations {
   String get automationInventoryFileTargets => 'Хосты из INI/YAML';
 
   @override
+  String get automationChooseRunMode => 'Выберите режим';
+
+  @override
+  String get automationRunModeRequired => 'Выберите «Проверка» или «Выполнение».';
+
+  @override
+  String get automationApplyChecked => 'Выполнить';
+
+  @override
+  String get automationCheckedSettingsHint =>
+      'Перед выполнением сверьте переменные, теги и учётные данные с параметрами проверки.';
+
+  @override
   String get automationRunModeLabel => 'Режим запуска';
 
   @override

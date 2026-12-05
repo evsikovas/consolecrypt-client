@@ -80,13 +80,13 @@ class AnsibleEditorDocument extends ChangeNotifier {
     final selection = display.selection;
     if (!selection.isValid) return const TextSelection.collapsed(offset: 0);
     if (selection.start == 0 && selection.end == display.text.length && !selection.isCollapsed) {
-      return TextSelection(
+      return selection.copyWith(
         baseOffset: selection.baseOffset == 0 ? 0 : source.text.length,
         extentOffset: selection.extentOffset == 0 ? 0 : source.text.length,
       );
     }
     final start = projection.toSource(selection.start), end = projection.toSource(selection.end, downstream: true);
-    return TextSelection(
+    return selection.copyWith(
       baseOffset: selection.baseOffset <= selection.extentOffset ? start : end,
       extentOffset: selection.baseOffset <= selection.extentOffset ? end : start,
     );
@@ -108,7 +108,7 @@ class AnsibleEditorDocument extends ChangeNotifier {
     projection = AnsibleProjection(source.text, regions, collapsed);
     final selection = source.selection;
     final visible = selection.isValid
-        ? TextSelection(
+        ? selection.copyWith(
             baseOffset: projection.toVisible(selection.baseOffset),
             extentOffset: projection.toVisible(selection.extentOffset),
           )
@@ -118,7 +118,7 @@ class AnsibleEditorDocument extends ChangeNotifier {
     display.value = TextEditingValue(
       text: projection.text,
       selection: visible,
-      composing: composing.isValid && !composing.isCollapsed
+      composing: composing.isValid
           ? TextRange(start: projection.toVisible(composing.start), end: projection.toVisible(composing.end))
           : TextRange.empty,
     );
@@ -157,9 +157,9 @@ class AnsibleEditorDocument extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _syncSelection(TextSelection selection) {
+  void _syncSelection(TextSelection selection, {TextRange composing = TextRange.empty}) {
     _writing = true;
-    source.selection = selection;
+    source.value = source.value.copyWith(selection: selection, composing: composing);
     _lastSource = source.value;
     _writing = false;
   }
@@ -175,7 +175,16 @@ class AnsibleEditorDocument extends ChangeNotifier {
         _syncSelection(TextSelection.collapsed(offset: marker.sourceStart));
         _rebuild();
       } else {
-        _syncSelection(selection);
+        final range = next.composing;
+        _syncSelection(
+          selection,
+          composing: next.isComposingRangeValid
+              ? TextRange(
+                  start: projection.toSource(range.start),
+                  end: projection.toSource(range.end, downstream: true),
+                )
+              : TextRange.empty,
+        );
         _lastDisplay = next;
       }
       notifyListeners();
@@ -192,9 +201,8 @@ class AnsibleEditorDocument extends ChangeNotifier {
         next.text.endsWith(previous.text.substring(selection.end))) {
       final end = next.text.length - (previous.text.length - selection.end);
       if (end >= selection.start) {
-        final insert = next.text.substring(selection.start, end);
         final range = _sourceRange(selection, previous.text.length);
-        _apply(range.start, range.end, insert);
+        _applyPlatformEdit(next, selection.start, selection.end, end, range);
         return;
       }
     }
@@ -225,9 +233,12 @@ class AnsibleEditorDocument extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final from = projection.toSource(start),
-        to = projection.toSource(oldEnd, downstream: true),
-        insert = next.text.substring(start, newEnd);
+    final range = TextRange(start: projection.toSource(start), end: projection.toSource(oldEnd, downstream: true));
+    _applyPlatformEdit(next, start, oldEnd, newEnd, range);
+  }
+
+  void _applyPlatformEdit(TextEditingValue next, int start, int oldEnd, int newEnd, TextRange range) {
+    final from = range.start, to = range.end, insert = next.text.substring(start, newEnd);
     int map(int offset) {
       if (offset <= start) return projection.toSource(offset);
       if (offset >= newEnd) {
@@ -239,9 +250,12 @@ class AnsibleEditorDocument extends ChangeNotifier {
     }
 
     final mapped = next.selection.isValid
-        ? TextSelection(baseOffset: map(next.selection.baseOffset), extentOffset: map(next.selection.extentOffset))
+        ? next.selection.copyWith(
+            baseOffset: map(next.selection.baseOffset),
+            extentOffset: map(next.selection.extentOffset),
+          )
         : TextSelection.collapsed(offset: from + insert.length);
-    final composing = next.composing.isValid && !next.composing.isCollapsed
+    final composing = next.isComposingRangeValid
         ? TextRange(start: map(next.composing.start), end: map(next.composing.end))
         : TextRange.empty;
     _apply(from, to, insert, selection: mapped, composing: composing);

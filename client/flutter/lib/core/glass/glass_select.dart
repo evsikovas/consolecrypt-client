@@ -138,7 +138,9 @@ class GlassDropdownField<T> extends FormField<T> {
     String? label,
     String? hint,
     String? helper,
+    FocusNode? focusNode,
     IconData? prefixIcon,
+    super.forceErrorText,
     super.validator,
     super.autovalidateMode,
     super.key,
@@ -148,11 +150,13 @@ class GlassDropdownField<T> extends FormField<T> {
          builder: (field) {
            final state = field as _GlassDropdownFieldState<T>;
            final tokens = GlassTokens.of(state.context);
+           final decoration = InputDecorationTheme.of(state.context);
            final current = items.where((i) => i.value == field.value).firstOrNull;
            final enabled = onChanged != null;
            final fg = tokens.palette.label.withValues(alpha: enabled ? 1 : 0.38);
            return Builder(
              builder: (context) => GlassInteractive(
+               focusNode: focusNode,
                semanticLabel: label == null ? current?.label : '$label: ${current?.label ?? ''}',
                minHitSize: 0,
                onPressed: !enabled
@@ -189,9 +193,18 @@ class GlassDropdownField<T> extends FormField<T> {
                  decoration: InputDecoration(
                    labelText: label,
                    hintText: hint,
+                   floatingLabelBehavior: hint == null ? null : FloatingLabelBehavior.always,
                    helperText: helper,
                    errorText: field.errorText,
                    enabled: enabled,
+                   // Keep the label on the outline while the form is busy.
+                   disabledBorder: decoration.enabledBorder,
+                   errorBorder: forceErrorText == null
+                       ? null
+                       : decoration.enabledBorder?.copyWith(borderSide: decoration.errorBorder?.borderSide),
+                   focusedErrorBorder: forceErrorText == null
+                       ? null
+                       : decoration.enabledBorder?.copyWith(borderSide: decoration.focusedErrorBorder?.borderSide),
                    prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 18),
                    suffixIcon: Icon(Icons.unfold_more_rounded, size: 16, color: tokens.secondaryLabel),
                    suffixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 20),

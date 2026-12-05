@@ -27,12 +27,16 @@ class AutomationJobsDialog extends ConsumerStatefulWidget {
     this.onJobSelected,
     this.onJobSubmitted,
     this.onRepairRequested,
+    this.onApplyCheck,
+    this.onCheckSubmitted,
   });
   final bool embedded, active;
   final int reviewEpoch;
   final ValueChanged<String>? onJobSelected, onJobSubmitted;
   final VoidCallback? onClose;
   final ValueChanged<AutomationJson>? onRepairRequested;
+  final ValueChanged<AutomationJson>? onApplyCheck;
+  final void Function(String jobId, AutomationJson parameters)? onCheckSubmitted;
   final AutomationScope scope;
   final AutomationJobService service;
   @override
@@ -48,6 +52,7 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
   Object? error;
   bool busy = false;
   bool retryBusy = false;
+  bool readOnly = false;
   Timer? timer;
   String? eventJob;
   List<AutomationJson> events = [];
@@ -95,6 +100,7 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
       final result = await widget.service.jobs();
       if (current) {
         setState(() {
+          readOnly = result['read_only'] == true;
           jobs = [for (final value in result['jobs'] as List) value as AutomationJson]
             ..sort((a, b) => (b['accepted_at'] as int).compareTo(a['accepted_at'] as int));
           error = null;
@@ -182,6 +188,7 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
             playbooks: [playbook!],
             initialPlaybook: playbook,
             retryOf: previous,
+            onCheckSubmitted: widget.onCheckSubmitted,
             embedded: true,
             onClose: () => setState(() => retryComposer = null),
             onSubmitted: (id) {
@@ -203,6 +210,7 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
               playbooks: [playbook!],
               initialPlaybook: playbook,
               retryOf: previous,
+              onCheckSubmitted: widget.onCheckSubmitted,
             ),
           ),
         );
@@ -275,6 +283,7 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     if (retryComposer != null) return retryComposer!;
+    final applied = automationAppliedCheckIds(jobs);
     return AutomationWorkspacePanel(
       embedded: widget.embedded,
       title: Text(l.automationJobs),
@@ -399,7 +408,14 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
                             onPressed: retryBusy ? null : () => widget.onRepairRequested!(job),
                             label: Text(l.automationRepairSuggest),
                           ),
-                        if (!['queued', 'dispatching', 'running', 'unknown'].contains(job['state']))
+                        if (!readOnly && widget.onApplyCheck != null && automationCanApplyCheck(job, applied))
+                          TextButton.icon(
+                            key: ValueKey('automation-apply-${job['job_id']}'),
+                            onPressed: () => widget.onApplyCheck!(job),
+                            icon: const Icon(Icons.play_arrow, size: 18),
+                            label: Text(l.automationApplyChecked),
+                          ),
+                        if (['failed', 'cancelled', 'interrupted', 'acknowledged'].contains(job['state']))
                           TextButton(
                             key: ValueKey('automation-retry-${job['job_id']}'),
                             onPressed: retryBusy ? null : () => retry(job),

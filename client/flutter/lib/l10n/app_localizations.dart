@@ -37585,6 +37585,30 @@ abstract class AppLocalizations {
   /// **'Hosts from INI/YAML'**
   String get automationInventoryFileTargets;
 
+  /// Placeholder in the empty run mode field.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a mode'**
+  String get automationChooseRunMode;
+
+  /// Validation message when submitting without a run mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Check or Apply.'**
+  String get automationRunModeRequired;
+
+  /// Action on a successful check to run its playbook in apply mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get automationApplyChecked;
+
+  /// Historical check settings must be reviewed when starting a new apply job.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the variables, tags and credentials from the check before applying.'**
+  String get automationCheckedSettingsHint;
+
   /// Execution mode in the Automation job settings form.
   ///
   /// In en, this message translates to:

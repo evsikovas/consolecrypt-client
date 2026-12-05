@@ -31,6 +31,25 @@ void main() {
     expect(find.byKey(const ValueKey('host-prod-db-2')), findsNothing);
     expect(find.byKey(const ValueKey('inventory-view')), findsOneWidget);
     expect(find.byKey(const ValueKey('inspect-prod-db-1')).hitTestable(), findsOneWidget);
+    await tapKey(tester, 'inspect-prod-db-1');
+    final name = find.descendant(
+      of: find.byKey(const ValueKey('host-inspector')),
+      matching: find.widgetWithText(SelectableText, 'prod-db-1'),
+    );
+    await tester.tap(name);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(copied, 'prod-db-1');
+    await tapKey(tester, 'host-inspector-close');
     await tapKey(tester, 'host-menu-prod-db-1');
     expect(find.text('Open SFTP'), findsOneWidget);
     expect(find.byKey(const ValueKey('host-group-menu-prod-db-1')), findsOneWidget);

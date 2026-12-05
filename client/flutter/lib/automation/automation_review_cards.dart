@@ -14,11 +14,13 @@ class AutomationReviewCards extends StatelessWidget {
     required this.diffReviewed,
     required this.onDiff,
     this.wrapBadges = false,
+    this.fromSuccessfulCheck = false,
   });
   final AutomationJson review;
   final String runnerName;
   final bool diffReviewed;
   final bool wrapBadges;
+  final bool fromSuccessfulCheck;
   final VoidCallback? onDiff;
   Widget fact(BuildContext context, String label, Object? value, {String? id}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
@@ -89,7 +91,7 @@ class AutomationReviewCards extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(apply ? l.automationReviewApplyHint : l.automationCheckWarning),
-        if (review['retry_origin'] != null) ...[const SizedBox(height: 8), Text(l.automationRetryWarning)],
+        if (review['retry_origin'] != null && !fromSuccessfulCheck) ...[const SizedBox(height: 8), Text(l.automationRetryWarning)],
         if (review['git_source'] is Map) ...[
           if ((review['git_source'] as Map)['snapshot_digest'] != (review['revision'] as Map?)?['digest'])
             Text(l.automationGitLocalChanges),

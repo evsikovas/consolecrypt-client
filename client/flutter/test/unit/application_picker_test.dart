@@ -3,10 +3,12 @@ import 'dart:io';
 import 'package:consolecrypt/core/bridge/rust_backup.dart';
 import 'package:consolecrypt/core/l10n/error_messages.dart';
 import 'package:consolecrypt/core/services/errors.dart';
+import 'package:consolecrypt/editor/editor_screen.dart' show editorFolderPickerProvider;
 import 'package:consolecrypt/l10n/app_localizations.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Applications extends FileSelectorPlatform {
@@ -15,6 +17,13 @@ class _Applications extends FileSelectorPlatform {
   List<XTypeGroup>? groups;
   String? directory;
   String? confirmLabel;
+  FileDialogOptions? folderOptions;
+
+  @override
+  Future<String?> getDirectoryPathWithOptions(FileDialogOptions options) async {
+    folderOptions = options;
+    return directory;
+  }
 
   @override
   Future<XFile?> openFile({
@@ -40,6 +49,18 @@ void main() {
     addTearDown(() => FileSelectorPlatform.instance = previous);
   });
   const service = NativeFileDialogService();
+  test('editor and automation folder panels allow creating a directory and cancelling', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    for (final pick in [container.read(editorFolderPickerProvider), service.chooseDirectory]) {
+      picker.folderOptions = null;
+      picker.directory = '/Projects/New folder';
+      expect(await pick(), picker.directory);
+      expect(picker.folderOptions?.canCreateDirectories, true);
+      picker.directory = null;
+      expect(await pick(), isNull);
+    }
+  });
   test('native panel uses platform application filters and returns paths unchanged', () async {
     final paths = Platform.isWindows
         ? [r'C:\Program Files\Microsoft VS Code\Code.exe', r'C:\Users\demo\Мои программы\Editor.exe']

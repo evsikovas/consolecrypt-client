@@ -26259,6 +26259,14 @@
   "@automationInventoryFileTargets": {
     "description": "Open project inventory sources from the job target picker."
   },
+  "automationChooseRunMode": "Choose a mode",
+  "@automationChooseRunMode": {"description": "Placeholder in the empty run mode field."},
+  "automationRunModeRequired": "Choose Check or Apply.",
+  "@automationRunModeRequired": {"description": "Validation message when submitting without a run mode."},
+  "automationApplyChecked": "Apply",
+  "@automationApplyChecked": {"description": "Action on a successful check to run its playbook in apply mode."},
+  "automationCheckedSettingsHint": "Review the variables, tags and credentials from the check before applying.",
+  "@automationCheckedSettingsHint": {"description": "Historical check settings must be reviewed when starting a new apply job."},
   "automationRunModeLabel": "Run mode",
   "@automationRunModeLabel": {
     "description": "Execution mode in the Automation job settings form."

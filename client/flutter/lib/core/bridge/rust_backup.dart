@@ -249,7 +249,7 @@ final class NativeFileDialogService implements FileDialogService {
       (await fs.openFile(acceptedTypeGroups: _groups(extensions)))?.path;
 
   @override
-  Future<String?> chooseDirectory() => fs.getDirectoryPath();
+  Future<String?> chooseDirectory() => fs.getDirectoryPath(canCreateDirectories: true);
 
   @override
   Future<String?> chooseApplication({required String label, required String confirmButtonText}) async {

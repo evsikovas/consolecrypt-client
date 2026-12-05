@@ -5,6 +5,7 @@ import 'package:consolecrypt/app/design_gallery_screen.dart';
 import 'package:consolecrypt/app/theme.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/providers.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -428,6 +429,44 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('dropdown matches a filled input while enabled and disabled', (tester) async {
+      for (final enabled in [true, false]) {
+        await pumpGlass(
+          tester,
+          Row(
+            children: [
+              Expanded(
+                child: GlassDropdownField<bool>(
+                  label: 'Run mode',
+                  value: false,
+                  items: const [GlassSelectItem(value: false, label: 'Check')],
+                  onChanged: enabled ? (_) {} : null,
+                ),
+              ),
+              Expanded(
+                child: TextFormField(
+                  initialValue: '300',
+                  decoration: const InputDecoration(labelText: 'Timeout'),
+                ),
+              ),
+            ],
+          ),
+          platform: defaultTargetPlatform,
+          brightness: Brightness.dark,
+        );
+        Rect fillBounds(Finder child) {
+          final box = InputDecorator.containerOf(tester.element(child))!;
+          return box.localToGlobal(Offset.zero) & box.size;
+        }
+
+        final selector = fillBounds(find.text('Check'));
+        final input = fillBounds(find.byType(EditableText));
+        expect(selector.height, closeTo(input.height, 1), reason: 'enabled: $enabled');
+        expect(selector.top, closeTo(input.top, 1));
+        expect(tester.getCenter(find.text('Run mode')).dy, closeTo(tester.getCenter(find.text('Timeout')).dy, 1));
+      }
+    }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows}));
 
     testWidgets('dropdown field: label, glass menu, validation', (tester) async {
       final form = GlobalKey<FormState>();

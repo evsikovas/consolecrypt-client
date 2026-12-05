@@ -14,6 +14,7 @@ import 'package:consolecrypt/automation/automation_ai_draft_errors.dart';
 import 'package:consolecrypt/automation/automation_ansible_config.dart';
 import 'package:consolecrypt/automation/automation_dependency_dialog.dart';
 import 'package:consolecrypt/automation/automation_dependency_models.dart';
+import 'package:consolecrypt/automation/automation_event_view.dart';
 import 'package:consolecrypt/automation/automation_execution_console.dart';
 import 'package:consolecrypt/automation/automation_file_tree.dart';
 import 'package:consolecrypt/automation/automation_git_dialog.dart';
@@ -127,6 +128,8 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
   Widget? runComposer;
   int jobsReviewEpoch = 0;
   String? executionJob;
+  (String, AutomationJson)? lastCheckParameters;
+  bool openingCheckedJob = false;
   bool consoleCollapsed = false;
   double consoleHeight = 200;
   bool get current => mounted && identical(ref.read(automationScopeProvider), widget.scope);
@@ -237,6 +240,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
       workspacePage = 2;
       if (executionJob != null) consoleCollapsed = true;
       runComposer = AutomationRunDialog(
+        key: UniqueKey(),
         scope: widget.scope,
         service: service,
         project: project!,
@@ -248,11 +252,68 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
         embedded: true,
         onClose: scheduleOnly ? _showSchedules : _showProjects,
         onSubmitted: _acceptedJob,
+        onCheckSubmitted: _rememberCheck,
         onInventoryChanged: (updated) {
           if (current && updated.id == project?.id) setState(() => project = updated);
         },
       );
     });
+  }
+
+  void _rememberCheck(String id, AutomationJson parameters) {
+    if (current) lastCheckParameters = (id, parameters);
+  }
+
+  Future<void> _applyCheckedJob(AutomationJson source) async {
+    final jobService = ref.read(automationJobServiceProvider);
+    if (!current || openingCheckedJob || jobService == null) return;
+    final unavailable = context.l10n.automationRetryUnavailable;
+    final previousPage = workspacePage;
+    openingCheckedJob = true;
+    try {
+      final catalog = await jobService.jobs();
+      if (!current || workspacePage != previousPage) return;
+      final jobs = (catalog['jobs'] as List).cast<AutomationJson>();
+      final job = jobs.where((row) => row['job_id'] == source['job_id']).firstOrNull;
+      if (catalog['read_only'] == true ||
+          job == null ||
+          !automationCanApplyCheck(job, automationAppliedCheckIds(jobs))) {
+        throw FormatException(unavailable);
+      }
+      final projects = await widget.service.projects();
+      if (!current || workspacePage != previousPage) return;
+      final project = projects.projects.where((row) => row.id == job['project_id'] && !row.readOnly).firstOrNull;
+      if (project == null || projects.readOnly) throw FormatException(unavailable);
+      final playbook = (job['manifest'] as AutomationJson)['playbook'] as String;
+      final cached = lastCheckParameters;
+      setState(() {
+        workspacePage = 2;
+        consoleCollapsed = true;
+        runComposer = AutomationRunDialog(
+          key: ValueKey(job['job_id']),
+          scope: widget.scope,
+          service: jobService,
+          project: project,
+          playbooks: [playbook],
+          checkedJob: job,
+          checkedParameters: cached?.$1 == job['job_id'] ? cached?.$2 : null,
+          embedded: true,
+          onCheckSubmitted: _rememberCheck,
+          onSubmitted: _acceptedJob,
+          onClose: () => setState(() {
+            runComposer = null;
+            workspacePage = previousPage;
+            consoleCollapsed = false;
+          }),
+        );
+      });
+    } catch (e) {
+      if (mounted && current) {
+        showSnack(context, e is FormatException ? e.message : errorMessage(context.l10n, e), error: true);
+      }
+    } finally {
+      openingCheckedJob = false;
+    }
   }
 
   void _acceptedJob(String id) {
@@ -2180,6 +2241,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
       scope: widget.scope,
       service: jobs!,
       jobId: executionJob!,
+      onApplyCheck: workspacePage == 2 ? null : _applyCheckedJob,
       collapsed: !fullPage && consoleCollapsed,
       onToggle: fullPage ? null : () => setState(() => consoleCollapsed = !consoleCollapsed),
       onHistory: () => setState(() => workspacePage = 1),
@@ -2285,6 +2347,8 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                               onClose: _showProjects,
                               onJobSelected: _openExecution,
                               onJobSubmitted: _acceptedJob,
+                              onCheckSubmitted: _rememberCheck,
+                              onApplyCheck: _applyCheckedJob,
                               onRepairRequested: widget.service is AutomationAiService ? _repairJob : null,
                             )
                           else

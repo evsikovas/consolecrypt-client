@@ -780,7 +780,7 @@ class _HostInspector extends ConsumerWidget {
                     spacing: GlassSpacing.s8,
                     children: [
                       Icon(icon, size: GlassSizes.iconToolbar, color: tokens.secondaryLabel),
-                      Flexible(child: Text(host.name, style: tokens.typography.title3)),
+                      Flexible(child: SelectableText(host.name, style: tokens.typography.title3)),
                     ],
                   ),
                   Wrap(

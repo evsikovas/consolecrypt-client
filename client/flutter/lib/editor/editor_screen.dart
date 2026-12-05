@@ -40,7 +40,9 @@ import 'package:path/path.dart' as p;
 
 part 'editor_workspace_state.dart';
 
-final editorFolderPickerProvider = Provider<Future<String?> Function()>((ref) => getDirectoryPath);
+final editorFolderPickerProvider = Provider<Future<String?> Function()>(
+  (ref) => () => getDirectoryPath(canCreateDirectories: true),
+);
 
 class _Document {
   _Document(this.files, this.source) : controller = TextEditingController(text: source.text), saved = source.text;

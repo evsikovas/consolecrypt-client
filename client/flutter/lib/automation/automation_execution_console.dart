@@ -24,6 +24,7 @@ class AutomationExecutionConsole extends ConsumerStatefulWidget {
     required this.onHistory,
     this.onToggle,
     this.onClose,
+    this.onApplyCheck,
   });
   static const double collapsedHeight = 36;
   final AutomationScope scope;
@@ -32,6 +33,7 @@ class AutomationExecutionConsole extends ConsumerStatefulWidget {
   final bool collapsed;
   final VoidCallback onHistory;
   final VoidCallback? onToggle, onClose;
+  final ValueChanged<AutomationJson>? onApplyCheck;
   @override
   ConsumerState<AutomationExecutionConsole> createState() => _AutomationExecutionConsoleState();
 }
@@ -52,6 +54,7 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
   int cursor = 0, requestGeneration = 0;
   bool sourceArtifactsRetired = false;
   bool terminalDrained = false;
+  bool canApplyCheck = false;
   bool get terminal => const {
     'succeeded',
     'successful',
@@ -95,6 +98,7 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
       fetching = false;
       initial = true;
       terminalDrained = false;
+      canApplyCheck = false;
       sourceArtifactsRetired = false;
       job = null;
       events = [];
@@ -152,10 +156,8 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
     try {
       final catalog = await originalService.jobs();
       if (!original()) return;
-      final found = (catalog['jobs'] as List)
-          .cast<AutomationJson>()
-          .where((j) => j['job_id'] == originalJobId)
-          .firstOrNull;
+      final jobs = (catalog['jobs'] as List).cast<AutomationJson>();
+      final found = jobs.where((j) => j['job_id'] == originalJobId).firstOrNull;
       List<AutomationJson> incoming = [];
       var nextCursor = cursor, limited = truncated, retired = sourceArtifactsRetired;
       if (originalService case final AutomationEventService service) {
@@ -180,6 +182,7 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
       final wasAtBottom = !scroll.hasClients || scroll.position.maxScrollExtent - scroll.position.pixels <= 24;
       setState(() {
         job = found ?? job;
+        canApplyCheck = catalog['read_only'] != true && automationCanApplyCheck(found, automationAppliedCheckIds(jobs));
         final stableTerminal = const {
           'succeeded',
           'successful',
@@ -334,6 +337,16 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
       constraints: const BoxConstraints.tightFor(width: 28, height: 28),
       icon: Icon(icon, size: 16, color: color),
     );
+    final applyButton = canApplyCheck && widget.onApplyCheck != null
+        ? GlassButton(
+            key: const ValueKey('automation-console-apply'),
+            label: l.automationApplyChecked,
+            tooltip: l.automationApplyChecked,
+            size: GlassControlSize.sm,
+            icon: Icons.play_arrow,
+            onPressed: () => widget.onApplyCheck!(job!),
+          )
+        : null;
     Widget controls() => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -431,6 +444,7 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
                               tabs(box.maxWidth * .5),
                               const SizedBox(width: 8),
                             ],
+                            if (wide && applyButton != null) applyButton,
                             const SizedBox(width: 4),
                             controls(),
                           ],
@@ -439,7 +453,14 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
                       if (!widget.collapsed && !wide)
                         SizedBox(
                           height: 32,
-                          child: Align(alignment: Alignment.centerLeft, child: tabs(box.maxWidth - 16)),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Align(alignment: Alignment.centerLeft, child: tabs(box.maxWidth - 16)),
+                              ),
+                              ?applyButton,
+                            ],
+                          ),
                         ),
                     ],
                   ),
