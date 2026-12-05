@@ -5751,7 +5751,14 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get aboutTagline => 'Cliente encriptado de extremo a extremo SSH';
+  String get aboutWorkspaceTools =>
+      'Servidores, terminales, archivos, bases de datos, contenedores y Kubernetes en una sola aplicación.';
+
+  @override
+  String get aboutOpenLinkError => 'No se pudo abrir el enlace.';
+
+  @override
+  String get aboutTagline => 'Un espacio de trabajo para gestionar infraestructura';
 
   @override
   String aboutVersion(String version) {
@@ -5771,7 +5778,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get aboutLicenseServer => 'Servidor sincronizado';
 
   @override
-  String get aboutOpenSource => 'ConsoleCrypt es software de código abierto. Sus conexiones son seguras.';
+  String get aboutOpenSource =>
+      'ConsoleCrypt es de código abierto y cifra de extremo a extremo los datos sincronizados.';
 
   @override
   String get settingsAboutTitle => 'Acerca de';

@@ -5913,7 +5913,14 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get aboutTagline => 'SSH-клиент со сквозным шифрованием';
+  String get aboutWorkspaceTools =>
+      'Серверы, терминалы, файлы, базы данных, контейнеры и Kubernetes — в одном приложении.';
+
+  @override
+  String get aboutOpenLinkError => 'Не удалось открыть ссылку.';
+
+  @override
+  String get aboutTagline => 'Рабочее пространство для управления инфраструктурой';
 
   @override
   String aboutVersion(String version) {
@@ -5933,7 +5940,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get aboutLicenseServer => 'Сервер синхронизации';
 
   @override
-  String get aboutOpenSource => 'ConsoleCrypt — программа с открытым исходным кодом. Ваши подключения в безопасности.';
+  String get aboutOpenSource =>
+      'ConsoleCrypt — программа с открытым исходным кодом и сквозным шифрованием синхронизируемых данных.';
 
   @override
   String get settingsAboutTitle => 'О программе';

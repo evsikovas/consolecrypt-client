@@ -6,6 +6,7 @@ import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// "About ConsoleCrypt" (Settings → About and the macOS app menu): brand,
 /// version, author and licences (ADR-0005). A synced profile also shows
@@ -60,6 +61,32 @@ class AboutConsoleCryptContent extends ConsumerWidget {
     final t = tokens.typography;
     final l10n = context.l10n;
     final serverSource = ref.watch(syncServerSourceProvider).value;
+    Widget link(String label, Uri uri, String key) => Semantics(
+      link: true,
+      child: InkWell(
+        key: ValueKey(key),
+        onTap: () async {
+          try {
+            if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+          } on Exception {
+            // The OS may have no handler for this scheme.
+          }
+          if (context.mounted) {
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(l10n.aboutOpenLinkError)));
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: GlassSpacing.s4),
+          child: Text(
+            label,
+            style: t.callout.copyWith(
+              color: Theme.of(context).colorScheme.primary,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+        ),
+      ),
+    );
     Widget row(String label, Widget value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: GlassSpacing.s4),
       child: Row(
@@ -84,7 +111,9 @@ class AboutConsoleCryptContent extends ConsumerWidget {
       children: [
         if (!compact) ...[const BrandMark.wordmark(height: 40), const SizedBox(height: GlassSpacing.s8)],
         Text(l10n.aboutTagline, style: t.bodyEmph.copyWith(color: tokens.palette.label)),
-        const SizedBox(height: GlassSpacing.s2),
+        const SizedBox(height: GlassSpacing.s4),
+        Text(l10n.aboutWorkspaceTools, style: t.body),
+        const SizedBox(height: GlassSpacing.s4),
         Text(
           l10n.aboutVersion(kAppFullVersion),
           key: const ValueKey('about-version'),
@@ -93,17 +122,14 @@ class AboutConsoleCryptContent extends ConsumerWidget {
         const SizedBox(height: GlassSpacing.s16),
         row(
           l10n.aboutAuthor,
-          SelectableText.rich(
-            TextSpan(
-              children: [
-                const TextSpan(text: kAppAuthor),
-                TextSpan(
-                  text: ' · $kAppAuthorEmail',
-                  style: t.body.copyWith(color: tokens.secondaryLabel),
-                ),
-              ],
-            ),
+          Wrap(
             key: const ValueKey('about-author'),
+            spacing: GlassSpacing.s8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const SelectableText(kAppAuthor),
+              link(kAppAuthorEmail, Uri(scheme: 'mailto', path: kAppAuthorEmail), 'about-email'),
+            ],
           ),
         ),
         const SizedBox(height: GlassSpacing.s8),
@@ -114,26 +140,32 @@ class AboutConsoleCryptContent extends ConsumerWidget {
           Text(kServerLicenseDisplayName, style: t.mono.copyWith(color: tokens.palette.label)),
         ),
         const SizedBox(height: GlassSpacing.s12),
-        Text(l10n.aboutOpenSource, style: t.callout.copyWith(color: tokens.secondaryLabel)),
+        Text(l10n.aboutOpenSource, style: t.bodyEmph),
         const SizedBox(height: GlassSpacing.s8),
-        SelectableText(kAppWebsite, key: const ValueKey('about-website'), style: t.callout),
-        SelectableText(kAppSourceUrl, key: const ValueKey('about-source'), style: t.callout),
+        link(kAppWebsite, Uri.parse(kAppWebsite), 'about-website'),
+        link(kAppSourceUrl, Uri.parse(kAppSourceUrl), 'about-source'),
+        link(kAppTelegramUrl, Uri.parse(kAppTelegramUrl), 'about-telegram'),
         if (serverSource != null) ...[
           const SizedBox(height: GlassSpacing.s8),
           Text(l10n.aboutServerSource, style: t.callout.copyWith(color: tokens.secondaryLabel)),
-          SelectableText(serverSource, key: const ValueKey('about-server-source'), style: t.callout),
+          link(serverSource, Uri.parse(serverSource), 'about-server-source'),
         ],
         const SizedBox(height: GlassSpacing.s4),
         Text(kAppCopyright, style: t.caption.copyWith(color: tokens.palette.tertiary)),
       ],
     );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        BrandMark.shield(height: compact ? 88 : 120),
-        const SizedBox(width: GlassSpacing.s20),
-        Expanded(child: facts),
-      ],
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        if (bounds.maxWidth < 480) return facts;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            BrandMark.shield(height: compact ? 88 : 120),
+            const SizedBox(width: GlassSpacing.s20),
+            Expanded(child: facts),
+          ],
+        );
+      },
     );
   }
 }

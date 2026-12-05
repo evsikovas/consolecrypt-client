@@ -10126,10 +10126,22 @@ abstract class AppLocalizations {
   /// **'About {appName}'**
   String aboutTitle(String appName);
 
+  /// Tools available in the infrastructure workspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers, terminals, files, databases, containers and Kubernetes in one app.'**
+  String get aboutWorkspaceTools;
+
+  /// No external application could open an About link.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the link.'**
+  String get aboutOpenLinkError;
+
   /// About dialog: one-line product description under the logo.
   ///
   /// In en, this message translates to:
-  /// **'End-to-end encrypted SSH client'**
+  /// **'An infrastructure management workspace'**
   String get aboutTagline;
 
   /// About dialog: app version line.
@@ -10165,7 +10177,7 @@ abstract class AppLocalizations {
   /// About dialog: short open-source and zero-knowledge statement.
   ///
   /// In en, this message translates to:
-  /// **'ConsoleCrypt is open-source software. Your connections are secure.'**
+  /// **'ConsoleCrypt is open source and uses end-to-end encryption for synced data.'**
   String get aboutOpenSource;
 
   /// Settings section title: product information (version, author, licences).

@@ -5,6 +5,7 @@ import 'package:consolecrypt/core/mock/mock_backend.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -37,6 +38,32 @@ void main() {
     expect(find.text('Source code of your sync server:'), findsOneWidget);
     expect(find.text('https://github.com/evsikovas/consolecrypt-server'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('product links open their own destination', (tester) async {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final destinations = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      destinations.add(call.arguments['url'] as String);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    await _pump(tester, backend);
+    for (final (key, address) in [
+      ('email', 'mailto:i@evsikov.net'),
+      ('website', 'https://consolecrypt.dev'),
+      ('source', 'https://github.com/evsikovas/consolecrypt-client'),
+      ('telegram', 'https://t.me/consolecrypt'),
+      ('server-source', 'https://github.com/evsikovas/consolecrypt-server'),
+    ]) {
+      await tester.tap(find.byKey(ValueKey('about-$key')));
+      await tester.pump();
+      expect(destinations.last, address);
+    }
   });
 
   testWidgets('a local profile has no server source row', (tester) async {

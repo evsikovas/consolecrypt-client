@@ -5555,7 +5555,13 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get aboutTagline => '端到端加密SSH 客户端';
+  String get aboutWorkspaceTools => '在一个应用中管理服务器、终端、文件、数据库、容器和 Kubernetes。';
+
+  @override
+  String get aboutOpenLinkError => '无法打开此链接。';
+
+  @override
+  String get aboutTagline => '基础设施管理工作区';
 
   @override
   String aboutVersion(String version) {
@@ -5575,7 +5581,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutLicenseServer => '同步服务器';
 
   @override
-  String get aboutOpenSource => 'ConsoleCrypt是开源软件。您的连接是安全的。';
+  String get aboutOpenSource => 'ConsoleCrypt 是开源软件，使用端到端加密保护同步数据。';
 
   @override
   String get settingsAboutTitle => '关于';

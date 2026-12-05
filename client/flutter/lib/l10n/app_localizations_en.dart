@@ -5713,7 +5713,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get aboutTagline => 'End-to-end encrypted SSH client';
+  String get aboutWorkspaceTools => 'Servers, terminals, files, databases, containers and Kubernetes in one app.';
+
+  @override
+  String get aboutOpenLinkError => 'Could not open the link.';
+
+  @override
+  String get aboutTagline => 'An infrastructure management workspace';
 
   @override
   String aboutVersion(String version) {
@@ -5733,7 +5739,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutLicenseServer => 'Sync server';
 
   @override
-  String get aboutOpenSource => 'ConsoleCrypt is open-source software. Your connections are secure.';
+  String get aboutOpenSource => 'ConsoleCrypt is open source and uses end-to-end encryption for synced data.';
 
   @override
   String get settingsAboutTitle => 'About';

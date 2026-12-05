@@ -7163,7 +7163,11 @@
       }
     }
   },
-  "aboutTagline": "End-to-end encrypted SSH client",
+  "aboutWorkspaceTools": "Servers, terminals, files, databases, containers and Kubernetes in one app.",
+  "aboutOpenLinkError": "Could not open the link.",
+  "@aboutWorkspaceTools": {"description": "Tools available in the infrastructure workspace."},
+  "@aboutOpenLinkError": {"description": "No external application could open an About link."},
+  "aboutTagline": "An infrastructure management workspace",
   "@aboutTagline": {
     "description": "About dialog: one-line product description under the logo."
   },
@@ -7193,7 +7197,7 @@
   "@aboutLicenseServer": {
     "description": "About dialog: licence row label for the self-hosted sync server; the value is an SPDX expression (not translated)."
   },
-  "aboutOpenSource": "ConsoleCrypt is open-source software. Your connections are secure.",
+  "aboutOpenSource": "ConsoleCrypt is open source and uses end-to-end encryption for synced data.",
   "@aboutOpenSource": {
     "description": "About dialog: short open-source and zero-knowledge statement."
   },
