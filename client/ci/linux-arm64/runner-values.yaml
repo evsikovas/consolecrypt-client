@@ -32,7 +32,7 @@ template:
         command: [/home/runner/run.sh]
         env:
           - name: CARGO_BUILD_JOBS
-            value: "1"
+            value: "2"
           - name: CMAKE_BUILD_PARALLEL_LEVEL
             value: "1"
         resources:

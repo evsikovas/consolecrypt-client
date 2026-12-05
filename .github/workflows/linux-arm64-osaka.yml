@@ -24,7 +24,7 @@ jobs:
     runs-on: cc-linux-arm64-osaka
     timeout-minutes: 360
     env:
-      CARGO_BUILD_JOBS: '1'
+      CARGO_BUILD_JOBS: '2'
       CMAKE_BUILD_PARALLEL_LEVEL: '1'
       CARGO_INCREMENTAL: '0'
       FLUTTER_SUPPRESS_ANALYTICS: 'true'

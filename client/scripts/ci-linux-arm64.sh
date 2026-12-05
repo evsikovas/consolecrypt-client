@@ -4,7 +4,7 @@ set -euo pipefail
 repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_dir"
 [[ "$(uname -s)" == Linux && "$(uname -m)" == aarch64 ]]
-export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-1}"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 export CMAKE_BUILD_PARALLEL_LEVEL=1 CARGO_INCREMENTAL=0
 python3 client/scripts/verify-release-identity.py
 python3 -m unittest discover -s client/scripts -p test_linux_packaging.py -v

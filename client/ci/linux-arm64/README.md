@@ -18,7 +18,7 @@ ARC 0.15.1 already runs in this homelab. The separate scale set
 embedding credentials in Git, Helm arguments or the runner filesystem. It runs
 only on `osaka`, tolerates its ARM64 taint, and allows one ephemeral runner at a
 time. It has no host mounts, Docker socket or Kubernetes API token. Memory is
-limited to 6 GiB and each Cargo process to one build job. Its separate local-path
+limited to 6 GiB and each Cargo process to two build jobs. Its separate local-path
 PVC retains toolchains, dependency downloads and Cargo outputs between attempts.
 The CLI reuses Cargokit's native ARM64 target directory and toolchain so shared
 dependencies can be reused instead of compiled into a second target tree.
