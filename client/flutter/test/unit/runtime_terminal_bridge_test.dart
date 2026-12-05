@@ -30,9 +30,10 @@ void main() {
   });
 
   test('approved kubectl installer adopts native output and closes without event listener', () async {
-    final attached = await service.attachRuntime('approved-installer');
+    const size = TerminalSize(100, 30, pixelWidth: 800, pixelHeight: 480);
+    final attached = await service.attachRuntime('approved-installer', size: size);
     expect((attached.target as LocalTerminalTarget).profile.id, 'kubectl-install');
-    expect(api.resized, ['approved-installer']);
+    expect(api.resized, [('approved-installer', size)]);
     final output = attached.handle.output.first;
     api.frames.add(
       TerminalFrame(kind: TerminalFrameKind.data, data: Uint8List.fromList(utf8.encode('Installing kubectl'))),
@@ -54,7 +55,7 @@ class _Native implements RustLibApi {
   // Closed by test teardown after the service has revoked its attachment.
   // ignore: close_sinks
   final frames = StreamController<TerminalFrame>.broadcast();
-  final resized = <String>[];
+  final resized = <(String, TerminalSize)>[];
   final closed = <String>[];
   final attached = <String>[];
   String profile = 'kubectl-install';
@@ -65,8 +66,14 @@ class _Native implements RustLibApi {
     'target': {'kind': 'local', 'profile_id': profile, 'shell': '/opt/homebrew/bin/brew'},
   });
   @override
-  Future<void> crateApiSshTerminalResize({required String terminalId, required int cols, required int rows}) async {
-    resized.add(terminalId);
+  Future<void> crateApiSshTerminalResize({
+    required String terminalId,
+    required int cols,
+    required int rows,
+    required int pixelWidth,
+    required int pixelHeight,
+  }) async {
+    resized.add((terminalId, TerminalSize(cols, rows, pixelWidth: pixelWidth, pixelHeight: pixelHeight)));
   }
 
   @override

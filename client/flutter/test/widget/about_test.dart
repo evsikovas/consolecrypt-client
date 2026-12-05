@@ -4,8 +4,8 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/mock/mock_backend.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -45,7 +45,8 @@ void main() {
     final messenger = tester.binding.defaultBinaryMessenger;
     final destinations = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
-      destinations.add(call.arguments['url'] as String);
+      final arguments = call.arguments as Map<Object?, Object?>;
+      destinations.add(arguments['url'] as String);
       return true;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
