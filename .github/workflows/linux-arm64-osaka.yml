@@ -1,0 +1,75 @@
+name: Experimental Linux ARM64 (osaka)
+
+on:
+  workflow_dispatch:
+    inputs:
+      repackage_from:
+        description: Optional full source SHA of a verified cached native bundle
+        required: false
+        type: string
+  push:
+    branches: [experiment/linux-arm64-osaka]
+    paths:
+      - .github/workflows/linux-arm64-osaka.yml
+      - client/ci/linux-arm64/**
+      - client/scripts/ci-linux-arm64.sh
+      - client/scripts/package-linux.py
+      - client/scripts/test_linux_packaging.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: consolecrypt-experimental-arm64-osaka
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'evsikovas/consolecrypt-client' && github.ref == 'refs/heads/experiment/linux-arm64-osaka' && github.actor == 'evsikovas'
+    runs-on: cc-linux-arm64-osaka
+    timeout-minutes: 360
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CMAKE_BUILD_PARALLEL_LEVEL: '1'
+      CARGO_INCREMENTAL: '0'
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      CC_ARM64_REPACKAGE_FROM: ${{ inputs.repackage_from }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify native runner and available storage
+        run: |
+          test "$(uname -m)" = aarch64
+          test "$RUNNER_ARCH" = ARM64
+          cat /etc/os-release
+          free -h
+          df -h / /opt/cc-arm64
+          test "$(df -Pk /opt/cc-arm64 | awk 'NR==2 {print $4}')" -ge 20971520
+      - name: Prepare pinned ARM64 tools in the dedicated cache
+        timeout-minutes: 45
+        run: bash client/ci/linux-arm64/bootstrap.sh
+      - name: Build and verify experimental ARM64 DEB and RPM
+        run: |
+          if [[ -n "$CC_ARM64_REPACKAGE_FROM" ]]; then
+            bash client/scripts/ci-linux-arm64.sh --repackage-from "$CC_ARM64_REPACKAGE_FROM"
+          else
+            bash client/scripts/ci-linux-arm64.sh
+          fi
+      - name: Report node resource usage
+        if: always()
+        run: |
+          free -h
+          df -h / /opt/cc-arm64
+      - name: Retain experimental packages only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: consolecrypt-experimental-linux-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/linux-arm64/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
