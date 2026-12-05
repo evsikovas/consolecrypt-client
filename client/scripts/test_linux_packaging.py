@@ -68,6 +68,9 @@ class LinuxPackagingTest(unittest.TestCase):
     def test_real_arm64_package_architecture_checksums_and_payload(self):
         self.make_arm64_bundle()
         output = self.folder / 'arm-output'
+        output.mkdir()
+        # Reproduce the fsGroup/setgid inheritance of the real ARC work volume.
+        output.chmod(0o2775)
         receipt = packaging.build_packages(ROOT, self.bundle, output, '1.4.1+101031', 'arm64')
         deb = output / 'ConsoleCrypt-1.4.1+101031-linux-arm64.deb'
         rpm = output / 'ConsoleCrypt-1.4.1+101031-linux-arm64.rpm'
@@ -78,6 +81,8 @@ class LinuxPackagingTest(unittest.TestCase):
         subprocess.run(['dpkg-deb', '-x', str(deb), str(extracted)], check=True)
         for name, expected in receipt['native_sha256'].items():
             self.assertEqual(packaging.digest(extracted / 'opt/consolecrypt' / name), expected)
+        for directory in [extracted, *(p for p in extracted.rglob('*') if p.is_dir())]:
+            self.assertEqual(directory.stat().st_mode & 0o7000, 0)
         for name, expected in receipt['packages'].items():
             self.assertEqual(packaging.digest(output / name), expected['sha256'])
 

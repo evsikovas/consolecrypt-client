@@ -18,7 +18,7 @@ ARC 0.15.1 already runs in this homelab. The separate scale set
 embedding credentials in Git, Helm arguments or the runner filesystem. It runs
 only on `osaka`, tolerates its ARM64 taint, and allows one ephemeral runner at a
 time. It has no host mounts, Docker socket or Kubernetes API token. Memory is
-limited to 6 GiB and each Cargo process to two build jobs. Its separate local-path
+limited to 7 GiB and each Cargo process to two build jobs. Its separate local-path
 PVC retains toolchains, dependency downloads and Cargo outputs between attempts.
 The CLI reuses Cargokit's native ARM64 target directory and toolchain so shared
 dependencies can be reused instead of compiled into a second target tree.
@@ -54,6 +54,14 @@ Checks include packaging regressions, real ARM64 DEB/RPM metadata and extraction
 architecture checks for every bundled ELF, native CLI startup, dynamic dependencies,
 and a real application window under private Xvfb/D-Bus. They do not replace full
 feature acceptance testing or a desktop GPU test on the target machine.
+
+After a packaging-only failure, `repackage_from` can name the full source SHA of
+the saved native bundle. Recovery verifies a cache manifest, every bundled file
+hash, and unchanged product source trees before skipping compilation. The artifact
+receipt records both the binary source and packaging source; this is not a new
+native build. A normal run writes the cache manifest before packaging. The initial
+fsGroup recovery manifest was recorded from the completed binaries of run
+`47516143620`, source `a69de5fa6d0bfd1be16521058e416b6ee37f9484`.
 
 To stop accepting jobs without deleting the cache, set both `minRunners` and
 `maxRunners` to zero in the Helm values. To remove the experimental scale set,

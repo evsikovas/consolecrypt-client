@@ -123,6 +123,11 @@ def stage_bundle(root: Path, bundle: Path, stage: Path, version: str, architectu
         'First-party software: AGPL-3.0-only. Full text: LICENSE.\n'
         'Third-party notices: /opt/consolecrypt/data/flutter_assets/NOTICES.Z\n'
         'Sources: https://github.com/evsikovas/consolecrypt-client\n')
+    # Kubernetes fsGroup volumes pass the setgid bit to newly created
+    # directories. Package ownership is root; do not carry the builder's
+    # group-inheritance policy into the installed payload.
+    for directory in [stage, *(p for p in stage.rglob('*') if p.is_dir())]:
+        directory.chmod(0o755)
     return receipt
 
 
@@ -151,6 +156,7 @@ def build_packages(root: Path, bundle: Path, output: Path, version: str, archite
         shutil.copytree(stage, deb_stage)
         control = deb_stage / 'DEBIAN'
         control.mkdir()
+        control.chmod(0o755)
         installed_size = (sum(p.stat().st_size for p in stage.rglob('*') if p.is_file()) + 1023) // 1024
         (control / 'control').write_text(
             f'Package: consolecrypt\nVersion: {release}-{build}\nArchitecture: {arch["deb"]}\n'
