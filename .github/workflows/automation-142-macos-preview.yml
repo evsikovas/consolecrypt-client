@@ -56,6 +56,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           path: |
-            dist/macos/ConsoleCrypt-*-macos-universal.dmg
+            dist/macos/ConsoleCrypt-1.4.2+${{ env.CC_BUILD_NUMBER }}-macos-universal.dmg
             dist/macos/SHA256SUMS-macos.txt
             dist/macos/ConsoleCrypt.version
