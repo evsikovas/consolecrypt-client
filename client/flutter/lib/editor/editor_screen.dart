@@ -41,7 +41,8 @@ import 'package:path/path.dart' as p;
 part 'editor_workspace_state.dart';
 
 final editorFolderPickerProvider = Provider<Future<String?> Function()>(
-  (ref) => () => getDirectoryPath(canCreateDirectories: true),
+  (ref) =>
+      () => getDirectoryPath(canCreateDirectories: true),
 );
 
 class _Document {
@@ -53,6 +54,19 @@ class _Document {
   String saved;
   bool dirty = false;
   bool markdownPreview = true;
+  Timer? autoSaveTimer;
+  bool autoSaveDue = false;
+
+  void cancelAutoSave() {
+    autoSaveTimer?.cancel();
+    autoSaveTimer = null;
+    autoSaveDue = false;
+  }
+
+  void dispose() {
+    cancelAutoSave();
+    controller.dispose();
+  }
 }
 
 class _Folder {
@@ -78,7 +92,7 @@ class _Folder {
 
   void dispose() {
     for (final doc in documents) {
-      doc.controller.dispose();
+      doc.dispose();
     }
     unawaited(project.close());
   }
@@ -121,6 +135,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   void initState() {
     super.initState();
     resume = ref.read(editorResumeProvider);
+    ref.listenManual(localSettingsProvider.select((s) => s.value?.editorAutoSaveDelay), (_, _) {
+      for (final doc in folders.expand((folder) => folder.documents)) {
+        _scheduleAutoSave(doc);
+      }
+    });
     ref.listenManual(editorSftpRequestsProvider, (_, requests) {
       if (requests.isNotEmpty) scheduleMicrotask(_handleSftpRequest);
     });
@@ -131,6 +150,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     });
     ref.listenManual(appStageProvider, (previous, next) {
       if (next != AppStage.unlocked) {
+        for (final doc in folders.expand((folder) => folder.documents)) {
+          doc.cancelAutoSave();
+        }
         final key = _resumeKey;
         _resumeKey = null;
         if (key == null) return;
@@ -174,6 +196,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       _resumeKey = key;
       key = null;
       _resumeError = null;
+      for (final doc in folders.expand((folder) => folder.documents)) {
+        _scheduleAutoSave(doc);
+      }
     } catch (error) {
       if (mounted) _resumeError = error;
     } finally {
@@ -196,6 +221,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       if (mounted) {
         setState(() => busy = false);
         _handleSftpRequest();
+        _saveDueDocument();
       }
     }
   }
@@ -316,7 +342,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     final existing = folder.findDocument(files, path);
     final doc = existing ?? _Document(files, await files.read(path));
     if (!mounted) {
-      if (existing == null) doc.controller.dispose();
+      if (existing == null) doc.dispose();
       return;
     }
     setState(() {
@@ -437,7 +463,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final doc in detached) {
-        doc.controller.dispose();
+        doc.dispose();
       }
       for (final tab in closing) {
         tab.dispose();
@@ -552,14 +578,50 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     if (doc != null && doc.dirty) await _writeDocument(doc);
   });
 
-  Future<void> _writeDocument(_Document doc) async {
+  void _scheduleAutoSave(_Document doc) {
+    doc.cancelAutoSave();
+    final delay = ref.read(settingsServiceProvider).currentLocal.editorAutoSaveDelay;
+    if (!doc.dirty || delay == null || _resumeKey == null) return;
+    doc.autoSaveTimer = Timer(delay, () {
+      doc.autoSaveDue = true;
+      _saveDueDocument();
+    });
+  }
+
+  // Use the same serialized edit operation as manual saves, renames and closes.
+  void _saveDueDocument() {
+    if (!mounted ||
+        busy ||
+        _resumeKey == null ||
+        ref.read(appStageProvider) != AppStage.unlocked ||
+        ref.read(activeProfileProvider)?.id != resume.owner ||
+        !ref.read(settingsServiceProvider).currentLocal.editorAutoSave) {
+      return;
+    }
+    final next = folders.expand((folder) => folder.documents).where((doc) => doc.autoSaveDue && doc.dirty).firstOrNull;
+    if (next == null) return;
+    unawaited(
+      _run(() async {
+        try {
+          await _writeDocument(next, automatic: true);
+        } catch (error) {
+          if (mounted && _resumeKey != null) {
+            showSnack(context, '${next.name} · ${_errorMessage(context.l10n, error)}', error: true);
+          }
+        }
+      }),
+    );
+  }
+
+  Future<void> _writeDocument(_Document doc, {bool automatic = false}) async {
+    doc.cancelAutoSave();
     final text = doc.controller.text;
     final files = doc.files;
     late final ProjectText result;
     try {
       result = await files.save(doc.source, text);
     } on AppException catch (error) {
-      if (error.code != AppErrorCode.forbidden || files is! SshProject) rethrow;
+      if (automatic || error.code != AppErrorCode.forbidden || files is! SshProject) rethrow;
       final saved = await _retrySudo(files, doc.source, text);
       if (saved == null) return;
       result = saved;
@@ -570,6 +632,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       doc.saved = text;
       doc.dirty = doc.controller.text != text;
     });
+    // The user can undo to the *old* baseline while a write is in flight.
+    if (doc.dirty && doc.autoSaveTimer == null) _scheduleAutoSave(doc);
   }
 
   Future<ProjectText?> _retrySudo(SshProject files, ProjectText source, String text) async {
@@ -619,7 +683,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       folder.documents.remove(doc);
       if (folder.active == doc) folder.active = folder.documents.lastOrNull;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => doc.controller.dispose());
+    WidgetsBinding.instance.addPostFrameCallback((_) => doc.dispose());
   });
 
   Future<void> _git(_Folder folder) async {
@@ -658,7 +722,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                           ),
                         ),
                     ],
-                  if (!git.local.contains(git.current)) SelectableText('HEAD · ${git.current}'), // l10n-ignore: Git reference
+                  if (!git.local.contains(git.current))
+                    SelectableText('HEAD · ${git.current}'), // l10n-ignore: Git reference
                 ],
               );
             },
@@ -1012,6 +1077,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     onChanged: (value) {
                       final dirty = value != item.saved;
                       if (dirty != item.dirty) setState(() => item.dirty = dirty);
+                      _scheduleAutoSave(item);
                     },
                   ),
               ],

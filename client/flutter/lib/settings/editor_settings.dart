@@ -70,6 +70,30 @@ class EditorSettingsSection extends ConsumerWidget {
             value: local.editorSoftWrap,
             onChanged: (value) => settings.updateLocal(settings.currentLocal.copyWith(editorSoftWrap: value)),
           ),
+          CheckboxListTile(
+            key: const ValueKey('editor-auto-save'),
+            title: Text(l.editorAutoSave),
+            value: local.editorAutoSave,
+            onChanged: (value) => settings.updateLocal(settings.currentLocal.copyWith(editorAutoSave: value)),
+          ),
+          if (local.editorAutoSave)
+            LabeledValue(
+              label: l.editorAutoSaveInterval,
+              value: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: GlassSelect<int>(
+                  key: const ValueKey('editor-auto-save-interval'),
+                  semanticLabel: l.editorAutoSaveInterval,
+                  value: local.editorAutoSaveMinutes,
+                  items: [
+                    for (final minutes in LocalSettings.editorAutoSaveIntervals)
+                      GlassSelectItem(value: minutes, label: l.settingsAutoLockAfterMinutes(minutes)),
+                  ],
+                  onChanged: (minutes) =>
+                      settings.updateLocal(settings.currentLocal.copyWith(editorAutoSaveMinutes: minutes)),
+                ),
+              ),
+            ),
           Semantics(
             label: l.editorFontPreview,
             child: Container(

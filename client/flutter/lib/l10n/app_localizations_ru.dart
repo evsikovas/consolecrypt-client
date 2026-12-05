@@ -935,6 +935,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get editorSoftWrap => 'Переносить длинные строки';
 
   @override
+  String get editorAutoSave => 'Автосохранение файлов';
+
+  @override
+  String get editorAutoSaveInterval => 'После последней правки';
+
+  @override
   String get editorFontPreview => 'Предпросмотр шрифта редактора';
 
   @override
@@ -16886,8 +16892,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get automationConfigureRunner => 'Настроить / обновить Runner';
 
   @override
-  String get automationRunnerRevalidate =>
-      'Повторите проверку, чтобы переподключиться к выбранному Runner и подготовить новое подтверждение.';
+  String get automationRunnerRevalidate => 'Проверьте параметры задания ещё раз перед подтверждением.';
+
+  @override
+  String get automationRunnerCheckJobStatus =>
+      'Не удалось узнать, запустилось ли задание. Перед новым запуском проверьте его состояние во вкладке «Задания».';
 
   @override
   String get automationExecutionOutput => 'Вывод';

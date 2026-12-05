@@ -14,6 +14,7 @@ import 'package:consolecrypt/editor/markdown_document.dart';
 import 'package:consolecrypt/editor/project_move_dialog.dart';
 import 'package:consolecrypt/editor/project_tree.dart';
 import 'package:consolecrypt/editor/ssh_folder_picker.dart';
+import 'package:consolecrypt/editor/ssh_project.dart';
 import 'package:consolecrypt/editor/workspace_code_editor.dart';
 import 'package:consolecrypt/terminal/terminal_pane.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
@@ -30,6 +31,66 @@ import '../helpers/automation_ui_proof.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  testWidgets('autosave waits for idle time, cancels when disabled and preserves conflicting drafts', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final settings = backend.services.settings;
+    await pumpApp(tester, backend);
+    await tapKey(tester, 'nav-settings');
+    await tapKey(tester, 'settings-section-5');
+    expect(settings.currentLocal.editorAutoSave, isFalse);
+    await tapKey(tester, 'editor-auto-save');
+    expect(settings.currentLocal.editorAutoSaveMinutes, 5);
+    await tapKey(tester, 'editor-auto-save-interval');
+    await tester.tap(find.text('after 1 minute').hitTestable().last);
+    await settle(tester);
+    expect(settings.currentLocal.editorAutoSaveMinutes, 1);
+    await tapKey(tester, 'nav-editor');
+    await tester.tap(find.text('Open SSH folder'));
+    await settle(tester);
+    await pickHost(tester, 'prod-web-1');
+    final picker = tester.widget<SshFolderPicker>(find.byType(SshFolderPicker));
+    await tester.tap(find.widgetWithText(FilledButton, 'Open'));
+    await settle(tester);
+    final tree = find.byType(ProjectTree);
+    final row = find.descendant(of: tree, matching: find.text('notes.txt'));
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await settle(tester);
+    final path = '${picker.home}/notes.txt';
+    final field = find.byKey(ValueKey(path));
+    Future<String> stored() async =>
+        String.fromCharCodes((await backend.sftpBrowser.readPreview(picker.session, path)).bytes);
+    final original = await stored();
+    await tester.enterText(field, 'first draft');
+    await tester.pump(const Duration(seconds: 45));
+    await tester.enterText(field, 'second draft');
+    await tester.pump(const Duration(seconds: 45));
+    expect(await stored(), original);
+    await tester.pump(const Duration(seconds: 16));
+    await settle(tester);
+    expect(await stored(), 'second draft');
+    expect(find.text('• notes.txt'), findsNothing);
+
+    await tester.enterText(field, 'keep in editor');
+    await settings.updateLocal(settings.currentLocal.copyWith(editorAutoSave: false));
+    await settle(tester);
+    await tester.pump(const Duration(minutes: 2));
+    expect(await stored(), 'second draft');
+    final host = backend.inventory.currentHosts.firstWhere((host) => host.name == picker.host);
+    final remote = SshProject(picker.home, host, picker.session, backend.sftp, backend.sftpBrowser);
+    await remote.save(await remote.read(path), 'external edit');
+    await settings.updateLocal(settings.currentLocal.copyWith(editorAutoSave: true));
+    await settle(tester);
+    await tester.pump(const Duration(minutes: 1));
+    await settle(tester);
+    expect(await stored(), 'external edit');
+    expect(tester.widget<TextField>(field).controller!.text, 'keep in editor');
+    expect(find.text('• notes.txt'), findsOneWidget);
+    expect(find.textContaining('changed on disk'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('unlock restores both SSH projects, the selected draft and caret only for the original profile', (
     tester,
   ) async {

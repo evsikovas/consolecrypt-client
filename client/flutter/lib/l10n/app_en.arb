@@ -632,6 +632,10 @@
   "editorProjectFolder": "Project folder",
   "@editorProjectFolder": {"description": "Project folder"},
   "editorSoftWrap": "Wrap long lines",
+  "editorAutoSave": "Autosave files",
+  "@editorAutoSave": {"description": "Editor preference to save modified files automatically."},
+  "editorAutoSaveInterval": "Time since last edit",
+  "@editorAutoSaveInterval": {"description": "Delay before automatically saving a file after editing stops."},
   "@editorSoftWrap": {"description": "Editor setting for visual wrapping at the viewport edge."},
   "editorFontPreview": "Editor font preview",
   "@editorFontPreview": {"description": "Editor font preview"},
@@ -21520,7 +21524,11 @@
   "@automationConfigureRunner": {
     "description": "Explicit Runner configuration action after native upgrade-required validation; never installs or validates automatically"
   },
-  "automationRunnerRevalidate": "Validate again to reconnect to the selected Runner and prepare a new review.",
+  "automationRunnerRevalidate": "Validate the job again before confirming.",
+  "automationRunnerCheckJobStatus": "The Runner did not confirm whether the job started. Check Jobs before starting it again.",
+  "@automationRunnerCheckJobStatus": {
+    "description": "Job submission outcome is unknown after losing the Runner connection"
+  },
   "@automationRunnerRevalidate": {
     "description": "Explicit Runner configuration action after native upgrade-required validation; never installs or validates automatically"
   },

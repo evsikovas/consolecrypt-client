@@ -235,6 +235,8 @@ final class LocalSettings {
     this.customTerminalColors,
     this.reopenLastProfile = false,
     this.editorSoftWrap = false,
+    this.editorAutoSave = false,
+    this.editorAutoSaveMinutes = 5,
     this.editorFontSize = 14,
     this.editorFontFamily,
     this.terminalFontSize = 13,
@@ -310,6 +312,10 @@ final class LocalSettings {
   final List<SavedForward> savedForwards;
   static const editorMinFontSize = 8.0, editorMaxFontSize = 32.0;
   final bool editorSoftWrap;
+  final bool editorAutoSave;
+  static const editorAutoSaveIntervals = [1, 2, 5, 10, 15, 30];
+  final int editorAutoSaveMinutes;
+  Duration? get editorAutoSaveDelay => editorAutoSave ? Duration(minutes: editorAutoSaveMinutes) : null;
   final double editorFontSize;
   final String? editorFontFamily;
   final double terminalFontSize;
@@ -425,6 +431,8 @@ final class LocalSettings {
     TerminalColors? customTerminalColors,
     bool? reopenLastProfile,
     bool? editorSoftWrap,
+    bool? editorAutoSave,
+    int? editorAutoSaveMinutes,
     double? editorFontSize,
     String? editorFontFamily,
     bool resetEditorFontFamily = false,
@@ -486,6 +494,8 @@ final class LocalSettings {
     reopenLastProfile: reopenLastProfile ?? this.reopenLastProfile,
     editorFontFamily: resetEditorFontFamily ? null : (editorFontFamily ?? this.editorFontFamily),
     editorSoftWrap: editorSoftWrap ?? this.editorSoftWrap,
+    editorAutoSave: editorAutoSave ?? this.editorAutoSave,
+    editorAutoSaveMinutes: editorAutoSaveMinutes ?? this.editorAutoSaveMinutes,
     editorFontSize: (editorFontSize ?? this.editorFontSize).clamp(editorMinFontSize, editorMaxFontSize),
     terminalFontSize: terminalFontSize ?? this.terminalFontSize,
     terminalFontFamily: resetTerminalFontFamily ? null : (terminalFontFamily ?? this.terminalFontFamily),

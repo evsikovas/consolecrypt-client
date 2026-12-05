@@ -119,6 +119,17 @@ void main() {
     expect(localSettingsFromJson(localSettingsToJson(saved)).editorSoftWrap, isTrue);
   });
 
+  test('autosave is opt-in and retains the chosen interval while disabled', () {
+    final oldSettings = localSettingsFromJson({});
+    expect(oldSettings.editorAutoSaveDelay, isNull);
+    expect(oldSettings.editorAutoSaveMinutes, 5);
+    final saved = oldSettings.copyWith(editorAutoSave: true, editorAutoSaveMinutes: 2);
+    final restored = localSettingsFromJson(localSettingsToJson(saved));
+    expect(restored.editorAutoSaveDelay, const Duration(minutes: 2));
+    expect(restored.copyWith(editorAutoSave: false).editorAutoSaveMinutes, 2);
+    expect(localSettingsFromJson({'editor_auto_save_minutes': -4}).editorAutoSaveMinutes, 5);
+  });
+
   test('SSH moves, uploads and cleans failed imports without replacing files', () async {
     final backend = testBackend();
     addTearDown(backend.dispose);

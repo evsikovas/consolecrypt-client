@@ -917,6 +917,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get editorSoftWrap => '自动折行';
 
   @override
+  String get editorAutoSave => '自动保存文件';
+
+  @override
+  String get editorAutoSaveInterval => '上次编辑后';
+
+  @override
   String get editorFontPreview => '编辑器字体预览';
 
   @override
@@ -15923,7 +15929,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationConfigureRunner => '配置/ 更新运行器';
 
   @override
-  String get automationRunnerRevalidate => '再次验证可重新连接到选中的 Runner 并准备新的审查。';
+  String get automationRunnerRevalidate => '确认前请重新验证任务。';
+
+  @override
+  String get automationRunnerCheckJobStatus => '无法确认任务是否已启动。再次启动前，请在“任务”中查看其状态。';
 
   @override
   String get automationExecutionOutput => '输出';

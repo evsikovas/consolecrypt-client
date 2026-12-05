@@ -49,6 +49,8 @@ SSH-подключения. В 0.5 они доступны на macOS и Windows
 
 ### Изображения в терминале
 
+В Windows откройте PowerShell или cmd в ConsoleCrypt или ConsoleCrypt Terminal и введите `imgcat ".\Мои фото\снимок.png"`. Утилита входит в комплект приложения и принимает файлы размером до 16 МиБ каждый.
+
 В локальной вкладке macOS или Linux можно вывести картинку рядом с текстом. Если установлен комплект утилит kitty, выполните:
 
 ```sh
@@ -104,6 +106,8 @@ Windows или WSL. Проверки установленного пакета �
 Terminal Only starts the system shell without opening your vault. Press `Ctrl+T` or `Ctrl+N` (`⌘T` or `⌘N` on Mac) to choose a shell for a new tab. Use `Ctrl+K` (`⌘K`) for the command palette. The button next to the palette moves the tabs to the top or the left.
 
 ### Inline images
+
+On Windows, open PowerShell or Command Prompt in ConsoleCrypt or ConsoleCrypt Terminal and run `imgcat ".\My photos\photo.png"`. The bundled command accepts files up to 16 MiB each.
 
 In a local macOS or Linux tab, run the installed kitty command `kitten icat ./photo.png` or the iTerm2 utility `imgcat ./photo.jpg`. Local zsh and bash sessions automatically use single-block transfer when the installed sender supports `--legacy`. No alias is needed. Inside tmux or screen, the sender selects its own transport.
 

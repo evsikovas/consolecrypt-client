@@ -372,6 +372,7 @@ void main() {
     await tester.pumpAndSettle();
     TerminalTab activeTab() => tester.widget<TerminalPane>(find.byType(TerminalPane)).tab;
     final sessionIds = {activeTab().sessionId};
+    expect(activeTab().controller.paintImages, isNotNull);
     for (final key in [LogicalKeyboardKey.keyK, LogicalKeyboardKey.keyN, LogicalKeyboardKey.keyT]) {
       await tester.tap(find.byType(TerminalPane));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -382,6 +383,7 @@ void main() {
       expect(find.text('Палитра команд'), findsOneWidget);
       await tapKey(tester, 'terminal-only-shell-windows:cmd');
       expect(activeTab().target.label, 'Command Prompt');
+      expect(activeTab().controller.paintImages, isNotNull);
       expect(sessionIds.add(activeTab().sessionId), isTrue);
     }
     final tab = activeTab();

@@ -37,6 +37,7 @@ import 'package:consolecrypt/sftp/edit_flows.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:consolecrypt/vault/device_unlock_offer.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -335,7 +336,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 }
 
-class _Sidebar extends ConsumerWidget {
+class _Sidebar extends ConsumerStatefulWidget {
   const _Sidebar({
     required this.navigationShell,
     required this.overlayTools,
@@ -351,7 +352,68 @@ class _Sidebar extends ConsumerWidget {
   final bool reserveTrafficLights;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Sidebar> createState() => _SidebarState();
+}
+
+class _SidebarState extends ConsumerState<_Sidebar> with WidgetsBindingObserver {
+  ({bool alt, bool shift})? _held;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_observeModifiers);
+    _held = _modifiers();
+  }
+
+  ({bool alt, bool shift})? _modifiers() {
+    final keyboard = HardwareKeyboard.instance;
+    final primaryOnly = AppPlatform.usesMeta
+        ? keyboard.isMetaPressed && !keyboard.isControlPressed
+        : keyboard.isControlPressed && !keyboard.isMetaPressed;
+    return primaryOnly ? (alt: keyboard.isAltPressed, shift: keyboard.isShiftPressed) : null;
+  }
+
+  bool _observeModifiers(KeyEvent event) {
+    final next = _modifiers();
+    if (next != _held) setState(() => _held = next);
+    return false;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && _held != null) setState(() => _held = null);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_observeModifiers);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final _Sidebar(:navigationShell, :compact, :style, :overlayTools, :reserveTrafficLights) = widget;
+    final held = _held;
+    final digits = <ShellBranch, String>{};
+    if (held != null && !ref.watch(shortcutCaptureProvider)) {
+      for (final command in ref.watch(appCommandsProvider)) {
+        final branch = command.id == AppCommandId.openSettings ? ShellBranch.settings : command.id.section;
+        final binding = command.binding;
+        if (branch == null ||
+            binding == null ||
+            !binding.primary ||
+            binding.alt != held.alt ||
+            binding.shift != held.shift) {
+          continue;
+        }
+        final digit = binding.key.keyId - LogicalKeyboardKey.digit0.keyId;
+        if (digit >= 0 && digit <= 9) digits[branch] = digit.toString();
+        final pad = binding.key.keyId - LogicalKeyboardKey.numpad0.keyId;
+        if (pad >= 0 && pad <= 9) digits[branch] = pad.toString();
+      }
+    }
     final profile = ref.watch(activeProfileProvider);
     final tabs = ref.watch(terminalTabsProvider).tabs.length;
     final finished = ref.watch(terminalTabsProvider.select((state) => state.attentionCount));
@@ -411,6 +473,7 @@ class _Sidebar extends ConsumerWidget {
             icon: item.icon,
             leading: navigationSectionIcon(item),
             label: shellBranchLabel(item.branch, l10n),
+            shortcutDigit: digits[item.branch],
             compact: compact,
             selected: _navigationBranch(ShellBranch.values[navigationShell.currentIndex]) == item.branch,
             badge: switch (item.branch) {

@@ -931,6 +931,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editorSoftWrap => 'Wrap long lines';
 
   @override
+  String get editorAutoSave => 'Autosave files';
+
+  @override
+  String get editorAutoSaveInterval => 'Time since last edit';
+
+  @override
   String get editorFontPreview => 'Editor font preview';
 
   @override
@@ -16553,8 +16559,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get automationConfigureRunner => 'Configure / update Runner';
 
   @override
-  String get automationRunnerRevalidate =>
-      'Validate again to reconnect to the selected Runner and prepare a new review.';
+  String get automationRunnerRevalidate => 'Validate the job again before confirming.';
+
+  @override
+  String get automationRunnerCheckJobStatus =>
+      'The Runner did not confirm whether the job started. Check Jobs before starting it again.';
 
   @override
   String get automationExecutionOutput => 'Output';

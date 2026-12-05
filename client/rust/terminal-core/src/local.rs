@@ -5,7 +5,7 @@ use crate::{OpenedShell, ShellLifetime, TerminalError, TerminalSize};
 use serde::{Deserialize, Serialize};
 
 mod wsl_discovery;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod shell_integration;
 pub use wsl_discovery::WslDiscoveryStatus;
 
@@ -557,7 +557,7 @@ mod transport {
                 command.env(name, value);
             }
         }
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
         if profile.environment.is_none() {
             super::shell_integration::configure(&mut command, &profile.info.kind);
         }

@@ -1,5 +1,6 @@
 import 'package:consolecrypt/core/models/step_up.dart';
 import 'package:consolecrypt/core/security/secret_text.dart';
+import 'package:consolecrypt/core/services/errors.dart';
 
 typedef AutomationJson = Map<String, dynamic>;
 const automationGitSourceFile = '.consolecrypt-git-source.json';
@@ -343,6 +344,46 @@ final class AutomationRunnerCatalog {
   );
   final bool readOnly;
   final List<AutomationRunnerProfile> runners;
+}
+
+enum AutomationRunnerLinkFailure {
+  expiredGrant,
+  notConnected,
+  staleChannel,
+  unavailable;
+
+  static AutomationRunnerLinkFailure? from(Object? error) {
+    if (error is! AppException || error.code != AppErrorCode.validation) return null;
+    return switch ((error.args['field'], error.args['rule'])) {
+      ('automation_run', 'Runner grant expired or inventory changed; disconnect and reconnect Runner') => expiredGrant,
+      ('automation_run', 'connect the selected Runner first') ||
+      ('automation_run', 'connect the job Runner to read its events') => notConnected,
+      ('automation_runner', 'disconnect the previous Runner channel first') => staleChannel,
+      ('automation_runner', 'helper_unavailable') => unavailable,
+      _ => null,
+    };
+  }
+}
+
+/// Restores the channel only. Native refuses to retire a channel held by a job.
+Future<AutomationJson?> reconnectAutomationRunner(
+  AutomationRunnerService service,
+  String id,
+  AutomationRunnerLinkFailure failure,
+  bool Function() current,
+) async {
+  if (!current()) return null;
+  if (failure == AutomationRunnerLinkFailure.notConnected) {
+    try {
+      return await service.connectRunner(id);
+    } catch (e) {
+      if (AutomationRunnerLinkFailure.from(e) != AutomationRunnerLinkFailure.staleChannel) rethrow;
+    }
+  }
+  if (!current()) return null;
+  await service.disconnectRunner(id);
+  if (!current()) return null;
+  return service.connectRunner(id);
 }
 
 abstract interface class AutomationRunnerService {

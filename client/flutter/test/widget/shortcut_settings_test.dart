@@ -1,5 +1,6 @@
 import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/app/gate.dart';
+import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/router.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,42 @@ import 'package:material_ui/material_ui.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  testWidgets('holding the platform modifier reveals the currently assigned sidebar digits', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final settings = backend.services.settings;
+    await settings.updateLocal(
+      settings.currentLocal.copyWith(
+        shortcutOverrides: {'goHosts': const ShortcutBinding(LogicalKeyboardKey.digit2).encode(), 'goPasswords': ''},
+      ),
+    );
+    await pumpApp(tester, backend);
+    Finder digit(String row, String value) =>
+        find.descendant(of: find.byKey(ValueKey('nav-$row')), matching: find.text(value));
+    final modifier = AppPlatform.usesMeta ? LogicalKeyboardKey.metaRight : LogicalKeyboardKey.controlRight;
+    final other = AppPlatform.usesMeta ? LogicalKeyboardKey.controlLeft : LogicalKeyboardKey.metaLeft;
+    expect(digit('hosts', '2'), findsNothing);
+    await tester.sendKeyDownEvent(other);
+    await tester.pump();
+    expect(digit('hosts', '2'), findsNothing);
+    await tester.sendKeyUpEvent(other);
+    await tester.sendKeyDownEvent(modifier);
+    await tester.pump();
+    expect(digit('hosts', '2'), findsOneWidget);
+    expect(digit('editor', '2'), findsNothing);
+    expect(digit('passwords', '3'), findsNothing);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(digit('hosts', '2'), findsNothing);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(digit('hosts', '2'), findsOneWidget);
+    await tester.sendKeyUpEvent(modifier);
+    await tester.pump();
+    expect(digit('hosts', '2'), findsNothing);
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux}));
+
   test('bindings round-trip and invalid overrides fall back to defaults', () {
     const binding = ShortcutBinding(LogicalKeyboardKey.keyJ, shift: true);
     expect(ShortcutBinding.decode(binding.encode()), binding);

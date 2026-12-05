@@ -375,7 +375,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
     final terminal = Terminal(maxLines: scrollback, platform: _platform);
     final tab = TerminalTab(sessionId: handle.id, target: target, terminal: terminal, controller: TerminalController())
       .._manager = this;
-    if (tab.isLocal && (AppPlatform.isMacOS || AppPlatform.isLinux)) {
+    if (tab.isLocal && (AppPlatform.isMacOS || AppPlatform.isLinux || AppPlatform.isWindows)) {
       tab._images = TerminalImages(terminal);
     }
     _bindTerminal(tab, service);

@@ -91,7 +91,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
   bool prepareCheckedOnOpen = false;
   AutomationJson? get sourceJob => widget.checkedJob ?? widget.retryOf;
   bool scopeValid = true;
-  bool runnerSettingsReturned = false;
+  bool runnerSettingsReturned = false, checkJobStatus = false;
   bool inventoryLoading = false;
   bool vaultEnabled = false;
   AutomationJson? vaultSelection;
@@ -467,6 +467,15 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     });
   }
 
+  AutomationRunnerProfile? get selectedRunner =>
+      ref.read(automationRunnersProvider).value?.runners.where((item) => item.id == runner).firstOrNull;
+
+  bool sameRunnerAttempt(AutomationRunnerProfile selected, AutomationRunnerService service, int draft) =>
+      current &&
+      _draftGeneration == draft &&
+      identical(ref.read(automationRunnerServiceProvider), service) &&
+      identical(selectedRunner, selected);
+
   Future<void> validate() async {
     if (!current || busy || inventoryLoading || inventoryError != null) return;
     final mode = runMode;
@@ -475,7 +484,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       return;
     }
     final launchPasswordsUnavailable = context.l10n.automationRunPasswordsUnavailable;
-    final selected = ref.read(automationRunnersProvider).value?.runners.where((item) => item.id == runner).firstOrNull;
+    final selected = selectedRunner;
     if (selected?.configuration?['kind'] == 'service_remote') {
       setState(() => error = FormatException(context.l10n.automationServiceUseDelegation));
       return;
@@ -492,6 +501,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       busy = true;
       error = null;
       runnerSettingsReturned = false;
+      checkJobStatus = false;
       reviewChanged = false;
     });
     final passwords = launchPasswords;
@@ -537,43 +547,60 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
           'diff': diff,
         },
       };
-      if (!current || attempt != _draftGeneration) return;
-      final connected = await ref.read(automationRunnerServiceProvider)!.connectRunner(runner!);
-      if (!current || !deploymentAvailable) return;
-      if (attempt != _draftGeneration) {
-        setState(() => reviewChanged = true);
-        return;
-      }
-      final probe = connected['probe'];
-      final capabilities = probe is Map ? probe['capabilities'] : null;
-      if (vaultEnabled && vaultSelection != null && (capabilities is! Map || capabilities['vault_job_v1'] != true)) {
-        throw const AutomationRunnerUpdateRequired();
-      }
-      final AutomationJson result;
-      if (passwords?.hasAny == true) {
-        final nativeScope = nativeFrame?.scope;
-        if (widget.service is! AutomationRunSecretService ||
-            nativeScope == null ||
-            nativeFrame?.streamUnavailable != false ||
-            nativeFrame?.unsupported != false ||
-            nativeScope.profileId != widget.scope.profileId?.toString()) {
-          throw FormatException(launchPasswordsUnavailable);
-        }
-        if (passwords!.hasVault && (capabilities is! Map || capabilities['vault_ephemeral_v1'] != true)) {
+      final runnerService = ref.read(automationRunnerServiceProvider)!;
+      bool originalDraft() => sameRunnerAttempt(selected, runnerService, attempt) && deploymentAvailable;
+      Future<AutomationJson?> prepareConnected([AutomationRunnerLinkFailure? failure]) async {
+        if (!originalDraft()) return null;
+        final connected = failure == null
+            ? await runnerService.connectRunner(selected.id)
+            : await reconnectAutomationRunner(runnerService, selected.id, failure, originalDraft);
+        if (!originalDraft() || connected == null) return null;
+        final probe = connected['probe'];
+        final capabilities = probe is Map ? probe['capabilities'] : null;
+        if (vaultEnabled && vaultSelection != null && (capabilities is! Map || capabilities['vault_job_v1'] != true)) {
           throw const AutomationRunnerUpdateRequired();
         }
-        result = await (widget.service as AutomationRunSecretService).prepareRunWithSecrets(
-          request,
-          profileId: nativeScope.profileId,
-          notificationScopeId: nativeScope.nonce,
-          vaultPassword: passwords.vaultPassword,
-          becomePassword: passwords.becomePassword,
-          useProjectVaultPassword: passwords.useProjectVaultPassword,
-        );
-      } else {
-        result = await widget.service.prepareRun(request);
+        if (passwords?.hasAny == true) {
+          final nativeScope = nativeFrame?.scope;
+          if (widget.service is! AutomationRunSecretService ||
+              nativeScope == null ||
+              nativeFrame?.streamUnavailable != false ||
+              nativeFrame?.unsupported != false ||
+              nativeScope.profileId != widget.scope.profileId?.toString()) {
+            throw FormatException(launchPasswordsUnavailable);
+          }
+          if (passwords!.hasVault && (capabilities is! Map || capabilities['vault_ephemeral_v1'] != true)) {
+            throw const AutomationRunnerUpdateRequired();
+          }
+          return (widget.service as AutomationRunSecretService).prepareRunWithSecrets(
+            request,
+            profileId: nativeScope.profileId,
+            notificationScopeId: nativeScope.nonce,
+            vaultPassword: passwords.vaultPassword,
+            becomePassword: passwords.becomePassword,
+            useProjectVaultPassword: passwords.useProjectVaultPassword,
+          );
+        }
+        return widget.service.prepareRun(request);
       }
-      if (current && (attempt != _draftGeneration || !deploymentAvailable)) {
+
+      AutomationJson? result;
+      try {
+        result = await prepareConnected();
+      } catch (e) {
+        final failure = AutomationRunnerLinkFailure.from(e);
+        if (!originalDraft()) {
+          if (current) setState(() => reviewChanged = true);
+          return;
+        }
+        if (selected.configuration?['kind'] != 'local' || failure == null) rethrow;
+        result = await prepareConnected(failure);
+      }
+      if (result == null) {
+        if (current) setState(() => reviewChanged = true);
+        return;
+      }
+      if (current && !originalDraft()) {
         // A late review grants no UI approval for a newer composer draft.
         setState(() => reviewChanged = true);
         if (result['review_id'] case final String id) await widget.service.discardReview(id);
@@ -804,28 +831,34 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     }
   }
 
-  static bool needsRunnerReconnect(Object? error) =>
-      error is AppException &&
-      error.args['field'] == 'automation_run' &&
-      error.args['rule'] == 'Runner grant expired or inventory changed; disconnect and reconnect Runner';
-
-  Future<void> reconnectRunner() async {
-    final service = ref.read(automationRunnerServiceProvider);
-    final id = runner;
-    if (!current || busy || service == null || id == null) return;
-    setState(() => busy = true);
+  Future<void> restoreRunner(
+    AutomationRunnerProfile selected,
+    AutomationRunnerService service,
+    int draft,
+    AutomationRunnerLinkFailure failure,
+  ) async {
+    bool original() => sameRunnerAttempt(selected, service, draft);
     try {
-      await service.disconnectRunner(id);
-      if (!current) return;
-      await service.connectRunner(id);
-      if (current) {
+      final result = await reconnectAutomationRunner(service, selected.id, failure, original);
+      if (result != null && original()) {
         setState(() {
           error = null;
           runnerSettingsReturned = true;
         });
       }
     } catch (e) {
-      if (current) setState(() => error = e);
+      if (original()) setState(() => error = e);
+    }
+  }
+
+  Future<void> reconnectRunner() async {
+    if (!current || busy) return;
+    final selected = selectedRunner, service = ref.read(automationRunnerServiceProvider);
+    final failure = AutomationRunnerLinkFailure.from(error);
+    if (selected == null || service == null || failure == null) return;
+    setState(() => busy = true);
+    try {
+      await restoreRunner(selected, service, _draftGeneration, failure);
     } finally {
       if (current) setState(() => busy = false);
     }
@@ -861,6 +894,9 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     if (review?['git_source'] is Map && diffReviewedDigest != (review?['revision'] as AutomationJson?)?['digest']) {
       return;
     }
+    final selected = selectedRunner;
+    final runnerService = ref.read(automationRunnerServiceProvider);
+    final draft = _draftGeneration;
     setState(() {
       busy = true;
       error = null;
@@ -917,13 +953,23 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       }
     } catch (e) {
       if (current) {
+        final failure = AutomationRunnerLinkFailure.from(e);
         setState(() {
           error = e;
+          checkJobStatus = failure == AutomationRunnerLinkFailure.unavailable;
           review = null;
           diffReviewedDigest = null;
           reviewChanged = false;
         });
-        scrollToFeedback();
+        // A confirmation can already have reached the Runner. Only restore the connection;
+        // a new validation and explicit approval are required before another submission.
+        if (selected != null &&
+            selected.configuration?['kind'] == 'local' &&
+            runnerService != null &&
+            failure != null) {
+          await restoreRunner(selected, runnerService, draft, failure);
+        }
+        if (current) scrollToFeedback();
       }
     } finally {
       if (current) setState(() => busy = false);
@@ -1152,7 +1198,8 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     final eligible = [
       for (final host in hosts.value ?? <Host>[])
         if (host.protocol == HostProtocol.ssh &&
-            !inventoryLoading && inventoryError == null &&
+            !inventoryLoading &&
+            inventoryError == null &&
             (boundAliases.containsKey(host.id.value) ||
                 !externalOnly && (inventorySavedHosts == null || inventorySavedHosts!.contains(host.id.value))) &&
             (allowedTargets == null || allowedTargets.contains(host.id.value)))
@@ -1202,7 +1249,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                             : errorMessage(l, error!),
                       ),
                     ),
-                  if (needsRunnerReconnect(error))
+                  if (AutomationRunnerLinkFailure.from(error) != null)
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: TextButton.icon(
@@ -1226,7 +1273,9 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                       padding: const EdgeInsets.only(bottom: 12),
                       child: InfoBanner(tone: BannerTone.warning, message: l.automationReviewChanged),
                     ),
-                  if (runnerSettingsReturned)
+                  if (checkJobStatus)
+                    Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(l.automationRunnerCheckJobStatus))
+                  else if (runnerSettingsReturned)
                     Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(l.automationRunnerRevalidate)),
                   if (widget.retryOf case final previous?) ...[
                     if (checked != null) InfoBanner(tone: BannerTone.warning, message: l.automationRepairPriorChanges),

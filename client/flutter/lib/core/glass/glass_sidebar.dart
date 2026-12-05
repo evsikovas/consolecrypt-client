@@ -120,6 +120,7 @@ class GlassSidebarItem extends StatelessWidget {
     this.leading,
     this.selected = false,
     this.badge,
+    this.shortcutDigit,
     this.badgeTone = GlassTone.neutral,
     this.alertBadge,
     this.compact = false,
@@ -136,6 +137,7 @@ class GlassSidebarItem extends StatelessWidget {
 
   /// Dense count badge (terminal tabs, pending approvals → warning).
   final String? badge;
+  final String? shortcutDigit;
   final GlassTone badgeTone;
 
   /// Second, attention-coloured count (e.g. terminals that finished work
@@ -151,7 +153,7 @@ class GlassSidebarItem extends StatelessWidget {
     Widget item = GlassInteractive(
       onPressed: onPressed,
       selected: selected,
-      semanticLabel: [label, ?alertBadge, ?badge].join(', '),
+      semanticLabel: [label, ?shortcutDigit, ?alertBadge, ?badge].join(', '),
       builder: (context, state) {
         final bg = selected
             ? tokens.sidebarSelection
@@ -178,8 +180,23 @@ class GlassSidebarItem extends StatelessWidget {
                   if (badge != null) GlassBadge(label: badge!, tone: badgeTone, dense: true),
                 ],
               );
-        final compactBadge = alertBadge ?? badge;
+        final compactBadge = shortcutDigit ?? alertBadge ?? badge;
         final compactTone = alertBadge != null ? GlassTone.warning : badgeTone;
+        final keycap = shortcutDigit == null
+            ? null
+            : Container(
+                constraints: const BoxConstraints(minWidth: 18),
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  border: Border.all(color: tokens.surfaces.separator),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  shortcutDigit!,
+                  textAlign: TextAlign.center,
+                  style: tokens.typography.caption.copyWith(color: p.label),
+                ),
+              );
         return GlassFocusRing(
           visible: state.focusVisible,
           shape: shape,
@@ -192,16 +209,22 @@ class GlassSidebarItem extends StatelessWidget {
               height: GlassSizes.sidebarRow,
               child: compact
                   ? Center(
-                      child: badgeWidget == null
+                      child: compactBadge == null
                           ? glyph
                           : Badge(
-                              label: Text(compactBadge!),
-                              backgroundColor: switch (compactTone) {
-                                GlassTone.warning => p.warningFill,
-                                GlassTone.danger => p.dangerFill,
-                                _ => p.accentFill,
-                              },
-                              textColor: compactTone == GlassTone.danger ? p.onDangerFill : p.onAccent,
+                              label: Text(compactBadge),
+                              backgroundColor: shortcutDigit != null
+                                  ? tokens.surfaces.paper
+                                  : switch (compactTone) {
+                                      GlassTone.warning => p.warningFill,
+                                      GlassTone.danger => p.dangerFill,
+                                      _ => p.accentFill,
+                                    },
+                              textColor: shortcutDigit != null
+                                  ? p.label
+                                  : compactTone == GlassTone.danger
+                                  ? p.onDangerFill
+                                  : p.onAccent,
                               child: glyph,
                             ),
                     )
@@ -222,7 +245,7 @@ class GlassSidebarItem extends StatelessWidget {
                               ),
                             ),
                           ),
-                          ?badgeWidget,
+                          if (keycap != null) keycap else ?badgeWidget,
                         ],
                       ),
                     ),

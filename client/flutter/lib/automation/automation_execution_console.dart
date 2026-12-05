@@ -54,6 +54,7 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
   int cursor = 0, requestGeneration = 0;
   bool sourceArtifactsRetired = false;
   bool terminalDrained = false;
+  bool attemptedEventReconnect = false;
   bool canApplyCheck = false;
   bool get terminal => const {
     'succeeded',
@@ -98,6 +99,7 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
       fetching = false;
       initial = true;
       terminalDrained = false;
+      attemptedEventReconnect = false;
       canApplyCheck = false;
       sourceArtifactsRetired = false;
       job = null;
@@ -119,6 +121,7 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
       if (technicalScroll.hasClients) savedOffsets[1] = technicalScroll.position.pixels;
     }
     if (oldWidget.collapsed && !widget.collapsed) {
+      attemptedEventReconnect = false;
       reload();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!current) return;
@@ -153,17 +156,18 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
         identical(widget.scope, originalScope) &&
         identical(widget.service, originalService) &&
         widget.jobId == originalJobId;
+    AutomationJson? found;
     try {
       final catalog = await originalService.jobs();
       if (!original()) return;
       final jobs = (catalog['jobs'] as List).cast<AutomationJson>();
-      final found = jobs.where((j) => j['job_id'] == originalJobId).firstOrNull;
+      found = jobs.where((j) => j['job_id'] == originalJobId).firstOrNull;
       List<AutomationJson> incoming = [];
       var nextCursor = cursor, limited = truncated, retired = sourceArtifactsRetired;
       if (originalService case final AutomationEventService service) {
         final after = cursor;
-        final page = await service.jobEvents(originalJobId, after: after);
-        if (!original()) return;
+        final page = await readEventPage(service, originalJobId, after, found, catalog['read_only'] == true, original);
+        if (!original() || page == null) return;
         if (page.containsKey('artifact_retirement')) {
           validateRetirement(page, found ?? job, originalJobId, after);
           retired = true;
@@ -171,6 +175,7 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
         incoming = (page['events'] as List).cast<AutomationJson>();
         nextCursor = page['cursor'] as int;
         limited = page['output_truncated'] == true;
+        attemptedEventReconnect = false;
       }
       if (!original()) return;
       final combined = [...events, ...incoming];
@@ -209,12 +214,47 @@ class _AutomationExecutionConsoleState extends ConsumerState<AutomationExecution
     } catch (e) {
       if (original()) {
         setState(() {
+          job = found ?? job;
           error = e;
           initial = false;
         });
       }
     } finally {
       if (original()) fetching = false;
+    }
+  }
+
+  Future<AutomationJson?> readEventPage(
+    AutomationEventService eventsService,
+    String jobId,
+    int after,
+    AutomationJson? record,
+    bool readOnly,
+    bool Function() original,
+  ) async {
+    try {
+      return await eventsService.jobEvents(jobId, after: after);
+    } catch (e) {
+      bool observing() => original() && visible && !widget.collapsed;
+      if (!observing()) return null;
+      final failure = AutomationRunnerLinkFailure.from(e);
+      final runnerId = record?['runner_id'];
+      const activeStates = {'dispatching', 'queued', 'running', 'cancelling'};
+      final followingJob = activeStates.contains(record?['state']) || activeStates.contains(job?['state']);
+      if (failure == null || runnerId is! String || !followingJob || attemptedEventReconnect || readOnly) rethrow;
+      attemptedEventReconnect = true;
+      final runnerService = ref.read(automationRunnerServiceProvider);
+      if (runnerService == null) rethrow;
+      bool sameRunnerService() => observing() && identical(ref.read(automationRunnerServiceProvider), runnerService);
+      final runners = await ref.read(automationRunnersProvider.future);
+      if (!sameRunnerService()) return null;
+      final runner = runners?.runners.where((r) => r.id == runnerId).firstOrNull;
+      if (runners?.readOnly != false || runner == null || runner.readOnly || runner.configuration?['kind'] != 'local') {
+        rethrow;
+      }
+      await reconnectAutomationRunner(runnerService, runnerId, failure, sameRunnerService);
+      if (!sameRunnerService()) return null;
+      return eventsService.jobEvents(jobId, after: after);
     }
   }
 

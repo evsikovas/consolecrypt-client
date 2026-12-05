@@ -1786,6 +1786,18 @@ abstract class AppLocalizations {
   /// **'Wrap long lines'**
   String get editorSoftWrap;
 
+  /// Editor preference to save modified files automatically.
+  ///
+  /// In en, this message translates to:
+  /// **'Autosave files'**
+  String get editorAutoSave;
+
+  /// Delay before automatically saving a file after editing stops.
+  ///
+  /// In en, this message translates to:
+  /// **'Time since last edit'**
+  String get editorAutoSaveInterval;
+
   /// Editor font preview
   ///
   /// In en, this message translates to:
@@ -29329,8 +29341,14 @@ abstract class AppLocalizations {
   /// Explicit Runner configuration action after native upgrade-required validation; never installs or validates automatically
   ///
   /// In en, this message translates to:
-  /// **'Validate again to reconnect to the selected Runner and prepare a new review.'**
+  /// **'Validate the job again before confirming.'**
   String get automationRunnerRevalidate;
+
+  /// Job submission outcome is unknown after losing the Runner connection
+  ///
+  /// In en, this message translates to:
+  /// **'The Runner did not confirm whether the job started. Check Jobs before starting it again.'**
+  String get automationRunnerCheckJobStatus;
 
   /// Execution console tab with independent persistent view state
   ///

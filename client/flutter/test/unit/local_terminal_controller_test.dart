@@ -43,36 +43,33 @@ void main() {
       final profile = LocalShellProfile(id: '$platform:shell', label: 'Shell', shell: 'sh', kind: 'sh');
       final tab = await controller.openTarget(LocalTerminalTarget(profile));
       tab.terminal.resize(80, 24, 9, 17);
-      final enabled = platform != TargetPlatform.windows;
-      expect(service.sizes.last, TerminalSize(80, 24, pixelWidth: enabled ? 720 : 0, pixelHeight: enabled ? 408 : 0));
-      expect(tab.controller.paintImages != null, enabled);
-      if (enabled) {
-        output.add(Uint8List.fromList('\x1b_Ga=q,i=42;AAAA\x1b\\'.codeUnits));
-        await pumpEventQueue(times: 12);
-        expect(service.writes, contains('\x1b_Gi=42;OK\x1b\\'));
+      expect(service.sizes.last, const TerminalSize(80, 24, pixelWidth: 720, pixelHeight: 408));
+      expect(tab.controller.paintImages, isNotNull);
+      output.add(Uint8List.fromList('\x1b_Ga=q,i=42;AAAA\x1b\\'.codeUnits));
+      await pumpEventQueue(times: 12);
+      expect(service.writes, contains('\x1b_Gi=42;OK\x1b\\'));
 
-        const gif = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
-        final terminal = tab.terminal;
-        final ready = Completer<void>();
-        void onOutput() {
-          if (!ready.isCompleted && terminal.buffer.getText().contains('prompt')) ready.complete();
-        }
-
-        terminal.addListener(onOutput);
-        output.add(Uint8List.fromList('\x1b]1337;File=inline=1:$gif\x07\r\nprompt'.codeUnits));
-        await ready.future.timeout(const Duration(seconds: 5));
-        terminal.removeListener(onOutput);
-        final imageRow = terminal.buffer.lines[0].anchors.singleWhere((a) => a.invalidateOnErase);
-        for (var i = 0; i < 3; i++) {
-          terminal.keyInput(TerminalKey.enter);
-          output.add(Uint8List.fromList('\r\nprompt'.codeUnits));
-        }
-        await pumpEventQueue();
-        expect(service.writes.where((data) => data == '\r'), hasLength(3));
-        expect(imageRow.attached, isTrue);
-        terminal.keyInput(TerminalKey.keyL, ctrl: true);
-        expect(imageRow.attached, isFalse);
+      const gif = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+      final terminal = tab.terminal;
+      final ready = Completer<void>();
+      void onOutput() {
+        if (!ready.isCompleted && terminal.buffer.getText().contains('prompt')) ready.complete();
       }
+
+      terminal.addListener(onOutput);
+      output.add(Uint8List.fromList('\x1b]1337;File=inline=1:$gif\x07\r\nprompt'.codeUnits));
+      await ready.future.timeout(const Duration(seconds: 5));
+      terminal.removeListener(onOutput);
+      final imageRow = terminal.buffer.lines[0].anchors.singleWhere((a) => a.invalidateOnErase);
+      for (var i = 0; i < 3; i++) {
+        terminal.keyInput(TerminalKey.enter);
+        output.add(Uint8List.fromList('\r\nprompt'.codeUnits));
+      }
+      await pumpEventQueue();
+      expect(service.writes.where((data) => data == '\r'), hasLength(3));
+      expect(imageRow.attached, isTrue);
+      terminal.keyInput(TerminalKey.keyL, ctrl: true);
+      expect(imageRow.attached, isFalse);
       await output.close();
       await controller.close(tab);
     });

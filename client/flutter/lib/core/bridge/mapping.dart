@@ -879,6 +879,8 @@ Json localSettingsToJson(LocalSettings s) => {
   'prefer_device_local_ai': s.preferDeviceLocalAi,
   'rdp_mobile': s.rdpMobile.toJson(),
   'editor_soft_wrap': s.editorSoftWrap,
+  'editor_auto_save': s.editorAutoSave,
+  'editor_auto_save_minutes': s.editorAutoSaveMinutes,
   'editor_font_size': s.editorFontSize,
   'editor_font_family': s.editorFontFamily,
   'terminal_window_transparency': s.terminalWindowTransparency,
@@ -987,6 +989,11 @@ LocalSettings localSettingsFromJson(Json j) {
     sftpUseBuiltinEditor: j['sftp_use_builtin_editor'] == true,
     sftpDefaultEditor: _appRefFromJson(j['sftp_default_editor']),
     editorSoftWrap: j['editor_soft_wrap'] == true,
+    editorAutoSave: j['editor_auto_save'] == true,
+    editorAutoSaveMinutes: switch (j['editor_auto_save_minutes']) {
+      final int minutes when LocalSettings.editorAutoSaveIntervals.contains(minutes) => minutes,
+      _ => d.editorAutoSaveMinutes,
+    },
     editorFontSize: switch (j['editor_font_size']) {
       final num size when size.isFinite => size.toDouble().clamp(
         LocalSettings.editorMinFontSize, LocalSettings.editorMaxFontSize,

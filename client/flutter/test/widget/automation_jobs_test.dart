@@ -19,6 +19,7 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/security/secret_text.dart';
+import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/services/file_dialog_service.dart';
 import 'package:consolecrypt/core/services/inventory_service.dart';
 import 'package:consolecrypt/core/services/runtime_notice_adapter.dart';
@@ -326,6 +327,78 @@ class _Events extends _Api implements AutomationEventService {
   Future<AutomationJson> jobEvents(String id, {required int after, int limit = 50}) async {
     cursors.add(after);
     return pendingEvents != null ? pendingEvents!.future : page(after);
+  }
+}
+
+const _expiredGrant = AppException(
+  AppErrorCode.validation,
+  'validation',
+  args: {
+    'field': 'automation_run',
+    'rule': 'Runner grant expired or inventory changed; disconnect and reconnect Runner',
+  },
+);
+const _closedRunner = AppException(
+  AppErrorCode.validation,
+  'validation',
+  args: {'field': 'automation_runner', 'rule': 'helper_unavailable'},
+);
+
+class _ReconnectApi extends _Events {
+  _ReconnectApi({this.kind = 'local'});
+  final String kind;
+  final requests = <AutomationJson>[];
+  int connects = 0, disconnects = 0, failedPrepares = 0;
+  bool loseConfirmation = false, loseEvents = false;
+  AppException preparationError = _expiredGrant;
+  Completer<void>? disconnectInProgress;
+
+  @override
+  Future<AutomationRunnerCatalog> runners() async => AutomationRunnerCatalog(
+    readOnly: false,
+    runners: [
+      AutomationRunnerProfile(id: 'runner', name: 'Runner fixture', readOnly: false, configuration: {'kind': kind}),
+    ],
+  );
+
+  @override
+  Future<AutomationJson> connectRunner(String id) async {
+    connects++;
+    return super.connectRunner(id);
+  }
+
+  @override
+  Future<void> disconnectRunner(String id) async {
+    disconnects++;
+    await disconnectInProgress?.future;
+  }
+
+  @override
+  Future<AutomationJson> prepareRun(AutomationJson request) async {
+    requests.add(request);
+    if (requests.length <= failedPrepares) throw preparationError;
+    return super.prepareRun(request);
+  }
+
+  @override
+  Future<AutomationJson> confirmRun(String reviewId) async {
+    final job = await super.confirmRun(reviewId);
+    if (loseConfirmation) throw _closedRunner;
+    return job;
+  }
+
+  @override
+  Future<AutomationJson> jobEvents(String id, {required int after, int limit = 50}) async {
+    if (loseEvents) {
+      cursors.add(after);
+      loseEvents = false;
+      throw const AppException(
+        AppErrorCode.validation,
+        'validation',
+        args: {'field': 'automation_run', 'rule': 'connect the job Runner to read its events'},
+      );
+    }
+    return super.jobEvents(id, after: after, limit: limit);
   }
 }
 
@@ -1154,6 +1227,117 @@ class _PublicServiceJobs extends _Api implements AutomationServiceDelegationServ
 }
 
 void main() {
+  test('local runner reconnect abandons a retired profile before opening the channel', () async {
+    final service = _ReconnectApi()..disconnectInProgress = Completer<void>();
+    var originalProfile = true;
+    final operation = reconnectAutomationRunner(
+      service,
+      'runner',
+      AutomationRunnerLinkFailure.expiredGrant,
+      () => originalProfile,
+    );
+    expect(service.disconnects, 1);
+    originalProfile = false;
+    service.disconnectInProgress!.complete();
+    expect(await operation, isNull);
+    expect(service.connects, 0);
+  });
+
+  test('local runner reconnect respects a channel held by an unresolved job', () async {
+    final service = _ReconnectApi()..disconnectInProgress = Completer<void>();
+    final operation = reconnectAutomationRunner(
+      service,
+      'runner',
+      AutomationRunnerLinkFailure.staleChannel,
+      () => true,
+    );
+    const held = AppException(
+      AppErrorCode.validation,
+      'validation',
+      args: {
+        'field': 'automation_runner',
+        'rule': 'wait for active jobs or reconcile unknown results before disconnecting',
+      },
+    );
+    final result = expectLater(operation, throwsA(same(held)));
+    service.disconnectInProgress!.completeError(held);
+    await result;
+    expect(service.connects, 0);
+    expect(service.confirmations, 0);
+  });
+
+  testWidgets('local runner reconnect retries validation with the same draft', (tester) async {
+    final service = _ReconnectApi()..failedPrepares = 1;
+    await _open(tester, service);
+    await tapKey(tester, 'automation-validate-run');
+    expect(service.connects, 2);
+    expect(service.disconnects, 1);
+    expect(service.requests, hasLength(2));
+    expect(service.requests.last, service.requests.first);
+    expect(service.confirmations, 0);
+    expect(find.byKey(const ValueKey('automation-confirm-run')), findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS, TargetPlatform.linux}));
+
+  testWidgets('local runner reconnect stops after one failed recovery', (tester) async {
+    final service = _ReconnectApi()..failedPrepares = 3;
+    await _open(tester, service);
+    await tapKey(tester, 'automation-validate-run');
+    expect(service.requests, hasLength(2));
+    expect(service.disconnects, 1);
+    expect(service.confirmations, 0);
+    expect(find.text('Reconnect'), findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
+  testWidgets('remote runner reconnect stays manual', (tester) async {
+    final service = _ReconnectApi(kind: 'remote')..failedPrepares = 1;
+    await _open(tester, service);
+    await tapKey(tester, 'automation-validate-run');
+    expect(service.requests, hasLength(1));
+    expect(service.disconnects, 0);
+    expect(find.text('Reconnect'), findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
+  testWidgets('local runner reconnect skips identity errors', (tester) async {
+    final service = _ReconnectApi()
+      ..failedPrepares = 1
+      ..preparationError = const AppException(AppErrorCode.hostKeyChanged, 'host_key_changed');
+    await _open(tester, service);
+    await tapKey(tester, 'automation-validate-run');
+    expect(service.connects, 1);
+    expect(service.disconnects, 0);
+    expect(find.text('Reconnect'), findsNothing);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
+  testWidgets('local runner reconnect after confirmation never submits a second job', (tester) async {
+    final service = _ReconnectApi()..loseConfirmation = true;
+    await _open(tester, service);
+    await tapKey(tester, 'automation-validate-run');
+    await tapKey(tester, 'automation-confirm-run');
+    expect(service.confirmations, 1);
+    expect(service.disconnects, 1);
+    expect(service.connects, 2);
+    expect(service.requests, hasLength(1));
+    expect(find.byKey(const ValueKey('automation-confirm-run')), findsNothing);
+    final l = tester.element(find.byKey(const ValueKey('automation-validate-run'))).l10n;
+    expect(find.text(l.automationRunnerCheckJobStatus), findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
+  testWidgets('local runner reconnect resumes event reads at the original cursor', (tester) async {
+    final service = _ReconnectApi();
+    await _open(tester, service);
+    await tapKey(tester, 'automation-validate-run');
+    await tapKey(tester, 'automation-confirm-run');
+    expect(service.cursors.first, 0);
+    final before = service.cursors.length;
+    service.loseEvents = true;
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(service.cursors.skip(before).take(2), [2, 2]);
+    expect(service.connects, 2);
+    expect(service.disconnects, 0);
+    expect(service.confirmations, 1);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
   testWidgets('a new run requires a mode and reveals the empty field on submit', (tester) async {
     final service = _Api();
     await _open(tester, service, mode: null, size: const Size(540, 650), locale: AppLocale.ru);

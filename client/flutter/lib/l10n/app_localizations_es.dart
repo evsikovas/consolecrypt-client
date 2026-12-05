@@ -937,6 +937,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get editorSoftWrap => 'Ajustar las líneas largas';
 
   @override
+  String get editorAutoSave => 'Guardar archivos automáticamente';
+
+  @override
+  String get editorAutoSaveInterval => 'Tiempo desde el último cambio';
+
+  @override
   String get editorFontPreview => 'Vista previa de la fuente';
 
   @override
@@ -16688,8 +16694,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get automationConfigureRunner => 'Configurar / actualizar Runner';
 
   @override
-  String get automationRunnerRevalidate =>
-      'Validar de nuevo para reconectarse con el Runner seleccionado y preparar una nueva revisión.';
+  String get automationRunnerRevalidate => 'Vuelve a validar la tarea antes de confirmarla.';
+
+  @override
+  String get automationRunnerCheckJobStatus =>
+      'El Runner no confirmó si la tarea se inició. Comprueba su estado en Tareas antes de volver a iniciarla.';
 
   @override
   String get automationExecutionOutput => 'Salida';

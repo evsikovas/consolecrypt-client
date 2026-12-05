@@ -114,6 +114,9 @@ try {
     Copy-Item -Recurse $Built $AppOut
     if ($Runtime) { Copy-Item (Join-Path $Runtime '*.dll') $AppOut -Force }
     $RequiredBundle = @('ConsoleCrypt.exe', 'flutter_windows.dll', 'cc_bridge.dll', 'data\icudtl.dat')
+    if (Test-Path (Join-Path $Src 'client\flutter\windows\terminal_tools\imgcat.cpp')) {
+        $RequiredBundle += 'data\terminal-tools\imgcat.exe'
+    }
     $TerminalLauncher = Join-Path $Src 'client\packaging\windows\ConsoleCrypt Terminal.cmd'
     if (Test-Path -LiteralPath $TerminalLauncher -PathType Leaf) {
         Copy-Item -LiteralPath $TerminalLauncher -Destination $AppOut

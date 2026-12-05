@@ -52,6 +52,9 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
+add_executable(imgcat terminal_tools/imgcat.cpp runner/runner.exe.manifest)
+apply_standard_settings(imgcat)
+target_link_libraries(imgcat PRIVATE crypt32)
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
@@ -73,6 +76,8 @@ set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
+  COMPONENT Runtime)
+install(TARGETS imgcat RUNTIME DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/terminal-tools"
   COMPONENT Runtime)
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
