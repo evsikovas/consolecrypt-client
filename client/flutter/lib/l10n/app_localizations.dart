@@ -37572,6 +37572,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not update the saved queue connection.'**
   String get queueSaveFailed;
+
+  /// Automation job target selection and validation.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose up to 32 targets, a timeout of 1–3600 seconds, and 1–5 parallel tasks.'**
+  String get automationRunLimits;
+
+  /// Automation job target selection and validation.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more hosts'**
+  String get automationMoreHosts;
+
+  /// Automation job target selection and validation.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect the Runner to refresh access to this project and its hosts. Then validate the job again.'**
+  String get automationRunConnectAgain;
+
+  /// Automation job target selection and validation.
+  ///
+  /// In en, this message translates to:
+  /// **'The project changed after validation. Review the current playbook and targets, then validate again.'**
+  String get automationRunProjectChanged;
+
+  /// Automation job target selection and validation.
+  ///
+  /// In en, this message translates to:
+  /// **'The Runner could not start this job. Check the job parameters and Runner settings.'**
+  String get automationRunLaunchFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

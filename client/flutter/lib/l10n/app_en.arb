@@ -26250,5 +26250,25 @@
   },
   "@queueSaveFailed": {
     "description": "Could not update the saved queue connection."
+  },
+  "automationRunLimits": "Choose up to 32 targets, a timeout of 1–3600 seconds, and 1–5 parallel tasks.",
+  "@automationRunLimits": {
+    "description": "Automation job target selection and validation."
+  },
+  "automationMoreHosts": "Show more hosts",
+  "@automationMoreHosts": {
+    "description": "Automation job target selection and validation."
+  },
+  "automationRunConnectAgain": "Reconnect the Runner to refresh access to this project and its hosts. Then validate the job again.",
+  "@automationRunConnectAgain": {
+    "description": "Automation job target selection and validation."
+  },
+  "automationRunProjectChanged": "The project changed after validation. Review the current playbook and targets, then validate again.",
+  "@automationRunProjectChanged": {
+    "description": "Automation job target selection and validation."
+  },
+  "automationRunLaunchFailed": "The Runner could not start this job. Check the job parameters and Runner settings.",
+  "@automationRunLaunchFailed": {
+    "description": "Automation job target selection and validation."
   }
 }

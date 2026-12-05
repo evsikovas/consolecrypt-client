@@ -649,6 +649,11 @@ impl AppCore {
                 "service Runner requires separate delegation review",
             ));
         }
+        if service.is_none() {
+            if let Some(grant) = runner.authorization.lock().await.as_ref() {
+                super::automation_jobs::check_interactive_grant(grant, &request, chrono::Utc::now().timestamp())?;
+            }
+        }
         let cancel = &cancellation.0;
         let raw_probe = runner
             .peer

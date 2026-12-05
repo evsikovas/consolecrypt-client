@@ -897,6 +897,8 @@ Future<void> captureJobGuide(WidgetTester tester, AppLocale locale) async {
 Future<ProviderContainer> _open(
   WidgetTester tester,
   _Api service, {
+  List<Group> groups = const [],
+  List<Host>? targetHosts,
   Size size = const Size(1400, 900),
   bool selectTarget = true,
   bool openFile = false,
@@ -927,7 +929,10 @@ Future<ProviderContainer> _open(
       if (playbookPicker != null) fileDialogServiceProvider.overrideWithValue(playbookPicker),
       if (serviceEvents != null) criticalRuntimeEventsProvider.overrideWithValue(serviceEvents),
       if (service is _InheritanceApi) inventoryServiceProvider.overrideWithValue(service.inventory),
-      hostsProvider.overrideWith((ref) => Stream.value([service.host, if (service is _InventoryJobs) service.unbound])),
+      if (groups.isNotEmpty) groupsProvider.overrideWith((ref) => Stream.value(groups)),
+      hostsProvider.overrideWith(
+        (ref) => Stream.value(targetHosts ?? [service.host, if (service is _InventoryJobs) service.unbound]),
+      ),
     ],
   );
   final container = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
@@ -1118,6 +1123,25 @@ class _PublicServiceJobs extends _Api implements AutomationServiceDelegationServ
 }
 
 void main() {
+  testWidgets('a folder adds its nested SSH hosts once and leaves other targets out', (tester) async {
+    final service = _Api();
+    final group = Group.create('Edge');
+    final child = Group.create('West', parentId: group.id);
+    final first = service.host.withGroup(group.id);
+    final second = Host.create(name: 'Gateway', address: 'gateway.test').withGroup(child.id);
+    final outside = Host.create(name: 'Other', address: 'other.test');
+    await _open(tester, service, groups: [group, child], targetHosts: [first, second, outside], selectTarget: false);
+    await tapKey(tester, 'automation-run-folder');
+    await tester.tap(find.text('Edge').last);
+    await settle(tester);
+    final a = tester.getRect(find.byKey(ValueKey('automation-target-${first.id}')));
+    final b = tester.getRect(find.byKey(ValueKey('automation-target-${second.id}')));
+    expect(a.top, b.top);
+    expect(a.right, lessThan(b.left));
+    await tapKey(tester, 'automation-validate-run');
+    expect(service.prepared!['host_ids'], unorderedEquals([first.id.value, second.id.value]));
+  });
+
   testWidgets('phone opens an existing YAML file as a new playbook without overwriting the project', (tester) async {
     final directory = io.Directory.systemTemp.createTempSync('cc-mobile-playbook-');
     addTearDown(() => directory.deleteSync(recursive: true));
@@ -1856,7 +1880,9 @@ void main() {
     final form = find.byKey(const ValueKey('automation-run-scroll'));
     await tester.dragUntilVisible(runner, form, const Offset(0, 250));
     expect(tester.widget<GlassSelect<String?>>(runner).value, 'runner');
-    final playbook = find.byWidgetPredicate((w) => w is GlassSelect<String?> && w.semanticLabel == l.automationPlaybook);
+    final playbook = find.byWidgetPredicate(
+      (w) => w is GlassSelect<String?> && w.semanticLabel == l.automationPlaybook,
+    );
     expect(tester.widget<GlassSelect<String?>>(playbook).value, 'playbook.yml');
     expect(service.catalogs, greaterThanOrEqualTo(2));
     expect(service.setupCalls, isEmpty);

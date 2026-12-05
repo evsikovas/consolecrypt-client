@@ -21554,4 +21554,23 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get queueSaveFailed => 'Не удалось изменить сохранённое подключение к очередям.';
+
+  @override
+  String get automationRunLimits =>
+      'Выберите до 32 целей, тайм-аут от 1 до 3600 секунд и от 1 до 5 параллельных задач.';
+
+  @override
+  String get automationMoreHosts => 'Показать ещё хосты';
+
+  @override
+  String get automationRunConnectAgain =>
+      'Переподключите Runner, чтобы обновить доступ к проекту и хостам, и повторите проверку задания.';
+
+  @override
+  String get automationRunProjectChanged =>
+      'После проверки проект изменился. Проверьте текущий playbook и цели и повторите проверку.';
+
+  @override
+  String get automationRunLaunchFailed =>
+      'Runner не смог запустить задание. Проверьте параметры задания и настройки Runner.';
 }

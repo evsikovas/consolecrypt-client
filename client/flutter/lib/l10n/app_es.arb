@@ -6245,5 +6245,10 @@
   "rabbitAdminNotFound": "El objeto ya no existe en este bróker.",
   "rabbitAdminPrecondition": "El bróker rechazó el cambio en el estado actual. Actualiza la lista y comprueba el objeto.",
   "queueMigrationFailed": "Algunas conexiones de este dispositivo no se pudieron importar.",
-  "queueSaveFailed": "No se pudo actualizar la conexión guardada."
+  "queueSaveFailed": "No se pudo actualizar la conexión guardada.",
+  "automationRunLimits": "Elige hasta 32 destinos, un tiempo de espera de 1 a 3600 segundos y de 1 a 5 tareas en paralelo.",
+  "automationMoreHosts": "Mostrar más hosts",
+  "automationRunConnectAgain": "Vuelve a conectar el Runner para actualizar el acceso al proyecto y a sus hosts. Después vuelve a validar la tarea.",
+  "automationRunProjectChanged": "El proyecto cambió después de la validación. Revisa el playbook y los destinos y vuelve a validar.",
+  "automationRunLaunchFailed": "El Runner no pudo iniciar la tarea. Revisa los parámetros de la tarea y la configuración del Runner."
 }

@@ -122,6 +122,28 @@ void main() {
     );
   });
   for (final wrap in [false, true]) {
+    testWidgets('Tab edits the buffer and Shift+Tab outdents a selection in one undo step', (tester) async {
+      final controller = TextEditingController(text: 'one\ntwo\nthree');
+      await tester.pumpWidget(harness(controller));
+      await tester.tap(find.byType(TextField));
+      final field = tester.widget<TextField>(find.byType(TextField));
+      field.controller!.selection = const TextSelection.collapsed(offset: 1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(controller.text, startsWith('o   ne'));
+      field.controller!.selection = const TextSelection(baseOffset: 7, extentOffset: 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(controller.text, '    o   ne\ntwo\nthree');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(controller.text, 'o   ne\ntwo\nthree');
+      await ctrl(tester, LogicalKeyboardKey.keyZ);
+      expect(controller.text, '    o   ne\ntwo\nthree');
+    });
+
     testWidgets('click below the last line focuses the editor and appends at EOF (wrap=$wrap)', (tester) async {
       final raw = TextEditingController(text: 'first\nsecond\nthird')
         ..selection = const TextSelection.collapsed(offset: 0);

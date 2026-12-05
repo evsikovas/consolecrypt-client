@@ -10,6 +10,7 @@ import 'package:consolecrypt/automation/automation_deployment_environment_select
 import 'package:consolecrypt/automation/automation_diff_dialog.dart';
 import 'package:consolecrypt/automation/automation_event_view.dart';
 import 'package:consolecrypt/automation/automation_job_result.dart';
+import 'package:consolecrypt/automation/automation_inventory_dialog.dart';
 import 'package:consolecrypt/automation/automation_launch_passwords.dart';
 import 'package:consolecrypt/automation/automation_owner_confirmation.dart';
 import 'package:consolecrypt/automation/automation_owner_confirmation_dialog.dart';
@@ -48,7 +49,9 @@ class AutomationRunDialog extends ConsumerStatefulWidget {
     this.scheduleOnly = false,
     this.onClose,
     this.onSubmitted,
+    this.onInventoryChanged,
   });
+  final ValueChanged<AutomationProject>? onInventoryChanged;
   final bool embedded;
   final bool scheduleOnly;
   final VoidCallback? onClose;
@@ -71,7 +74,10 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
   final timeout = TextEditingController(text: '300'), forks = TextEditingController(text: '2');
   final manualVaultPassword = TextEditingController();
   final selectedHosts = <String>{};
-  final formScroll = ScrollController(), targetsScroll = ScrollController();
+  final formScroll = ScrollController();
+  late AutomationProject currentProject = widget.project;
+  String targetQuery = '';
+  int targetLimit = 48;
   String? runner, playbook;
   bool apply = false, cancelOnLock = true, diff = false, busy = false, confirmed = false;
   bool scopeValid = true;
@@ -302,6 +308,44 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     }
   }
 
+  Future<void> chooseInventoryFile() async {
+    final files = ref.read(automationServiceProvider);
+    final service = widget.service;
+    if (busy || !current || files == null || service is! AutomationSourceInventoryService) return;
+    final sources = service as AutomationSourceInventoryService;
+    final originalProject = currentProject;
+    bool original() =>
+        current && identical(currentProject, originalProject) && identical(ref.read(automationServiceProvider), files);
+    final updated = await showGlassDialog<AutomationProject>(
+      context,
+      builder: (_) => AutomationScopeGuard(
+        scope: widget.scope,
+        builder: (_) => AutomationInventoryDialog(
+          scope: widget.scope,
+          projectId: originalProject.id,
+          files: files,
+          service: sources,
+          openFiles: true,
+          initialRunner: runner,
+          originalCurrent: original,
+        ),
+      ),
+    );
+    if (!original() || updated == null) return;
+    setState(() {
+      currentProject = updated;
+      selectedHosts.clear();
+      targetLimit = 48;
+      inventoryLoading = true;
+      inventoryError = null;
+      error = null;
+      _draftGeneration++;
+    });
+    widget.onInventoryChanged?.call(updated);
+    ref.invalidate(automationProjectsProvider);
+    await loadInventory(sources);
+  }
+
   Future<void> loadInventory(AutomationSourceInventoryService service) async {
     try {
       final result = await service.inventoryConfiguration(widget.project.id);
@@ -346,7 +390,6 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       }
     }
     formScroll.dispose();
-    targetsScroll.dispose();
     for (final controller in [variables, tags, skipTags, timeout, forks]) {
       controller.dispose();
     }
@@ -415,6 +458,9 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
           seconds == null ||
           parallel == null) {
         throw FormatException(context.l10n.automationRunFields);
+      }
+      if (selectedHosts.length > 32 || seconds < 1 || seconds > 3600 || parallel < 1 || parallel > 5) {
+        throw FormatException(context.l10n.automationRunLimits);
       }
       final AutomationJson values = parsedValues;
       // Capture all mutable composer values before the first asynchronous step.
@@ -549,7 +595,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       return;
     }
     final scope = widget.scope,
-        project = widget.project,
+        project = currentProject,
         epoch = frame!.epoch,
         attempt = _draftGeneration,
         router = ref.read(routerProvider),
@@ -607,7 +653,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     bool matches() =>
         current &&
         identical(widget.scope, scope) &&
-        identical(widget.project, project) &&
+        identical(currentProject, project) &&
         identical(widget.service, owner) &&
         _draftGeneration == attempt &&
         runner == selected.id &&
@@ -705,6 +751,32 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     }
   }
 
+  static bool needsRunnerReconnect(Object? error) =>
+      error is AppException &&
+      error.args['field'] == 'automation_run' &&
+      error.args['rule'] == 'Runner grant expired or inventory changed; disconnect and reconnect Runner';
+
+  Future<void> reconnectRunner() async {
+    final service = ref.read(automationRunnerServiceProvider);
+    final id = runner;
+    if (!current || busy || service == null || id == null) return;
+    setState(() => busy = true);
+    try {
+      await service.disconnectRunner(id);
+      if (!current) return;
+      await service.connectRunner(id);
+      if (current)
+        setState(() {
+          error = null;
+          runnerSettingsReturned = true;
+        });
+    } catch (e) {
+      if (current) setState(() => error = e);
+    } finally {
+      if (current) setState(() => busy = false);
+    }
+  }
+
   Future<void> configureRunner() async {
     if (busy || !current) return;
     final service = ref.read(automationRunnerServiceProvider);
@@ -740,9 +812,11 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       error = null;
     });
     try {
-      try {} catch (_) {
-        if (review?['review_id'] case final String id) await widget.service.discardReview(id);
-        rethrow;
+      final expires = review?['expires_at'];
+      if (expires is int && DateTime.now().millisecondsSinceEpoch ~/ 1000 >= expires) {
+        await widget.service.discardReview(review!['review_id'] as String);
+        if (!current) return;
+        throw FormatException(context.l10n.automationServiceReviewExpired);
       }
       if (!current) return;
       final AutomationJson job;
@@ -783,7 +857,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
           error = e;
           review = null;
           diffReviewedDigest = null;
-          reviewChanged = true;
+          reviewChanged = false;
         });
       }
     } finally {
@@ -969,6 +1043,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     final l = context.l10n;
     final runners = ref.watch(automationRunnersProvider);
     final hosts = ref.watch(hostsProvider);
+    final folders = ref.watch(groupsProvider);
     final serviceRunner = runners.value?.runners.where((item) => item.id == runner).firstOrNull;
     final serviceSelected = serviceRunner?.configuration?['kind'] == 'service_remote';
     final visibleRunners = (runners.value?.runners ?? <AutomationRunnerProfile>[]).where(
@@ -991,41 +1066,50 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (busy) const LinearProgressIndicator(),
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: InfoBanner(
-                  tone: BannerTone.danger,
-                  message: error is AutomationRunnerUpdateRequired
-                      ? l.automationRunnerUpdateForInputs
-                      : error is FormatException
-                      ? (error as FormatException).message
-                      : errorMessage(l, error!),
-                ),
-              ),
-            if (error is AutomationRunnerUpdateRequired && ref.watch(automationRunnerServiceProvider) != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: const ValueKey('automation-configure-runner'),
-                  onPressed: busy ? null : configureRunner,
-                  icon: const Icon(Icons.settings_ethernet),
-                  label: Text(l.automationConfigureRunner),
-                ),
-              ),
-            if (reviewChanged)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: InfoBanner(tone: BannerTone.warning, message: l.automationReviewChanged),
-              ),
-            if (runnerSettingsReturned)
-              Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(l.automationRunnerRevalidate)),
             Expanded(
               child: ListView(
                 key: const ValueKey('automation-run-scroll'),
                 controller: formScroll,
                 children: [
+                  if (busy) const LinearProgressIndicator(),
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: InfoBanner(
+                        tone: BannerTone.danger,
+                        message: error is AutomationRunnerUpdateRequired
+                            ? l.automationRunnerUpdateForInputs
+                            : error is FormatException
+                            ? (error as FormatException).message
+                            : errorMessage(l, error!),
+                      ),
+                    ),
+                  if (needsRunnerReconnect(error))
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        onPressed: busy ? null : reconnectRunner,
+                        icon: const Icon(Icons.refresh),
+                        label: Text(l.terminalReconnect),
+                      ),
+                    ),
+                  if (error is AutomationRunnerUpdateRequired && ref.watch(automationRunnerServiceProvider) != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const ValueKey('automation-configure-runner'),
+                        onPressed: busy ? null : configureRunner,
+                        icon: const Icon(Icons.settings_ethernet),
+                        label: Text(l.automationConfigureRunner),
+                      ),
+                    ),
+                  if (reviewChanged)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: InfoBanner(tone: BannerTone.warning, message: l.automationReviewChanged),
+                    ),
+                  if (runnerSettingsReturned)
+                    Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(l.automationRunnerRevalidate)),
                   if (widget.retryOf case final previous?) ...[
                     if (checked != null) InfoBanner(tone: BannerTone.warning, message: l.automationRepairPriorChanges),
                     ExpansionTile(
@@ -1053,16 +1137,46 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                       fact(l.automationRetryOrigin, previous['job_id']),
                     ],
                     const SizedBox(height: 12),
-                    GlassSelect<String?>(
-                      key: const ValueKey('automation-run-runner'),
-                      value: runner,
-                      expand: true,
-                      semanticLabel: l.automationChooseRunner,
-                      onChanged: busy ? null : (value) => setState(() => runner = value),
-                      items: [
-                        GlassSelectItem(value: null, label: l.automationChooseRunner),
-                        for (final item in visibleRunners) GlassSelectItem(value: item.id, label: item.name ?? item.id),
-                      ],
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final width = constraints.maxWidth < 480
+                            ? constraints.maxWidth
+                            : ((constraints.maxWidth - 8) / 2).clamp(0.0, 320.0);
+                        return Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            SizedBox(
+                              width: width,
+                              child: GlassSelect<String?>(
+                                key: const ValueKey('automation-run-runner'),
+                                value: runner,
+                                expand: true,
+                                semanticLabel: l.automationChooseRunner,
+                                onChanged: busy ? null : (value) => setState(() => runner = value),
+                                items: [
+                                  GlassSelectItem(value: null, label: l.automationChooseRunner),
+                                  for (final item in visibleRunners)
+                                    GlassSelectItem(value: item.id, label: item.name ?? item.id),
+                                ],
+                              ),
+                            ),
+                            SizedBox(
+                              width: width,
+                              child: GlassSelect<String?>(
+                                value: playbook,
+                                expand: true,
+                                semanticLabel: l.automationPlaybook,
+                                onChanged: busy ? null : (value) => setState(() => playbook = value),
+                                items: [
+                                  GlassSelectItem(value: null, label: l.automationPlaybook),
+                                  for (final path in widget.playbooks) GlassSelectItem(value: path, label: path),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                     if (runners.hasError) Text(errorMessage(l, runners.error!)),
                     if (widget.scheduleOnly && !runners.isLoading && visibleRunners.isEmpty)
@@ -1089,21 +1203,10 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                             : l.automationServiceUnavailable,
                       ),
                     const SizedBox(height: 12),
-                    GlassSelect<String?>(
-                      value: playbook,
-                      expand: true,
-                      semanticLabel: l.automationPlaybook,
-                      onChanged: busy ? null : (value) => setState(() => playbook = value),
-                      items: [
-                        GlassSelectItem(value: null, label: l.automationPlaybook),
-                        for (final path in widget.playbooks) GlassSelectItem(value: path, label: path),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
                     if (widget.service case final AutomationProjectCredentialsService credentials)
                       AutomationDeploymentEnvironmentSelection(
                         scope: widget.scope,
-                        project: widget.project,
+                        project: currentProject,
                         service: credentials,
                         busy: busy,
                         onChanged: (ready, context, id, original) => setState(() {
@@ -1134,62 +1237,168 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                           if (hosts.isLoading) const LinearProgressIndicator(),
                           if (hosts.hasError) Text(errorMessage(l, hosts.error!)),
                           const SizedBox(height: 8),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxHeight: 216),
-                            child: Scrollbar(
-                              controller: targetsScroll,
-                              thumbVisibility: true,
-                              trackVisibility: true,
-                              child: ListView(
-                                controller: targetsScroll,
-                                key: const ValueKey('automation-run-targets'),
-                                primary: false,
-                                shrinkWrap: true,
-                                padding: const EdgeInsetsDirectional.only(end: 12),
+                          LayoutBuilder(
+                            builder: (context, box) {
+                              final groups = folders.value ?? const <Group>[];
+                              final eligible = [
+                                for (final host in hosts.value ?? <Host>[])
+                                  if (host.protocol == HostProtocol.ssh &&
+                                      !inventoryLoading &&
+                                      inventoryError == null &&
+                                      (boundAliases.containsKey(host.id.value) ||
+                                          !externalOnly &&
+                                              (inventorySavedHosts == null ||
+                                                  inventorySavedHosts!.contains(host.id.value))) &&
+                                      (widget.retryOf == null ||
+                                          (widget.retryOf!['host_ids'] as List).contains(host.id.value)))
+                                    host,
+                              ];
+                              final byGroup = <String, List<Host>>{};
+                              final parents = {for (final group in groups) group.id: group.parentId};
+                              for (final host in eligible) {
+                                var id = host.groupId;
+                                final seen = <ObjectId>{};
+                                while (id != null && seen.add(id)) {
+                                  (byGroup[id.value] ??= []).add(host);
+                                  id = parents[id];
+                                }
+                              }
+                              final matches = eligible
+                                  .where(
+                                    (h) => [
+                                      h.name,
+                                      h.address,
+                                      boundAliases[h.id.value] ?? '',
+                                    ].any((v) => v.toLowerCase().contains(targetQuery)),
+                                  )
+                                  .toList();
+                              final columns = (box.maxWidth / 225).floor().clamp(1, 6);
+                              final width = (box.maxWidth - (columns - 1) * 6) / columns;
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  for (final host in hosts.value ?? <Host>[])
-                                    if (host.protocol == HostProtocol.ssh &&
-                                        !inventoryLoading &&
-                                        inventoryError == null &&
-                                        (!externalOnly || boundAliases.containsKey(host.id.value)) &&
-                                        (externalOnly ||
-                                            inventorySavedHosts == null ||
-                                            inventorySavedHosts!.contains(host.id.value) ||
-                                            boundAliases.containsKey(host.id.value)) &&
-                                        (widget.retryOf == null ||
-                                            (widget.retryOf!['host_ids'] as List).contains(host.id.value)))
-                                      ConstrainedBox(
-                                        constraints: const BoxConstraints(minHeight: 52),
-                                        child: CheckboxListTile(
-                                          key: ValueKey('automation-target-${host.id}'),
-                                          dense: true,
-                                          value: selectedHosts.contains(host.id.value),
-                                          title: Text(
-                                            boundAliases.containsKey(host.id.value)
-                                                ? '${boundAliases[host.id.value]} · ${host.name}'
-                                                : host.name,
-                                          ),
-                                          subtitle: Text(host.address),
-                                          secondary: IconButton(
-                                            key: ValueKey('automation-target-settings-${host.id.value}'),
-                                            tooltip: l.automationTargetSettings,
-                                            icon: const Icon(Icons.tune_outlined),
-                                            onPressed: busy ? null : () => targetSettings(host),
-                                          ),
-                                          onChanged: busy
-                                              ? null
-                                              : (value) => setState(() {
-                                                  if (value == true) {
-                                                    selectedHosts.add(host.id.value);
-                                                  } else {
-                                                    selectedHosts.remove(host.id.value);
-                                                  }
-                                                }),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      if (widget.service is AutomationSourceInventoryService &&
+                                          widget.retryOf == null &&
+                                          !currentProject.readOnly)
+                                        OutlinedButton.icon(
+                                          key: const ValueKey('automation-run-inventory-file'),
+                                          onPressed: busy || inventoryLoading ? null : chooseInventoryFile,
+                                          icon: const Icon(Icons.folder_open, size: 16),
+                                          label: Text(l.automationInventoryFilesOnly),
                                         ),
-                                      ),
+                                      if (byGroup.isNotEmpty)
+                                        SizedBox(
+                                          width: box.maxWidth.clamp(0.0, 220.0),
+                                          child: GlassSelect<String?>(
+                                            key: const ValueKey('automation-run-folder'),
+                                            value: null,
+                                            expand: true,
+                                            semanticLabel: l.automationInventoryFolder,
+                                            items: [
+                                              GlassSelectItem(value: null, label: l.automationInventoryFolder),
+                                              for (final g in groups)
+                                                if (byGroup.containsKey(g.id.value))
+                                                  GlassSelectItem(value: g.id.value, label: g.name),
+                                            ],
+                                            onChanged: busy
+                                                ? null
+                                                : (id) {
+                                                    if (id == null) return;
+                                                    setState(() {
+                                                      selectedHosts.addAll(byGroup[id]!.map((h) => h.id.value));
+                                                      _draftGeneration++;
+                                                    });
+                                                  },
+                                          ),
+                                        ),
+                                      if (eligible.length > 8)
+                                        SizedBox(
+                                          width: box.maxWidth.clamp(0.0, 220.0),
+                                          child: TextField(
+                                            decoration: InputDecoration(
+                                              isDense: true,
+                                              hintText: l.hostPickerSearchHint,
+                                              prefixIcon: const Icon(Icons.search, size: 16),
+                                            ),
+                                            onChanged: (value) => setState(() {
+                                              targetQuery = value.trim().toLowerCase();
+                                              targetLimit = 48;
+                                            }),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  if (inventoryConfiguration?['sources'] case final List sources)
+                                    Text(sources.map((source) => source['path']).join(', ')),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    key: const ValueKey('automation-run-targets'),
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final host in matches.take(targetLimit))
+                                        SizedBox(
+                                          width: width,
+                                          child: CheckboxListTile(
+                                            key: ValueKey('automation-target-${host.id}'),
+                                            dense: true,
+                                            visualDensity: VisualDensity.compact,
+                                            contentPadding: const EdgeInsetsDirectional.only(start: 4, end: 6),
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                            tileColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+                                            selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
+                                            selected: selectedHosts.contains(host.id.value),
+                                            value: selectedHosts.contains(host.id.value),
+                                            title: Text(
+                                              boundAliases.containsKey(host.id.value)
+                                                  ? '${boundAliases[host.id.value]} · ${host.name}'
+                                                  : host.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            subtitle: Text(host.address, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                            secondary: IconButton(
+                                              key: ValueKey('automation-target-settings-${host.id.value}'),
+                                              tooltip: l.automationTargetSettings,
+                                              icon: const Icon(Icons.tune_outlined),
+                                              onPressed: busy ? null : () => targetSettings(host),
+                                            ),
+                                            onChanged: busy
+                                                ? null
+                                                : (value) => setState(() {
+                                                    _draftGeneration++;
+                                                    if (value == true) {
+                                                      selectedHosts.add(host.id.value);
+                                                    } else {
+                                                      selectedHosts.remove(host.id.value);
+                                                    }
+                                                  }),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  if (matches.isEmpty &&
+                                      !hosts.isLoading &&
+                                      !inventoryLoading &&
+                                      inventoryError == null)
+                                    Text(
+                                      targetQuery.isEmpty
+                                          ? l.automationInventoryExportNoHosts
+                                          : l.automationLibraryNoMatches,
+                                    ),
+                                  if (matches.length > targetLimit)
+                                    TextButton(
+                                      onPressed: () => setState(() => targetLimit += 48),
+                                      child: Text(l.automationMoreHosts),
+                                    ),
                                 ],
-                              ),
-                            ),
+                              );
+                            },
                           ),
                         ],
                       ),

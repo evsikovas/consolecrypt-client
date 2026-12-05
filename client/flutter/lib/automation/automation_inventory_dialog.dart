@@ -25,7 +25,11 @@ class AutomationInventoryDialog extends ConsumerStatefulWidget {
     required this.files,
     required this.service,
     this.originalCurrent,
+    this.openFiles = false,
+    this.initialRunner,
   });
+  final bool openFiles;
+  final String? initialRunner;
   final AutomationScope scope;
   final String projectId;
   final AutomationService files;
@@ -120,6 +124,7 @@ class _AutomationInventoryDialogState extends ConsumerState<AutomationInventoryD
   @override
   void initState() {
     super.initState();
+    runner = widget.initialRunner;
     originalScope = widget.scope;
     originalService = widget.service;
     originalFiles = widget.files;
@@ -285,7 +290,7 @@ class _AutomationInventoryDialogState extends ConsumerState<AutomationInventoryD
           );
         } else {
           selected.addAll(configPaths.where(paths.contains));
-          if (selected.isNotEmpty) sourceKind = savedHosts.isEmpty ? 'files' : 'mixed';
+          if (selected.isNotEmpty || widget.openFiles) sourceKind = savedHosts.isEmpty ? 'files' : 'mixed';
         }
       });
     } catch (e) {

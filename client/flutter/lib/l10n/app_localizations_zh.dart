@@ -20379,4 +20379,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get queueSaveFailed => '无法更新保存的队列连接。';
+
+  @override
+  String get automationRunLimits => '请选择最多 32 个目标、1 至 3600 秒的超时时间和 1 至 5 个并行任务。';
+
+  @override
+  String get automationMoreHosts => '显示更多主机';
+
+  @override
+  String get automationRunConnectAgain => '请重新连接 Runner 以刷新项目和主机的访问权限，然后再次验证任务。';
+
+  @override
+  String get automationRunProjectChanged => '项目在验证后已更改。请检查当前剧本和目标，然后重新验证。';
+
+  @override
+  String get automationRunLaunchFailed => 'Runner 无法启动此任务。请检查任务参数和 Runner 设置。';
 }

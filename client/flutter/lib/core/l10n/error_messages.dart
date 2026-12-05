@@ -58,8 +58,8 @@ String hostMetricsErrorMessage(AppLocalizations l, Object error) {
 }
 
 String errorMessage(AppLocalizations l, Object error) => switch (error) {
-  AppException(:final args) when args['field'] == 'automation_runner' &&
-      args['rule'] == 'setup_macos_python_missing' => l.automationMacRunnerPython,
+  AppException(:final args) when args['field'] == 'automation_runner' && args['rule'] == 'setup_macos_python_missing' =>
+    l.automationMacRunnerPython,
   AppException() => _reasonMessage(l, error) ?? errorCodeMessage(l, error.code, args: error.args),
   ValidationError() => validationMessage(l, error.field, error.reason),
   _ => l.errorUnknown,
@@ -228,6 +228,25 @@ String? _reasonMessage(AppLocalizations l, AppException e) {
 /// Localized text for a model [ValidationError] (`field` = snake_case
 /// cc-models field name, `rule` = its English reason).
 String validationMessage(AppLocalizations l, String field, String rule) {
+  if (field == 'automation_run') {
+    return switch (rule) {
+      'Runner grant expired or inventory changed; disconnect and reconnect Runner' ||
+      'connect the selected Runner first' ||
+      'device identity changed; reconnect Runner' ||
+      'Runner changed after review' => l.automationRunConnectAgain,
+      'review expired, was cancelled or was already consumed' => l.automationServiceReviewExpired,
+      'review no longer permits execution' ||
+      'review changed before confirmation' ||
+      'review changed during preparation' => l.automationReviewChanged,
+      'project changed before admission' ||
+      'source changed after review' ||
+      'project metadata changed' ||
+      'project metadata disappeared' => l.automationRunProjectChanged,
+      'target is not selected in project inventory' => l.automationInventoryExportSelectionInvalid,
+      'invalid playbook, target selection or execution limits' => l.automationRunLimits,
+      _ => l.automationRunLaunchFailed,
+    };
+  }
   if (field == 'automation_credentials') return projectCredentialsIssueMessage(l, projectCredentialsIssueForRule(rule));
   if (field == 'automation_vault') return l.automationVaultChoose;
   if (field == 'shared_host' && (rule == 'endpoint_changed_review' || rule == 'exact_endpoint_confirmation_required')) {

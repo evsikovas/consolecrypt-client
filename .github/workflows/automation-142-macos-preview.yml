@@ -1,0 +1,59 @@
+name: Automation 1.4.2 macOS preview
+
+on:
+  push:
+    branches: ['preview/automation-142']
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    if: github.repository == 'evsikovas/consolecrypt-client'
+    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    timeout-minutes: 180
+    env:
+      CC_BUILD_NUMBER: '104021'
+      CARGO_BUILD_JOBS: '3'
+      CC_CODESIGN_IDENTITY: ${{ vars.CC_CODESIGN_IDENTITY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Native toolchain
+        run: source client/scripts/ci-macos-tools.sh --xcode
+      - name: Build universal macOS preview
+        shell: bash
+        run: |
+          git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
+          caffeinate -i bash client/scripts/build-macos.sh
+
+      - name: Verify test installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist/macos
+          version="$(cat ConsoleCrypt.version)"
+          test "$version" = "1.4.2+$CC_BUILD_NUMBER"
+          hdiutil verify ConsoleCrypt.dmg >/dev/null
+          mountpoint="$(mktemp -d "$RUNNER_TEMP/cc-automation-142.XXXXXX")"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" ConsoleCrypt.dmg >/dev/null
+          trap 'hdiutil detach "$mountpoint" >/dev/null' EXIT
+          for app in "$mountpoint/ConsoleCrypt.app" "$mountpoint/ConsoleCrypt Terminal.app"; do
+            codesign --verify --deep --strict "$app"
+            binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+            lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$binary"
+          done
+          cp ConsoleCrypt.dmg "ConsoleCrypt-$version-macos-universal.dmg"
+          shasum -a 256 "ConsoleCrypt-$version-macos-universal.dmg" > SHA256SUMS-macos.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macos-preview
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            dist/macos/ConsoleCrypt-*-macos-universal.dmg
+            dist/macos/SHA256SUMS-macos.txt
+            dist/macos/ConsoleCrypt.version

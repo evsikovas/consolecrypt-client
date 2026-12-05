@@ -21380,4 +21380,23 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get queueSaveFailed => 'No se pudo actualizar la conexión guardada.';
+
+  @override
+  String get automationRunLimits =>
+      'Elige hasta 32 destinos, un tiempo de espera de 1 a 3600 segundos y de 1 a 5 tareas en paralelo.';
+
+  @override
+  String get automationMoreHosts => 'Mostrar más hosts';
+
+  @override
+  String get automationRunConnectAgain =>
+      'Vuelve a conectar el Runner para actualizar el acceso al proyecto y a sus hosts. Después vuelve a validar la tarea.';
+
+  @override
+  String get automationRunProjectChanged =>
+      'El proyecto cambió después de la validación. Revisa el playbook y los destinos y vuelve a validar.';
+
+  @override
+  String get automationRunLaunchFailed =>
+      'El Runner no pudo iniciar la tarea. Revisa los parámetros de la tarea y la configuración del Runner.';
 }

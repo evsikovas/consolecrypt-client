@@ -128,7 +128,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
   int jobsReviewEpoch = 0;
   String? executionJob;
   bool consoleCollapsed = false;
-  double consoleHeight = 260;
+  double consoleHeight = 200;
   bool get current => mounted && identical(ref.read(automationScopeProvider), widget.scope);
   bool get _phoneWorkspace => AppPlatform.isMobile && MediaQuery.sizeOf(context).width < 600;
   // Project source may contain secrets not recognized by the display mask.
@@ -235,6 +235,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
     ];
     setState(() {
       workspacePage = 2;
+      if (executionJob != null) consoleCollapsed = true;
       runComposer = AutomationRunDialog(
         scope: widget.scope,
         service: service,
@@ -247,6 +248,9 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
         embedded: true,
         onClose: scheduleOnly ? _showSchedules : _showProjects,
         onSubmitted: _acceptedJob,
+        onInventoryChanged: (updated) {
+          if (current && updated.id == project?.id) setState(() => project = updated);
+        },
       );
     });
   }
@@ -2199,6 +2203,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
     return PageScaffold(
       title: l.automationTitle,
       subtitle: l.automationSubtitle,
+      bottomPadding: executionJob != null && !fullConsole ? 0 : null,
       actions: visiblePage == 0 ? library.actions : const [],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2258,7 +2263,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                final maxHeight = math.max(120.0, math.min(420.0, box.maxHeight * .55));
+                final maxHeight = math.max(120.0, math.min(420.0, box.maxHeight * .42));
                 final panelHeight = consoleCollapsed
                     ? AutomationExecutionConsole.collapsedHeight
                     : consoleHeight.clamp(120.0, maxHeight);

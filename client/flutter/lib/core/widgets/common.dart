@@ -24,6 +24,7 @@ class PageScaffold extends StatelessWidget {
     this.maxWidth,
     this.embedded = false,
     this.keepHeaderWithKeyboard = false,
+    this.bottomPadding,
   });
 
   /// Page heading and accessible region name.
@@ -35,12 +36,13 @@ class PageScaffold extends StatelessWidget {
   final double? maxWidth;
   final bool embedded;
   final bool keepHeaderWithKeyboard;
+  final double? bottomPadding;
 
   @override
   Widget build(BuildContext context) {
     final tokens = GlassTokens.of(context);
     final pad = embedded ? 12.0 : pagePadding(context);
-    Widget content = Padding(padding: EdgeInsets.fromLTRB(pad, 0, pad, pad), child: body);
+    Widget content = Padding(padding: EdgeInsets.fromLTRB(pad, 0, pad, bottomPadding ?? pad), child: body);
     if (maxWidth != null) {
       content = Align(
         alignment: Alignment.topLeft,

@@ -255,6 +255,55 @@ class AnsibleEditorDocument extends ChangeNotifier {
     );
   }
 
+  void indent({required bool outdent, required int width}) {
+    if (readOnly || _disposed) return;
+    final selection = selectedSource;
+    final text = source.text;
+    final start = selection.start;
+    final first = start == 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
+    if (selection.isCollapsed && !outdent) {
+      replaceSelection(' ' * (width - (start - first) % width));
+      return;
+    }
+
+    // An endpoint at the start of the next line does not select that line.
+    final last = selection.isCollapsed ? start : selection.end - 1;
+    final newline = text.indexOf('\n', last);
+    final end = newline < 0 ? text.length : newline;
+    final lines = text.substring(first, end).split('\n');
+    var offset = first;
+    var base = selection.baseOffset;
+    var extent = selection.extentOffset;
+    final result = <String>[];
+    for (final line in lines) {
+      var removed = 0;
+      if (outdent) {
+        if (line.startsWith('\t')) {
+          removed = 1;
+        } else {
+          while (removed < width && removed < line.length && line[removed] == ' ') {
+            removed++;
+          }
+        }
+      }
+      final prefix = outdent ? '' : ' ' * width;
+      int adjustment(int position) => position < offset ? 0 : prefix.length - (position - offset).clamp(0, removed);
+      base += adjustment(selection.baseOffset);
+      extent += adjustment(selection.extentOffset);
+      result.add(prefix + line.substring(removed));
+      offset += line.length + 1;
+    }
+    final replacement = result.join('\n');
+    if (replacement != text.substring(first, end)) {
+      _apply(
+        first,
+        end,
+        replacement,
+        selection: TextSelection(baseOffset: base, extentOffset: extent),
+      );
+    }
+  }
+
   bool replaceSelection(String insert) {
     if (readOnly || _disposed) return false;
     final range = _sourceRange(

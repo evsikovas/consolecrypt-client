@@ -280,6 +280,14 @@ class _AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
         (widget.showLineNumbers ? digits * MediaQuery.textScalerOf(context).scale(fontSize) * .75 + 12 : 0) +
         (widget.enableFolding ? 24 : 0);
     final actions = <Type, Action<Intent>>{
+      if (!widget.readOnly)
+        _IndentIntent: CallbackAction<_IndentIntent>(
+          onInvoke: (intent) {
+            final yaml = RegExp(r'\.ya?ml$', caseSensitive: false).hasMatch(widget.path ?? '');
+            document.indent(outdent: intent.outdent, width: yaml ? 2 : 4);
+            return null;
+          },
+        ),
       _EditorZoomIntent: CallbackAction<_EditorZoomIntent>(
         onInvoke: (intent) {
           final next = (fontSize + intent.delta).clamp(8.0, 32.0);
@@ -385,7 +393,11 @@ class _AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
                                 child: SizedBox(
                                   width: width,
                                   child: Shortcuts(
-                                    shortcuts: const {
+                                    shortcuts: {
+                                      if (!widget.readOnly) ...const {
+                                        SingleActivator(LogicalKeyboardKey.tab): _IndentIntent(false),
+                                        SingleActivator(LogicalKeyboardKey.tab, shift: true): _IndentIntent(true),
+                                      },
                                       SingleActivator(LogicalKeyboardKey.equal, control: true): _EditorZoomIntent(1),
                                       SingleActivator(LogicalKeyboardKey.equal, control: true, shift: true):
                                           _EditorZoomIntent(1),
@@ -526,4 +538,9 @@ class _AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
 class _EditorZoomIntent extends Intent {
   const _EditorZoomIntent(this.delta);
   final double delta;
+}
+
+class _IndentIntent extends Intent {
+  const _IndentIntent(this.outdent);
+  final bool outdent;
 }

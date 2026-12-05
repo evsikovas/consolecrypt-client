@@ -59,6 +59,23 @@ pub(crate) struct RetryOrigin {
     pub manifest_digest: String,
 }
 
+pub(super) fn check_interactive_grant(
+    grant: &EnrolledJobGrant,
+    request: &AutomationRunRequest,
+    now: i64,
+) -> AppResult<()> {
+    let project = Uuid::parse_str(&request.project_id).map_err(|_| invalid("invalid project"))?;
+    if grant.expires_at < now + i64::from(request.timeout_seconds)
+        || !grant.projects.contains(&project)
+        || request.host_ids.iter().any(|id| {
+            Uuid::parse_str(id).map_or(true, |id| !grant.hosts.contains(&id))
+        })
+    {
+        return Err(invalid("Runner grant expired or inventory changed; disconnect and reconnect Runner"));
+    }
+    Ok(())
+}
+
 /// A retry is a fresh, explicitly reviewed operation. This relationship grants
 /// no credentials and cannot turn an uncertain/active job into a repeat.
 fn resolve_retry_origin(
@@ -664,21 +681,7 @@ impl AppCore {
         let grant = self
             .automation_runner_authorization(owner, &review.runner, review.context.unlock.clone())
             .await?;
-        if grant.expires_at
-            <= chrono::Utc::now().timestamp() + i64::from(review.policy.timeout_seconds)
-            || !grant.projects.contains(
-                &Uuid::parse_str(&review.request.project_id)
-                    .map_err(|_| invalid("invalid project"))?,
-            )
-            || review
-                .targets
-                .iter()
-                .any(|target| !grant.hosts.contains(&target.host_id))
-        {
-            return Err(invalid(
-                "Runner grant expired or inventory changed; disconnect and reconnect Runner",
-            ));
-        }
+        check_interactive_grant(&grant, &review.request, chrono::Utc::now().timestamp())?;
         Ok(grant)
     }
 
