@@ -43,7 +43,9 @@ jobs:
           for app in "$mountpoint/ConsoleCrypt.app" "$mountpoint/ConsoleCrypt Terminal.app"; do
             codesign --verify --deep --strict "$app"
             binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
-            lipo "$app/Contents/MacOS/$binary" -verify_arch arm64 x86_64
+            archs=" $(lipo -archs "$app/Contents/MacOS/$binary") "
+            printf '%s: %s\n' "$binary" "$archs"
+            [[ "$archs" == *' arm64 '* && "$archs" == *' x86_64 '* ]]
           done
           cp ConsoleCrypt.dmg "ConsoleCrypt-$version-macos-universal.dmg"
           shasum -a 256 "ConsoleCrypt-$version-macos-universal.dmg" > SHA256SUMS-macos.txt
