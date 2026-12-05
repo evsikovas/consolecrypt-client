@@ -1152,6 +1152,8 @@
   "groupsNewJumpProfile": "Nuevo perfil de salto",
   "groupsEditJumpProfile": "Editar perfil de salto",
   "groupsJumpProfilesEmpty": "Cadenas ordenadas reutilizables de hosts de salto.",
+  "settingsSearchHint": "Buscar en ajustes",
+  "settingsSearchEmpty": "No se encontraron ajustes",
   "settingsTitle": "Ajustes",
   "settingsRenameProfileTitle": "Perfil de nombre",
   "settingsRemoveProfileTitle": "Eliminar el perfil {name} de este dispositivo?",

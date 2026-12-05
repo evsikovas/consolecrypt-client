@@ -9,6 +9,7 @@ import 'package:consolecrypt/teams/team_providers.dart';
 import 'package:consolecrypt/terminal/terminal_pane.dart';
 import 'package:consolecrypt/terminal/terminal_screen.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -115,6 +116,40 @@ void main() {
     expect(state().tabs, hasLength(2));
     final right = host.focused;
     final leftRect = tester.getRect(pane(host));
+    final rail = find.byKey(ValueKey(('terminal-split-scrollbar', right.sessionId)));
+    final close = tester.getRect(find.byKey(ValueKey('terminal-only-close-${right.sessionId.value}')));
+    final railRect = tester.getRect(rail);
+    expect(railRect.right, closeTo(close.right, 1));
+    expect(
+      railRect.top + tester.widget<RawScrollbar>(rail).padding!.resolve(TextDirection.ltr).top,
+      greaterThan(close.bottom),
+    );
+    for (var i = 0; i < 80; i++) {
+      right.terminal.write('scroll line\r\n');
+    }
+    await settle(tester);
+    final scroll = tester.widget<RawScrollbar>(rail).controller!;
+    final end = scroll.position.maxScrollExtent;
+    expect(end, greaterThan(0));
+    scroll.jumpTo(end - 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    final thumb = Offset(railRect.right - 3, railRect.bottom - 8);
+    final painter = tester
+        .widgetList<CustomPaint>(find.descendant(of: rail, matching: find.byType(CustomPaint)))
+        .map((paint) => paint.foregroundPainter)
+        .whereType<ScrollbarPainter>()
+        .single;
+    expect(painter.hitTestOnlyThumbInteractive(thumb - railRect.topLeft, PointerDeviceKind.mouse), isTrue);
+    final drag = await tester.startGesture(thumb, kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(milliseconds: 80));
+    await drag.moveBy(const Offset(0, -72));
+    await tester.pump();
+    await drag.up();
+    await tester.pump();
+    expect(scroll.offset, lessThan(end - 1));
+    expect(host.allPanes, hasLength(2));
+
     expect(tester.getRect(pane(right)).left, greaterThan(leftRect.right));
     await _keys(tester, [LogicalKeyboardKey.control], LogicalKeyboardKey.bracketRight);
     expect(host.panes, hasLength(2));

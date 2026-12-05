@@ -3866,6 +3866,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get groupsJumpProfilesEmpty => 'Cadenas ordenadas reutilizables de hosts de salto.';
 
   @override
+  String get settingsSearchHint => 'Buscar en ajustes';
+
+  @override
+  String get settingsSearchEmpty => 'No se encontraron ajustes';
+
+  @override
   String get settingsTitle => 'Ajustes';
 
   @override

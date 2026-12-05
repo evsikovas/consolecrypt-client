@@ -7000,6 +7000,18 @@ abstract class AppLocalizations {
   /// **'Reusable ordered chains of jump hosts.'**
   String get groupsJumpProfilesEmpty;
 
+  /// Search field in the settings header; only searches this settings screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Search settings'**
+  String get settingsSearchHint;
+
+  /// Empty result for a settings-only search.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching settings'**
+  String get settingsSearchEmpty;
+
   /// Settings screen title.
   ///
   /// In en, this message translates to:

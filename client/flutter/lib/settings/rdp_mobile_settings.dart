@@ -5,6 +5,7 @@ import 'package:consolecrypt/core/models/rdp_mobile.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/settings/settings_search.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,12 +23,15 @@ class RdpMobileSettingsSection extends ConsumerWidget {
     }
 
     Widget slider(String label, double value, double min, double max, int divisions, ValueChanged<double> change) =>
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('$label · ${value.toStringAsFixed(value == value.roundToDouble() ? 0 : 1)}'),
-            Slider(value: value, min: min, max: max, divisions: divisions, onChanged: change),
-          ],
+        SettingsSearchLabel(
+          label: label,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('$label · ${value.toStringAsFixed(value == value.roundToDouble() ? 0 : 1)}'),
+              Slider(value: value, min: min, max: max, divisions: divisions, onChanged: change),
+            ],
+          ),
         );
     return SectionCard(
       key: const ValueKey('settings-rdp-mobile'),

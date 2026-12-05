@@ -6,6 +6,53 @@ import 'package:material_ui/material_ui.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  testWidgets('settings search opens the exact row in a collapsed section and excludes inventory', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    await pumpApp(tester, backend, locale: AppLocale.ru);
+    await tapKey(tester, 'nav-settings');
+    final heading = find.descendant(
+      of: find.byKey(const ValueKey('settings-terminal-section')),
+      matching: find.text('Терминал'),
+    );
+    await tester.ensureVisible(heading);
+    await tester.tap(heading);
+    await settle(tester);
+    final input = find.byKey(const ValueKey('settings-search'));
+    final slider = find.byKey(const ValueKey('terminal-window-transparency'));
+    expect(slider, findsNothing);
+    await tester.enterText(input, 'raspberry-pi');
+    await settle(tester);
+    expect(find.text('Параметры не найдены'), findsOneWidget);
+    await tester.enterText(input, 'фон прозра');
+    await settle(tester);
+    final hit = find.text('Прозрачность фона').hitTestable();
+    expect(hit, findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await settle(tester);
+    expect(slider.hitTestable(), findsOneWidget);
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('narrow settings keeps its search field when the keyboard opens', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    await pumpApp(tester, backend);
+    await tapKey(tester, 'nav-settings');
+    tester.view.physicalSize = const Size(412, 800);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    addTearDown(tester.view.resetViewInsets);
+    await settle(tester);
+    final input = find.byKey(const ValueKey('settings-search'));
+    expect(input.hitTestable(), findsOneWidget);
+    await tester.enterText(input, 'scrollback');
+    await settle(tester);
+    expect(find.text('No matching settings'), findsNothing);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('settings headings collapse independently and preserve values when reopened', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);

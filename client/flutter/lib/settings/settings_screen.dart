@@ -27,6 +27,7 @@ import 'package:consolecrypt/settings/rdp_mobile_settings.dart';
 import 'package:consolecrypt/settings/screen_capture_settings.dart';
 import 'package:consolecrypt/settings/security_key_settings.dart';
 import 'package:consolecrypt/settings/settings_dialogs.dart';
+import 'package:consolecrypt/settings/settings_search.dart';
 import 'package:consolecrypt/settings/sftp_settings.dart';
 import 'package:consolecrypt/settings/sharing_policy_settings.dart';
 import 'package:consolecrypt/settings/shortcut_settings.dart';
@@ -47,7 +48,18 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final List<GlobalKey> _anchors = List.generate(8, (_) => GlobalKey());
+  final _settingsRoot = GlobalKey();
   int _selected = 0;
+
+  void _selectSearchSection(int _, BuildContext target) {
+    var index = -1;
+    target.visitAncestorElements((element) {
+      final key = element.widget.key;
+      if (key is GlobalKey) index = _anchors.indexOf(key);
+      return index < 0;
+    });
+    if (index != _selected) setState(() => _selected = index);
+  }
 
   void _goTo(int index) {
     final section = _anchors[index].currentContext;
@@ -72,6 +84,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Widget target(int index, Widget child) => KeyedSubtree(key: _anchors[index], child: child);
     const gap = SizedBox(height: GlassSpacing.s12);
     final sections = SectionCardCollapseScope(
+      key: _settingsRoot,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -109,6 +122,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     return PageScaffold(
       title: l.settingsTitle,
+      keepHeaderWithKeyboard: true,
+      actions: [
+        SettingsSearchField(areas: [(root: _settingsRoot, title: '')], onReveal: _selectSearchSection),
+      ],
       body: LayoutBuilder(
         builder: (context, bounds) {
           final wide = !AppWindowLayout.isPhone(context) && bounds.maxWidth >= 736 && bounds.maxHeight >= 360;
@@ -494,6 +511,7 @@ class _TerminalSection extends ConsumerWidget {
             const SizedBox(height: GlassSpacing.s6),
             GlassSegmented<TerminalHistoryMode>(
               key: const ValueKey('history-mode'),
+              semanticLabel: l10n.settingsCommandHistoryLabel,
               inChrome: false,
               expand: true,
               segments: [for (final m in TerminalHistoryMode.values) GlassSegment(value: m, label: m.localized(l10n))],

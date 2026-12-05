@@ -19,6 +19,26 @@ void main() {
     addTearDown(binding.platformDispatcher.clearLocalesTestValue);
   });
 
+  testWidgets('settings search jumps to a control on an unopened tab', (tester) async {
+    final backend = testBackend(seed: false);
+    addTearDown(backend.dispose);
+    await tester.pumpWidget(TerminalOnlyApp(settings: backend.settings, service: backend.terminal, initialShell: null));
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('settings-search'));
+    await tester.enterText(search, 'многостроч');
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('terminal-allow-multiline-paste'));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(row.hitTestable(), findsOneWidget);
+    expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('terminal palette opens local shells, commands and new windows', (tester) async {
     const defaultShell = LocalShellProfile(id: 'macos:zsh', kind: 'zsh', label: 'zsh', shell: 'zsh');
     const bash = LocalShellProfile(id: 'macos:bash', kind: 'bash', label: 'bash', shell: 'bash');

@@ -223,6 +223,7 @@ class GlassDialog extends StatelessWidget {
   const GlassDialog({
     super.key,
     this.title,
+    this.titleAction,
     this.icon,
     this.iconTone = GlassTone.neutral,
     this.content,
@@ -234,6 +235,7 @@ class GlassDialog extends StatelessWidget {
   });
 
   final String? title;
+  final Widget? titleAction;
   final IconData? icon;
   final GlassTone iconTone;
   final Widget? content;
@@ -275,6 +277,7 @@ class GlassDialog extends StatelessWidget {
                     child: Text(title!, style: tokens.typography.title2.copyWith(color: tokens.palette.label)),
                   ),
                 ),
+              if (titleAction != null) ...[const SizedBox(width: GlassSpacing.s8), Flexible(child: titleAction!)],
             ],
           ),
           const SizedBox(height: GlassSpacing.s16),

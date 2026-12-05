@@ -3846,6 +3846,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get groupsJumpProfilesEmpty => 'Reusable ordered chains of jump hosts.';
 
   @override
+  String get settingsSearchHint => 'Search settings';
+
+  @override
+  String get settingsSearchEmpty => 'No matching settings';
+
+  @override
   String get settingsTitle => 'Settings';
 
   @override

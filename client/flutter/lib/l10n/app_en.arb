@@ -4422,6 +4422,10 @@
   "@groupsJumpProfilesEmpty": {
     "description": "Jump profiles card text when no profiles exist."
   },
+  "@settingsSearchHint": {"description":"Search field in the settings header; only searches this settings screen."},
+  "@settingsSearchEmpty": {"description":"Empty result for a settings-only search."},
+  "settingsSearchHint": "Search settings",
+  "settingsSearchEmpty": "No matching settings",
   "settingsTitle": "Settings",
   "@settingsTitle": {
     "description": "Settings screen title."
