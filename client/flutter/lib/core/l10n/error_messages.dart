@@ -230,20 +230,20 @@ String? _reasonMessage(AppLocalizations l, AppException e) {
 String validationMessage(AppLocalizations l, String field, String rule) {
   if (field == 'automation_run') {
     return switch (rule) {
-      'Runner grant expired or inventory changed; disconnect and reconnect Runner' ||
-      'connect the selected Runner first' ||
-      'device identity changed; reconnect Runner' ||
-      'Runner changed after review' => l.automationRunConnectAgain,
-      'review expired, was cancelled or was already consumed' => l.automationServiceReviewExpired,
-      'review no longer permits execution' ||
-      'review changed before confirmation' ||
-      'review changed during preparation' => l.automationReviewChanged,
-      'project changed before admission' ||
-      'source changed after review' ||
-      'project metadata changed' ||
-      'project metadata disappeared' => l.automationRunProjectChanged,
-      'target is not selected in project inventory' => l.automationInventoryExportSelectionInvalid,
-      'invalid playbook, target selection or execution limits' => l.automationRunLimits,
+      AutomationValidationRule.grantExpired ||
+      AutomationValidationRule.connectSelectedRunner ||
+      AutomationValidationRule.deviceChanged ||
+      AutomationValidationRule.runnerChanged => l.automationRunConnectAgain,
+      AutomationValidationRule.reviewExpired => l.automationServiceReviewExpired,
+      AutomationValidationRule.reviewDenied ||
+      AutomationValidationRule.reviewChangedBeforeConfirmation ||
+      AutomationValidationRule.reviewChangedDuringPreparation => l.automationReviewChanged,
+      AutomationValidationRule.projectChanged ||
+      AutomationValidationRule.sourceChanged ||
+      AutomationValidationRule.metadataChanged ||
+      AutomationValidationRule.metadataMissing => l.automationRunProjectChanged,
+      AutomationValidationRule.targetOutsideInventory => l.automationInventoryExportSelectionInvalid,
+      AutomationValidationRule.invalidLimits => l.automationRunLimits,
       _ => l.automationRunLaunchFailed,
     };
   }

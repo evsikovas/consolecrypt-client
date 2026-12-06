@@ -1,4 +1,5 @@
 import 'package:consolecrypt/core/models/step_up.dart';
+import 'package:consolecrypt/core/models/validation.dart' show AutomationValidationRule;
 import 'package:consolecrypt/core/security/secret_text.dart';
 import 'package:consolecrypt/core/services/errors.dart';
 
@@ -355,10 +356,10 @@ enum AutomationRunnerLinkFailure {
   static AutomationRunnerLinkFailure? from(Object? error) {
     if (error is! AppException || error.code != AppErrorCode.validation) return null;
     return switch ((error.args['field'], error.args['rule'])) {
-      ('automation_run', 'Runner grant expired or inventory changed; disconnect and reconnect Runner') => expiredGrant,
-      ('automation_run', 'connect the selected Runner first') ||
-      ('automation_run', 'connect the job Runner to read its events') => notConnected,
-      ('automation_runner', 'disconnect the previous Runner channel first') => staleChannel,
+      ('automation_run', AutomationValidationRule.grantExpired) => expiredGrant,
+      ('automation_run', AutomationValidationRule.connectSelectedRunner) ||
+      ('automation_run', AutomationValidationRule.connectJobRunner) => notConnected,
+      ('automation_runner', AutomationValidationRule.disconnectPreviousChannel) => staleChannel,
       ('automation_runner', 'helper_unavailable') => unavailable,
       _ => null,
     };

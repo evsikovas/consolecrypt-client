@@ -58,7 +58,11 @@ void main() {
       await tapKey(tester, 'inspect-prod-web-1');
       final inspector = find.byKey(const ValueKey('host-inspector'));
       final bounds = tester.getRect(inspector);
-      final title = find.descendant(of: inspector, matching: find.text('prod-web-1'));
+      final title = find.descendant(
+        of: inspector,
+        matching: find.byWidgetPredicate((w) => w is SelectableText && w.data == 'prod-web-1'),
+      );
+      expect(title, findsOneWidget);
       final rects = [tester.getRect(title)];
       for (final action in ['connect', 'sftp', 'edit', 'close']) {
         final button = find.byKey(ValueKey('host-inspector-$action'));
@@ -69,7 +73,8 @@ void main() {
         expect(rects.any((previous) => previous.overlaps(rect)), isFalse, reason: action);
         rects.add(rect);
       }
-      final values = find.descendant(of: inspector, matching: find.byType(SelectableText));
+      final fields = find.descendant(of: inspector, matching: find.byKey(const ValueKey('host-inspector-fields')));
+      final values = find.descendant(of: fields, matching: find.byType(SelectableText));
       expect(values, findsAtLeastNWidgets(3));
       final lastButtonBottom = rects.map((rect) => rect.bottom).reduce((a, b) => a > b ? a : b);
       for (var i = 0; i < values.evaluate().length; i++) {

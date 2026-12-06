@@ -832,6 +832,7 @@ class _HostInspector extends ConsumerWidget {
                   final columns = ((bounds.maxWidth + gap) / (minWidth + gap)).floor().clamp(1, details.length);
                   final width = (bounds.maxWidth - gap * (columns - 1)) / columns;
                   return Wrap(
+                    key: const ValueKey('host-inspector-fields'),
                     spacing: gap,
                     runSpacing: gap,
                     children: [
