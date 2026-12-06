@@ -14,6 +14,11 @@ import sys
 import tempfile
 import time
 
+if "task_action" not in globals():
+    # Standalone diagnostics use the sibling module. SSH receives both sources
+    # embedded in the signed client and never loads Python from the host's cwd.
+    exec(Path(__file__).with_name("session_agent_tasks.py").read_bytes(), globals())
+
 
 VERSION = "f90893f2"
 UNIT = "consolecrypt-session-agent.service"
@@ -188,19 +193,24 @@ def remove_version(name):
 
 
 def dispatch(op, args):
-    env = environment()
     if op == "probe":
+        env = environment()
+        if not args:
+            env["tasks"] = task_list()
         # Old labels stay with the histories. Only current sockets need a UI label.
         env["labels"] = {key: label for key, label in env["labels"].items()
                          if re.fullmatch(r"[a-z0-9]{32}", key) and isinstance(label, str)
                          and (STATE / key / "data.sock").is_socket()}
         return env
-    if not env["linux"] or env["arch"] not in ("x86_64", "aarch64"):
+    if platform.system() != "Linux" or platform.machine() not in ("x86_64", "aarch64"):
         fail("unsupported")
     private_dir(ROOT)
     lock = os.open(ROOT / "lifecycle.lock", os.O_NOFOLLOW | os.O_CREAT | os.O_RDWR, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if op in ("task_prepare", "task_grant", "task_revoke", "task_start", "task_status", "task_result"):
+            private_dir(STATE)
+            return task_action(op, args)
         env = environment()
         if op in ("create", "preference"):
             private_dir(STATE)

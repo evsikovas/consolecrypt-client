@@ -10,6 +10,50 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get agentTaskById => 'Найти задачу по ID';
+
+  @override
+  String get agentTaskInvalidId => 'Введите ID задачи из 32 символов.';
+
+  @override
+  String get agentTaskNew => 'Разрешить задачу CLI';
+
+  @override
+  String get agentTaskRead => 'Разрешить чтение результата';
+
+  @override
+  String get agentTaskProgram => 'Программа (абсолютный путь)';
+
+  @override
+  String get agentTaskArgs => 'Аргументы (по одному на строку)';
+
+  @override
+  String get agentTaskCwd => 'Рабочая папка (по умолчанию домашняя)';
+
+  @override
+  String get agentTaskOutput => 'Передавать последние 4 КиБ вывода';
+
+  @override
+  String get agentTaskExpiry =>
+      'Доступ действует 15 минут и закрывается при блокировке КК. Запущенная задача продолжит работу на сервере.';
+
+  @override
+  String get agentTaskAllow => 'Разрешить';
+
+  @override
+  String get agentTaskAccess => 'Доступ к задаче CLI';
+
+  @override
+  String get agentTaskDelivery =>
+      'Передайте ключ инструменту через защищённый стандартный ввод или CC_TASK_ACCESS. Не вставляйте его в чат. Сохраните ID задачи для возврата к результату.';
+
+  @override
+  String get agentTaskCopy => 'Скопировать ключ доступа';
+
+  @override
+  String get agentTaskRevoke => 'Отозвать доступ CLI';
+
+  @override
   String get sessionAgentRestoreTab => 'Восстановить вкладку агента';
 
   @override

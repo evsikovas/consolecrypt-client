@@ -10,6 +10,50 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get agentTaskById => 'Buscar tarea por ID';
+
+  @override
+  String get agentTaskInvalidId => 'Introduce el ID de tarea de 32 caracteres.';
+
+  @override
+  String get agentTaskNew => 'Autorizar tarea de CLI';
+
+  @override
+  String get agentTaskRead => 'Permitir la lectura del resultado';
+
+  @override
+  String get agentTaskProgram => 'Ejecutable (ruta absoluta)';
+
+  @override
+  String get agentTaskArgs => 'Argumentos (uno por línea)';
+
+  @override
+  String get agentTaskCwd => 'Directorio de trabajo (por defecto, el personal)';
+
+  @override
+  String get agentTaskOutput => 'Compartir los últimos 4 KiB de salida';
+
+  @override
+  String get agentTaskExpiry =>
+      'El acceso dura 15 minutos y se cierra al bloquear ConsoleCrypt. La tarea en ejecución continúa en el servidor.';
+
+  @override
+  String get agentTaskAllow => 'Autorizar';
+
+  @override
+  String get agentTaskAccess => 'Acceso a la tarea';
+
+  @override
+  String get agentTaskDelivery =>
+      'Pasa la clave a la herramienta mediante la entrada estándar protegida o CC_TASK_ACCESS. No la pegues en el chat. Guarda el ID para volver al resultado.';
+
+  @override
+  String get agentTaskCopy => 'Copiar clave de acceso';
+
+  @override
+  String get agentTaskRevoke => 'Revocar acceso de CLI';
+
+  @override
   String get sessionAgentRestoreTab => 'Restaurar pestaña del agente';
 
   @override

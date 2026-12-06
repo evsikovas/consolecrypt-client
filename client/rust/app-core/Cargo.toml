@@ -23,6 +23,7 @@ insecure-file-store = []
 test-harness = ["cc-sftp-core/test-harness"]
 
 [dependencies]
+cc-task-access = { path = "../task-access" }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring"] }
 cc-protocol.workspace = true

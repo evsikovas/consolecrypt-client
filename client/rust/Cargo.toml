@@ -26,6 +26,7 @@ members = [
     "automation-core",
     "app-core",
     "cc-cli",
+    "task-access",
     "bridge",
 ]
 

@@ -1,0 +1,107 @@
+"""Linux integration test against the shipped supervisor under a private temporary HOME."""
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import unittest
+
+CLIENT = Path(__file__).resolve().parents[1]
+SOURCE = CLIENT / "rust/app-core/src"
+HELPER = (SOURCE / "session_agent_tasks.py").read_bytes() + b"\n" + (SOURCE / "session_agent_host.py").read_bytes()
+
+
+@unittest.skipUnless(sys.platform == "linux", "the remote session agent runs on Linux")
+class AgentTaskTest(unittest.TestCase):
+    def test_disconnect_resume_scopes_and_idempotent_start(self):
+        with tempfile.TemporaryDirectory(prefix="cct-") as directory:
+            home = Path(directory)
+            state = home / ".local/state/consolecrypt/ta"
+            state.mkdir(parents=True, mode=0o700)
+            binaries = home / ".local/share/consolecrypt/session-agent/current"
+            binaries.mkdir(parents=True, mode=0o700)
+            binaries.parent.chmod(0o700)
+            with tarfile.open(CLIENT / "session-agent/bundle/linux-agent-f90893f2.tgz") as archive:
+                for name in ("cc-terminal-control", "cc-terminal-agent-pilot"):
+                    file = binaries / name
+                    file.write_bytes(archive.extractfile(f"linux-{platform.machine()}/{name}").read())
+                    file.chmod(0o700)
+            env = dict(os.environ, HOME=directory)
+            manager = subprocess.Popen([binaries/"cc-terminal-control","serve",state,"--daemon",
+                                        binaries/"cc-terminal-agent-pilot"], env=env, stdout=subprocess.DEVNULL)
+            def call(*args, expected_error=None):
+                script = b"import sys\nsys.argv[1:] = " + json.dumps(args).encode() + b"\n" + HELPER
+                child = subprocess.run([sys.executable, "-I", "-"], input=script,
+                                       env=env, capture_output=True, timeout=15)
+                value = json.loads(child.stdout)
+                if expected_error:
+                    self.assertNotEqual(child.returncode, 0)
+                    self.assertEqual(value["error"],expected_error)
+                else:
+                    self.assertEqual(child.returncode, 0, value)
+                return value
+            try:
+                for _ in range(60):
+                    if (state/"manager.sock").exists():
+                        break
+                    time.sleep(.05)
+                run, first, second = "a"*32, "b"*32, "c"*32
+                spec = {"cwd":directory, "argv":[sys.executable,"-c",
+                        "import time;open('count','a').write('1');time.sleep(.4);print('a'*5000+' END');raise SystemExit(7)"]}
+                call("task_prepare",run,json.dumps(spec).encode().hex())
+                self.assertEqual(call("probe")["tasks"], [{"id": run, "label": Path(sys.executable).name}])
+                self.assertNotIn("tasks", call("probe", "connection"))
+                self.assertFalse((home/"count").exists())
+                call("task_grant",run,first,"no","yes")
+                call("task_result",run,first,expected_error="task_output_denied")
+                call("task_start",run,first)
+                call("task_start",run,first)
+                # Every following RPC is a fresh client process. Lease rotation
+                # simulates returning to the existing run from a new GUI.
+                call("task_grant",run,second,"yes","no")
+                call("task_result",run,first,expected_error="task_access_expired")
+                call("task_start",run,second,expected_error="task_start_denied")
+                for _ in range(50):
+                    result = call("task_result",run,second)
+                    if result["state"] == "finished":
+                        break
+                    time.sleep(.1)
+                self.assertEqual((home/"count").read_text(),"1")
+                self.assertEqual(result["exit_code"],7)
+                self.assertTrue(result["truncated"])
+                self.assertLessEqual(len(result["output"].encode()),4096)
+                self.assertIn(" END",result["output"])
+                self.assertNotIn("output",call("task_status",run,second))
+                call("task_revoke",run)
+                call("task_result",run,second,expected_error="task_access_expired")
+                pending = "d" * 32
+                call("task_prepare", pending, json.dumps(spec).encode().hex())
+                call("task_grant", pending, first, "no", "yes")
+                call("task_revoke", pending)
+                call("task_grant", pending, second, "no", "no")
+                for _ in range(30):
+                    if call("task_status", pending, second)["state"] == "expired":
+                        break
+                    time.sleep(.1)
+                self.assertEqual(call("task_status", pending, second)["state"], "expired")
+                # Creating the next task retired the completed PTY. Its result is still available.
+                call("task_grant", run, second, "yes", "no")
+                self.assertEqual(call("task_result", run, second)["exit_code"], 7)
+                self.assertEqual((home / "count").read_text(), "1")
+                lease_path = state / "tasks" / run / "access.json"
+                lease = json.loads(lease_path.read_text())
+                self.assertLessEqual(lease["until"] - time.time(), 900)
+                lease["until"] = time.time() - 1
+                lease_path.write_text(json.dumps(lease))
+                call("task_status", run, second, expected_error="task_access_expired")
+            finally:
+                manager.terminate()
+                manager.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    unittest.main()

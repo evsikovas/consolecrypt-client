@@ -56,6 +56,29 @@ consolecrypt-cli ai search | ask | ...        # ИИ: поиск, вопросы
 Приложение и CLI могут работать одновременно с одним профилем. Синхронизация
 сводит их изменения, но одну и ту же запись лучше не править в двух местах сразу.
 
+## Задачи для ИИ-агента
+
+В настольном КК откройте нужное SSH-подключение к Linux и выберите **Агент сессий → Разрешить задачу CLI**. Укажите программу (например, `/usr/bin/uptime`), аргументы по одному на строку и рабочую папку. После подтверждения КК откроет отдельную вкладку. Программа запустится, когда локальный CLI получит команду `task start`.
+
+Скопируйте ключ доступа в защищённый ввод инструмента или передайте через переменную окружения `CC_TASK_ACCESS` только этому процессу. В контексте ИИ достаточно сохранить ID задачи. Ключ действует 15 минут. Блокировка хранилища и выход из приложения закрывают доступ. Уже запущенная программа продолжает работу на сервере.
+
+Чтобы самому проверить запуск сразу после копирования ключа, выполните в PowerShell `Get-Clipboard | consolecrypt-cli task start` или на macOS `pbpaste | consolecrypt-cli task start`. Так в истории команд останется только команда. В ответе CLI будет ID задачи.
+
+| Команда | Что возвращает |
+|---|---|
+| `consolecrypt-cli task start` | ID и состояние согласованного запуска. Повтор безопасен. |
+| `consolecrypt-cli task status ID` | Состояние и код завершения программы. |
+| `consolecrypt-cli task wait ID --seconds 30` | Состояние после ожидания. Код CLI 3 означает, что время ожидания вышло. |
+| `consolecrypt-cli task result ID` | При разрешении на вывод — последние 4 КиБ общего потока stdout и stderr. Поле `truncated` указывает на усечение. |
+
+После перезапуска откройте тот же SSH-хост под той же учётной записью, выберите **Агент сессий → Найти задачу по ID** и выдайте новый ключ для чтения. Старый ключ перестанет действовать. Результат и параметры запуска хранятся на сервере в закрытой папке пользователя. Администратор сервера имеет к ним доступ.
+
+Команда `consolecrypt-cli skill setup --agent codex --project` установит скилл в текущий проект. Доступны также `claude`, `opencode` и `pi`. Команды `skill show`, `skill status` и `skill remove` позволяют прочитать инструкции, проверить и удалить установку. Для проверки и удаления укажите те же `--agent` и `--project`.
+
+Если агенту поручено только проверить существующую задачу, установите скилл `consolecrypt-task-results` с помощью `consolecrypt-cli skill setup --kind results --agent codex --project` и выдайте ключ для чтения по ID. В этом режиме CLI может проверять состояние и разрешённый вывод.
+
+Для внешнего ИИ выделите инструменту только команды `task` и ключ конкретной задачи. Обычная оболочка с доступом к SSH-ключам, паролю хранилища или профилю пользователя имеет собственные права независимо от этого механизма. Выбирайте программу и аргументы с учётом прав SSH-пользователя. Секреты в аргументах будут видны в параметрах процесса.
+
 ## English
 
 `consolecrypt-cli` is the ConsoleCrypt command-line client. From 0.9.14 it ships
@@ -82,3 +105,17 @@ both at once. `consolecrypt-cli --version` shows the app release it ships with; 
 macOS the CLI finds the profiles where the app keeps them (including the folder of
 earlier builds inside `~/Library/Containers`); `--data-dir` or
 `CONSOLECRYPT_DATA_DIR` chooses another folder.
+
+### Agent tasks
+
+On a desktop SSH connection to the chosen Linux account, open **Session agent → Authorize a CLI task**. Choose an absolute executable such as `/usr/bin/uptime`, one literal argument per line, and an optional working directory. Approval opens a dedicated tab. The local tool starts the approved program with `consolecrypt-cli task start` and keeps the returned task ID.
+
+Pass the access key through protected stdin or a process-scoped `CC_TASK_ACCESS` environment variable. Keep it out of chat and shell history. Access lasts 15 minutes and closes when the vault locks or the desktop exits. A running process continues on the host. Use `task status ID` for the state and exit code or `task wait ID --seconds 30` to wait. CLI exit code 3 means the wait timed out. With explicit output permission, `task result ID` includes the last 4 KiB of combined stdout and stderr plus a truncation flag.
+
+After restarting the desktop, reconnect to the same SSH account, choose **Find a task by ID**, and authorize reading the existing run. This replaces the previous grant. The host stores arguments and results in a private account directory accessible to its administrator. Scope the external tool to the task commands and its own key. A general-purpose shell with access to SSH keys or vault credentials retains its ordinary account privileges. Keep secrets out of process arguments.
+
+For a manual check immediately after copying the key, use `Get-Clipboard | consolecrypt-cli task start` in PowerShell or `pbpaste | consolecrypt-cli task start` on macOS. The returned JSON contains the task ID.
+
+Use `consolecrypt-cli skill setup --agent codex --project` to install the guide into the current project. Supported selectors are `codex`, `claude`, `opencode` and `pi`. Use `skill show` to read the shipped guide, or `skill status` and `skill remove` with the original location flags.
+
+For a reporting agent, install `consolecrypt-task-results` with `consolecrypt-cli skill setup --kind results --agent codex --project` and issue read access for the existing ID. This grant allows status checks and any explicitly shared output.

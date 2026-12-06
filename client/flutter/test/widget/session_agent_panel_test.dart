@@ -19,6 +19,8 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
   bool installed = false;
   bool large = false;
   String? sessionName;
+  Map<String, Object>? preparedTask;
+  Map<String, Object>? readTask;
   final offers = <bool>[];
   final operations = <String>[];
   final channels = <TerminalSessionId, StreamController<TerminalEvent>>{};
@@ -100,6 +102,13 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
       case 'create':
         sessionName = fields['name']! as String;
         return {'session': 'demo'};
+      case 'task_prepare':
+        preparedTask = fields;
+        sessionName = 'uptime';
+        return {'session': 'demo', 'access': 'mock-capability'};
+      case 'task_access':
+        readTask = fields;
+        return {'session': fields['session'], 'access': 'second-mock-capability'};
       default:
         throw StateError('Unexpected operation $action');
     }
@@ -120,6 +129,58 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
 }
 
 void main() {
+  testWidgets('a CLI grant opens the approved task in its own tab with output private by default', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final agent = _Agent()..installed = true;
+    await pumpApp(
+      tester,
+      backend,
+      size: const Size(1600, 1000),
+      overrides: [terminalServiceProvider.overrideWithValue(agent)],
+    );
+    await enterKey(tester, 'hosts-search', 'staging-web');
+    await tapKey(tester, 'connect-staging-web');
+    await tapKey(tester, 'nav-agent');
+    final scope = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
+    final parent = scope.read(terminalTabsProvider).active;
+    Future<void> tapText(String label) async {
+      final item = find.text(label).first;
+      await tester.ensureVisible(item);
+      await tester.tap(item);
+      await settle(tester);
+    }
+
+    await tapText('Authorize a CLI task');
+    await tapText('Cancel');
+    expect(agent.preparedTask, isNull);
+    await tapText('Authorize a CLI task');
+    await enterKey(tester, 'agent-task-program', '/usr/bin/uptime');
+    await tapText('Authorize');
+    expect(agent.preparedTask, {
+      'argv': ['/usr/bin/uptime'],
+      'cwd': '',
+      'output': false,
+    });
+    expect(scope.read(terminalTabsProvider).active!.sshParent, same(parent));
+    expect(scope.read(terminalTabsProvider).active!.agentSession, 'demo');
+    expect(find.text('CLI task access'), findsOneWidget);
+    expect(find.text('mock-capability'), findsNothing);
+    await tapText('Close');
+    const savedId = '1234567890abcdef1234567890abcdef';
+    await tapText('Find a task by ID');
+    await enterKey(tester, 'text-input-dialog-field', savedId);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    await tapText('Share the last 4 KiB of output');
+    await tapText('Authorize');
+    expect(agent.readTask, {'session': savedId, 'output': true});
+    expect(agent.operations.where((action) => action == 'task_prepare'), hasLength(1));
+    expect(find.text('CLI task access'), findsOneWidget);
+    await tapText('Close');
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
   testWidgets('SSH recovery reuses the tab, and a fresh workspace restores only the saved agent ID', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);

@@ -94,6 +94,90 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('es'), Locale('ru'), Locale('zh')];
 
+  /// Look up a previous CLI task on the current SSH host.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a task by ID'**
+  String get agentTaskById;
+
+  /// Validation message for a mistyped task ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 32-character task ID.'**
+  String get agentTaskInvalidId;
+
+  /// Desktop permission dialog for one CLI task (new).
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize a CLI task'**
+  String get agentTaskNew;
+
+  /// Desktop permission dialog for one CLI task (read).
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access to this result'**
+  String get agentTaskRead;
+
+  /// Desktop permission dialog for one CLI task (program).
+  ///
+  /// In en, this message translates to:
+  /// **'Executable (absolute path)'**
+  String get agentTaskProgram;
+
+  /// Desktop permission dialog for one CLI task (args).
+  ///
+  /// In en, this message translates to:
+  /// **'Arguments (one per line)'**
+  String get agentTaskArgs;
+
+  /// Desktop permission dialog for one CLI task (cwd).
+  ///
+  /// In en, this message translates to:
+  /// **'Working directory (default: home)'**
+  String get agentTaskCwd;
+
+  /// Desktop permission dialog for one CLI task (output).
+  ///
+  /// In en, this message translates to:
+  /// **'Share the last 4 KiB of output'**
+  String get agentTaskOutput;
+
+  /// Desktop permission dialog for one CLI task (expiry).
+  ///
+  /// In en, this message translates to:
+  /// **'Access lasts 15 minutes. Locking ConsoleCrypt closes access. A running task continues on the host.'**
+  String get agentTaskExpiry;
+
+  /// Desktop permission dialog for one CLI task (allow).
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize'**
+  String get agentTaskAllow;
+
+  /// Desktop permission dialog for one CLI task (access).
+  ///
+  /// In en, this message translates to:
+  /// **'CLI task access'**
+  String get agentTaskAccess;
+
+  /// Desktop permission dialog for one CLI task (delivery).
+  ///
+  /// In en, this message translates to:
+  /// **'Pass the access key to the task tool through protected stdin or CC_TASK_ACCESS. Keep it out of chat. Save this task ID to return to the result.'**
+  String get agentTaskDelivery;
+
+  /// Desktop permission dialog for one CLI task (copy).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy access key'**
+  String get agentTaskCopy;
+
+  /// Desktop permission dialog for one CLI task (revoke).
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke CLI access'**
+  String get agentTaskRevoke;
+
   /// Reopen a saved terminal tab for an existing remote agent session.
   ///
   /// In en, this message translates to:

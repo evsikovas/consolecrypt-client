@@ -6,7 +6,12 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{io::Read, time::Duration};
 
-const HELPER: &[u8] = include_bytes!("session_agent_host.py");
+const HELPER: &[u8] = concat!(
+    include_str!("session_agent_tasks.py"),
+    "\n",
+    include_str!("session_agent_host.py")
+)
+.as_bytes();
 const BUNDLE: &[u8] = include_bytes!("../../../session-agent/bundle/linux-agent-f90893f2.tgz");
 const MANIFEST: &str = include_str!("../../../session-agent/bundle/linux-agent-manifest.json");
 
@@ -17,10 +22,31 @@ enum Action {
     Install,
     Start,
     Remove,
-    Create { name: String },
-    Preference { large: bool },
-    Close { session: String },
-    Attach { session: String, large: bool },
+    Create {
+        name: String,
+    },
+    Preference {
+        large: bool,
+    },
+    Close {
+        session: String,
+    },
+    Attach {
+        session: String,
+        large: bool,
+    },
+    TaskPrepare {
+        argv: Vec<String>,
+        cwd: String,
+        output: bool,
+    },
+    TaskAccess {
+        session: String,
+        output: bool,
+    },
+    TaskRevoke {
+        session: String,
+    },
 }
 
 fn invalid(msg: &str) -> AppError {
@@ -36,11 +62,16 @@ async fn helper(ssh: &SshSession, args: &[&str]) -> AppResult<Value> {
     }) {
         return Err(invalid("invalid lifecycle argument"));
     }
-    let command = format!("python3 - {}", args.join(" "));
+    // Keep leases and task specifications off the remote command line. Each
+    // argument above is an ASCII word; JSON quotes the list as Python literals.
+    let mut input = b"import sys\nsys.argv[1:] = ".to_vec();
+    serde_json::to_writer(&mut input, args).map_err(|_| invalid("invalid lifecycle argument"))?;
+    input.push(b'\n');
+    input.extend_from_slice(HELPER);
     let response = ssh
         .exec_bounded_input(
-            &command,
-            HELPER,
+            "python3 -I -",
+            &input,
             32768,
             tokio::time::sleep(Duration::from_secs(30)),
         )
@@ -75,6 +106,30 @@ fn session_id(id: &str) -> AppResult<&str> {
         return Err(invalid("invalid session id"));
     }
     Ok(id)
+}
+
+fn task_reply(run: &str, value: &Value, with_output: bool) -> Value {
+    let Some(state) = value["state"].as_str().filter(|s| {
+        matches!(
+            *s,
+            "waiting" | "queued" | "running" | "finished" | "failed" | "expired" | "interrupted"
+        )
+    }) else {
+        return json!({"error":"task_unavailable"});
+    };
+    let mut reply = json!({"id":run,"state":state,"exit_code":value["exit_code"].as_i64()});
+    if with_output {
+        reply["output"] = value["output"]
+            .as_str()
+            .unwrap_or("")
+            .chars()
+            .take(4096)
+            .filter(|c| !c.is_control() || matches!(*c, '\n' | '\t'))
+            .collect::<String>()
+            .into();
+        reply["truncated"] = (value["truncated"] == true).into();
+    }
+    reply
 }
 
 async fn install(ssh: &SshSession, host: &Value) -> AppResult<()> {
@@ -171,7 +226,12 @@ impl AppCore {
             return Err(AppError::VaultLocked);
         }
         let operation = async {
-            let mut env = helper(&ssh, &["probe"]).await?;
+            let probe: &[&str] = if matches!(action, Action::Probe | Action::Install) {
+                &["probe"]
+            } else {
+                &["probe", "connection"]
+            };
+            let mut env = helper(&ssh, probe).await?;
             if matches!(action, Action::Remove) {
                 helper(&ssh, &["remove"]).await?;
                 return Ok(json!({}));
@@ -189,6 +249,97 @@ impl AppCore {
             }
             let socket = field(&env, "socket")?.to_owned();
             match action {
+                Action::TaskPrepare { .. } | Action::TaskAccess { .. } => {
+                    use cc_task_access::{Endpoint, Operation};
+                    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(32);
+                    let slot = SLOTS
+                        .try_acquire()
+                        .map_err(|_| invalid("too many active task grants"))?;
+                    let (id, output, spec) = match action {
+                        Action::TaskPrepare { argv, cwd, output } => {
+                            if argv.is_empty()
+                                || argv.len() > 64
+                                || !argv[0].starts_with('/')
+                                || (!cwd.is_empty() && !cwd.starts_with('/'))
+                                || argv.iter().chain([&cwd]).any(|s| s.contains('\0'))
+                            {
+                                return Err(invalid("invalid_task_command"));
+                            }
+                            let spec = serde_json::to_vec(&json!({"argv":argv,"cwd":cwd}))
+                                .map_err(|_| invalid("invalid_task_command"))?;
+                            if spec.len() > 4096 {
+                                return Err(invalid("invalid_task_command"));
+                            }
+                            (
+                                uuid::Uuid::new_v4().simple().to_string(),
+                                output,
+                                Some(hex::encode(spec)),
+                            )
+                        }
+                        Action::TaskAccess { session, output }
+                            if cc_task_access::valid_id(&session) =>
+                        {
+                            (session, output, None)
+                        }
+                        _ => return Err(invalid("invalid_task_id")),
+                    };
+                    let (endpoint, ticket) = Endpoint::new(&id).await?;
+                    if let Some(argv) = &spec {
+                        helper(&ssh, &["task_prepare", &id, argv]).await?;
+                    }
+                    let lease = uuid::Uuid::new_v4().simple().to_string();
+                    let launch = spec.is_some();
+                    helper(
+                        &ssh,
+                        &[
+                            "task_grant",
+                            &id,
+                            &lease,
+                            if output { "yes" } else { "no" },
+                            if launch { "yes" } else { "no" },
+                        ],
+                    )
+                    .await?;
+                    let run = id.clone();
+                    let ssh = ssh.clone();
+                    let terminals = terminals.clone();
+                    let mut locked = shutdown.clone();
+                    tokio::spawn(async move {
+                        let _slot = slot;
+                        let serve = endpoint.serve(|op| {
+                            let ssh = ssh.clone();
+                            let run = run.clone();
+                            let lease = lease.clone();
+                            async move {
+                                let action = match op {
+                                    Operation::Start if launch => "task_start",
+                                    Operation::Status => "task_status",
+                                    Operation::Result if output => "task_result",
+                                    _ => return json!({"error":"not_permitted"}),
+                                };
+                                match helper(&ssh, &[action, &run, &lease]).await {
+                                    Ok(value) => {
+                                        task_reply(&run, &value, matches!(op, Operation::Result))
+                                    }
+                                    // Never expose SSH diagnostics, host details or shell arguments to the external client.
+                                    Err(_) => json!({"error":"task_unavailable"}),
+                                }
+                            }
+                        });
+                        tokio::select! { biased;
+                            _ = locked.wait_for(|v| *v) => {},
+                            _ = terminals.wait_closed(parent) => {},
+                            _ = serve => {},
+                        }
+                    });
+                    Ok(json!({"session":id,"access":ticket}))
+                }
+                Action::TaskRevoke { session } => {
+                    if !cc_task_access::valid_id(&session) {
+                        return Err(invalid("invalid_task_id"));
+                    }
+                    helper(&ssh, &["task_revoke", &session]).await
+                }
                 Action::Probe | Action::Install => {
                     if env["active"] != true {
                         env["ready"] = false.into();

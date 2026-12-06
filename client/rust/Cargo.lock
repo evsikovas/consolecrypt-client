@@ -978,6 +978,7 @@ dependencies = [
  "cc-ssh-core",
  "cc-storage-core",
  "cc-sync-core",
+ "cc-task-access",
  "cc-terminal-core",
  "cc-tunnel-core",
  "cc-vault-core",
@@ -1090,6 +1091,7 @@ dependencies = [
  "cc-protocol",
  "cc-ssh-core",
  "cc-sync-core",
+ "cc-task-access",
  "chrono",
  "clap",
  "crossterm",
@@ -1101,6 +1103,7 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -1509,6 +1512,21 @@ dependencies = [
  "url",
  "uuid",
  "x509-parser",
+ "zeroize",
+]
+
+[[package]]
+name = "cc-task-access"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.3",
+ "rcgen",
+ "rustls",
+ "serde_json",
+ "subtle",
+ "tokio",
+ "tokio-rustls",
  "zeroize",
 ]
 

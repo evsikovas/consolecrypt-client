@@ -1,7 +1,8 @@
 //! `cc` — headless ConsoleCrypt client (end-to-end tests, power users).
 //!
-//! Every command goes through the `cc-app-core` facade, exactly like the
-//! desktop UI. Secrets come from environment variables (`CC_PASSPHRASE`,
+//! Profile commands go through the `cc-app-core` facade, exactly like the
+//! desktop UI. Task grants and skill management do not open a profile.
+//! Secrets come from environment variables (`CC_PASSPHRASE`,
 //! `CC_PASSWORD`, `CC_NEW_PASSPHRASE`, `CC_SECRET`, `CC_KEY_PASSPHRASE`,
 //! `CC_RECOVERY_KEY`, `CC_SSH_PASSWORD`) or a no-echo prompt; they are never printed except
 //! the Recovery Kit when it is created.
@@ -10,6 +11,8 @@ mod ai;
 mod input;
 mod output;
 mod shell;
+mod skill;
+mod task;
 
 use cc_app_core::*;
 use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
@@ -82,6 +85,16 @@ enum StoreArg {
 
 #[derive(Subcommand, Debug)]
 enum Cmd {
+    /// Use a single task authorized in the desktop app (JSON output).
+    Task {
+        #[command(subcommand)]
+        cmd: task::Task,
+    },
+    /// Show or install the ConsoleCrypt task skill for an AI client.
+    Skill {
+        #[command(subcommand)]
+        cmd: skill::Skill,
+    },
     /// Create a profile: `--local`, or `--server URL (--register|--login) --email`.
     Init(InitArgs),
     /// List profiles, or `use` / `rm` one.
@@ -499,6 +512,18 @@ fn config(cli: &Cli) -> AppConfig {
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
+    // These entry points never initialize AppCore, open a profile, or unlock the vault.
+    let restricted = match &cli.cmd {
+        Cmd::Task { cmd } => Some(task::run(cmd).await),
+        _ if std::env::var_os("CC_TASK_ACCESS").is_some() => Some(Err(CliError::Usage(
+            "task access authorizes only task commands".into(),
+        ))),
+        Cmd::Skill { cmd } => Some(skill::run(cmd)),
+        _ => None,
+    };
+    if let Some(result) = restricted {
+        std::process::exit(result.unwrap_or_else(|e| report(&cli, &e)));
+    }
     let directives = if cli.verbose > 0 {
         logging::verbosity_directives(cli.verbose).to_owned()
     } else {
@@ -758,6 +783,9 @@ async fn run_commands(cli: &Cli, app: &AppCore) -> R<i32> {
         Cmd::Cred { cmd } => cred(cli, app, cmd, &out).await?,
         Cmd::Ssh(a) => return ssh(cli, app, a, &out).await,
         Cmd::Ai { cmd } => return ai::ai(cli, app, cmd, &out).await,
+        Cmd::Task { .. } | Cmd::Skill { .. } => {
+            unreachable!("handled before profile initialization")
+        }
         Cmd::Tunnel { cmd } => tunnel(cli, app, cmd, &out).await?,
         Cmd::Sftp { cmd } => sftp(cli, app, cmd, &out).await?,
         Cmd::Sync { cmd } => sync(cli, app, cmd, &out).await?,

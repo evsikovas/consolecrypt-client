@@ -1,3 +1,4 @@
+import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/error_messages.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
@@ -5,6 +6,7 @@ import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/services/session_agent_service.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/terminal/agent_task_dialog.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,6 +29,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
 
   String message(Object error) {
     final l = context.l10n;
+    if (error is FormatException && error.message == 'invalid_task_id') return l.agentTaskInvalidId;
     if (error is AppException) {
       switch (error.args['rule']) {
         case 'python_required':
@@ -88,6 +91,88 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
     await ref.read(terminalTabsProvider.notifier).attachAgent(tab, id, label: label, large: large);
   }
 
+  Future<void> task(TerminalTab from, {String? existingId, bool large = false}) async {
+    final parent = widget.parent;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final backend = service;
+    final scope = ProviderScope.containerOf(context, listen: false);
+    final approval = await showAppDialog<AgentTaskApproval>(
+      context,
+      secure: true,
+      builder: (_) => AgentTaskDialog(host: '${parent.target.label} · ${parent.target.detail}', existingId: existingId),
+    );
+    if (approval == null || !current(from)) return;
+    final result = await backend.sessionAgentAction(
+      parent.sessionId,
+      existingId == null ? 'task_prepare' : 'task_access',
+      {
+        if (existingId == null) ...{'argv': approval.argv, 'cwd': approval.cwd} else 'session': existingId,
+        'output': approval.output,
+      },
+    );
+    final id = result['session'] as String;
+    Future<void> revoke() => backend.sessionAgentAction(parent.sessionId, 'task_revoke', {'session': id}).then((_) {});
+    if (!current(from)) {
+      await revoke();
+      return;
+    }
+    // The operator hands the restricted capability to the external client, never to an AI prompt.
+    // Wait until the task tab is attached before allowing the CLI to start a fast command.
+    if (existingId == null) {
+      try {
+        await attach(from, id, approval.argv.first.split('/').last, large);
+      } catch (_) {
+        await revoke();
+        rethrow;
+      }
+      if (!navigator.mounted ||
+          !scope
+              .read(terminalTabsProvider)
+              .tabs
+              .any((t) => t.sshParent == parent && t.agentSession == id && t.isConnected)) {
+        await revoke();
+        return;
+      }
+    }
+    if (!navigator.mounted || !parent.isConnected) return;
+    await showAppDialog<void>(
+      navigator.context,
+      secure: true,
+      builder: (context) => Consumer(
+        builder: (context, ref, _) {
+          final l = context.l10n;
+          final unlocked = ref.watch(vaultStatusProvider).value?.isUnlocked == true;
+          final tabs = ref.watch(terminalTabsProvider);
+          bool available() => unlocked && parent.isConnected && tabs.tabs.any((t) => t.allPanes.contains(parent));
+          return GlassDialog(
+            title: l.agentTaskAccess,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [SelectableText(id), const SizedBox(height: 8), Text(l.agentTaskDelivery)],
+            ),
+            secondaryActions: [GlassButton(label: l.commonClose, onPressed: () => closeDialog<void>(context))],
+            primaryAction: GlassButton.prominent(
+              label: l.agentTaskCopy,
+              onPressed: available()
+                  ? () => copySecretWithNotice(
+                      context,
+                      ref,
+                      result['access'] as String,
+                      limit: const Duration(seconds: 30),
+                      isCurrent: () =>
+                          parent.isConnected &&
+                          ref.read(vaultServiceProvider).currentStatus.isUnlocked &&
+                          ref.read(terminalTabsProvider).tabs.any((t) => t.allPanes.contains(parent)),
+                    )
+                  : null,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -124,6 +209,8 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                   .toList();
               final labels = host['labels'] as Map<String, dynamic>? ?? const <String, dynamic>{};
               final live = sessions.where((s) => s['running'] == true).isNotEmpty;
+              final tasks = (host['tasks'] as List<Object?>? ?? const []).whereType<Map<String, dynamic>>();
+              final taskIds = tasks.map((t) => t['id']).toSet();
               return [
                 Text("${host['user']} · ${host['arch']}"),
                 if (host['version'] case final String version when installed) Text(l.aboutVersion(version)),
@@ -174,7 +261,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                   if (sessions.isEmpty)
                     Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(l.sessionAgentEmpty)),
                   for (final s in sessions)
-                    if (s['session'] case final String id)
+                    if (s['session'] case final String id when !taskIds.contains(id))
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text((labels[id] as String?) ?? id),
@@ -215,6 +302,63 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                       onTap: busy ? null : () => ref.read(terminalTabsProvider.notifier).detachChildSession(tab),
                     ),
                   const Divider(),
+                  if (!AppPlatform.isMobile) ...[
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: Text(l.agentTaskNew),
+                      onPressed: busy ? null : () => run((from) => task(from, large: large)),
+                    ),
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => run((from) async {
+                              final id = (await showTextInputDialog(
+                                context,
+                                title: l.agentTaskById,
+                                label: 'ID',
+                                confirmLabel: l.agentTaskRead,
+                              ))?.trim();
+                              if (id == null || !current(from)) return;
+                              if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(id)) {
+                                throw const FormatException('invalid_task_id');
+                              }
+                              await task(from, existingId: id);
+                            }),
+                      child: Text(l.agentTaskById),
+                    ),
+                    for (final t in tasks)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(t['label'] as String),
+                        subtitle: SelectableText(t['id'] as String),
+                        onTap: busy ? null : () => run((from) => task(from, existingId: t['id'] as String)),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (sessions.any((s) => s['session'] == t['id'] && s['running'] == true))
+                              IconButton(
+                                icon: const Icon(Icons.terminal_rounded),
+                                tooltip: l.sessionAgentRunning,
+                                onPressed: busy
+                                    ? null
+                                    : () => run((from) => attach(from, t['id'] as String, t['label'] as String, large)),
+                              ),
+                            IconButton(
+                              icon: const Icon(Icons.block),
+                              tooltip: l.agentTaskRevoke,
+                              onPressed: busy
+                                  ? null
+                                  : () => run((_) async {
+                                      await service.sessionAgentAction(widget.parent.sessionId, 'task_revoke', {
+                                        'session': t['id'] as String,
+                                      });
+                                    }),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const Divider(),
+                  ],
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(l.sessionAgentLarge),

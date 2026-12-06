@@ -10,6 +10,48 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get agentTaskById => '按 ID 查找任务';
+
+  @override
+  String get agentTaskInvalidId => '请输入 32 位任务 ID。';
+
+  @override
+  String get agentTaskNew => '授权 CLI 任务';
+
+  @override
+  String get agentTaskRead => '允许读取此结果';
+
+  @override
+  String get agentTaskProgram => '可执行文件（绝对路径）';
+
+  @override
+  String get agentTaskArgs => '参数（每行一个）';
+
+  @override
+  String get agentTaskCwd => '工作目录（默认为主目录）';
+
+  @override
+  String get agentTaskOutput => '共享最后 4 KiB 的输出';
+
+  @override
+  String get agentTaskExpiry => '访问权限有效期为 15 分钟。锁定 ConsoleCrypt 会关闭访问，已启动的任务将继续在服务器上运行。';
+
+  @override
+  String get agentTaskAllow => '授权';
+
+  @override
+  String get agentTaskAccess => 'CLI 任务访问';
+
+  @override
+  String get agentTaskDelivery => '通过受保护的标准输入或 CC_TASK_ACCESS 将访问密钥传给工具。请勿将密钥粘贴到聊天中。保留任务 ID 以便重新读取结果。';
+
+  @override
+  String get agentTaskCopy => '复制访问密钥';
+
+  @override
+  String get agentTaskRevoke => '撤销 CLI 访问';
+
+  @override
   String get sessionAgentRestoreTab => '恢复代理标签页';
 
   @override

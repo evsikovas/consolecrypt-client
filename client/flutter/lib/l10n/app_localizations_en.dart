@@ -10,6 +10,50 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get agentTaskById => 'Find a task by ID';
+
+  @override
+  String get agentTaskInvalidId => 'Enter the 32-character task ID.';
+
+  @override
+  String get agentTaskNew => 'Authorize a CLI task';
+
+  @override
+  String get agentTaskRead => 'Allow access to this result';
+
+  @override
+  String get agentTaskProgram => 'Executable (absolute path)';
+
+  @override
+  String get agentTaskArgs => 'Arguments (one per line)';
+
+  @override
+  String get agentTaskCwd => 'Working directory (default: home)';
+
+  @override
+  String get agentTaskOutput => 'Share the last 4 KiB of output';
+
+  @override
+  String get agentTaskExpiry =>
+      'Access lasts 15 minutes. Locking ConsoleCrypt closes access. A running task continues on the host.';
+
+  @override
+  String get agentTaskAllow => 'Authorize';
+
+  @override
+  String get agentTaskAccess => 'CLI task access';
+
+  @override
+  String get agentTaskDelivery =>
+      'Pass the access key to the task tool through protected stdin or CC_TASK_ACCESS. Keep it out of chat. Save this task ID to return to the result.';
+
+  @override
+  String get agentTaskCopy => 'Copy access key';
+
+  @override
+  String get agentTaskRevoke => 'Revoke CLI access';
+
+  @override
   String get sessionAgentRestoreTab => 'Restore agent tab';
 
   @override

@@ -19,6 +19,9 @@ default = ["os-keychain"]
 os-keychain = ["cc-app-core/os-keychain"]
 
 [dependencies]
+cc-task-access = { path = "../task-access" }
+zeroize.workspace = true
+tempfile.workspace = true
 # The CLI may run headless (CI, Linux servers) where no OS keychain exists:
 # `--secure-store file` (explicit, warned) uses the insecure file store.
 cc-app-core = { workspace = true, features = ["insecure-file-store"] }
@@ -39,7 +42,6 @@ cc-ssh-core = { workspace = true, features = ["test-harness"] }
 secrecy.workspace = true
 uuid.workspace = true
 tokio.workspace = true
-tempfile.workspace = true
 serde_json.workspace = true
 
 [lints]
