@@ -440,7 +440,13 @@ final class RustTerminalService
         );
       }
       if (s.capture != null) unawaited(s.output.close());
-      s.event(TerminalStateChanged(SessionConnectionState.disconnected, message: e.message));
+      s.event(
+        TerminalStateChanged(
+          SessionConnectionState.disconnected,
+          message: e.message,
+          retryable: e.code == AppErrorCode.offline || e.code == AppErrorCode.serverUnreachable,
+        ),
+      );
     } finally {
       s
         ..connecting = false

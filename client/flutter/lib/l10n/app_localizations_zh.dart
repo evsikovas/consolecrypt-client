@@ -10,6 +10,9 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get sessionAgentRestoreTab => '恢复代理标签页';
+
+  @override
   String get sessionAgentPython => '请在服务器上安装 Python 3，然后刷新面板。';
 
   @override

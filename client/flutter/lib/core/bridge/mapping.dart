@@ -859,6 +859,7 @@ List<FileEntry> sortEntries(Iterable<FileEntry> entries) => entries.toList()
 // ---- device-local UI state (own JSON format, never synced) --------------------------
 
 Json localSettingsToJson(LocalSettings s) => {
+  'agent_tabs': s.agentTabs,
   'saved_forwards': [for (final p in s.savedForwards) p.toJson()],
   'password_vault_files': s.passwordVaultFiles,
   'password_vault_recent_by_profile': s.passwordVaultRecentByProfile,
@@ -947,6 +948,11 @@ LocalSettings localSettingsFromJson(Json j) {
                 .toSet()
                 .take(LocalSettings.passwordVaultRecentLimit)
                 .toList(),
+    },
+    agentTabs: {
+      if (j['agent_tabs'] case final Map<Object?, Object?> tabs)
+        for (final entry in tabs.entries)
+          if (entry.key is String && entry.value is bool) entry.key as String: entry.value as bool,
     },
     queueConnections: {
       if (j['queue_connections'] case final Map<Object?, Object?> gateways)

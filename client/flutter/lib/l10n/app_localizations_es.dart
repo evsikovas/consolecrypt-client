@@ -10,6 +10,9 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get sessionAgentRestoreTab => 'Restaurar pestaña del agente';
+
+  @override
   String get sessionAgentPython => 'Instala Python 3 en este servidor y actualiza el panel.';
 
   @override

@@ -94,6 +94,12 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('es'), Locale('ru'), Locale('zh')];
 
+  /// Reopen a saved terminal tab for an existing remote agent session.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore agent tab'**
+  String get sessionAgentRestoreTab;
+
   /// Install Python 3 on this server, then refresh the panel.
   ///
   /// In en, this message translates to:

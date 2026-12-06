@@ -10,6 +10,9 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get sessionAgentRestoreTab => 'Restore agent tab';
+
+  @override
   String get sessionAgentPython => 'Install Python 3 on this server, then refresh the panel.';
 
   @override

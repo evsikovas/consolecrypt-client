@@ -222,6 +222,7 @@ final class LocalSettings {
     this.savedForwards = const [],
     this.passwordVaultFiles = const [],
     this.passwordVaultRecentByProfile = const {},
+    this.agentTabs = const {},
     this.externalVaultConnections = const [],
     this.queueConnections = const {},
     this.remoteFileConnections = const {},
@@ -303,6 +304,9 @@ final class LocalSettings {
   /// Recently opened source IDs in newest-first order. No unlock material.
   static const passwordVaultRecentLimit = 5;
   final Map<String, List<String>> passwordVaultRecentByProfile;
+
+  /// Device-only profile/vault/host/session IDs mapped to the large-output preference.
+  final Map<String, bool> agentTabs;
   final List<Map<String, String>> externalVaultConnections;
 
   /// Broker connection metadata per profile and vault (device only, without passwords).
@@ -417,6 +421,7 @@ final class LocalSettings {
     List<SavedForward>? savedForwards,
     List<Map<String, String>>? passwordVaultFiles,
     Map<String, List<String>>? passwordVaultRecentByProfile,
+    Map<String, bool>? agentTabs,
     List<Map<String, String>>? externalVaultConnections,
     Map<String, String>? queueConnections,
     Map<String, String>? remoteFileConnections,
@@ -477,6 +482,7 @@ final class LocalSettings {
     savedForwards: savedForwards ?? this.savedForwards,
     passwordVaultFiles: passwordVaultFiles ?? this.passwordVaultFiles,
     passwordVaultRecentByProfile: passwordVaultRecentByProfile ?? this.passwordVaultRecentByProfile,
+    agentTabs: agentTabs ?? this.agentTabs,
     externalVaultConnections: externalVaultConnections ?? this.externalVaultConnections,
     queueConnections: queueConnections ?? this.queueConnections,
     remoteFileConnections: remoteFileConnections ?? this.remoteFileConnections,

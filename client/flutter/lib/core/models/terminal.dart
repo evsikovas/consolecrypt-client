@@ -231,9 +231,10 @@ sealed class TerminalEvent {
 }
 
 final class TerminalStateChanged extends TerminalEvent {
-  const TerminalStateChanged(this.state, {this.message});
+  const TerminalStateChanged(this.state, {this.message, this.retryable = true});
 
   final SessionConnectionState state;
+  final bool retryable;
 
   /// Reason for `disconnected` / `reconnecting`, or a route description
   /// for `connecting` ("via bastion-a → bastion-b").

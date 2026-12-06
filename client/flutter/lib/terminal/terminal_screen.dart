@@ -9,6 +9,7 @@ import 'package:consolecrypt/app/theme.dart';
 import 'package:consolecrypt/app/workspace_tools.dart' show MobileSessionActions, SessionToolButton;
 import 'package:consolecrypt/app/workspace_tools_controller.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
+import 'package:consolecrypt/core/l10n/error_messages.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
@@ -214,6 +215,12 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
         ),
       );
     }
+    body = Column(
+      children: [
+        const _AgentRestoreMenu(),
+        Expanded(child: body),
+      ],
+    );
     // Streaming output repaints every frame: all chrome stays static while
     // the terminal is visible (§3 rule 1, §6.6).
     return GlassBlurSuppressor(
@@ -225,6 +232,66 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
               child: body,
             )
           : body,
+    );
+  }
+}
+
+class _AgentRestoreMenu extends ConsumerWidget {
+  const _AgentRestoreMenu();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final saved = ref.watch(localSettingsProvider.select((s) => s.value?.agentTabs));
+    if (saved == null || saved.isEmpty) return const SizedBox.shrink();
+    final profile = ref.watch(activeProfileProvider)?.id.value;
+    final vault = ref.watch(vaultStatusProvider).value;
+    if (profile == null || vault?.isUnlocked != true) return const SizedBox.shrink();
+    final prefix = '$profile/${vault!.vaultId?.value}/';
+    final hosts = {for (final host in ref.watch(hostsProvider).value ?? const <Host>[]) host.id.value: host};
+    final controller = ref.watch(terminalTabsProvider.notifier);
+    ref.watch(terminalTabsProvider.select((s) => s.revision));
+    final entries = <String, Host>{};
+    for (final key in saved.keys.where((k) => k.startsWith(prefix))) {
+      final parts = key.substring(prefix.length).split('/');
+      if (parts.length == 2 && parts.last.isNotEmpty && !controller.hasAgentBookmark(key)) {
+        final host = hosts[parts.first];
+        if (host != null) entries[key] = host;
+      }
+    }
+    if (entries.isEmpty) return const SizedBox.shrink();
+    final label = context.l10n.sessionAgentRestoreTab;
+    if (entries.length == 1) {
+      final entry = entries.entries.single;
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: GlassButton.plain(
+          key: const ValueKey('restore-agent-tab'),
+          icon: Icons.restore_rounded,
+          label: '$label · ${entry.value.name}',
+          onPressed: () => runWithFeedback(context, () => controller.restoreAgent(entry.key, entry.value)),
+        ),
+      );
+    }
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: PopupMenuButton<String>(
+        tooltip: label,
+        onSelected: (key) => runWithFeedback(context, () => controller.restoreAgent(key, entries[key]!)),
+        itemBuilder: (_) => [
+          for (final entry in entries.entries)
+            PopupMenuItem(
+              value: entry.key,
+              child: Text('${entry.value.name} · ${entry.key.split('/').last.characters.take(8)}'),
+            ),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [const Icon(Icons.restore_rounded, size: 16), const SizedBox(width: 6), Text(label)],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1012,16 +1079,19 @@ class _SessionBanners extends ConsumerWidget {
             key: const ValueKey('reconnect-banner'),
             tone: BannerTone.warning,
             title: tab.exited ? l10n.terminalSessionEnded : l10n.terminalDisconnected,
-            message: tab.message ?? l10n.terminalConnectionClosed,
+            message: tab.agentError != null
+                ? errorMessage(l10n, tab.agentError!)
+                : tab.message ?? l10n.terminalConnectionClosed,
             action: Wrap(
               spacing: GlassSpacing.s4,
               children: [
-                GlassButton.plain(
-                  key: const ValueKey('reconnect'),
-                  icon: Icons.refresh_rounded,
-                  onPressed: () => controller.reconnect(tab),
-                  label: tab.isLocal ? l10n.terminalLocalRestart : l10n.terminalReconnect,
-                ),
+                if (tab.agentSession == null || !tab.exited)
+                  GlassButton.plain(
+                    key: const ValueKey('reconnect'),
+                    icon: Icons.refresh_rounded,
+                    onPressed: () => controller.reconnect(tab),
+                    label: tab.isLocal ? l10n.terminalLocalRestart : l10n.terminalReconnect,
+                  ),
                 GlassButton.plain(onPressed: () => controller.close(tab), label: l10n.commonClose),
               ],
             ),

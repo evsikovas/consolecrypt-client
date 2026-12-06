@@ -1,4 +1,6 @@
 {
+  "sessionAgentRestoreTab": "恢复代理标签页",
+  "@sessionAgentRestoreTab": {"description": "Reopen a saved terminal tab for an existing remote agent session."},
   "sessionAgentPython": "请在服务器上安装 Python 3，然后刷新面板。",
   "sessionAgentStopped": "会话服务已停止。",
   "sessionAgentStart": "启动服务",

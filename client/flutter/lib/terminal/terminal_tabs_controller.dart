@@ -22,10 +22,11 @@ import 'package:xterm/xterm.dart';
 /// One terminal tab: an xterm [Terminal] bound to a core session.
 /// Terminal buffers are local-only UI state (never synced, CLIENT_SPEC §12.3).
 final class TerminalTab {
-  TerminalTab({required this.sessionId, required this.target, required this.terminal, required this.controller})
+  TerminalTab({required this._sessionId, required this.target, required this.terminal, required this.controller})
     : title = target.label;
 
-  final TerminalSessionId sessionId;
+  TerminalSessionId _sessionId;
+  TerminalSessionId get sessionId => _sessionId;
   late TerminalTabsController _manager;
   final _metrics = TerminalHostMetrics();
   ValueListenable<HostMetricsHistory> get hostMetrics => sshParent?._metrics ?? _metrics;
@@ -58,6 +59,13 @@ final class TerminalTab {
   String? agentSession;
   bool agentLargeRequested = false;
   String? agentWire;
+  String? _agentBookmark;
+  Timer? _agentRetry;
+  int _retryStep = 0;
+  bool _reattaching = false;
+  bool _allowSshRetry = true;
+  bool _focusAfterRestore = false;
+  AppException? agentError;
 
   /// Name chosen by the user; wins over remote shell and tmux titles.
   String? customTitle;
@@ -225,6 +233,8 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   int _generation = 0;
   bool _disposed = false;
   bool _metricsUnlocked = false;
+  final _reconnectingParents = <TerminalTab>{};
+  final _openingRestore = <String>{};
 
   @override
   TerminalTabsState build() {
@@ -247,6 +257,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
       _metricsUnlocked = unlocked;
       for (final tab in _open) {
         _updateMetrics(tab);
+        if (unlocked && tab.state == SessionConnectionState.reconnecting) _scheduleAgent(tab);
       }
     });
     ref.onDispose(() => unawaited(vaultChanges.cancel()));
@@ -335,12 +346,21 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
 
   Future<void> attachAgent(TerminalTab from, String id, {required String label, required bool large}) async {
     final parent = from.sshParent ?? from;
-    bool current() => !_disposed && state.active == from && _open.contains(parent) && parent.isConnected && !parent.exited;
+    final generation = _generation;
+    bool current() =>
+        !_disposed &&
+        _metricsUnlocked &&
+        generation == _generation &&
+        state.active == from &&
+        _open.contains(parent) &&
+        parent.isConnected &&
+        !parent.exited;
     if (!current()) return;
-    final existing = _open.where((t) => t.sshParent == parent && t.agentSession == id && t.isConnected && !t.exited).firstOrNull;
+    final existing = _open.where((t) => t.sshParent == parent && t.agentSession == id && !t.exited).firstOrNull;
     if (existing != null) {
       activate(state.tabs.indexOf(existing));
       focusPane(existing);
+      if (!existing.isConnected) await reconnect(existing);
       return;
     }
     final attached = await (_service as SessionAgentService).attachAgentSession(parent.sessionId, id, large: large);
@@ -357,6 +377,184 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
       ..state = SessionConnectionState.connected;
     final tabs = [...state.tabs, tab];
     state = state.copyWith(tabs: tabs, activeIndex: tabs.length - 1);
+    final scope = _bookmarkScope;
+    if (scope != null && parent.host != null) {
+      tab._agentBookmark = '$scope/${parent.host!.id.value}/$id';
+      await _saveAgentBookmark(tab, remember: true);
+    }
+  }
+
+  String? get _bookmarkScope {
+    final profile = ref.read(profileServiceProvider).currentProfiles.active?.id.value;
+    final vault = ref.read(vaultServiceProvider).currentStatus;
+    return vault.isUnlocked && profile != null && vault.vaultId != null ? '$profile/${vault.vaultId!.value}' : null;
+  }
+
+  Future<void> _saveAgentBookmark(TerminalTab tab, {required bool remember}) async {
+    final key = tab._agentBookmark;
+    if (key == null) return;
+    if (!remember && _open.any((other) => other != tab && other._agentBookmark == key && !other.exited)) return;
+    final settings = ref.read(settingsServiceProvider);
+    final local = settings.currentLocal;
+    final saved = {...local.agentTabs};
+    if (remember) {
+      if (saved[key] == tab.agentLargeRequested) return;
+      saved[key] = tab.agentLargeRequested;
+    } else if (saved.remove(key) == null) {
+      return;
+    }
+    await settings.updateLocal(local.copyWith(agentTabs: saved));
+  }
+
+  bool hasAgentBookmark(String key) => _openingRestore.contains(key) || _open.any((t) => t._agentBookmark == key);
+
+  Future<void> restoreAgent(String key, Host host) async {
+    final scope = _bookmarkScope;
+    final prefix = '$scope/${host.id.value}/';
+    final large = ref.read(settingsServiceProvider).currentLocal.agentTabs[key];
+    if (scope == null || !key.startsWith(prefix) || large == null || hasAgentBookmark(key)) return;
+    final id = key.substring(prefix.length);
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,48}$').hasMatch(id)) return;
+    _openingRestore.add(key);
+    final generation = _generation;
+    try {
+      final parent =
+          _open
+              .where(
+                (t) =>
+                    t.sshParent == null &&
+                    t.host?.id == host.id &&
+                    !t.exited &&
+                    t.state != SessionConnectionState.disconnected,
+              )
+              .firstOrNull ??
+          await open(host);
+      if (_disposed || generation != _generation || scope != _bookmarkScope || !_open.contains(parent)) return;
+      final tab = _newTab(parent.target, TerminalSessionId.generate())
+        ..sshParent = parent
+        ..agentSession = id
+        .._agentBookmark = key
+        ..agentLargeRequested = large
+        .._focusAfterRestore = true
+        ..state = SessionConnectionState.reconnecting;
+      _open.add(tab);
+      final prompting =
+          parent.state == SessionConnectionState.awaitingHostKey ||
+          parent.state == SessionConnectionState.awaitingPassword;
+      state = state.copyWith(
+        tabs: [...state.tabs, tab],
+        activeIndex: prompting ? state.tabs.indexOf(parent.owner ?? parent) : state.tabs.length,
+      );
+      if (prompting) focusPane(parent);
+      _scheduleAgent(tab, now: true);
+    } finally {
+      _openingRestore.remove(key);
+      _touch();
+    }
+  }
+
+  void _scheduleAgent(TerminalTab tab, {bool now = false}) {
+    if (tab.agentSession == null ||
+        tab.exited ||
+        !_metricsUnlocked ||
+        tab._reattaching ||
+        tab.state != SessionConnectionState.reconnecting ||
+        !_open.contains(tab)) {
+      return;
+    }
+    if (tab._agentRetry?.isActive == true && !now) return;
+    tab._agentRetry?.cancel();
+    final delay = now ? Duration.zero : Duration(seconds: (1 << tab._retryStep.clamp(0, 5)).clamp(1, 30));
+    tab._agentRetry = Timer(delay, () => unawaited(_recoverAgent(tab)));
+  }
+
+  Future<void> _recoverAgent(TerminalTab tab) async {
+    final parent = tab.sshParent!;
+    final generation = _generation;
+    final scope = _bookmarkScope;
+    bool current() =>
+        !_disposed &&
+        _metricsUnlocked &&
+        generation == _generation &&
+        _open.contains(tab) &&
+        _open.contains(parent) &&
+        scope == _bookmarkScope &&
+        (tab._agentBookmark == null || scope != null && tab._agentBookmark!.startsWith('$scope/')) &&
+        tab.state == SessionConnectionState.reconnecting;
+    if (!current() || tab._reattaching) return;
+    tab._reattaching = true;
+    tab._retryStep++;
+    try {
+      if (!parent.isConnected || parent.exited) {
+        if (parent.state == SessionConnectionState.disconnected && !parent._allowSshRetry) {
+          tab.state = SessionConnectionState.disconnected;
+          tab.message = parent.message;
+        } else if (parent.state == SessionConnectionState.disconnected && _reconnectingParents.add(parent)) {
+          try {
+            await reconnect(parent);
+          } finally {
+            _reconnectingParents.remove(parent);
+          }
+        }
+        if (!current() || !parent.isConnected || parent.exited) return;
+      }
+      final service = _service as SessionAgentService;
+      final id = tab.agentSession!;
+      final host = await service.sessionAgentAction(parent.sessionId, 'probe');
+      if (!current() || !parent.isConnected) return;
+      if (host['installed'] == true && host['active'] == true && host['ready'] != true) return;
+      if (host['ready'] != true) throw const AppException(AppErrorCode.unsupported, 'Session agent unavailable');
+      final sessions = (host['sessions'] as List).whereType<Map<String, dynamic>>();
+      if (!sessions.any((s) => s['session'] == id && s['running'] == true)) {
+        tab.exited = true;
+        tab.state = SessionConnectionState.disconnected;
+        await _saveAgentBookmark(tab, remember: false);
+        return;
+      }
+      if (tab._events != null) {
+        // Release the previous viewer before asking the daemon for its single input lease.
+        unawaited(tab._events?.cancel());
+        unawaited(tab._output?.cancel());
+        tab._events = null;
+        tab._output = null;
+        await _service.close(tab.sessionId);
+        if (!current() || !parent.isConnected) return;
+      }
+      final attached = await service.attachAgentSession(parent.sessionId, id, large: tab.agentLargeRequested);
+      if (!current() || !parent.isConnected) {
+        await _service.close(attached.handle.id);
+        return;
+      }
+      tab
+        .._sessionId = attached.handle.id
+        ..agentWire = attached.wire
+        ..customTitle ??= (host['labels'] as Map?)?[id] as String?
+        ..state = SessionConnectionState.connected
+        ..agentError = null
+        ..message = null
+        .._retryStep = 0;
+      _render(tab, const TerminalRenderFrame('', reset: true));
+      _listen(tab, attached.handle);
+      await _service.resize(tab.sessionId, TerminalSize(tab.terminal.viewWidth, tab.terminal.viewHeight));
+      if (!_disposed && _open.contains(tab) && tab._focusAfterRestore && state.active == parent) {
+        activate(state.tabs.indexOf(tab.owner ?? tab));
+      }
+      tab._focusAfterRestore = false;
+    } on AppException catch (error) {
+      if (current() &&
+          parent.isConnected &&
+          error.args['rule'] != 'another viewer is attached' &&
+          !{AppErrorCode.offline, AppErrorCode.serverUnreachable, AppErrorCode.cancelled}.contains(error.code)) {
+        tab.agentError = error;
+        tab.state = SessionConnectionState.disconnected;
+      }
+    } finally {
+      tab._reattaching = false;
+      if (!_disposed && _open.contains(tab)) {
+        _scheduleAgent(tab);
+        _touch();
+      }
+    }
   }
 
   void updateTmuxNames(TerminalTab parent, List<TmuxSession> sessions) {
@@ -401,26 +599,39 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
 
   /// A tab for an opened [handle]: terminal, output and events bound.
   TerminalTab _adopt(TerminalTarget target, TerminalSessionHandle handle) {
-    final service = ref.read(terminalServiceProvider);
+    final tab = _newTab(target, handle.id);
+    _open.add(tab);
+    _listen(tab, handle);
+    return tab;
+  }
+
+  TerminalTab _newTab(TerminalTarget target, TerminalSessionId id) {
     final scrollback = ref.read(settingsServiceProvider).currentLocal.terminalScrollback;
     final terminal = Terminal(maxLines: scrollback, platform: _platform);
-    final tab = TerminalTab(sessionId: handle.id, target: target, terminal: terminal, controller: TerminalController())
+    final tab = TerminalTab(sessionId: id, target: target, terminal: terminal, controller: TerminalController())
       .._manager = this;
     if (tab.isLocal && (AppPlatform.isMacOS || AppPlatform.isLinux || AppPlatform.isWindows)) {
       tab._images = TerminalImages(terminal);
     }
-    _bindTerminal(tab, service);
+    _bindTerminal(tab, _service);
+    return tab;
+  }
+
+  void _listen(TerminalTab tab, TerminalSessionHandle handle) {
     // Reset markers share the byte queue: old buffered data drains first,
     // then the parser and view reset before the new snapshot is replayed.
     tab
-      .._output = yieldingTerminalFrames(
-        handle.framedOutput ?? handle.output.map(TerminalOutputFrame.new),
-        encoding: () => tab.encoding,
-        inlineImages: tab._images != null,
-      ).listen((frame) => tab._manager._render(tab, frame))
-      .._events = handle.events.listen((event) => tab._manager._onEvent(tab, event));
-    _open.add(tab);
-    return tab;
+      .._output =
+          yieldingTerminalFrames(
+            handle.framedOutput ?? handle.output.map(TerminalOutputFrame.new),
+            encoding: () => tab.encoding,
+            inlineImages: tab._images != null,
+          ).listen((frame) {
+            if (tab.sessionId == handle.id) tab._manager._render(tab, frame);
+          })
+      .._events = handle.events.listen((event) {
+        if (tab.sessionId == handle.id) tab._manager._onEvent(tab, event);
+      });
   }
 
   void _render(TerminalTab tab, TerminalRenderFrame frame) {
@@ -594,11 +805,35 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   void _onEvent(TerminalTab tab, TerminalEvent event) {
     if (!_open.contains(tab)) return;
     switch (event) {
-      case TerminalStateChanged(:final state, :final message):
+      case TerminalStateChanged(:final state, :final message, :final retryable):
         if (!tab.isConnected || state != SessionConnectionState.connected) _invalidateInput(tab);
         tab
           ..state = state
           ..message = message;
+        if (tab.agentSession != null && state == SessionConnectionState.disconnected && !tab.exited) {
+          _waitForAgent(tab);
+        }
+        if (tab.sshParent == null) {
+          if (state == SessionConnectionState.connected) tab._allowSshRetry = true;
+          if (state == SessionConnectionState.disconnected && !retryable) tab._allowSshRetry = false;
+          for (final child in _open.where((t) => t.sshParent == tab && t.agentSession != null && !t.exited)) {
+            if (state == SessionConnectionState.disconnected) {
+              _waitForAgent(child);
+              if (!retryable) {
+                child.state = SessionConnectionState.disconnected;
+                child.message = message;
+              }
+            } else if (state == SessionConnectionState.connected && !child.isConnected) {
+              _waitForAgent(child, now: true);
+            } else if ((state == SessionConnectionState.awaitingHostKey ||
+                    state == SessionConnectionState.awaitingPassword) &&
+                this.state.active == child) {
+              child._focusAfterRestore = true;
+              activate(this.state.tabs.indexOf(tab.owner ?? tab));
+              focusPane(tab);
+            }
+          }
+        }
         if (state != SessionConnectionState.awaitingPassword) tab.passwordPrompt = null;
         if (state == SessionConnectionState.connected) {
           tab._connectedAt ??= DateTime.now();
@@ -617,15 +852,34 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
       case TerminalTitleChanged(:final title):
         tab.title = title;
       case TerminalExited(:final exitCode):
+        if (tab.agentSession != null) {
+          // A closed channel alone says nothing about the remote process.
+          // Probe the same session ID after the SSH transport is available.
+          if (!tab.exited) _waitForAgent(tab);
+          break;
+        }
         if (tab.sshParent != null && exitCode == 0) {
           unawaited(detachChildSession(tab));
           return;
         }
+        if (tab.sshParent == null && exitCode != null) tab._allowSshRetry = false;
         tab.exited = true;
         if (!_watched(tab)) tab.attention = true;
     }
     _updateMetrics(tab);
     _touch();
+  }
+
+  void _waitForAgent(TerminalTab tab, {bool now = false}) {
+    _invalidateInput(tab);
+    tab._pending.clear();
+    tab.state = SessionConnectionState.reconnecting;
+    tab.agentError = null;
+    if (tab.sshParent?._allowSshRetry == false) {
+      tab.state = SessionConnectionState.disconnected;
+      return;
+    }
+    _scheduleAgent(tab, now: now);
   }
 
   void showFind(TerminalTab tab, bool open) {
@@ -681,6 +935,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
           tab
             ..state = SessionConnectionState.disconnected
             ..message = null;
+          if (tab.agentSession != null) _waitForAgent(tab);
           tab._manager._updateMetrics(tab);
           tab._manager._touch();
         }
@@ -705,7 +960,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   void _sendOrQueue(TerminalTab tab, String data) {
     if (tab.isConnected) {
       _send(tab, data);
-    } else {
+    } else if (tab.agentSession == null) {
       tab._pending.add(data);
     }
   }
@@ -789,7 +1044,16 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
 
   Future<void> reconnect(TerminalTab tab) async {
     if (!_open.contains(tab)) return;
+    if (tab.agentSession != null) {
+      if (tab.exited) return;
+      tab.sshParent!._allowSshRetry = true;
+      tab._retryStep = 0;
+      _waitForAgent(tab, now: true);
+      _touch();
+      return;
+    }
     _invalidateInput(tab);
+    tab._allowSshRetry = true;
     tab.state = SessionConnectionState.reconnecting;
     _updateMetrics(tab);
     _touch();
@@ -800,6 +1064,8 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   /// place to its first pane; any other tab leaves the strip.
   Future<void> close(TerminalTab tab) async {
     if (!_open.remove(tab)) return;
+    tab._agentRetry?.cancel();
+    final forgotten = _saveAgentBookmark(tab, remember: false);
     tab._quiet?.cancel();
     _invalidateInput(tab);
     // Remove the pane synchronously before any listeners can see disposed metrics.
@@ -843,7 +1109,8 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
     }
     tab._images?.dispose();
     tab._metrics.dispose();
-    await _service.close(tab.sessionId);
+    if (tab._events != null) await _service.close(tab.sessionId);
+    await forgotten;
   }
 
   /// Closes a strip tab with all its panes.
@@ -902,12 +1169,13 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   void _closeSessions() {
     _generation++;
     for (final tab in List.of(_open)) {
+      tab._agentRetry?.cancel();
       tab._images?.dispose();
       tab._metrics.dispose();
       _invalidateInput(tab);
       unawaited(tab._output?.cancel());
       unawaited(tab._events?.cancel());
-      unawaited(_service.close(tab.sessionId));
+      if (tab._events != null) unawaited(_service.close(tab.sessionId));
     }
     _open.clear();
   }
@@ -916,7 +1184,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   /// pressing Enter. Returns false if there is no tab.
   bool insertIntoActive(String text) {
     final tab = state.active;
-    if (tab == null) return false;
+    if (tab == null || (tab.agentSession != null && !tab.isConnected)) return false;
     if (text.contains('\x1b') ||
         (RegExp(r'[\r\n]').hasMatch(text) && (!tab.isConnected || !tab.terminal.bracketedPasteMode))) {
       return false;

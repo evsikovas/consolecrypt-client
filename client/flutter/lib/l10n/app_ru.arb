@@ -1,4 +1,6 @@
 {
+  "sessionAgentRestoreTab": "Восстановить вкладку агента",
+  "@sessionAgentRestoreTab": {"description": "Reopen a saved terminal tab for an existing remote agent session."},
   "sessionAgentPython": "Установите Python 3 на сервере и обновите панель.",
   "sessionAgentStopped": "Служба агента остановлена.",
   "sessionAgentStart": "Запустить службу",

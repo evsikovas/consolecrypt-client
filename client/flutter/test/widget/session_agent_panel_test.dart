@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:consolecrypt/app/gate.dart';
+import 'package:consolecrypt/app/router.dart';
+import 'package:consolecrypt/core/bridge/mapping.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/session_agent_service.dart';
@@ -17,19 +21,52 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
   String? sessionName;
   final offers = <bool>[];
   final operations = <String>[];
-  TerminalSessionHandle handle() => TerminalSessionHandle(
-    id: TerminalSessionId.generate(),
-    output: const Stream.empty(),
-    events: Stream.value(const TerminalStateChanged(SessionConnectionState.connected)),
-  );
+  final channels = <TerminalSessionId, StreamController<TerminalEvent>>{};
+  final writes = <List<int>>[];
+  int connections = 0;
+  bool running = true;
+  int offlineAttempts = 0;
+  Completer<void>? attachGate;
+  TerminalSessionHandle handle({String snapshot = ''}) {
+    final id = TerminalSessionId.generate();
+    // The channel belongs to this viewer and closes in close(id).
+    // ignore: close_sinks
+    final events = channels[id] = StreamController<TerminalEvent>();
+    events.add(const TerminalStateChanged(SessionConnectionState.connected));
+    return TerminalSessionHandle(
+      id: id,
+      output: Stream.value(Uint8List.fromList(snapshot.codeUnits)),
+      events: events.stream,
+    );
+  }
+
+  void drop(TerminalSessionId id) {
+    channels[id]!
+      ..add(const TerminalExited(null))
+      ..add(const TerminalStateChanged(SessionConnectionState.disconnected));
+  }
+
+  @override
+  Future<void> reconnect(TerminalSessionId id) async {
+    connections++;
+    channels[id]!.add(
+      TerminalStateChanged(
+        offlineAttempts-- > 0 ? SessionConnectionState.disconnected : SessionConnectionState.connected,
+      ),
+    );
+  }
+
   @override
   Future<TerminalSessionHandle> open({required ObjectId hostId, required TerminalSize size}) async => handle();
   @override
   Future<void> resize(TerminalSessionId id, TerminalSize size) async {}
   @override
-  Future<void> write(TerminalSessionId id, Uint8List data) async {}
+  Future<void> write(TerminalSessionId id, Uint8List data) async => writes.add(List.of(data));
   @override
-  Future<void> close(TerminalSessionId id) async {}
+  Future<void> close(TerminalSessionId id) async {
+    unawaited(channels.remove(id)?.close());
+  }
+
   @override
   Future<Map<String, dynamic>> sessionAgentAction(
     TerminalSessionId parent,
@@ -53,7 +90,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
           'histories': sessionName == null ? 0 : 1,
           'labels': <String, dynamic>{'demo': sessionName},
           'sessions': [
-            if (sessionName != null) <String, dynamic>{'session': 'demo', 'running': true},
+            if (sessionName != null) <String, dynamic>{'session': 'demo', 'running': running},
           ],
         };
       case 'install':
@@ -75,13 +112,131 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
     String session, {
     required bool large,
   }) async {
-    expect(session, 'demo');
+    if (session != 'demo') throw StateError('Unexpected agent session: $session');
     offers.add(large);
-    return (handle: handle(), wire: 'CCZ2');
+    await attachGate?.future;
+    return (handle: handle(snapshot: 'snapshot ${offers.length}'), wire: 'CCZ2');
   }
 }
 
 void main() {
+  testWidgets('SSH recovery reuses the tab, and a fresh workspace restores only the saved agent ID', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final service = _Agent()
+      ..installed = true
+      ..sessionName = 'Build job';
+    Future<ProviderContainer> launch() async {
+      await pumpApp(tester, backend, overrides: [terminalServiceProvider.overrideWithValue(service)]);
+      final scope = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
+      scope.read(routerProvider).go(AppRoutes.terminal);
+      await settle(tester);
+      return scope;
+    }
+
+    var scope = await launch();
+    var tabs = scope.read(terminalTabsProvider.notifier);
+    final host = backend.inventory.currentHosts.first;
+    final parent = await tabs.open(host);
+    await settle(tester);
+    await tabs.attachAgent(parent, 'demo', label: 'Build job', large: true);
+    await settle(tester);
+    final child = scope.read(terminalTabsProvider).active!;
+    final initialHandle = child.sessionId;
+    service.offlineAttempts = 1;
+    service.drop(parent.sessionId);
+    service.drop(initialHandle);
+    await tester.pump();
+    expect(child.state, SessionConnectionState.reconnecting);
+    tabs.runInTab(child, 'must-not-replay');
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(seconds: 8));
+    }
+    expect(service.connections, 2);
+    expect(scope.read(terminalTabsProvider).active, same(child));
+    expect(child.sessionId, isNot(initialHandle));
+    expect(child.isConnected, isTrue);
+    expect(child.terminal.buffer.getText(), contains('snapshot 2'));
+    expect(child.terminal.buffer.getText(), isNot(contains('snapshot 1')));
+    expect(service.writes, isEmpty);
+    expect(service.offers, [true, true]);
+
+    service.channels[parent.sessionId]!.add(
+      const TerminalStateChanged(
+        SessionConnectionState.disconnected,
+        retryable: false,
+        message: 'SSH authentication failed',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 40));
+    expect(child.state, SessionConnectionState.disconnected);
+    expect(child.message, 'SSH authentication failed');
+    expect(service.connections, 2);
+
+    final settings = backend.services.settings;
+    final persisted = localSettingsToJson(settings.currentLocal);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(service.channels, isEmpty);
+    await settings.updateLocal(localSettingsFromJson(persisted));
+    scope = await launch();
+    expect(scope.read(terminalTabsProvider).tabs, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('restore-agent-tab')));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    final restored = scope.read(terminalTabsProvider).active!;
+    expect(restored.agentSession, 'demo');
+    expect(restored.customTitle, 'Build job');
+    expect(restored.terminal.buffer.getText(), contains('snapshot 3'));
+    expect(service.operations.every((op) => op == 'probe'), isTrue);
+    expect(service.offers, [true, true, true]);
+    expect(find.byKey(const ValueKey('restore-agent-tab')), findsNothing);
+
+    service.running = false;
+    service.drop(restored.sessionId);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(restored.exited, isTrue);
+    expect(settings.currentLocal.agentTabs, isEmpty);
+    expect(service.offers.length, 3);
+    tabs = scope.read(terminalTabsProvider.notifier);
+    await tabs.close(restored);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('closing a tab during reattachment disposes the late viewer and forgets the bookmark', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final service = _Agent()
+      ..installed = true
+      ..sessionName = 'Build job';
+    await pumpApp(tester, backend, overrides: [terminalServiceProvider.overrideWithValue(service)]);
+    final scope = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
+    final tabs = scope.read(terminalTabsProvider.notifier);
+    final parent = await tabs.open(backend.inventory.currentHosts.first);
+    await settle(tester);
+    await tabs.attachAgent(parent, 'demo', label: 'Build job', large: false);
+    await settle(tester);
+    final child = scope.read(terminalTabsProvider).active!;
+    service.attachGate = Completer<void>();
+    service.drop(child.sessionId);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(service.offers.length, 2);
+    await tabs.close(child);
+    service.attachGate!.complete();
+    await settle(tester);
+    expect(service.channels.keys, [parent.sessionId]);
+    expect(backend.services.settings.currentLocal.agentTabs, isEmpty);
+    expect(scope.read(terminalTabsProvider).tabs, [parent]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('install, detach and return to the same agent session with negotiated output', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);

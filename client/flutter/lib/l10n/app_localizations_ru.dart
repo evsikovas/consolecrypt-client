@@ -10,6 +10,9 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get sessionAgentRestoreTab => 'Восстановить вкладку агента';
+
+  @override
   String get sessionAgentPython => 'Установите Python 3 на сервере и обновите панель.';
 
   @override
