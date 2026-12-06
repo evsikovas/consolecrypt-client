@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/errors.dart';
@@ -197,6 +198,17 @@ void main() {
     expect(find.text('New session'), findsNothing);
     expect(tester.getCenter(plus).dy, tester.getCenter(refresh).dy);
     expect(tester.getRect(plus).right, lessThanOrEqualTo(tester.getRect(refresh).left));
+    final newSession = find.byKey(const ValueKey('agent-new-session'));
+    final glyph = find.descendant(of: newSession, matching: find.byIcon(Icons.add_rounded));
+    final surface = find.descendant(of: newSession, matching: find.byType(Material));
+    final settings = backend.services.settings;
+    for (final (mode, accent) in [(AppThemeMode.light, 0x983557), (AppThemeMode.dark, 0x73CDA9)]) {
+      await settings.updateLocal(settings.currentLocal.copyWith(themeMode: mode, uiAccentColor: accent));
+      await settle(tester);
+      final context = tester.element(glyph);
+      expect(IconTheme.of(context).color, GlassTokens.of(context).palette.accent);
+      expect(tester.widget<Material>(surface.first).color?.a ?? 0, 0);
+    }
     await tapKey(tester, 'agent-new-session');
     await enterKey(tester, 'text-input-dialog-field', 'Build job');
     await tester.testTextInput.receiveAction(TextInputAction.done);

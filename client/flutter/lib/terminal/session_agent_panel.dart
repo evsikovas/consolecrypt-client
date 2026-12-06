@@ -240,13 +240,11 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                 ),
               ),
               if (hostData?['installed'] == true && hostData?['ready'] == true)
-                IconButton.filled(
+                IconButton(
                   key: const ValueKey('agent-new-session'),
                   tooltip: l.sessionAgentNew,
                   style: IconButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    backgroundColor: GlassPalette.brandBlue,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                    foregroundColor: GlassTokens.of(context).palette.accent,
                     fixedSize: const Size.square(32),
                     minimumSize: const Size.square(32),
                     padding: EdgeInsets.zero,
