@@ -143,16 +143,17 @@ final class RustTerminalService
     try {
       await for (final item in rs_metrics.hostMetricsWatch(requestJson: request)) {
         final frame = decodeObject(item);
-        if (frame['error'] case final Map<String, dynamic> error) {
+        if (frame['error'] case final Map<String, Object?> error) {
+          final details = (error['details'] as Map<String, Object?>).cast<String, String>();
           if (target.containsKey('terminalId') &&
-              (error['code'] == 'cancelled' || error['details']?['rule'] == 'host_metrics_session_closed')) {
+              (error['code'] == 'cancelled' || details['rule'] == 'host_metrics_session_closed')) {
             return;
           }
           throw mapBridgeError(BridgeError(
             code: error['code'] as String,
             message: error['message'] as String,
             reason: error['reason'] as String?,
-            details: (error['details'] as Map<String, dynamic>).cast<String, String>(),
+            details: details,
           ));
         }
         yield HostMetricsSample.fromJson(frame);
