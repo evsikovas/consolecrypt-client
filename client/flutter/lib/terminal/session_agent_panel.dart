@@ -243,6 +243,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                 IconButton(
                   key: const ValueKey('agent-new-session'),
                   tooltip: l.sessionAgentNew,
+                  color: GlassPalette.brandBlue,
                   onPressed: busy ? null : () => newSession(hostData?['large'] == true),
                   icon: const Icon(Icons.add_rounded),
                 ),
