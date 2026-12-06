@@ -43,7 +43,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 956493350;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2089487222;
 
 // Section: executor
 
@@ -23305,6 +23305,47 @@ fn wire__crate__api__ssh__terminal_resize_impl(
         },
     )
 }
+fn wire__crate__api__ssh__terminal_session_agent_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "terminal_session_agent",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_terminal_id = <String>::sse_decode(&mut deserializer);
+            let api_request_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::error::BridgeError>(
+                    (move || async move {
+                        let output_ok = crate::api::ssh::terminal_session_agent(
+                            api_terminal_id,
+                            api_request_json,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__ssh__terminal_tmux_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -26804,57 +26845,58 @@ fn pde_ffi_dispatcher_primary_impl(
 586 => wire__crate__api__ssh__terminal_open_local_impl(port, ptr, rust_vec_len, data_len),
 587 => wire__crate__api__ssh__terminal_open_tcpdump_impl(port, ptr, rust_vec_len, data_len),
 588 => wire__crate__api__ssh__terminal_resize_impl(port, ptr, rust_vec_len, data_len),
-589 => wire__crate__api__ssh__terminal_tmux_impl(port, ptr, rust_vec_len, data_len),
-590 => wire__crate__api__ssh__terminal_write_impl(port, ptr, rust_vec_len, data_len),
-591 => wire__crate__api__ssh__tunnel_start_impl(port, ptr, rust_vec_len, data_len),
-592 => wire__crate__api__ssh__tunnel_statuses_impl(port, ptr, rust_vec_len, data_len),
-593 => wire__crate__api__ssh__tunnel_stop_impl(port, ptr, rust_vec_len, data_len),
-594 => wire__crate__api__inventory__tunnels_delete_impl(port, ptr, rust_vec_len, data_len),
-595 => wire__crate__api__inventory__tunnels_list_impl(port, ptr, rust_vec_len, data_len),
-596 => wire__crate__api__inventory__tunnels_save_impl(port, ptr, rust_vec_len, data_len),
-597 => wire__crate__api__app__ui_store_get_impl(port, ptr, rust_vec_len, data_len),
-598 => wire__crate__api__app__ui_store_set_impl(port, ptr, rust_vec_len, data_len),
-599 => wire__crate__api__profiles__vault_acknowledge_recovery_kit_impl(port, ptr, rust_vec_len, data_len),
-600 => wire__crate__api__profiles__vault_change_passphrase_impl(port, ptr, rust_vec_len, data_len),
-601 => wire__crate__api__profiles__vault_confirm_step_up_impl(port, ptr, rust_vec_len, data_len),
-602 => wire__crate__api__profiles__vault_create_impl(port, ptr, rust_vec_len, data_len),
-603 => wire__crate__api__sync__vault_deletion_scheduled_impl(port, ptr, rust_vec_len, data_len),
-604 => wire__crate__api__profiles__vault_device_unlock_handle_impl(port, ptr, rust_vec_len, data_len),
-605 => wire__crate__api__profiles__vault_device_unlock_info_impl(port, ptr, rust_vec_len, data_len),
-606 => wire__crate__api__profiles__vault_device_unlock_invalidated_impl(port, ptr, rust_vec_len, data_len),
-607 => wire__crate__api__profiles__vault_dismiss_device_unlock_offer_impl(port, ptr, rust_vec_len, data_len),
-608 => wire__crate__api__profiles__vault_enable_device_unlock_with_material_impl(port, ptr, rust_vec_len, data_len),
-609 => wire__crate__api__profiles__vault_has_pending_recovery_kit_impl(port, ptr, rust_vec_len, data_len),
-610 => wire__crate__api__profiles__vault_is_unlocked_impl(port, ptr, rust_vec_len, data_len),
-611 => wire__crate__api__profiles__vault_join_with_passphrase_impl(port, ptr, rust_vec_len, data_len),
-612 => wire__crate__api__profiles__vault_join_with_recovery_key_impl(port, ptr, rust_vec_len, data_len),
-613 => wire__crate__api__sync__vault_key_confirm_impl(port, ptr, rust_vec_len, data_len),
-614 => wire__crate__api__sync__vault_key_status_impl(port, ptr, rust_vec_len, data_len),
-615 => wire__crate__api__profiles__vault_lock_impl(port, ptr, rust_vec_len, data_len),
-616 => wire__crate__api__profiles__vault_recovery_kit_available_impl(port, ptr, rust_vec_len, data_len),
-617 => wire__crate__api__profiles__vault_regenerate_recovery_kit_impl(port, ptr, rust_vec_len, data_len),
-618 => wire__crate__api__profiles__vault_reset_passphrase_with_device_impl(port, ptr, rust_vec_len, data_len),
-619 => wire__crate__api__profiles__vault_reset_passphrase_with_device_material_impl(port, ptr, rust_vec_len, data_len),
-620 => wire__crate__api__profiles__vault_reset_passphrase_with_recovery_key_impl(port, ptr, rust_vec_len, data_len),
-621 => wire__crate__api__profiles__vault_security_key_info_impl(port, ptr, rust_vec_len, data_len),
-622 => wire__crate__api__profiles__vault_set_confirm_actions_with_presence_impl(port, ptr, rust_vec_len, data_len),
-623 => wire__crate__api__profiles__vault_set_device_unlock_enabled_impl(port, ptr, rust_vec_len, data_len),
-624 => wire__crate__api__profiles__vault_set_security_key_enabled_impl(port, ptr, rust_vec_len, data_len),
-625 => wire__crate__api__inventory__vault_settings_get_impl(port, ptr, rust_vec_len, data_len),
-626 => wire__crate__api__inventory__vault_settings_save_impl(port, ptr, rust_vec_len, data_len),
-627 => wire__crate__api__profiles__vault_unlock_with_device_impl(port, ptr, rust_vec_len, data_len),
-628 => wire__crate__api__profiles__vault_unlock_with_device_material_impl(port, ptr, rust_vec_len, data_len),
-629 => wire__crate__api__profiles__vault_unlock_with_passphrase_impl(port, ptr, rust_vec_len, data_len),
-630 => wire__crate__api__profiles__vault_unlock_with_recovery_key_impl(port, ptr, rust_vec_len, data_len),
-631 => wire__crate__api__profiles__vault_unlock_with_security_key_impl(port, ptr, rust_vec_len, data_len),
-632 => wire__crate__api__profiles__vault_verify_passphrase_impl(port, ptr, rust_vec_len, data_len),
-633 => wire__crate__api__profiles__vault_verify_user_presence_impl(port, ptr, rust_vec_len, data_len),
-634 => wire__crate__api__profiles__vault_verify_user_presence_with_material_impl(port, ptr, rust_vec_len, data_len),
-635 => wire__crate__api__profiles__vault_workspace_resume_key_impl(port, ptr, rust_vec_len, data_len),
-636 => wire__crate__api__wslc__wslc_close_impl(port, ptr, rust_vec_len, data_len),
-637 => wire__crate__api__wslc__wslc_open_impl(port, ptr, rust_vec_len, data_len),
-639 => wire__crate__api__wslc__wslc_registry_login_impl(port, ptr, rust_vec_len, data_len),
-640 => wire__crate__api__wslc__wslc_request_impl(port, ptr, rust_vec_len, data_len),
+589 => wire__crate__api__ssh__terminal_session_agent_impl(port, ptr, rust_vec_len, data_len),
+590 => wire__crate__api__ssh__terminal_tmux_impl(port, ptr, rust_vec_len, data_len),
+591 => wire__crate__api__ssh__terminal_write_impl(port, ptr, rust_vec_len, data_len),
+592 => wire__crate__api__ssh__tunnel_start_impl(port, ptr, rust_vec_len, data_len),
+593 => wire__crate__api__ssh__tunnel_statuses_impl(port, ptr, rust_vec_len, data_len),
+594 => wire__crate__api__ssh__tunnel_stop_impl(port, ptr, rust_vec_len, data_len),
+595 => wire__crate__api__inventory__tunnels_delete_impl(port, ptr, rust_vec_len, data_len),
+596 => wire__crate__api__inventory__tunnels_list_impl(port, ptr, rust_vec_len, data_len),
+597 => wire__crate__api__inventory__tunnels_save_impl(port, ptr, rust_vec_len, data_len),
+598 => wire__crate__api__app__ui_store_get_impl(port, ptr, rust_vec_len, data_len),
+599 => wire__crate__api__app__ui_store_set_impl(port, ptr, rust_vec_len, data_len),
+600 => wire__crate__api__profiles__vault_acknowledge_recovery_kit_impl(port, ptr, rust_vec_len, data_len),
+601 => wire__crate__api__profiles__vault_change_passphrase_impl(port, ptr, rust_vec_len, data_len),
+602 => wire__crate__api__profiles__vault_confirm_step_up_impl(port, ptr, rust_vec_len, data_len),
+603 => wire__crate__api__profiles__vault_create_impl(port, ptr, rust_vec_len, data_len),
+604 => wire__crate__api__sync__vault_deletion_scheduled_impl(port, ptr, rust_vec_len, data_len),
+605 => wire__crate__api__profiles__vault_device_unlock_handle_impl(port, ptr, rust_vec_len, data_len),
+606 => wire__crate__api__profiles__vault_device_unlock_info_impl(port, ptr, rust_vec_len, data_len),
+607 => wire__crate__api__profiles__vault_device_unlock_invalidated_impl(port, ptr, rust_vec_len, data_len),
+608 => wire__crate__api__profiles__vault_dismiss_device_unlock_offer_impl(port, ptr, rust_vec_len, data_len),
+609 => wire__crate__api__profiles__vault_enable_device_unlock_with_material_impl(port, ptr, rust_vec_len, data_len),
+610 => wire__crate__api__profiles__vault_has_pending_recovery_kit_impl(port, ptr, rust_vec_len, data_len),
+611 => wire__crate__api__profiles__vault_is_unlocked_impl(port, ptr, rust_vec_len, data_len),
+612 => wire__crate__api__profiles__vault_join_with_passphrase_impl(port, ptr, rust_vec_len, data_len),
+613 => wire__crate__api__profiles__vault_join_with_recovery_key_impl(port, ptr, rust_vec_len, data_len),
+614 => wire__crate__api__sync__vault_key_confirm_impl(port, ptr, rust_vec_len, data_len),
+615 => wire__crate__api__sync__vault_key_status_impl(port, ptr, rust_vec_len, data_len),
+616 => wire__crate__api__profiles__vault_lock_impl(port, ptr, rust_vec_len, data_len),
+617 => wire__crate__api__profiles__vault_recovery_kit_available_impl(port, ptr, rust_vec_len, data_len),
+618 => wire__crate__api__profiles__vault_regenerate_recovery_kit_impl(port, ptr, rust_vec_len, data_len),
+619 => wire__crate__api__profiles__vault_reset_passphrase_with_device_impl(port, ptr, rust_vec_len, data_len),
+620 => wire__crate__api__profiles__vault_reset_passphrase_with_device_material_impl(port, ptr, rust_vec_len, data_len),
+621 => wire__crate__api__profiles__vault_reset_passphrase_with_recovery_key_impl(port, ptr, rust_vec_len, data_len),
+622 => wire__crate__api__profiles__vault_security_key_info_impl(port, ptr, rust_vec_len, data_len),
+623 => wire__crate__api__profiles__vault_set_confirm_actions_with_presence_impl(port, ptr, rust_vec_len, data_len),
+624 => wire__crate__api__profiles__vault_set_device_unlock_enabled_impl(port, ptr, rust_vec_len, data_len),
+625 => wire__crate__api__profiles__vault_set_security_key_enabled_impl(port, ptr, rust_vec_len, data_len),
+626 => wire__crate__api__inventory__vault_settings_get_impl(port, ptr, rust_vec_len, data_len),
+627 => wire__crate__api__inventory__vault_settings_save_impl(port, ptr, rust_vec_len, data_len),
+628 => wire__crate__api__profiles__vault_unlock_with_device_impl(port, ptr, rust_vec_len, data_len),
+629 => wire__crate__api__profiles__vault_unlock_with_device_material_impl(port, ptr, rust_vec_len, data_len),
+630 => wire__crate__api__profiles__vault_unlock_with_passphrase_impl(port, ptr, rust_vec_len, data_len),
+631 => wire__crate__api__profiles__vault_unlock_with_recovery_key_impl(port, ptr, rust_vec_len, data_len),
+632 => wire__crate__api__profiles__vault_unlock_with_security_key_impl(port, ptr, rust_vec_len, data_len),
+633 => wire__crate__api__profiles__vault_verify_passphrase_impl(port, ptr, rust_vec_len, data_len),
+634 => wire__crate__api__profiles__vault_verify_user_presence_impl(port, ptr, rust_vec_len, data_len),
+635 => wire__crate__api__profiles__vault_verify_user_presence_with_material_impl(port, ptr, rust_vec_len, data_len),
+636 => wire__crate__api__profiles__vault_workspace_resume_key_impl(port, ptr, rust_vec_len, data_len),
+637 => wire__crate__api__wslc__wslc_close_impl(port, ptr, rust_vec_len, data_len),
+638 => wire__crate__api__wslc__wslc_open_impl(port, ptr, rust_vec_len, data_len),
+640 => wire__crate__api__wslc__wslc_registry_login_impl(port, ptr, rust_vec_len, data_len),
+641 => wire__crate__api__wslc__wslc_request_impl(port, ptr, rust_vec_len, data_len),
                         _ => unreachable!(),
                     }
 }
@@ -26910,7 +26952,7 @@ fn pde_ffi_dispatcher_sync_impl(
             data_len,
         ),
         418 => wire__crate__api__app__os_auth_report_impl(ptr, rust_vec_len, data_len),
-        638 => wire__crate__api__wslc__wslc_preview_impl(ptr, rust_vec_len, data_len),
+        639 => wire__crate__api__wslc__wslc_preview_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

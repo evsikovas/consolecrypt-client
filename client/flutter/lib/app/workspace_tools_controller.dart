@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/core/services/session_agent_service.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum WorkspaceTool { snippets, notes, ai, forwards, server, systemd, scheduler, docker, tmux, history }
+enum WorkspaceTool { snippets, notes, ai, forwards, server, systemd, scheduler, docker, tmux, agent, history }
 
 final activeSshTerminalProvider = Provider<TerminalTab?>(
   (ref) => ref.watch(
@@ -14,6 +16,11 @@ final activeSshTerminalProvider = Provider<TerminalTab?>(
     }),
   ),
 );
+
+final sessionAgentSupportedProvider = Provider<bool>((ref) {
+  final tab = ref.watch(activeSshTerminalProvider);
+  return tab?.host?.backend == SshBackend.native && ref.watch(terminalServiceProvider) is SessionAgentService;
+});
 
 final sessionHasDockerProvider = StreamProvider.autoDispose.family<bool, TerminalTab>((ref, tab) {
   final controller = StreamController<bool>();

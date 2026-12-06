@@ -10,6 +10,100 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get sessionAgentPython => 'Instala Python 3 en este servidor y actualiza el panel.';
+
+  @override
+  String get sessionAgentStopped => 'El servicio de sesiones está detenido.';
+
+  @override
+  String get sessionAgentStart => 'Iniciar servicio';
+
+  @override
+  String get sessionAgentStartHint => '¿Iniciar el servicio instalado para este usuario SSH?';
+
+  @override
+  String get sessionAgentForwarding =>
+      'El servicio está activo. Comprueba que SSH permite reenviar sockets Unix (StreamLocal).';
+
+  @override
+  String sessionAgentHistoryCount(int count) {
+    return 'Registros de sesión guardados: $count';
+  }
+
+  @override
+  String get sessionAgentInUse => 'La sesión está abierta en otro cliente. Desconéctalo para abrirla aquí.';
+
+  @override
+  String get sessionAgentFallback => 'El servidor aceptó tramas de hasta 16 KiB.';
+
+  @override
+  String get sessionAgent16 => 'Salida de hasta 16 KiB';
+
+  @override
+  String get sessionAgent64 => 'Salida de hasta 64 KiB';
+
+  @override
+  String get sessionAgentTitle => 'Agente de sesiones';
+
+  @override
+  String get sessionAgentIntro => 'Crea una sesión de terminal que siga disponible tras desconectar SSH.';
+
+  @override
+  String get sessionAgentRequirements =>
+      'Requiere Linux x86-64 o ARM64 y un servicio de usuario de systemd que pueda seguir activo al cerrar sesión.';
+
+  @override
+  String get sessionAgentUnavailable => 'No se pudo contactar con el agente de sesiones';
+
+  @override
+  String get sessionAgentInstall => 'Instalar agente';
+
+  @override
+  String sessionAgentInstallAt(String path) {
+    return '¿Instalar los programas de Linux en $path para este usuario SSH e iniciar el servicio de usuario?';
+  }
+
+  @override
+  String get sessionAgentNew => 'Nueva sesión';
+
+  @override
+  String get sessionAgentEmpty => 'Aún no hay sesiones';
+
+  @override
+  String get sessionAgentRunning => 'En ejecución · Abrir sesión';
+
+  @override
+  String get sessionAgentEnded => 'Finalizada';
+
+  @override
+  String get sessionAgentStop => 'Finalizar sesión';
+
+  @override
+  String get sessionAgentStopHint => '¿Detener la sesión y su proceso? El historial se conservará en el servidor.';
+
+  @override
+  String get sessionAgentLarge => 'Salida de gran volumen';
+
+  @override
+  String get sessionAgentNext => 'Usar bloques de hasta 64 KiB en la próxima conexión';
+
+  @override
+  String get sessionAgentBusy => 'Finaliza las sesiones activas antes de actualizar o eliminar el agente.';
+
+  @override
+  String get sessionAgentUpdate => 'Actualizar agente';
+
+  @override
+  String get sessionAgentUpdateHint => '¿Instalar la versión incluida y reiniciar el servicio de usuario?';
+
+  @override
+  String get sessionAgentRemove => 'Eliminar agente';
+
+  @override
+  String get sessionAgentRemoveHint =>
+      '¿Eliminar el servicio de usuario y los programas? El historial de sesiones se conservará.';
+
+  @override
   String get dockerVolumeSelectUnused => 'Seleccionar volúmenes visibles sin usar';
 
   @override

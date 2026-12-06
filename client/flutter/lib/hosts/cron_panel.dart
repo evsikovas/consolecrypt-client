@@ -18,7 +18,7 @@ typedef CronRequest = Future<Json> Function(TerminalTab tab, Json operation);
 
 final cronRequestProvider = Provider<CronRequest>((ref) {
   return (tab, operation) async {
-    final parent = tab.tmuxParent ?? tab;
+    final parent = tab.sshParent ?? tab;
     final service = ref.read(terminalServiceProvider);
     if (service is! ConnectedSshRuntime) {
       return {'error': 'native'};

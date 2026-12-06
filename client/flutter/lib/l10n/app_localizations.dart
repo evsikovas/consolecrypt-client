@@ -94,6 +94,180 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('es'), Locale('ru'), Locale('zh')];
 
+  /// Install Python 3 on this server, then refresh the panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Python 3 on this server, then refresh the panel.'**
+  String get sessionAgentPython;
+
+  /// The session service is stopped.
+  ///
+  /// In en, this message translates to:
+  /// **'The session service is stopped.'**
+  String get sessionAgentStopped;
+
+  /// Start service
+  ///
+  /// In en, this message translates to:
+  /// **'Start service'**
+  String get sessionAgentStart;
+
+  /// Start the installed session service for this SSH user?
+  ///
+  /// In en, this message translates to:
+  /// **'Start the installed session service for this SSH user?'**
+  String get sessionAgentStartHint;
+
+  /// The service is running. Check that the SSH server allows Unix socket forwarding (StreamLocal).
+  ///
+  /// In en, this message translates to:
+  /// **'The service is running. Check that the SSH server allows Unix socket forwarding (StreamLocal).'**
+  String get sessionAgentForwarding;
+
+  /// Saved session journals: {count}
+  ///
+  /// In en, this message translates to:
+  /// **'Saved session journals: {count}'**
+  String sessionAgentHistoryCount(int count);
+
+  /// Another viewer is connected. Detach it before opening this session.
+  ///
+  /// In en, this message translates to:
+  /// **'Another viewer is connected. Detach it before opening this session.'**
+  String get sessionAgentInUse;
+
+  /// The server accepted frames up to 16 KiB.
+  ///
+  /// In en, this message translates to:
+  /// **'The server accepted frames up to 16 KiB.'**
+  String get sessionAgentFallback;
+
+  /// Session agent panel: Output up to 16 KiB
+  ///
+  /// In en, this message translates to:
+  /// **'Output up to 16 KiB'**
+  String get sessionAgent16;
+
+  /// Session agent panel: Output up to 64 KiB
+  ///
+  /// In en, this message translates to:
+  /// **'Output up to 64 KiB'**
+  String get sessionAgent64;
+
+  /// Session agent panel: Session agent
+  ///
+  /// In en, this message translates to:
+  /// **'Session agent'**
+  String get sessionAgentTitle;
+
+  /// Session agent panel: Start a terminal session that stays available after you disconnect from SSH.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a terminal session that stays available after you disconnect from SSH.'**
+  String get sessionAgentIntro;
+
+  /// Session agent panel: Requires Linux x86-64 or ARM64 and a systemd user service allowed to run after logout.
+  ///
+  /// In en, this message translates to:
+  /// **'Requires Linux x86-64 or ARM64 and a systemd user service allowed to run after logout.'**
+  String get sessionAgentRequirements;
+
+  /// Session agent panel: Unable to reach the session agent
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to reach the session agent'**
+  String get sessionAgentUnavailable;
+
+  /// Session agent panel: Install agent
+  ///
+  /// In en, this message translates to:
+  /// **'Install agent'**
+  String get sessionAgentInstall;
+
+  /// No description provided for @sessionAgentInstallAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Install the Linux programs in {path} for this SSH user and start their user service?'**
+  String sessionAgentInstallAt(String path);
+
+  /// Session agent panel: New session
+  ///
+  /// In en, this message translates to:
+  /// **'New session'**
+  String get sessionAgentNew;
+
+  /// Session agent panel: No sessions yet
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions yet'**
+  String get sessionAgentEmpty;
+
+  /// Session agent panel: Running · Open session
+  ///
+  /// In en, this message translates to:
+  /// **'Running · Open session'**
+  String get sessionAgentRunning;
+
+  /// Session agent panel: Finished
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get sessionAgentEnded;
+
+  /// Session agent panel: End session
+  ///
+  /// In en, this message translates to:
+  /// **'End session'**
+  String get sessionAgentStop;
+
+  /// Session agent panel: Stop the session and its process? Its history stays on the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop the session and its process? Its history stays on the server.'**
+  String get sessionAgentStopHint;
+
+  /// Session agent panel: Large output
+  ///
+  /// In en, this message translates to:
+  /// **'Large output'**
+  String get sessionAgentLarge;
+
+  /// Session agent panel: Use frames up to 64 KiB on the next attachment
+  ///
+  /// In en, this message translates to:
+  /// **'Use frames up to 64 KiB on the next attachment'**
+  String get sessionAgentNext;
+
+  /// Session agent panel: End running sessions before updating or removing the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'End running sessions before updating or removing the agent.'**
+  String get sessionAgentBusy;
+
+  /// Session agent panel: Update agent
+  ///
+  /// In en, this message translates to:
+  /// **'Update agent'**
+  String get sessionAgentUpdate;
+
+  /// Session agent panel: Install the bundled version and restart the user service?
+  ///
+  /// In en, this message translates to:
+  /// **'Install the bundled version and restart the user service?'**
+  String get sessionAgentUpdateHint;
+
+  /// Session agent panel: Remove agent
+  ///
+  /// In en, this message translates to:
+  /// **'Remove agent'**
+  String get sessionAgentRemove;
+
+  /// Session agent panel: Remove the user service and installed programs? Session history stays on the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the user service and installed programs? Session history stays on the server.'**
+  String get sessionAgentRemoveHint;
+
   /// Select visible unused volumes
   ///
   /// In en, this message translates to:

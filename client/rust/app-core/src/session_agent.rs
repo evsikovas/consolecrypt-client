@@ -1,0 +1,306 @@
+use super::{agent_control, agent_stream, parse_terminal_id, AppCore, AppError, AppResult};
+use cc_ssh_core::SshSession;
+use cc_terminal_core::{OpenedShell, TerminalSize, TerminalTarget};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{io::Read, time::Duration};
+
+const HELPER: &[u8] = include_bytes!("session_agent_host.py");
+const BUNDLE: &[u8] = include_bytes!("../../../session-agent/bundle/linux-agent-f90893f2.tgz");
+const MANIFEST: &str = include_str!("../../../session-agent/bundle/linux-agent-manifest.json");
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+enum Action {
+    Probe,
+    Install,
+    Start,
+    Remove,
+    Create { name: String },
+    Preference { large: bool },
+    Close { session: String },
+    Attach { session: String, large: bool },
+}
+
+fn invalid(msg: &str) -> AppError {
+    AppError::invalid("session_agent", msg)
+}
+
+async fn helper(ssh: &SshSession, args: &[&str]) -> AppResult<Value> {
+    if !args.iter().all(|arg| {
+        !arg.is_empty()
+            && arg
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    }) {
+        return Err(invalid("invalid lifecycle argument"));
+    }
+    let command = format!("python3 - {}", args.join(" "));
+    let response = ssh
+        .exec_bounded_input(
+            &command,
+            HELPER,
+            32768,
+            tokio::time::sleep(Duration::from_secs(30)),
+        )
+        .await?
+        .ok_or(AppError::Cancelled)?;
+    if response.exit_status == Some(127) {
+        return Err(invalid("python_required"));
+    }
+    let parsed: Value =
+        serde_json::from_slice(&response.stdout).map_err(|_| invalid("host_probe_failed"))?;
+    if response.exit_status != Some(0) || parsed.get("error").is_some() {
+        return Err(invalid(
+            parsed["error"].as_str().unwrap_or("agent operation failed"),
+        ));
+    }
+    Ok(parsed)
+}
+
+fn field<'a>(value: &'a Value, name: &str) -> AppResult<&'a str> {
+    value[name]
+        .as_str()
+        .ok_or_else(|| invalid("invalid host response"))
+}
+
+fn session_id(id: &str) -> AppResult<&str> {
+    if id.is_empty()
+        || id.len() > 48
+        || !id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+    {
+        return Err(invalid("invalid session id"));
+    }
+    Ok(id)
+}
+
+async fn install(ssh: &SshSession, host: &Value) -> AppResult<()> {
+    let arch = field(host, "arch")?;
+    if host["linux"] != true || host["policy"] != true || !matches!(arch, "aarch64" | "x86_64") {
+        return Err(invalid(
+            "unsupported Linux architecture or user service policy",
+        ));
+    }
+    let index: Value =
+        serde_json::from_str(MANIFEST).map_err(|_| invalid("invalid bundled manifest"))?;
+    let mut files = Vec::new();
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(BUNDLE));
+    for member in archive.entries()? {
+        let mut member = member?;
+        let path = member.path()?.to_string_lossy().into_owned();
+        let Some(name) = path.strip_prefix(&format!("linux-{arch}/")) else {
+            continue;
+        };
+        if !matches!(name, "cc-terminal-agent-pilot" | "cc-terminal-control")
+            || member.size() > 16 * 1024 * 1024
+        {
+            return Err(invalid("invalid bundled program"));
+        }
+        let entry = index["assets"]
+            .as_array()
+            .and_then(|v| v.iter().find(|e| e["path"] == path))
+            .ok_or_else(|| invalid("missing bundled program"))?;
+        let mut data = Vec::with_capacity(member.size() as usize);
+        member.read_to_end(&mut data)?;
+        let hash = hex::encode(Sha256::digest(&data));
+        if entry["sha256"] != hash || entry["bytes"] != data.len() {
+            return Err(invalid("bundle checksum mismatch"));
+        }
+        files.push((name.to_owned(), hash, data));
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    if files.len() != 2
+        || files[0].0 != "cc-terminal-agent-pilot"
+        || files[1].0 != "cc-terminal-control"
+    {
+        return Err(invalid("incomplete agent bundle"));
+    }
+    let sftp = cc_sftp_core::SftpClient::open(ssh).await?;
+    let staged = helper(ssh, &["stage"]).await?;
+    let dir = field(&staged, "path")?;
+    let base = format!(
+        "{}/.local/share/consolecrypt/session-agent/",
+        field(host, "home")?
+    );
+    let token = dir
+        .strip_prefix(&base)
+        .filter(|v| {
+            v.starts_with("stage-")
+                && v.len() < 64
+                && v.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        })
+        .ok_or_else(|| invalid("unexpected staging directory"))?;
+    let result: AppResult<()> = async {
+        for (name, _, bytes) in &files {
+            sftp.create_exclusive_with(&format!("{dir}/{name}"), 0o600, bytes)
+                .await?;
+        }
+        helper(ssh, &["install", token, &files[0].1, &files[1].1]).await?;
+        Ok(())
+    }
+    .await;
+    if result.is_err() {
+        let _ = helper(ssh, &["discard", token]).await;
+    }
+    result
+}
+
+impl AppCore {
+    pub async fn terminal_session_agent(
+        &self,
+        terminal: String,
+        request: String,
+    ) -> AppResult<Value> {
+        let action: Action =
+            serde_json::from_str(&request).map_err(|_| invalid("invalid operation"))?;
+        let (_, unlocked) = self.unlocked().await?;
+        let terminals = &unlocked.ssh.terminals;
+        let parent = parse_terminal_id(&terminal)?;
+        let TerminalTarget::Ssh { host_id } = terminals.info(parent)?.target else {
+            return Err(invalid("SSH session required"));
+        };
+        let ssh = terminals
+            .connected_ssh(parent, host_id)
+            .ok_or(AppError::Cancelled)?;
+        let shutdown = unlocked.sharing_shutdown.subscribe();
+        if *shutdown.borrow() {
+            return Err(AppError::VaultLocked);
+        }
+        let operation = async {
+            let mut env = helper(&ssh, &["probe"]).await?;
+            if matches!(action, Action::Remove) {
+                helper(&ssh, &["remove"]).await?;
+                return Ok(json!({}));
+            }
+            if matches!(action, Action::Install) {
+                install(&ssh, &env).await?;
+                env = helper(&ssh, &["probe"]).await?;
+            }
+            if env["installed"] != true {
+                return if matches!(action, Action::Probe) {
+                    Ok(env)
+                } else {
+                    Err(invalid("agent is not installed"))
+                };
+            }
+            let socket = field(&env, "socket")?.to_owned();
+            match action {
+                Action::Probe | Action::Install => {
+                    if env["active"] != true {
+                        env["ready"] = false.into();
+                        return Ok(env);
+                    }
+                    let info = match agent_control::call(
+                        &ssh,
+                        &socket,
+                        "protocol.info",
+                        Value::Null,
+                    )
+                    .await
+                    {
+                        Ok(info) => info,
+                        Err(_) if matches!(action, Action::Probe) => {
+                            env["ready"] = false.into();
+                            return Ok(env);
+                        }
+                        Err(e) => return Err(e),
+                    };
+                    env["ready"] = true.into();
+                    if info["control"] != "CCC2/1" {
+                        return Err(invalid("unsupported control protocol"));
+                    }
+                    let mut sessions =
+                        agent_control::call(&ssh, &socket, "session.list", Value::Null).await?;
+                    if let Some(rows) = sessions.as_array_mut() {
+                        for row in rows.iter_mut().filter(|row| row["running"] == true) {
+                            let status = agent_control::call(
+                                &ssh,
+                                &socket,
+                                "session.get",
+                                json!({"session": field(row, "session")?}),
+                            )
+                            .await?;
+                            row["running"] = (status["state"]["eof"] != true).into();
+                        }
+                    }
+                    env["sessions"] = sessions;
+                    Ok(env)
+                }
+                Action::Remove => unreachable!(),
+                Action::Start => helper(&ssh, &["start"]).await,
+                Action::Preference { large } => {
+                    helper(
+                        &ssh,
+                        &["preference", if large { "large" } else { "standard" }],
+                    )
+                    .await
+                }
+                Action::Create { name } => {
+                    if name.trim().is_empty()
+                        || name.len() > 128
+                        || name.chars().any(char::is_control)
+                    {
+                        return Err(invalid("invalid session label"));
+                    }
+                    let session = uuid::Uuid::new_v4().simple().to_string();
+                    let label = hex::encode(name.as_bytes());
+                    helper(&ssh, &["create", &session, &label]).await
+                }
+                Action::Close { session } => {
+                    agent_control::call(
+                        &ssh,
+                        &socket,
+                        "session.close",
+                        json!({"session":session_id(&session)?}),
+                    )
+                    .await
+                }
+                Action::Attach { session, large } => {
+                    let id = session_id(&session)?;
+                    let data =
+                        agent_control::call(&ssh, &socket, "session.attach", json!({"session":id}))
+                            .await?;
+                    let path = format!("{}/{id}/data.sock", field(&env, "state")?);
+                    if data["socket"] != path {
+                        return Err(invalid("unexpected data socket"));
+                    }
+                    let (channel, wire) = agent_stream::attach(&ssh, &path, large).await?;
+                    if *shutdown.borrow() || terminals.connected_ssh(parent, host_id).is_none() {
+                        return Err(AppError::Cancelled);
+                    }
+                    let handle = terminals
+                        .open_channel(
+                            TerminalTarget::Ssh { host_id },
+                            format!("Agent · {id}"),
+                            TerminalSize {
+                                cols: 100,
+                                rows: 30,
+                            },
+                            OpenedShell {
+                                channel,
+                                session: None,
+                                lifetime: None,
+                            },
+                        )
+                        .await?;
+                    if let Err(e) = terminals.suppress_command_tracking(handle) {
+                        let _ = terminals.remove(handle).await;
+                        return Err(e.into());
+                    }
+                    Ok(json!({"terminal":handle.to_string(),"wire":wire}))
+                }
+            }
+        };
+        let mut monitor = shutdown.clone();
+        tokio::select! {
+            _ = terminals.wait_closed(parent) => Err(AppError::Cancelled),
+            _ = monitor.wait_for(|v| *v) => Err(AppError::VaultLocked),
+            result = tokio::time::timeout(Duration::from_secs(90), operation) =>
+                result.map_err(|_| invalid("session agent timed out"))?,
+        }
+    }
+}

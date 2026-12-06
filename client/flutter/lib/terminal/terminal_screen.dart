@@ -265,7 +265,7 @@ class _TerminalTabs extends ConsumerWidget {
         (placement == TerminalTabPlacement.left || AppWindowLayout.isPhone(context)) &&
         (ref.watch(localSettingsProvider.select((s) => s.value?.terminalTabGrouped)) ?? false);
     String titleFor(TerminalTab tab) =>
-        grouped && tab.tmuxParent == null && tab.customTitle == null && (tab.host?.name.trim().isNotEmpty ?? false)
+        grouped && tab.sshParent == null && tab.customTitle == null && (tab.host?.name.trim().isNotEmpty ?? false)
         ? tab.host!.name
         : tab.displayTitle;
     String? subtitleFor(TerminalTab tab) {
@@ -279,7 +279,7 @@ class _TerminalTabs extends ConsumerWidget {
         GlassTab(
           key: ValueKey('tab-${tab.target.label}-$i'),
           title: titleFor(tab),
-          parentIndex: indices[tab.tmuxParent?.owner ?? tab.tmuxParent],
+          parentIndex: indices[tab.sshParent?.owner ?? tab.sshParent],
           teamColor: switch (tab.host) {
             final host? => teamColor(teamOf(ref, host.id)?.color),
             null => null,
@@ -586,6 +586,7 @@ class _SessionToolbar extends ConsumerWidget {
           const _ServerMetricsButton(),
           const SessionToolButton(tool: WorkspaceTool.systemd, inTerminal: true),
           const SessionToolButton(tool: WorkspaceTool.scheduler, inTerminal: true),
+          if (ref.watch(sessionAgentSupportedProvider)) const SessionToolButton(tool: WorkspaceTool.agent, inTerminal: true),
         ],
         if (!minimal) ...[
           GlassIconButton(

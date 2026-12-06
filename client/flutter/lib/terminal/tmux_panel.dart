@@ -49,7 +49,7 @@ class _TmuxPanelState extends ConsumerState<TmuxPanel> {
       mounted &&
       tab != null &&
       identical(ref.read(terminalTabsProvider).active, tab) &&
-      identical(tab.tmuxParent ?? tab, widget.parent) &&
+      identical(tab.sshParent ?? tab, widget.parent) &&
       tab.isConnected &&
       !tab.exited;
 
@@ -148,7 +148,7 @@ class _TmuxPanelState extends ConsumerState<TmuxPanel> {
                 _button(
                   Icons.logout_rounded,
                   l.tmuxDetach,
-                  () => _perform((current, _) => ref.read(terminalTabsProvider.notifier).detachTmux(current)),
+                  () => _perform((current, _) => ref.read(terminalTabsProvider.notifier).detachChildSession(current)),
                 ),
               _button(Icons.refresh_rounded, l.dockerRefresh, () => ref.invalidate(_sessions(parent))),
               _button(Icons.add_rounded, l.tmuxCreate, () => _name()),
@@ -211,7 +211,7 @@ class _TmuxPanelState extends ConsumerState<TmuxPanel> {
                                     Icons.logout_rounded,
                                     l.tmuxDetach,
                                     () => _perform(
-                                      (_, _) => ref.read(terminalTabsProvider.notifier).detachTmux(attached),
+                                      (_, _) => ref.read(terminalTabsProvider.notifier).detachChildSession(attached),
                                     ),
                                   ),
                                 _button(Icons.edit_outlined, l.commonRename, () => _name(entry)),

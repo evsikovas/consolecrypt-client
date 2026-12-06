@@ -10,6 +10,100 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get sessionAgentPython => 'Install Python 3 on this server, then refresh the panel.';
+
+  @override
+  String get sessionAgentStopped => 'The session service is stopped.';
+
+  @override
+  String get sessionAgentStart => 'Start service';
+
+  @override
+  String get sessionAgentStartHint => 'Start the installed session service for this SSH user?';
+
+  @override
+  String get sessionAgentForwarding =>
+      'The service is running. Check that the SSH server allows Unix socket forwarding (StreamLocal).';
+
+  @override
+  String sessionAgentHistoryCount(int count) {
+    return 'Saved session journals: $count';
+  }
+
+  @override
+  String get sessionAgentInUse => 'Another viewer is connected. Detach it before opening this session.';
+
+  @override
+  String get sessionAgentFallback => 'The server accepted frames up to 16 KiB.';
+
+  @override
+  String get sessionAgent16 => 'Output up to 16 KiB';
+
+  @override
+  String get sessionAgent64 => 'Output up to 64 KiB';
+
+  @override
+  String get sessionAgentTitle => 'Session agent';
+
+  @override
+  String get sessionAgentIntro => 'Start a terminal session that stays available after you disconnect from SSH.';
+
+  @override
+  String get sessionAgentRequirements =>
+      'Requires Linux x86-64 or ARM64 and a systemd user service allowed to run after logout.';
+
+  @override
+  String get sessionAgentUnavailable => 'Unable to reach the session agent';
+
+  @override
+  String get sessionAgentInstall => 'Install agent';
+
+  @override
+  String sessionAgentInstallAt(String path) {
+    return 'Install the Linux programs in $path for this SSH user and start their user service?';
+  }
+
+  @override
+  String get sessionAgentNew => 'New session';
+
+  @override
+  String get sessionAgentEmpty => 'No sessions yet';
+
+  @override
+  String get sessionAgentRunning => 'Running · Open session';
+
+  @override
+  String get sessionAgentEnded => 'Finished';
+
+  @override
+  String get sessionAgentStop => 'End session';
+
+  @override
+  String get sessionAgentStopHint => 'Stop the session and its process? Its history stays on the server.';
+
+  @override
+  String get sessionAgentLarge => 'Large output';
+
+  @override
+  String get sessionAgentNext => 'Use frames up to 64 KiB on the next attachment';
+
+  @override
+  String get sessionAgentBusy => 'End running sessions before updating or removing the agent.';
+
+  @override
+  String get sessionAgentUpdate => 'Update agent';
+
+  @override
+  String get sessionAgentUpdateHint => 'Install the bundled version and restart the user service?';
+
+  @override
+  String get sessionAgentRemove => 'Remove agent';
+
+  @override
+  String get sessionAgentRemoveHint =>
+      'Remove the user service and installed programs? Session history stays on the server.';
+
+  @override
   String get dockerVolumeSelectUnused => 'Select visible unused volumes';
 
   @override

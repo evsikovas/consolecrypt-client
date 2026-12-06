@@ -84,6 +84,9 @@ Future<void> terminalWrite({required String terminalId, required List<int> data}
 Future<String> terminalTmux({required String terminalId, required String requestJson}) =>
     RustLib.instance.api.crateApiSshTerminalTmux(terminalId: terminalId, requestJson: requestJson);
 
+Future<String> terminalSessionAgent({required String terminalId, required String requestJson}) =>
+    RustLib.instance.api.crateApiSshTerminalSessionAgent(terminalId: terminalId, requestJson: requestJson);
+
 Future<List<String>> terminalCommandHistory({required String terminalId}) =>
     RustLib.instance.api.crateApiSshTerminalCommandHistory(terminalId: terminalId);
 

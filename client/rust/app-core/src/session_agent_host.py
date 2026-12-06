@@ -1,0 +1,275 @@
+"""ConsoleCrypt's per-account Linux session agent lifecycle helper, invoked over an open SSH channel."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import pwd
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+
+VERSION = "f90893f2"
+UNIT = "consolecrypt-session-agent.service"
+MARKER = "# Managed by ConsoleCrypt Session Agent\n"
+HOME = Path.home()
+ROOT = HOME / ".local/share/consolecrypt/session-agent"
+STATE = HOME / ".local/state/consolecrypt/ta"
+UNIT_FILE = HOME / ".config/systemd/user" / UNIT
+PROGRAMS = ("cc-terminal-agent-pilot", "cc-terminal-control")
+
+
+def fail(message):
+    raise ValueError(message)
+
+
+def private_dir(path):
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    meta = path.lstat()
+    if not stat.S_ISDIR(meta.st_mode) or meta.st_uid != os.getuid() or meta.st_mode & 0o077:
+        fail("directory_not_private")
+
+
+def systemctl(*args, check=True):
+    return subprocess.run(["systemctl", "--user", *args], check=check, timeout=15,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def environment():
+    linux = platform.system() == "Linux"
+    arch = platform.machine()
+    shell = pwd.getpwuid(os.getuid()).pw_shell or "/bin/sh"
+    installed = (ROOT / "current/cc-terminal-control").is_file()
+    version = (ROOT / "current").resolve().name if installed else None
+    ready = False
+    if linux and shutil.which("systemctl") and shutil.which("loginctl"):
+        linger = subprocess.run(["loginctl", "show-user", str(os.getuid()), "--property=Linger", "--value"],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
+        ready = linger.returncode == 0 and linger.stdout.strip() == "yes" and systemctl("show-environment", check=False).returncode == 0
+    prefs = STATE / "ui.json"
+    settings = {}
+    if prefs.is_file() and not prefs.is_symlink():
+        try:
+            settings = json.loads(prefs.read_text())
+        except (UnicodeError, ValueError):
+            pass
+    if not isinstance(settings, dict) or not isinstance(settings.get("labels", {}), dict):
+        settings = {}
+    active = installed and shutil.which("systemctl") is not None and systemctl("is-active", UNIT, check=False).returncode == 0
+    histories = sum(1 for p in STATE.glob("*/session-state/terminal.journal") if p.is_file())
+    return dict(linux=linux, arch=arch, user=pwd.getpwuid(os.getuid()).pw_name, home=str(HOME),
+                shell=shell, policy=ready, installed=installed, active=active, version=version,
+                large=settings.get("large", False), labels=settings.get("labels", {}),
+                histories=histories,
+                socket=str(STATE / "manager.sock"), state=str(STATE), available_version=VERSION)
+
+
+def owned_unit():
+    if UNIT_FILE.is_symlink() or (UNIT_FILE.exists() and not UNIT_FILE.read_text().startswith(MARKER)):
+        fail("unit_conflict")
+
+
+def manager_call(method, params=None):
+    command = [str(ROOT / "current/cc-terminal-control"), "call", str(STATE / "manager.sock"), method]
+    if params is not None:
+        command.append(json.dumps(params))
+    result = subprocess.run(command, capture_output=True, check=True, text=True, timeout=6)
+    return json.loads(result.stdout)
+
+
+def idle():
+    if (STATE / "manager.sock").exists():
+        for row in manager_call("session.list"):
+            if row["running"] and not manager_call("session.get", {"session": row["session"]})["state"]["eof"]:
+                fail("sessions_running")
+    elif systemctl("is-active", UNIT, check=False).returncode == 0:
+        fail("manager_unreachable")
+
+
+def publish_link(target):
+    with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+        link = Path(temp) / "current"
+        link.symlink_to(target)
+        link.replace(ROOT / "current")
+
+
+def install(stage, hashes, env):
+    if not env["policy"]:
+        fail("logout_policy")
+    if len(os.fsencode(STATE / ("s" * 32) / "data.sock")) > 100:
+        fail("socket_path_too_long")
+    owned_unit()
+    previous_unit = UNIT_FILE.read_bytes() if UNIT_FILE.exists() else None
+    if env["installed"]:
+        idle()
+    version_dir = ROOT / VERSION
+    old_target = os.readlink(ROOT / "current") if (ROOT / "current").is_symlink() else None
+    for i, program in enumerate(PROGRAMS):
+        path = stage / program
+        meta = path.lstat()
+        if not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid() or meta.st_nlink != 1:
+            fail("invalid_staged_file")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != hashes[i]:
+            fail("checksum_mismatch")
+        path.chmod(0o700)
+    existing_version = version_dir.exists()
+    if existing_version:
+        if version_dir.is_symlink() or any(hashlib.sha256((version_dir / p).read_bytes()).hexdigest() != h for p,h in zip(PROGRAMS, hashes)):
+            fail("installed_files_changed")
+    else:
+        stage.rename(version_dir)
+    private_dir(STATE)
+    UNIT_FILE.parent.mkdir(parents=True, exist_ok=True)
+    unit = (MARKER + "[Unit]\nDescription=ConsoleCrypt terminal sessions\n[Service]\n"
+            "Type=simple\nUMask=0077\n"
+            "ExecStart=\"%h/.local/share/consolecrypt/session-agent/current/cc-terminal-control\" "
+            "serve \"%h/.local/state/consolecrypt/ta\" --daemon "
+            "\"%h/.local/share/consolecrypt/session-agent/current/cc-terminal-agent-pilot\"\n")
+    with tempfile.NamedTemporaryFile(mode="w", dir=UNIT_FILE.parent, delete=False) as out:
+        out.write(unit)
+        unit_tmp = Path(out.name)
+    try:
+        unit_tmp.replace(UNIT_FILE)
+        publish_link(VERSION)
+        systemctl("daemon-reload")
+        systemctl("restart", UNIT)
+        deadline = time.monotonic() + 6
+        while True:
+            status = subprocess.run([str(ROOT / "current/cc-terminal-control"), "call", str(STATE / "manager.sock"),
+                                     "protocol.info"], capture_output=True, timeout=4)
+            if status.returncode == 0 and json.loads(status.stdout).get("control") == "CCC2/1":
+                break
+            if time.monotonic() >= deadline:
+                fail("manager_unreachable")
+            time.sleep(0.1)
+    except Exception:
+        unit_tmp.unlink(missing_ok=True)
+        systemctl("stop", UNIT, check=False)
+        if old_target:
+            publish_link(old_target)
+        else:
+            (ROOT / "current").unlink(missing_ok=True)
+        if previous_unit is None:
+            UNIT_FILE.unlink(missing_ok=True)
+        else:
+            UNIT_FILE.write_bytes(previous_unit)
+        systemctl("daemon-reload", check=False)
+        if old_target and env["active"]:
+            systemctl("restart", UNIT, check=False)
+        if not existing_version and old_target != VERSION:
+            remove_version(VERSION)
+        raise
+
+    if old_target and old_target != VERSION:
+        remove_version(old_target)
+
+
+def remove_version(name):
+    if not re.fullmatch(r"[a-f0-9]{8,64}", name):
+        return
+    directory = ROOT / name
+    if directory.is_symlink() or not directory.is_dir():
+        return
+    if {entry.name for entry in directory.iterdir()} != set(PROGRAMS):
+        return
+    for program in PROGRAMS:
+        path = directory / program
+        if not stat.S_ISREG(path.lstat().st_mode) or path.stat().st_uid != os.getuid():
+            return
+    for program in PROGRAMS:
+        (directory / program).unlink()
+    directory.rmdir()
+
+
+def dispatch(op, args):
+    env = environment()
+    if op == "probe":
+        # Old labels stay with the histories. Only current sockets need a UI label.
+        env["labels"] = {key: label for key, label in env["labels"].items()
+                         if re.fullmatch(r"[a-z0-9]{32}", key) and isinstance(label, str)
+                         and (STATE / key / "data.sock").is_socket()}
+        return env
+    if not env["linux"] or env["arch"] not in ("x86_64", "aarch64"):
+        fail("unsupported")
+    private_dir(ROOT)
+    lock = os.open(ROOT / "lifecycle.lock", os.O_NOFOLLOW | os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        env = environment()
+        if op in ("create", "preference"):
+            private_dir(STATE)
+            settings = {"labels":env["labels"], "large":env["large"]}
+            if op == "create":
+                if not re.fullmatch(r"[a-z0-9]{32}", args[0]) or len(args[1]) > 256:
+                    fail("invalid_label")
+                settings["labels"][args[0]] = bytes.fromhex(args[1]).decode("utf-8")
+            else:
+                settings["large"] = args == ["large"]
+            with tempfile.NamedTemporaryFile(mode="w", dir=STATE, delete=False) as out:
+                json.dump(settings, out)
+                staged = Path(out.name)
+            staged.replace(STATE / "ui.json")
+            if op == "create":
+                # All GUI starts and service changes take the same account lock.
+                # A session cannot start between the lifecycle idle check and stop.
+                params = {"session":args[0], "command":[env["shell"]], "mode":"disk", "cwd":str(HOME)}
+                command = [str(ROOT / "current/cc-terminal-control"), "call", str(STATE / "manager.sock"),
+                           "session.create", json.dumps(params)]
+                result = subprocess.run(command, capture_output=True, check=True, text=True, timeout=15)
+                return json.loads(result.stdout)
+            return {}
+        if op == "start" and env["installed"]:
+            owned_unit()
+            if not env["policy"]:
+                fail("logout_policy")
+            systemctl("start", UNIT)
+            return {}
+        if op == "stage":
+            if not env["policy"]:
+                fail("logout_policy")
+            return {"path":tempfile.mkdtemp(prefix="stage-", dir=ROOT)}
+        if op in ("install", "discard"):
+            if not re.fullmatch(r"stage-[a-zA-Z0-9_]+", args[0]):
+                fail("invalid_stage")
+            stage = ROOT / args[0]
+            if stage.is_symlink() or not stage.is_dir():
+                fail("invalid_stage")
+            try:
+                if op == "install":
+                    if len(args) != 3 or not all(re.fullmatch(r"[a-f0-9]{64}", s) for s in args[1:]):
+                        fail("invalid_checksums")
+                    install(stage, args[1:], env)
+            finally:
+                if stage.exists():
+                    shutil.rmtree(stage)
+            return {}
+        if op == "remove" and env["installed"]:
+            owned_unit()
+            idle()
+            target = os.readlink(ROOT / "current")
+            if not re.fullmatch(r"[a-f0-9]{8,64}", target):
+                fail("unknown_installed_version")
+            systemctl("stop", UNIT)
+            UNIT_FILE.unlink(missing_ok=True)
+            systemctl("daemon-reload")
+            (ROOT / "current").unlink()
+            remove_version(target)
+            return {}
+        fail("unknown_operation")
+    finally:
+        os.close(lock)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        print(json.dumps(dispatch(sys.argv[1], sys.argv[2:])))
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        print(json.dumps({"error":str(exc)[:240]}))
+        sys.exit(1)

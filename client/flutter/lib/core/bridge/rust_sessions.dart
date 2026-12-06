@@ -10,6 +10,7 @@ import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/security/secret_text.dart';
 import 'package:consolecrypt/core/services/app_services.dart';
 import 'package:consolecrypt/core/services/host_metrics_service.dart';
+import 'package:consolecrypt/core/services/session_agent_service.dart';
 import 'package:consolecrypt/core/services/tmux_service.dart';
 import 'package:consolecrypt/core/util/value_stream.dart';
 import 'package:consolecrypt/src/rust/api/app.dart' as rs_app;
@@ -68,6 +69,7 @@ final class RustTerminalService
         TcpdumpService,
         LocalTerminalService,
         TmuxService,
+        SessionAgentService,
         KubernetesTerminalService,
         DockerTerminalService,
         TerminalHistoryReader,
@@ -227,6 +229,32 @@ final class RustTerminalService
     return decodeObject(
       await guard(() => rs_ssh.terminalTmux(terminalId: id, requestJson: jsonEncode({'action': action, ...fields}))),
     );
+  }
+
+  @override
+  Future<Json> sessionAgentAction(TerminalSessionId parent, String action, [Map<String, Object> fields = const {}]) async {
+    final session = _session(parent);
+    final id = session.rustId;
+    if (session.target is! SshTerminalTarget || !session.connected || session.closed || id == null) {
+      throw const AppException(AppErrorCode.notFound, 'SSH session closed', reason: AppErrorReason.sessionClosed);
+    }
+    return decodeObject(await guard(() => rs_ssh.terminalSessionAgent(
+      terminalId: id, requestJson: jsonEncode({'action': action, ...fields}),
+    )));
+  }
+
+  @override
+  Future<({TerminalSessionHandle handle, String wire})> attachAgentSession(TerminalSessionId parent, String session, {required bool large}) async {
+    final source = _session(parent);
+    final original = source.rustId;
+    final result = await sessionAgentAction(parent, 'attach', {'session': session, 'large': large});
+    final runtimeId = result['terminal'] as String;
+    if (source.closed || source.rustId != original || !source.connected) {
+      await _closeRust(runtimeId);
+      throw const AppException(AppErrorCode.notFound, 'SSH session closed', reason: AppErrorReason.sessionClosed);
+    }
+    final adopted = await _adoptRuntime(runtimeId, source.target, source.size);
+    return (handle: adopted.handle, wire: result['wire'] as String);
   }
 
   @override

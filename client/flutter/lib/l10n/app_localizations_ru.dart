@@ -10,6 +10,100 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get sessionAgentPython => 'Установите Python 3 на сервере и обновите панель.';
+
+  @override
+  String get sessionAgentStopped => 'Служба агента остановлена.';
+
+  @override
+  String get sessionAgentStart => 'Запустить службу';
+
+  @override
+  String get sessionAgentStartHint => 'Запустить установленную службу для этого SSH-пользователя?';
+
+  @override
+  String get sessionAgentForwarding =>
+      'Служба работает. Проверьте, разрешён ли на SSH-сервере проброс Unix-сокетов (StreamLocal).';
+
+  @override
+  String sessionAgentHistoryCount(int count) {
+    return 'Сохранённых журналов сессий: $count';
+  }
+
+  @override
+  String get sessionAgentInUse => 'Сессия открыта в другом клиенте. Отсоедините его, чтобы подключиться здесь.';
+
+  @override
+  String get sessionAgentFallback => 'Сервер согласовал кадры до 16 КиБ.';
+
+  @override
+  String get sessionAgent16 => 'Вывод до 16 КиБ';
+
+  @override
+  String get sessionAgent64 => 'Вывод до 64 КиБ';
+
+  @override
+  String get sessionAgentTitle => 'Агент сессий';
+
+  @override
+  String get sessionAgentIntro => 'Создайте сессию терминала, к которой можно вернуться после отключения SSH.';
+
+  @override
+  String get sessionAgentRequirements =>
+      'Нужны Linux x86-64 или ARM64 и пользовательский systemd с разрешением работать после выхода.';
+
+  @override
+  String get sessionAgentUnavailable => 'Не удалось связаться с агентом сессий';
+
+  @override
+  String get sessionAgentInstall => 'Установить агент';
+
+  @override
+  String sessionAgentInstallAt(String path) {
+    return 'Установить программы Linux в $path для этого SSH-пользователя и запустить его службу?';
+  }
+
+  @override
+  String get sessionAgentNew => 'Новая сессия';
+
+  @override
+  String get sessionAgentEmpty => 'Сессий пока нет';
+
+  @override
+  String get sessionAgentRunning => 'Работает · Вернуться в сессию';
+
+  @override
+  String get sessionAgentEnded => 'Завершена';
+
+  @override
+  String get sessionAgentStop => 'Завершить сессию';
+
+  @override
+  String get sessionAgentStopHint => 'Завершить сессию и её процесс? История сохранится на сервере.';
+
+  @override
+  String get sessionAgentLarge => 'Большой вывод';
+
+  @override
+  String get sessionAgentNext => 'При следующем подключении использовать кадры до 64 КиБ';
+
+  @override
+  String get sessionAgentBusy => 'Для обновления или удаления агента завершите работающие сессии.';
+
+  @override
+  String get sessionAgentUpdate => 'Обновить агент';
+
+  @override
+  String get sessionAgentUpdateHint => 'Установить версию из комплекта КК и перезапустить службу пользователя?';
+
+  @override
+  String get sessionAgentRemove => 'Удалить агент';
+
+  @override
+  String get sessionAgentRemoveHint =>
+      'Удалить пользовательскую службу и программы агента? История сессий останется на сервере.';
+
+  @override
   String get dockerVolumeSelectUnused => 'Выбрать видимые неиспользуемые тома';
 
   @override

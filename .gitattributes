@@ -11,3 +11,6 @@
 # The tests verify the SHA-256 digests of these original native captures.
 /client/flutter/test/fixtures/retention_native_page.json -text
 /client/flutter/test/fixtures/windows_prerequisites_native.json -text
+/client/session-agent/bundle/*.tgz binary
+/client/session-agent/bundle/*.json -text
+/client/session-agent/bundle/*.sha256 -text

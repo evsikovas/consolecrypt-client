@@ -14,6 +14,12 @@ use tokio::sync::{Mutex, broadcast, mpsc};
 
 #[path = "ssh_history.rs"]
 mod history;
+#[path = "session_agent_stream.rs"]
+mod agent_stream;
+#[path = "session_agent_control.rs"]
+mod agent_control;
+#[path = "session_agent.rs"]
+mod agent;
 #[path = "ssh_tmux.rs"]
 mod tmux;
 #[path = "ssh_tcpdump.rs"]

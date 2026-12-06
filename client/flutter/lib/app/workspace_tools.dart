@@ -20,6 +20,7 @@ import 'package:consolecrypt/notes/notes_panel.dart';
 import 'package:consolecrypt/notes/notes_providers.dart';
 import 'package:consolecrypt/snippets/snippets_screen.dart';
 import 'package:consolecrypt/terminal/host_metrics_panel.dart';
+import 'package:consolecrypt/terminal/session_agent_panel.dart';
 import 'package:consolecrypt/terminal/session_tools.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:consolecrypt/terminal/tmux_panel.dart';
@@ -35,6 +36,7 @@ List<WorkspaceTool> get _generalTools => [
           WorkspaceTool.scheduler,
           WorkspaceTool.docker,
           WorkspaceTool.tmux,
+          WorkspaceTool.agent,
           WorkspaceTool.history,
         }.contains(tool) &&
         (tool != WorkspaceTool.forwards || kubernetesEnabled || dockerEnabled))
@@ -52,6 +54,7 @@ String workspaceToolLabel(AppLocalizations l, WorkspaceTool tool) => switch (too
   WorkspaceTool.history => l.settingsCommandHistoryLabel,
   WorkspaceTool.docker => l.dockerTitle,
   WorkspaceTool.tmux => l.tmuxTitle,
+  WorkspaceTool.agent => l.sessionAgentTitle,
 };
 
 List<WorkspaceTool> _sessionTools(WidgetRef ref) {
@@ -59,7 +62,8 @@ List<WorkspaceTool> _sessionTools(WidgetRef ref) {
   return [
     if (ref.watch(terminalTabsProvider).active?.hasCommandHistory == true) WorkspaceTool.history,
     if (tab != null && dockerEnabled && ref.watch(sessionHasDockerProvider(tab)).value == true) WorkspaceTool.docker,
-    if (tab != null && ref.watch(tmuxVersionProvider(tab.tmuxParent ?? tab)).value != null) WorkspaceTool.tmux,
+    if (tab != null && ref.watch(tmuxVersionProvider(tab.sshParent ?? tab)).value != null) WorkspaceTool.tmux,
+    if (ref.watch(sessionAgentSupportedProvider)) WorkspaceTool.agent,
     if (tab != null) ...[WorkspaceTool.server, WorkspaceTool.systemd, WorkspaceTool.scheduler],
   ];
 }
@@ -89,6 +93,7 @@ class SessionToolButton extends ConsumerWidget {
     icon: switch (tool) {
       WorkspaceTool.docker => ToolIcons.docker,
       WorkspaceTool.tmux => Icons.layers_outlined,
+      WorkspaceTool.agent => Icons.terminal_rounded,
       WorkspaceTool.history => Icons.history_rounded,
       WorkspaceTool.systemd => Icons.settings_applications_outlined,
       WorkspaceTool.scheduler => Icons.schedule_outlined,
@@ -109,6 +114,7 @@ Widget _toolIcon(WorkspaceTool tool) => switch (tool) {
   WorkspaceTool.forwards => const AppSymbolIcon(AppSymbol.tunnels),
   WorkspaceTool.history => const Icon(Icons.history_rounded, size: 18),
   WorkspaceTool.tmux => const Icon(Icons.layers_outlined, size: 18),
+  WorkspaceTool.agent => const Icon(Icons.terminal_rounded, size: 18),
   WorkspaceTool.docker => const Icon(ToolIcons.docker, size: 18),
   WorkspaceTool.server => const Icon(Icons.show_chart_rounded, size: GlassSizes.iconToolbar),
   WorkspaceTool.scheduler => const Icon(Icons.schedule_outlined, size: GlassSizes.iconToolbar),
@@ -317,6 +323,7 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
                                             WorkspaceTool.systemd ||
                                             WorkspaceTool.scheduler ||
                                             WorkspaceTool.history ||
+                                            WorkspaceTool.agent ||
                                             WorkspaceTool.tmux ||
                                             WorkspaceTool.docker => const SizedBox.shrink(),
                                           },
@@ -332,15 +339,17 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
                                 history: tab.hostMetrics,
                               ),
                             if (selected == WorkspaceTool.history && active != null && tools.contains(selected))
-                              SessionHistoryPanel(key: ValueKey(active.sessionId), tab: active.tmuxParent ?? active),
+                              SessionHistoryPanel(key: ValueKey(active.sessionId), tab: active.sshParent ?? active),
                             if (selected == WorkspaceTool.scheduler && tab != null)
                               CronPanel(key: ValueKey(tab.sessionId), tab: tab),
                             if (selected == WorkspaceTool.systemd && tab != null)
                               SystemServicesPanel(key: ValueKey(tab.sessionId), host: tab.host!),
+                            if (selected == WorkspaceTool.agent && tab != null && tools.contains(selected))
+                              SessionAgentPanel(key: ValueKey((tab.sshParent ?? tab).sessionId), parent: tab.sshParent ?? tab),
                             if (selected == WorkspaceTool.tmux && tab != null && tools.contains(selected))
                               TmuxPanel(
-                                key: ValueKey((tab.tmuxParent ?? tab).sessionId),
-                                parent: tab.tmuxParent ?? tab,
+                                key: ValueKey((tab.sshParent ?? tab).sessionId),
+                                parent: tab.sshParent ?? tab,
                               ),
                             if (selected == WorkspaceTool.docker && tab != null && tools.contains(selected))
                               SessionDockerPanel(key: ValueKey(tab.sessionId), tab: tab),

@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "source_revision": "f90893f2",
+  "source_inputs_sha256": "2dbcbc0469b494da15b0166e65df779f8ae1582ce2755b75cef151bd64170e24",
+  "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+  "linker": "zig cc 0.13.0; GNU glibc 2.31",
+  "profile": "release --offline --locked",
+  "assets": [
+    {
+      "name": "cc-terminal-agent-pilot",
+      "path": "linux-x86_64/cc-terminal-agent-pilot",
+      "sha256": "51f66ef9ea806afd3e77ed2872b0431fbd71fac7dce38388f8938911306785df",
+      "bytes": 959376,
+      "target": "x86_64-unknown-linux-gnu"
+    },
+    {
+      "name": "cc-terminal-control",
+      "path": "linux-x86_64/cc-terminal-control",
+      "sha256": "98fc8d611be50875329b3928973abc8938a8086f573b9102a59c19fd3b4a014a",
+      "bytes": 645008,
+      "target": "x86_64-unknown-linux-gnu"
+    },
+    {
+      "name": "cc-terminal-agent-pilot",
+      "path": "linux-aarch64/cc-terminal-agent-pilot",
+      "sha256": "4364807815d5faaabe20705be368cbc534144b8621f2b9e3357160e7f9a06770",
+      "bytes": 872400,
+      "target": "aarch64-unknown-linux-gnu"
+    },
+    {
+      "name": "cc-terminal-control",
+      "path": "linux-aarch64/cc-terminal-control",
+      "sha256": "12bed8e3efb99499d294c435cacb0fd59825adba454aee8c2fdf5781cd90e2e0",
+      "bytes": 571896,
+      "target": "aarch64-unknown-linux-gnu"
+    }
+  ]
+}

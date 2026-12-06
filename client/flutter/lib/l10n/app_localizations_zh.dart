@@ -10,6 +10,97 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get sessionAgentPython => '请在服务器上安装 Python 3，然后刷新面板。';
+
+  @override
+  String get sessionAgentStopped => '会话服务已停止。';
+
+  @override
+  String get sessionAgentStart => '启动服务';
+
+  @override
+  String get sessionAgentStartHint => '为此 SSH 用户启动已安装的会话服务？';
+
+  @override
+  String get sessionAgentForwarding => '服务正在运行。请检查 SSH 服务器是否允许 Unix 套接字转发 (StreamLocal)。';
+
+  @override
+  String sessionAgentHistoryCount(int count) {
+    return '已保存的会话日志：$count';
+  }
+
+  @override
+  String get sessionAgentInUse => '此会话已在另一客户端打开。请先断开该客户端。';
+
+  @override
+  String get sessionAgentFallback => '服务器已协商使用最大 16 KiB 的帧。';
+
+  @override
+  String get sessionAgent16 => '输出上限 16 KiB';
+
+  @override
+  String get sessionAgent64 => '输出上限 64 KiB';
+
+  @override
+  String get sessionAgentTitle => '会话代理';
+
+  @override
+  String get sessionAgentIntro => '创建 SSH 断开后仍可继续使用的终端会话。';
+
+  @override
+  String get sessionAgentRequirements => '需要 Linux x86-64 或 ARM64，以及允许在注销后运行的 systemd 用户服务。';
+
+  @override
+  String get sessionAgentUnavailable => '无法连接会话代理';
+
+  @override
+  String get sessionAgentInstall => '安装代理';
+
+  @override
+  String sessionAgentInstallAt(String path) {
+    return '要为此 SSH 用户将 Linux 程序安装到 $path 并启动用户服务吗？';
+  }
+
+  @override
+  String get sessionAgentNew => '新建会话';
+
+  @override
+  String get sessionAgentEmpty => '暂无会话';
+
+  @override
+  String get sessionAgentRunning => '运行中 · 打开会话';
+
+  @override
+  String get sessionAgentEnded => '已结束';
+
+  @override
+  String get sessionAgentStop => '结束会话';
+
+  @override
+  String get sessionAgentStopHint => '要结束会话及其进程吗？历史记录将保留在服务器上。';
+
+  @override
+  String get sessionAgentLarge => '大量输出';
+
+  @override
+  String get sessionAgentNext => '下次连接时使用最大 64 KiB 的数据帧';
+
+  @override
+  String get sessionAgentBusy => '请先结束运行中的会话，再更新或移除代理。';
+
+  @override
+  String get sessionAgentUpdate => '更新代理';
+
+  @override
+  String get sessionAgentUpdateHint => '要安装应用内置的版本并重新启动用户服务吗？';
+
+  @override
+  String get sessionAgentRemove => '移除代理';
+
+  @override
+  String get sessionAgentRemoveHint => '要移除用户服务和已安装的程序吗？会话历史将保留在服务器上。';
+
+  @override
   String get dockerVolumeSelectUnused => '选择可见的未使用卷';
 
   @override

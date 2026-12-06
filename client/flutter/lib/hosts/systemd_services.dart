@@ -29,7 +29,7 @@ final systemdRequestProvider = Provider<SystemdRequest>((ref) {
       final terminal = ref.read(activeSshTerminalProvider);
       final transport = ref.read(terminalServiceProvider);
       if (transport is ConnectedSshRuntime) {
-        final parent = terminal?.tmuxParent ?? terminal;
+        final parent = terminal?.sshParent ?? terminal;
         final id = parent == null
             ? null
             : (transport as ConnectedSshRuntime).connectedSshRuntimeId(parent.sessionId, host.id);

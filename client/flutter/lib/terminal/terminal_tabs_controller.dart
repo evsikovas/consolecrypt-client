@@ -7,6 +7,7 @@ import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/security/secret_text.dart';
 import 'package:consolecrypt/core/services/app_services.dart';
 import 'package:consolecrypt/core/services/host_metrics_service.dart';
+import 'package:consolecrypt/core/services/session_agent_service.dart';
 import 'package:consolecrypt/core/services/tmux_service.dart';
 import 'package:consolecrypt/teams/team_providers.dart';
 import 'package:consolecrypt/terminal/terminal_encoding.dart';
@@ -27,7 +28,7 @@ final class TerminalTab {
   final TerminalSessionId sessionId;
   late TerminalTabsController _manager;
   final _metrics = TerminalHostMetrics();
-  ValueListenable<HostMetricsHistory> get hostMetrics => tmuxParent?._metrics ?? _metrics;
+  ValueListenable<HostMetricsHistory> get hostMetrics => sshParent?._metrics ?? _metrics;
   final TerminalTarget target;
   Host? get host => target.sshHost;
   bool get isLocal => target is LocalTerminalTarget;
@@ -51,8 +52,12 @@ final class TerminalTab {
   TerminalPasswordPrompt? passwordPrompt;
   String title;
 
-  TerminalTab? tmuxParent;
+  TerminalTab? sshParent;
+  TerminalTab? get tmuxParent => tmuxSession == null ? null : sshParent;
   TmuxSession? tmuxSession;
+  String? agentSession;
+  bool agentLargeRequested = false;
+  String? agentWire;
 
   /// Name chosen by the user; wins over remote shell and tmux titles.
   String? customTitle;
@@ -263,7 +268,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
     final host = tab.host;
     final reader = _service;
     if (_metricsUnlocked &&
-        tab.tmuxParent == null &&
+        tab.sshParent == null &&
         tab.isConnected &&
         !tab.exited &&
         host != null &&
@@ -299,7 +304,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   }
 
   Future<void> attachTmux(TerminalTab from, TmuxSession session) async {
-    final parent = from.tmuxParent ?? from;
+    final parent = from.sshParent ?? from;
     if (!_open.contains(parent) || !parent.isConnected || parent.exited || state.active != from) return;
     final existing = state.attachedTmux(parent, session);
     if (existing != null) {
@@ -321,8 +326,34 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
       return;
     }
     final tab = _adopt(parent.target, handle)
-      ..tmuxParent = parent
+      ..sshParent = parent
       ..tmuxSession = session
+      ..state = SessionConnectionState.connected;
+    final tabs = [...state.tabs, tab];
+    state = state.copyWith(tabs: tabs, activeIndex: tabs.length - 1);
+  }
+
+  Future<void> attachAgent(TerminalTab from, String id, {required String label, required bool large}) async {
+    final parent = from.sshParent ?? from;
+    bool current() => !_disposed && state.active == from && _open.contains(parent) && parent.isConnected && !parent.exited;
+    if (!current()) return;
+    final existing = _open.where((t) => t.sshParent == parent && t.agentSession == id && t.isConnected && !t.exited).firstOrNull;
+    if (existing != null) {
+      activate(state.tabs.indexOf(existing));
+      focusPane(existing);
+      return;
+    }
+    final attached = await (_service as SessionAgentService).attachAgentSession(parent.sessionId, id, large: large);
+    if (!current()) {
+      await _service.close(attached.handle.id);
+      return;
+    }
+    final tab = _adopt(parent.target, attached.handle)
+      ..sshParent = parent
+      ..agentSession = id
+      ..agentLargeRequested = large
+      ..agentWire = attached.wire
+      ..customTitle = label
       ..state = SessionConnectionState.connected;
     final tabs = [...state.tabs, tab];
     state = state.copyWith(tabs: tabs, activeIndex: tabs.length - 1);
@@ -340,8 +371,8 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
     if (changed) _touch();
   }
 
-  Future<void> detachTmux(TerminalTab tab) async {
-    final parent = tab.tmuxParent;
+  Future<void> detachChildSession(TerminalTab tab) async {
+    final parent = tab.sshParent;
     if (parent == null || !_open.contains(tab)) return;
     if (state.active == tab && _open.contains(parent)) {
       activate(state.tabs.indexOf(parent.owner ?? parent));
@@ -434,7 +465,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
         !identical(_service, workspace._service) ||
         !state.tabs.contains(tab) ||
         tab.panes.isNotEmpty ||
-        tab.tmuxParent != null) {
+        tab.sshParent != null) {
       return false;
     }
     final remaining = [...state.tabs]..remove(tab);
@@ -586,8 +617,8 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
       case TerminalTitleChanged(:final title):
         tab.title = title;
       case TerminalExited(:final exitCode):
-        if (tab.tmuxParent != null && exitCode == 0) {
-          unawaited(detachTmux(tab));
+        if (tab.sshParent != null && exitCode == 0) {
+          unawaited(detachChildSession(tab));
           return;
         }
         tab.exited = true;
@@ -807,7 +838,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
           : state.activeIndex.clamp(0, tabs.isEmpty ? 0 : tabs.length - 1);
       state = state.copyWith(tabs: tabs, activeIndex: next);
     }
-    for (final child in _open.where((child) => child.tmuxParent == tab).toList()) {
+    for (final child in _open.where((child) => child.sshParent == tab).toList()) {
       await close(child);
     }
     tab._images?.dispose();
@@ -842,7 +873,7 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
   Future<TerminalTab> duplicate(TerminalTab tab) => openTarget(tab.target);
 
   Future<void> closeOthers(TerminalTab keep) async {
-    final source = keep.tmuxParent;
+    final source = keep.sshParent;
     for (final tab in [...state.tabs]) {
       if (tab != keep && tab != (source?.owner ?? source)) await closeTab(tab);
     }

@@ -1,0 +1,138 @@
+--- a/alacritty_terminal/Cargo.toml
++++ b/alacritty_terminal/Cargo.toml
+@@ -43,10 +43,6 @@
+ name = "alacritty_terminal"
+ path = "src/lib.rs"
+ 
+-[[test]]
+-name = "ref"
+-path = "tests/ref.rs"
+-
+ [dependencies.base64]
+ version = "0.22.0"
+ 
+@@ -84,6 +80,7 @@
+ 
+ [dependencies.vte]
+ version = "0.15.0"
++path = "../vte"
+ features = [
+     "std",
+     "ansi",
+--- a/alacritty_terminal/src/term/mod.rs
++++ b/alacritty_terminal/src/term/mod.rs
+@@ -1057,6 +1057,54 @@
+ }
+ 
+ impl<T: EventListener> Handler for Term<T> {
++    /// CC pilot: write ordinary ASCII spans within a row. The original input()
++    /// owns wrapping, insert/charset behavior and wide-character cleanup.
++    fn input_ascii(&mut self, mut bytes: &[u8]) {
++        if self.mode.contains(TermMode::INSERT)
++            || self.grid.cursor.charsets[self.active_charset] != StandardCharset::Ascii
++        {
++            for &byte in bytes { self.input(byte as char); }
++            return;
++        }
++        while !bytes.is_empty() {
++            if self.grid.cursor.input_needs_wrap {
++                self.input(bytes[0] as char);
++                bytes = &bytes[1..];
++                continue;
++            }
++            let point = self.grid.cursor.point;
++            let columns = self.columns();
++            let max = bytes.len().min(columns - point.column.0);
++            let cells = &self.grid[point.line][point.column..Column(point.column.0 + max)];
++            let n = cells.iter().position(|cell| cell.flags.intersects(Flags::WIDE_CHAR | Flags::WIDE_CHAR_SPACER)).unwrap_or(max);
++            if n == 0 {
++                self.input(bytes[0] as char);
++                bytes = &bytes[1..];
++                continue;
++            }
++            let fg = self.grid.cursor.template.fg;
++            let bg = self.grid.cursor.template.bg;
++            let flags = self.grid.cursor.template.flags;
++            let extra = self.grid.cursor.template.extra.clone();
++            let end = point.column.0 + n;
++            let cells = &mut self.grid[point.line][point.column..Column(end)];
++            for (cell, &byte) in cells.iter_mut().zip(&bytes[..n]) {
++                cell.c = byte as char;
++                cell.fg = fg;
++                cell.bg = bg;
++                cell.flags = flags;
++                cell.extra = extra.clone();
++            }
++            if end < columns {
++                self.grid.cursor.point.column = Column(end);
++            } else {
++                self.grid.cursor.point.column = Column(columns - 1);
++                self.grid.cursor.input_needs_wrap = true;
++            }
++            bytes = &bytes[n..];
++        }
++    }
++
+     /// A character to be displayed.
+     #[inline(never)]
+     fn input(&mut self, c: char) {
+--- a/vte/src/ansi.rs
++++ b/vte/src/ansi.rs
+@@ -504,6 +504,11 @@
+ 
+     /// A character to be displayed.
+     fn input(&mut self, _c: char) {}
++
++    /// CC pilot: printable ASCII run; other handlers retain their existing semantics.
++    fn input_ascii(&mut self, bytes: &[u8]) {
++        for &byte in bytes { self.input(byte as char); }
++    }
+ 
+     /// Set cursor to position.
+     fn goto(&mut self, _line: i32, _col: usize) {}
+@@ -1290,6 +1295,12 @@
+     fn print(&mut self, c: char) {
+         self.handler.input(c);
+         self.state.preceding_char = Some(c);
++    }
++
++    #[inline]
++    fn print_ascii(&mut self, bytes: &[u8]) {
++        self.handler.input_ascii(bytes);
++        if let Some(&byte) = bytes.last() { self.state.preceding_char = Some(byte as char); }
+     }
+ 
+     #[inline]
+--- a/vte/src/lib.rs
++++ b/vte/src/lib.rs
+@@ -720,7 +720,17 @@
+     /// Handle ground dispatch of print/execute for all characters in a string.
+     #[inline]
+     fn ground_dispatch<P: Perform>(performer: &mut P, text: &str) {
+-        for c in text.chars() {
++        let mut offset = 0;
++        while offset < text.len() {
++            let bytes = &text.as_bytes()[offset..];
++            let run = bytes.iter().position(|b| !(0x20..=0x7e).contains(b)).unwrap_or(bytes.len());
++            if run > 0 {
++                performer.print_ascii(&bytes[..run]);
++                offset += run;
++                continue;
++            }
++            let c = text[offset..].chars().next().unwrap();
++            offset += c.len_utf8();
+             match c {
+                 '\x00'..='\x1f' | '\u{80}'..='\u{9f}' => performer.execute(c as u8),
+                 _ => performer.print(c),
+@@ -762,6 +772,11 @@
+     /// Draw a character to the screen and update states.
+     fn print(&mut self, _c: char) {}
+ 
++    /// CC pilot: a nonempty run of printable ASCII, with identical per-char fallback.
++    fn print_ascii(&mut self, bytes: &[u8]) {
++        for &byte in bytes { self.print(byte as char); }
++    }
++
+     /// Execute a C0 or C1 control function.
+     fn execute(&mut self, _byte: u8) {}
+ 
