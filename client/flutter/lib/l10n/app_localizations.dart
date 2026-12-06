@@ -268,7 +268,7 @@ abstract class AppLocalizations {
   /// **'Install agent'**
   String get sessionAgentInstall;
 
-  /// No description provided for @sessionAgentInstallAt.
+  /// Installation confirmation showing the remote user's program directory
   ///
   /// In en, this message translates to:
   /// **'Install the Linux programs in {path} for this SSH user and start their user service?'**

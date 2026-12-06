@@ -58,7 +58,7 @@
   "sessionAgentInstall": "Install agent",
   "@sessionAgentInstall": {"description": "Session agent panel: Install agent"},
   "sessionAgentInstallAt": "Install the Linux programs in {path} for this SSH user and start their user service?",
-  "@sessionAgentInstallAt": {"placeholders":{"path":{"type":"String"}}},
+  "@sessionAgentInstallAt": {"description":"Installation confirmation showing the remote user's program directory","placeholders":{"path":{"type":"String"}}},
   "sessionAgentNew": "New session",
   "@sessionAgentNew": {"description": "Session agent panel: New session"},
   "sessionAgentEmpty": "No sessions yet",
