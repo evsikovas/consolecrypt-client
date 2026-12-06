@@ -10,6 +10,93 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get cliProfileManage => 'Gestionar acceso de CLI';
+
+  @override
+  String get cliProfileDisk => 'Uso del disco';
+
+  @override
+  String get cliProfileTitle => 'Acceso temporal de CLI';
+
+  @override
+  String get cliProfileHosts => 'Hosts';
+
+  @override
+  String get cliProfileOps => 'Operaciones permitidas';
+
+  @override
+  String get cliProfileScope => 'Nivel de acceso';
+
+  @override
+  String get cliProfileRead => 'Lectura';
+
+  @override
+  String get cliProfileWrite => 'Lectura y escritura';
+
+  @override
+  String get cliProfileExecute => 'Lectura, escritura y ejecución';
+
+  @override
+  String get cliProfileHostInfo => 'Información del sistema';
+
+  @override
+  String get cliProfileUptime => 'Tiempo de actividad';
+
+  @override
+  String cliProfileStatus(String service) {
+    return 'Consultar el estado de $service';
+  }
+
+  @override
+  String get cliProfileNote => 'Guardar una nota de la tarea';
+
+  @override
+  String cliProfileInstall(String service) {
+    return 'Instalar $service con APT (puede iniciar el servicio)';
+  }
+
+  @override
+  String cliProfileStart(String service) {
+    return 'Iniciar $service';
+  }
+
+  @override
+  String get cliProfileGrant => 'Conceder acceso';
+
+  @override
+  String get cliProfileUntil => 'Caduca a las';
+
+  @override
+  String get cliProfileMinutes => 'min';
+
+  @override
+  String get cliProfileRevoke => 'Revocar perfil';
+
+  @override
+  String get cliProfileGroup => 'Añadir un grupo de hosts';
+
+  @override
+  String get cliProfileUnavailable =>
+      'El perfil no está disponible. Comprueba el llavero del sistema y vuelve a abrir el perfil.';
+
+  @override
+  String get cliProfilePrivate => 'Elige hosts privados que usen SSH nativo.';
+
+  @override
+  String get cliProfileChanged => 'El host o la ruta han cambiado. Revisa los hosts.';
+
+  @override
+  String get cliProfileExpiry => 'Duración';
+
+  @override
+  String get cliProfileAnyLocal =>
+      'Las herramientas locales de tu cuenta podrán realizar las operaciones seleccionadas y leer su salida hasta que caduque el acceso o se bloquee la bóveda.';
+
+  @override
+  String get cliProfileHostList =>
+      'Selecciona hasta 32 hosts Linux con el agente de sesiones y una clave SSH verificada.';
+
+  @override
   String get agentSessionList => 'Sesiones';
 
   @override

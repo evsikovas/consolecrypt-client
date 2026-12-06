@@ -12,6 +12,7 @@ mod input;
 mod output;
 mod shell;
 mod skill;
+mod access;
 mod task;
 
 use cc_app_core::*;
@@ -85,6 +86,11 @@ enum StoreArg {
 
 #[derive(Subcommand, Debug)]
 enum Cmd {
+    /// Use the operations and hosts in a temporary desktop profile.
+    Access {
+        #[command(subcommand)]
+        cmd: access::Access,
+    },
     /// Use a single task authorized in the desktop app (JSON output).
     Task {
         #[command(subcommand)]
@@ -523,6 +529,10 @@ async fn main() {
         _ if std::env::var_os("CC_TASK_ACCESS").is_some() => Some(Err(CliError::Usage(
             "task access authorizes only task commands".into(),
         ))),
+        Cmd::Access { cmd } => {
+            let directory = cli.data_dir.clone().or_else(app_data_dir);
+            Some(access::run(cmd, directory.as_deref()).await)
+        }
         Cmd::Skill { cmd } => Some(skill::run(cmd)),
         _ => None,
     };
@@ -788,7 +798,7 @@ async fn run_commands(cli: &Cli, app: &AppCore) -> R<i32> {
         Cmd::Cred { cmd } => cred(cli, app, cmd, &out).await?,
         Cmd::Ssh(a) => return ssh(cli, app, a, &out).await,
         Cmd::Ai { cmd } => return ai::ai(cli, app, cmd, &out).await,
-        Cmd::Task { .. } | Cmd::Skill { .. } => {
+        Cmd::Task { .. } | Cmd::Skill { .. } | Cmd::Access { .. } => {
             unreachable!("handled before profile initialization")
         }
         Cmd::Tunnel { cmd } => tunnel(cli, app, cmd, &out).await?,

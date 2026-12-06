@@ -21,6 +21,7 @@ import '../helpers/test_app.dart';
 class _Agent extends Fake implements TerminalService, SessionAgentService {
   static const proposalId = 'c0ffee1234567890c0ffee1234567890';
   static const proposedArgv = ['/usr/bin/printf', '%s', 'a b', '', 'line\nnext', '\u202e'];
+  Map<String, Object>? profileFields;
   bool installed = false;
   final tasks = <Map<String, dynamic>>[];
   String? policyReason;
@@ -118,6 +119,10 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
       case 'create':
         sessionName = fields['name']! as String;
         return {'session': 'demo'};
+      case 'profile_info':
+        return {};
+      case 'profile_create':
+        profileFields = fields;
       case 'task_prepare':
         preparedTask = fields;
         sessionName = 'uptime';
@@ -157,6 +162,50 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
 }
 
 void main() {
+  testWidgets('temporary profile approves only selected hosts and removes actions above the chosen level', (
+    tester,
+  ) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final agent = _Agent()
+      ..installed = true
+      ..sessionName = 'Interactive shell';
+    await pumpApp(
+      tester,
+      backend,
+      size: const Size(1600, 1000),
+      overrides: [terminalServiceProvider.overrideWithValue(agent)],
+    );
+    await enterKey(tester, 'hosts-search', 'staging-web');
+    await tapKey(tester, 'connect-staging-web');
+    await tapKey(tester, 'nav-agent');
+    await tapKey(tester, 'agent-tasks-view');
+    Future<void> tap(Finder item) async {
+      await tester.ensureVisible(item);
+      await tester.tap(item);
+      await settle(tester);
+    }
+
+    await tap(find.text('Temporary CLI access'));
+    final dialog = find.byType(GlassDialog);
+    Finder label(String text) => find.descendant(of: dialog, matching: find.text(text));
+    expect(tester.widget<GlassButton>(find.widgetWithText(GlassButton, 'Grant access')).onPressed, isNull);
+    await tap(label('staging-web'));
+    await tap(label('Read, write and execute'));
+    await tap(label('Start nginx'));
+    await tap(label('Read'));
+    expect(label('Start nginx'), findsNothing);
+    expect(tester.widget<GlassButton>(find.widgetWithText(GlassButton, 'Grant access')).onPressed, isNull);
+    await tap(label('Uptime'));
+    await tap(label('30 min'));
+    await tap(label('Grant access'));
+    expect(agent.profileFields?['operations'], ['uptime']);
+    expect(agent.profileFields?['level'], 'read');
+    expect(agent.profileFields?['minutes'], 30);
+    expect(agent.profileFields?['hosts'], hasLength(1));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('reviewing a proposal shows literal arguments and starts once only after confirmation', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);

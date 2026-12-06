@@ -282,6 +282,7 @@ mod transfers;
 
 pub mod validate;
 pub mod task_proposals;
+pub mod task_profiles;
 
 mod working_set;
 

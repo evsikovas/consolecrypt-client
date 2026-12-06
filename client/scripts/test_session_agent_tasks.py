@@ -109,6 +109,27 @@ class AgentTaskTest(unittest.TestCase):
                 lease["until"] = time.time() - 1
                 lease_path.write_text(json.dumps(lease))
                 call("task_status", run, second, expected_error="task_access_expired")
+                profiled = "e" * 32
+                call("profile_submit", profiled, "unknown", "-", expected_error="not_permitted")
+                call("profile_submit", profiled, "uptime", "ff", expected_error="not_permitted")
+                note = "deploy check — $(not-a-command)"
+                call("profile_submit", profiled, "save_note", note.encode().hex())
+                call("profile_submit", profiled, "save_note", note.encode().hex())
+                call("profile_submit", profiled, "host_info", "-", expected_error="task_conflict")
+                for _ in range(40):
+                    profile_result = call("task_inspect", profiled)
+                    if profile_result["state"] == "finished":
+                        break
+                    time.sleep(.1)
+                self.assertEqual(profile_result["exit_code"], 0)
+                self.assertEqual((state / "tasks" / profiled / "note.txt").read_text(), note)
+                row = next(t for t in call("probe")["tasks"] if t["id"] == profiled)
+                self.assertEqual(row["label"], "save_note")
+                self.assertEqual(call("profile_result", profiled)["exit_code"], 0)
+                call("task_revoke", profiled)
+                call("profile_result", profiled, expected_error="task_access_revoked")
+                call("profile_submit", profiled, "save_note", note.encode().hex(), expected_error="task_access_revoked")
+                self.assertEqual(call("task_inspect", profiled)["exit_code"], 0)
             finally:
                 manager.terminate()
                 manager.wait(timeout=10)

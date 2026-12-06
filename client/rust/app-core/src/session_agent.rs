@@ -47,6 +47,14 @@ enum Action {
         proposal: Option<String>,
     },
     TaskProposals,
+    ProfileInfo,
+    ProfileCreate {
+        hosts: Vec<String>,
+        operations: Vec<String>,
+        level: String,
+        minutes: u32,
+    },
+    ProfileRevoke { profile: String },
     TaskDismiss {
         proposal: String,
     },
@@ -70,7 +78,7 @@ fn invalid(msg: &str) -> AppError {
     AppError::invalid("session_agent", msg)
 }
 
-async fn helper(ssh: &SshSession, args: &[&str]) -> AppResult<Value> {
+pub(super) async fn helper(ssh: &SshSession, args: &[&str]) -> AppResult<Value> {
     if !args.iter().all(|arg| {
         !arg.is_empty()
             && arg
@@ -125,7 +133,7 @@ fn session_id(id: &str) -> AppResult<&str> {
     Ok(id)
 }
 
-fn task_reply(run: &str, value: &Value, with_output: bool) -> Value {
+pub(super) fn task_reply(run: &str, value: &Value, with_output: bool) -> Value {
     let Some(state) = value["state"].as_str().filter(|s| {
         matches!(
             *s,
@@ -248,6 +256,11 @@ impl AppCore {
             }
             let root = self.inner.dirs.root().to_path_buf();
             match action {
+                Action::ProfileInfo => return Ok(super::agent_profile::info(&unlocked).await),
+                Action::ProfileCreate { hosts, operations, level, minutes } => {
+                    return super::agent_profile::create(&unlocked, root, hosts, operations, level, minutes).await;
+                }
+                Action::ProfileRevoke { profile } => return super::agent_profile::revoke(&unlocked, &profile).await,
                 Action::TaskProposals => {
                     let proposals = blocking(move || task_proposals::list(&root)).await?;
                     return Ok(json!({"proposals":proposals}));
@@ -395,6 +408,7 @@ impl AppCore {
                     helper(&ssh, &["task_revoke", &session]).await
                 }
                 Action::Probe | Action::Install => {
+                    env["profile_active"] = super::agent_profile::info(&unlocked).await.get("profile").is_some().into();
                     if env["active"] != true {
                         env["ready"] = false.into();
                         return Ok(env);
@@ -451,6 +465,7 @@ impl AppCore {
                     Ok(env)
                 }
                 Action::EnableLinger
+                | Action::ProfileInfo | Action::ProfileCreate { .. } | Action::ProfileRevoke { .. }
                 | Action::Remove
                 | Action::TaskProposals
                 | Action::TaskDismiss { .. }

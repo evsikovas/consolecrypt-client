@@ -10,6 +10,92 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get cliProfileManage => 'Manage CLI access';
+
+  @override
+  String get cliProfileDisk => 'Disk usage';
+
+  @override
+  String get cliProfileTitle => 'Temporary CLI access';
+
+  @override
+  String get cliProfileHosts => 'Hosts';
+
+  @override
+  String get cliProfileOps => 'Allowed operations';
+
+  @override
+  String get cliProfileScope => 'Access level';
+
+  @override
+  String get cliProfileRead => 'Read';
+
+  @override
+  String get cliProfileWrite => 'Read and write';
+
+  @override
+  String get cliProfileExecute => 'Read, write and execute';
+
+  @override
+  String get cliProfileHostInfo => 'System information';
+
+  @override
+  String get cliProfileUptime => 'Uptime';
+
+  @override
+  String cliProfileStatus(String service) {
+    return 'Check $service status';
+  }
+
+  @override
+  String get cliProfileNote => 'Save a task note';
+
+  @override
+  String cliProfileInstall(String service) {
+    return 'Install $service (APT, may start the service)';
+  }
+
+  @override
+  String cliProfileStart(String service) {
+    return 'Start $service';
+  }
+
+  @override
+  String get cliProfileGrant => 'Grant access';
+
+  @override
+  String get cliProfileUntil => 'Expires at';
+
+  @override
+  String get cliProfileMinutes => 'min';
+
+  @override
+  String get cliProfileRevoke => 'Revoke profile';
+
+  @override
+  String get cliProfileGroup => 'Add a host group';
+
+  @override
+  String get cliProfileUnavailable =>
+      'The profile is unavailable. Check the system keychain and open the profile again.';
+
+  @override
+  String get cliProfilePrivate => 'Choose private hosts using native SSH.';
+
+  @override
+  String get cliProfileChanged => 'The host or route changed. Review the hosts again.';
+
+  @override
+  String get cliProfileExpiry => 'Duration';
+
+  @override
+  String get cliProfileAnyLocal =>
+      'Local tools under your account can perform the selected operations and read their output until expiry or vault lock.';
+
+  @override
+  String get cliProfileHostList => 'Select up to 32 Linux hosts with the session agent and a verified SSH key.';
+
+  @override
   String get agentSessionList => 'Sessions';
 
   @override

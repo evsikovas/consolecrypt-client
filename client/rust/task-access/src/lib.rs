@@ -18,6 +18,7 @@ use zeroize::Zeroizing;
 
 const SERVER_NAME: &str = "localhost";
 const MAX_REPLY: usize = 32768;
+const MAX_PROFILE_REQUEST: usize = 4096;
 pub const GRANT_LIFETIME: Duration = Duration::from_secs(900);
 
 fn invalid() -> io::Error {
@@ -37,6 +38,11 @@ pub enum Operation {
     Result = 3,
 }
 
+enum Frame {
+    Task(Operation),
+    Profile(Value),
+}
+
 pub struct Endpoint {
     listener: TcpListener,
     tls: TlsAcceptor,
@@ -53,6 +59,14 @@ impl std::fmt::Debug for Endpoint {
 
 impl Endpoint {
     pub async fn new(id: &str) -> io::Result<(Self, String)> {
+        Self::bind(id, "cct1").await
+    }
+
+    pub async fn new_profile(id: &str) -> io::Result<(Self, String)> {
+        Self::bind(id, "ccp1").await
+    }
+
+    async fn bind(id: &str, prefix: &str) -> io::Result<(Self, String)> {
         if !valid_id(id) {
             return Err(invalid());
         }
@@ -74,7 +88,7 @@ impl Endpoint {
                 )
                 .map_err(io::Error::other)?;
         let ticket = format!(
-            "cct1.{port}.{id}.{}.{}",
+            "{prefix}.{port}.{id}.{}.{}",
             B64.encode(&token[..]),
             B64.encode(certificate.as_ref())
         );
@@ -96,7 +110,31 @@ impl Endpoint {
         F: Fn(Operation) -> Fut,
         Fut: Future<Output = Value>,
     {
-        let _ = timeout(GRANT_LIFETIME, async {
+        self.serve_frames(GRANT_LIFETIME, false, |frame| match frame {
+            Frame::Task(op) => call(op),
+            _ => unreachable!(),
+        })
+        .await;
+    }
+
+    pub async fn serve_profile<F, Fut>(self, lifetime: Duration, call: F)
+    where
+        F: Fn(Value) -> Fut,
+        Fut: Future<Output = Value>,
+    {
+        self.serve_frames(lifetime, true, |frame| match frame {
+            Frame::Profile(data) => call(data),
+            _ => unreachable!(),
+        })
+        .await;
+    }
+
+    async fn serve_frames<F, Fut>(self, lifetime: Duration, profile: bool, call: F)
+    where
+        F: Fn(Frame) -> Fut,
+        Fut: Future<Output = Value>,
+    {
+        let _ = timeout(lifetime, async {
             while let Ok((socket, _)) = self.listener.accept().await {
                 let Ok(Ok((mut conn, request))) = timeout(Duration::from_secs(2), async {
                     let mut conn = self.tls.accept(socket).await?;
@@ -113,13 +151,34 @@ impl Endpoint {
                 {
                     continue;
                 }
-                let op = match request[32] {
-                    1 => Operation::Start,
-                    2 => Operation::Status,
-                    3 => Operation::Result,
-                    _ => continue,
+                let frame = if profile {
+                    if request[32] != 4 {
+                        continue;
+                    }
+                    let Ok(Ok(value)) = timeout(Duration::from_secs(2), async {
+                        let len = conn.read_u32().await? as usize;
+                        if len == 0 || len > MAX_PROFILE_REQUEST {
+                            return Err(invalid());
+                        }
+                        let mut bytes = vec![0; len];
+                        conn.read_exact(&mut bytes).await?;
+                        serde_json::from_slice(&bytes).map_err(|_| invalid())
+                    })
+                    .await
+                    else {
+                        continue;
+                    };
+                    Frame::Profile(value)
+                } else {
+                    let op = match request[32] {
+                        1 => Operation::Start,
+                        2 => Operation::Status,
+                        3 => Operation::Result,
+                        _ => continue,
+                    };
+                    Frame::Task(op)
                 };
-                let Ok(value) = timeout(Duration::from_secs(20), call(op)).await else {
+                let Ok(value) = timeout(Duration::from_secs(20), call(frame)).await else {
                     continue;
                 };
                 let Ok(bytes) = serde_json::to_vec(&value) else {
@@ -140,11 +199,23 @@ impl Endpoint {
 }
 
 pub async fn request(ticket: &str, id: &str, operation: Operation) -> io::Result<Value> {
+    exchange(ticket, id, operation as u8, None).await
+}
+
+pub async fn profile_request(ticket: &str, id: &str, request: &Value) -> io::Result<Value> {
+    let payload = serde_json::to_vec(request).map_err(|_| invalid())?;
+    if payload.len() > MAX_PROFILE_REQUEST {
+        return Err(invalid());
+    }
+    exchange(ticket, id, 4, Some(&payload)).await
+}
+
+async fn exchange(ticket: &str, id: &str, op: u8, payload: Option<&[u8]>) -> io::Result<Value> {
     if ticket.len() > 4096 || !valid_id(id) {
         return Err(invalid());
     }
     let mut parts = ticket.trim().split('.');
-    if parts.next() != Some("cct1") {
+    if parts.next() != Some(if payload.is_some() { "ccp1" } else { "cct1" }) {
         return Err(invalid());
     }
     let port: u16 = parts
@@ -185,9 +256,13 @@ pub async fn request(ticket: &str, id: &str, operation: Operation) -> io::Result
             .await?;
         let mut frame = Zeroizing::new([0u8; 65]);
         frame[..32].copy_from_slice(&token);
-        frame[32] = operation as u8;
+        frame[32] = op;
         frame[33..].copy_from_slice(id.as_bytes());
         conn.write_all(&frame[..]).await?;
+        if let Some(payload) = payload {
+            conn.write_u32(payload.len() as u32).await?;
+            conn.write_all(payload).await?;
+        }
         let len = conn.read_u32().await? as usize;
         if len > MAX_REPLY {
             return Err(invalid());
@@ -202,6 +277,29 @@ pub async fn request(ticket: &str, id: &str, operation: Operation) -> io::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn profile_protocol_is_isolated_bounded_and_expires() {
+        let id = "11111111111111111111111111111111";
+        let (endpoint, ticket) = Endpoint::new_profile(id).await.unwrap();
+        let server =
+            tokio::spawn(endpoint.serve_profile(Duration::from_secs(2), |value| async { value }));
+        let data = serde_json::json!({"action":"info"});
+        assert_eq!(profile_request(&ticket, id, &data).await.unwrap(), data);
+        assert!(request(&ticket, id, Operation::Start).await.is_err());
+        assert!(
+            profile_request(&ticket, id, &Value::String("x".repeat(4097)))
+                .await
+                .is_err()
+        );
+        assert!(
+            request(&ticket.replacen("ccp1", "cct1", 1), id, Operation::Start)
+                .await
+                .is_err()
+        );
+        server.await.unwrap();
+        assert!(profile_request(&ticket, id, &data).await.is_err());
+    }
+
     #[tokio::test]
     async fn pin_token_and_id_are_independently_required() {
         let id = "11111111111111111111111111111111";

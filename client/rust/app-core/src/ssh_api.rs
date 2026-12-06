@@ -20,6 +20,8 @@ mod agent_stream;
 mod agent_control;
 #[path = "session_agent.rs"]
 mod agent;
+#[path = "session_agent_profile.rs"]
+pub(crate) mod agent_profile;
 #[path = "ssh_tmux.rs"]
 mod tmux;
 #[path = "ssh_tcpdump.rs"]

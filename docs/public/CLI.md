@@ -56,6 +56,16 @@ consolecrypt-cli ai search | ask | ...        # ИИ: поиск, вопросы
 Приложение и CLI могут работать одновременно с одним профилем. Синхронизация
 сводит их изменения, но одну и ту же запись лучше не править в двух местах сразу.
 
+## Временный доступ CLI
+
+Откройте SSH-хост с сессией и перейдите в **Агент сессий → Задачи → Временный доступ CLI**. Выберите хосты по одному или добавьте группу. Отметьте разрешённые операции и срок доступа — 15, 30 или 60 минут. КК запомнит конкретные хосты. Добавленные в группу позднее серверы потребуют нового разрешения.
+
+`consolecrypt-cli access info` показывает ID профиля, хосты, операции и срок. Например, `access run uptime --profile PROFILE --all` проверяет время работы серверов группы. Для отдельных хостов передайте один или несколько `--host HOST`. Команда `access result RUN --profile PROFILE --all` возвращает состояние, код завершения и вывод по каждому хосту. Сохраните ID запуска и ID задач на хостах. После обрыва связи повторяйте отправку с теми же параметрами и `--id RUN`.
+
+Права действуют для локальных инструментов вашей учётной записи. КК передаёт ключ через системное хранилище. Отзыв профиля, блокировка хранилища, выход из приложения и истечение срока прекращают доступ. Уже запущенные задачи могут завершиться на хосте. Их результаты доступны в истории задач.
+
+Среди операций есть сведения о системе, место на диске, время работы хоста, сохранение заметки задачи, установка и запуск nginx и chrony. Для установки нужен APT и соответствующие права на сервере. Пакет может запустить службу во время установки.
+
 ## Задачи для ИИ-агента
 
 В **Настройки → Командная строка → Установить скиллы** выберите Claude Code, Codex, Antigravity или OpenCode и нажмите **Установить скиллы**. КК установит `cc-run` и `cc-result` для текущего пользователя. Значок рядом с названием агента открывает его инструкцию. Для установки только в одном проекте используйте CLI с флагом `--project`.
@@ -113,6 +123,14 @@ both at once. `consolecrypt-cli --version` shows the app release it ships with; 
 macOS the CLI finds the profiles where the app keeps them (including the folder of
 earlier builds inside `~/Library/Containers`); `--data-dir` or
 `CONSOLECRYPT_DATA_DIR` chooses another folder.
+
+### Temporary CLI access
+
+Open an SSH host with a session and choose **Session agent → Tasks → Temporary CLI access**. Select individual hosts or add a group, select the operations, and set a lifetime of 15, 30 or 60 minutes. Group membership is captured at approval. Local tools under the same OS account can use this profile and read its task output. The desktop uses the OS credential store to deliver access. Locking the vault, closing ConsoleCrypt, expiration or revocation ends new access. A job already started on a host can finish.
+
+`consolecrypt-cli access info` lists the public profile ID and selected host IDs. Use `access run uptime --profile PROFILE --all` for the entire approved set or repeat `--host HOST` for particular hosts. Use `access result RUN --profile PROFILE --all` to see per-host state, exit code and bounded output. Each response identifies the host's task in the desktop history. Reuse `--id RUN` with the same arguments when retrying a submission.
+
+Read operations show system information, uptime, disk usage or the status of nginx and chrony. Write access can save an individual task note. Execute access can install the nginx or chrony package through APT and start the selected service. Each operation requires its own selection. The target needs a verified native SSH route and the ConsoleCrypt session agent. Package and service operations require existing OS permissions. APT may start the installed service during installation.
 
 ### Agent tasks
 

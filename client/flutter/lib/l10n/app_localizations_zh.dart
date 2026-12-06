@@ -10,6 +10,90 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get cliProfileManage => '管理 CLI 访问';
+
+  @override
+  String get cliProfileDisk => '磁盘使用情况';
+
+  @override
+  String get cliProfileTitle => 'CLI 临时访问';
+
+  @override
+  String get cliProfileHosts => '主机';
+
+  @override
+  String get cliProfileOps => '允许的操作';
+
+  @override
+  String get cliProfileScope => '访问级别';
+
+  @override
+  String get cliProfileRead => '读取';
+
+  @override
+  String get cliProfileWrite => '读取和写入';
+
+  @override
+  String get cliProfileExecute => '读取、写入和执行';
+
+  @override
+  String get cliProfileHostInfo => '系统信息';
+
+  @override
+  String get cliProfileUptime => '运行时间';
+
+  @override
+  String cliProfileStatus(String service) {
+    return '检查 $service 状态';
+  }
+
+  @override
+  String get cliProfileNote => '保存任务备注';
+
+  @override
+  String cliProfileInstall(String service) {
+    return '通过 APT 安装 $service（可能会启动服务）';
+  }
+
+  @override
+  String cliProfileStart(String service) {
+    return '启动 $service';
+  }
+
+  @override
+  String get cliProfileGrant => '授权';
+
+  @override
+  String get cliProfileUntil => '到期时间';
+
+  @override
+  String get cliProfileMinutes => '分钟';
+
+  @override
+  String get cliProfileRevoke => '撤销授权';
+
+  @override
+  String get cliProfileGroup => '添加主机组';
+
+  @override
+  String get cliProfileUnavailable => '授权不可用。请检查系统钥匙串，然后重新打开授权配置。';
+
+  @override
+  String get cliProfilePrivate => '请选择使用内置 SSH 的私有主机。';
+
+  @override
+  String get cliProfileChanged => '主机或路由已更改。请重新检查所选主机。';
+
+  @override
+  String get cliProfileExpiry => '有效期';
+
+  @override
+  String get cliProfileAnyLocal => '在授权到期或保险库锁定前，此账户下的本地工具可以执行所选操作并读取输出。';
+
+  @override
+  String get cliProfileHostList => '最多选择 32 台已安装会话代理并已验证 SSH 密钥的 Linux 主机。';
+
+  @override
   String get agentSessionList => '会话';
 
   @override

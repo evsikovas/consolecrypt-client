@@ -94,6 +94,162 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('es'), Locale('ru'), Locale('zh')];
 
+  /// Open or revoke an active temporary CLI profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage CLI access'**
+  String get cliProfileManage;
+
+  /// Show disk usage for the root filesystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Disk usage'**
+  String get cliProfileDisk;
+
+  /// Temporary CLI access profile: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Temporary CLI access'**
+  String get cliProfileTitle;
+
+  /// Temporary CLI access profile: hosts.
+  ///
+  /// In en, this message translates to:
+  /// **'Hosts'**
+  String get cliProfileHosts;
+
+  /// Temporary CLI access profile: ops.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed operations'**
+  String get cliProfileOps;
+
+  /// Temporary CLI access profile: scope.
+  ///
+  /// In en, this message translates to:
+  /// **'Access level'**
+  String get cliProfileScope;
+
+  /// Temporary CLI access profile: read.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get cliProfileRead;
+
+  /// Temporary CLI access profile: write.
+  ///
+  /// In en, this message translates to:
+  /// **'Read and write'**
+  String get cliProfileWrite;
+
+  /// Temporary CLI access profile: execute.
+  ///
+  /// In en, this message translates to:
+  /// **'Read, write and execute'**
+  String get cliProfileExecute;
+
+  /// Temporary CLI access profile: host info.
+  ///
+  /// In en, this message translates to:
+  /// **'System information'**
+  String get cliProfileHostInfo;
+
+  /// Temporary CLI access profile: uptime.
+  ///
+  /// In en, this message translates to:
+  /// **'Uptime'**
+  String get cliProfileUptime;
+
+  /// Temporary CLI access profile: status.
+  ///
+  /// In en, this message translates to:
+  /// **'Check {service} status'**
+  String cliProfileStatus(String service);
+
+  /// Temporary CLI access profile: note.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a task note'**
+  String get cliProfileNote;
+
+  /// Temporary CLI access profile: install.
+  ///
+  /// In en, this message translates to:
+  /// **'Install {service} (APT, may start the service)'**
+  String cliProfileInstall(String service);
+
+  /// Temporary CLI access profile: start.
+  ///
+  /// In en, this message translates to:
+  /// **'Start {service}'**
+  String cliProfileStart(String service);
+
+  /// Temporary CLI access profile: grant.
+  ///
+  /// In en, this message translates to:
+  /// **'Grant access'**
+  String get cliProfileGrant;
+
+  /// Temporary CLI access profile: until.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires at'**
+  String get cliProfileUntil;
+
+  /// Temporary CLI access profile: minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'min'**
+  String get cliProfileMinutes;
+
+  /// Temporary CLI access profile: revoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke profile'**
+  String get cliProfileRevoke;
+
+  /// Temporary CLI access profile: group.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a host group'**
+  String get cliProfileGroup;
+
+  /// Temporary CLI access profile: unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The profile is unavailable. Check the system keychain and open the profile again.'**
+  String get cliProfileUnavailable;
+
+  /// Temporary CLI access profile: private.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose private hosts using native SSH.'**
+  String get cliProfilePrivate;
+
+  /// Temporary CLI access profile: changed.
+  ///
+  /// In en, this message translates to:
+  /// **'The host or route changed. Review the hosts again.'**
+  String get cliProfileChanged;
+
+  /// Temporary CLI access profile: expiry.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get cliProfileExpiry;
+
+  /// Temporary CLI access profile: any local.
+  ///
+  /// In en, this message translates to:
+  /// **'Local tools under your account can perform the selected operations and read their output until expiry or vault lock.'**
+  String get cliProfileAnyLocal;
+
+  /// Temporary CLI access profile: host list.
+  ///
+  /// In en, this message translates to:
+  /// **'Select up to 32 Linux hosts with the session agent and a verified SSH key.'**
+  String get cliProfileHostList;
+
   /// SSH session agent panel: Sessions
   ///
   /// In en, this message translates to:

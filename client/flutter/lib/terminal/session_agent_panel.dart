@@ -7,6 +7,7 @@ import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/services/session_agent_service.dart';
 import 'package:consolecrypt/core/widgets/action_list_row.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/terminal/agent_profile_dialog.dart';
 import 'package:consolecrypt/terminal/agent_task_details.dart';
 import 'package:consolecrypt/terminal/agent_task_dialog.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
@@ -37,6 +38,13 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
     if (error is FormatException && error.message == 'invalid_task_id') return l.agentTaskInvalidId;
     if (error is AppException) {
       switch (error.args['rule']) {
+        case 'profile_private_ssh':
+          return l.cliProfilePrivate;
+        case 'profile_host_changed':
+          return l.cliProfileChanged;
+        case 'profile_unavailable':
+        case 'profile_already_active':
+          return l.cliProfileUnavailable;
         case 'task_proposal_gone':
           return l.agentTaskProposalGone;
         case 'linger_denied':
@@ -109,6 +117,26 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
   Future<void> attach(TerminalTab tab, String id, String label, bool large) async {
     if (!current(tab)) return;
     await ref.read(terminalTabsProvider.notifier).attachAgent(tab, id, label: label, large: large);
+  }
+
+  Future<void> profile(TerminalTab from) async {
+    final existing = await service.sessionAgentAction(widget.parent.sessionId, 'profile_info');
+    if (!current(from)) return;
+    final hosts = await ref.read(hostsProvider.future);
+    if (!current(from)) return;
+    final groups = await ref.read(groupsProvider.future);
+    if (!current(from) || !mounted) return;
+    final fields = await showAppDialog<Map<String, Object>>(
+      context,
+      secure: true,
+      builder: (_) => AgentProfileDialog(existing: existing, hosts: hosts, groups: groups),
+    );
+    if (fields == null || !current(from)) return;
+    await service.sessionAgentAction(
+      widget.parent.sessionId,
+      fields.containsKey('profile') ? 'profile_revoke' : 'profile_create',
+      fields,
+    );
   }
 
   Future<void> proposals(TerminalTab from, String user, bool large) async {
@@ -470,8 +498,12 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
               final labels = host['labels'] as Map<String, dynamic>? ?? const <String, dynamic>{};
               final live = sessions.where((s) => s['running'] == true).isNotEmpty;
               final tasks = (host['tasks'] as List<Object?>? ?? const []).whereType<Map<String, dynamic>>();
+              String titleOf(Map<String, dynamic> task) => task['operation'] is String
+                  ? profileOperationLabel(l, task['operation'] as String)
+                  : task['label'] as String;
               final taskIds = tasks.map((t) => t['id']).toSet();
-              final hasViews = !AppPlatform.isMobile && (sessions.isNotEmpty || tasks.isNotEmpty);
+              final hasViews =
+                  !AppPlatform.isMobile && (sessions.isNotEmpty || tasks.isNotEmpty || host['profile_active'] == true);
               final showTasks =
                   hasViews &&
                   (_showTasks ?? (tasks.isNotEmpty && sessions.every((s) => taskIds.contains(s['session']))));
@@ -577,6 +609,12 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
+                        if (sessions.isNotEmpty || host['profile_active'] == true)
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.timer_outlined),
+                            label: Text(host['profile_active'] == true ? l.cliProfileManage : l.cliProfileTitle),
+                            onPressed: busy ? null : () => run(profile),
+                          ),
                         if (sessions.isNotEmpty) ...[
                           OutlinedButton.icon(
                             icon: const Icon(Icons.inbox_outlined),
@@ -613,7 +651,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                                   await inspectTask(
                                     from,
                                     id,
-                                    match?['label'] as String? ?? l.automationJobDetails,
+                                    match == null ? l.automationJobDetails : titleOf(match),
                                     sessions.any((s) => s['session'] == id && s['running'] == true),
                                     large,
                                   );
@@ -628,7 +666,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                         padding: const EdgeInsets.only(bottom: 4),
                         child: ActionListRow(
                           key: ValueKey('agent-task-${t['id']}'),
-                          title: t['label'] as String,
+                          title: titleOf(t),
                           subtitle: [
                             agentTaskStatus(l, t),
                             if (t['created_at'] case final int seconds when seconds >= 0 && seconds <= 253402300799)
@@ -642,7 +680,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                                   (from) => inspectTask(
                                     from,
                                     t['id'] as String,
-                                    t['label'] as String,
+                                    titleOf(t),
                                     sessions.any((s) => s['session'] == t['id'] && s['running'] == true),
                                     large,
                                   ),

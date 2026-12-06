@@ -10,6 +10,91 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get cliProfileManage => 'Управление доступом CLI';
+
+  @override
+  String get cliProfileDisk => 'Место на диске';
+
+  @override
+  String get cliProfileTitle => 'Временный доступ CLI';
+
+  @override
+  String get cliProfileHosts => 'Хосты';
+
+  @override
+  String get cliProfileOps => 'Разрешённые операции';
+
+  @override
+  String get cliProfileScope => 'Уровень доступа';
+
+  @override
+  String get cliProfileRead => 'Чтение';
+
+  @override
+  String get cliProfileWrite => 'Чтение и запись';
+
+  @override
+  String get cliProfileExecute => 'Чтение, запись и выполнение';
+
+  @override
+  String get cliProfileHostInfo => 'Сведения о системе';
+
+  @override
+  String get cliProfileUptime => 'Время работы сервера';
+
+  @override
+  String cliProfileStatus(String service) {
+    return 'Проверить состояние $service';
+  }
+
+  @override
+  String get cliProfileNote => 'Сохранить заметку задачи';
+
+  @override
+  String cliProfileInstall(String service) {
+    return 'Установить $service через APT (служба может запуститься)';
+  }
+
+  @override
+  String cliProfileStart(String service) {
+    return 'Запустить $service';
+  }
+
+  @override
+  String get cliProfileGrant => 'Разрешить доступ';
+
+  @override
+  String get cliProfileUntil => 'Действует до';
+
+  @override
+  String get cliProfileMinutes => 'мин';
+
+  @override
+  String get cliProfileRevoke => 'Отозвать профиль';
+
+  @override
+  String get cliProfileGroup => 'Добавить группу хостов';
+
+  @override
+  String get cliProfileUnavailable => 'Профиль недоступен. Проверьте системную связку ключей и откройте профиль снова.';
+
+  @override
+  String get cliProfilePrivate => 'Выберите личные хосты со встроенным SSH.';
+
+  @override
+  String get cliProfileChanged => 'Хост или маршрут изменился. Проверьте выбранные хосты.';
+
+  @override
+  String get cliProfileExpiry => 'Срок доступа';
+
+  @override
+  String get cliProfileAnyLocal =>
+      'Локальные инструменты вашей учётной записи смогут выполнять выбранные операции и читать их вывод до истечения срока или блокировки хранилища.';
+
+  @override
+  String get cliProfileHostList => 'Выберите до 32 Linux-хостов с агентом сессий и проверенным ключом SSH.';
+
+  @override
   String get agentSessionList => 'Сессии';
 
   @override
