@@ -32,6 +32,8 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
     if (error is FormatException && error.message == 'invalid_task_id') return l.agentTaskInvalidId;
     if (error is AppException) {
       switch (error.args['rule']) {
+        case 'task_proposal_gone':
+          return l.agentTaskProposalGone;
         case 'python_required':
           return l.sessionAgentPython;
         case 'host_probe_failed':
@@ -91,7 +93,63 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
     await ref.read(terminalTabsProvider.notifier).attachAgent(tab, id, label: label, large: large);
   }
 
-  Future<void> task(TerminalTab from, {String? existingId, bool large = false}) async {
+  Future<void> proposals(TerminalTab from, String user, bool large) async {
+    final l = context.l10n;
+    final response = await service.sessionAgentAction(widget.parent.sessionId, 'task_proposals');
+    if (!current(from)) return;
+    final entries = [
+      for (final item in (response['proposals'] as List).cast<Map<String, dynamic>>())
+        (id: item['id'] as String, argv: List<String>.unmodifiable(item['argv'] as List), cwd: item['cwd'] as String),
+    ];
+    if (!mounted) return;
+    final choice = await showAppDialog<({AgentTaskProposal item, bool dismiss})>(
+      context,
+      secure: true,
+      builder: (dialog) => GlassDialog(
+        title: l.agentTaskProposals,
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (entries.isEmpty) Text(l.agentTaskNoProposals),
+              for (final item in entries)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(literalArgument(item.argv.first), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(item.id),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    tooltip: l.agentTaskDismiss,
+                    onPressed: () => closeDialog(dialog, (item: item, dismiss: true)),
+                  ),
+                  onTap: () => closeDialog(dialog, (item: item, dismiss: false)),
+                ),
+            ],
+          ),
+        ),
+        secondaryActions: [
+          GlassButton(
+            label: l.commonClose,
+            onPressed: () => closeDialog<({AgentTaskProposal item, bool dismiss})>(dialog),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !current(from)) return;
+    if (choice.dismiss) {
+      await service.sessionAgentAction(widget.parent.sessionId, 'task_dismiss', {'proposal': choice.item.id});
+    } else {
+      await task(from, proposal: choice.item, user: user, large: large);
+    }
+  }
+
+  Future<void> task(
+    TerminalTab from, {
+    String? existingId,
+    AgentTaskProposal? proposal,
+    String? user,
+    bool large = false,
+  }) async {
     final parent = widget.parent;
     final navigator = Navigator.of(context, rootNavigator: true);
     final backend = service;
@@ -99,7 +157,11 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
     final approval = await showAppDialog<AgentTaskApproval>(
       context,
       secure: true,
-      builder: (_) => AgentTaskDialog(host: '${parent.target.label} · ${parent.target.detail}', existingId: existingId),
+      builder: (_) => AgentTaskDialog(
+        host: '${parent.target.label} · ${user == null ? '' : '$user@'}${parent.target.detail}',
+        existingId: existingId,
+        proposal: proposal,
+      ),
     );
     if (approval == null || !current(from)) return;
     final result = await backend.sessionAgentAction(
@@ -107,6 +169,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
       existingId == null ? 'task_prepare' : 'task_access',
       {
         if (existingId == null) ...{'argv': approval.argv, 'cwd': approval.cwd} else 'session': existingId,
+        if (proposal != null) 'proposal': proposal.id,
         'output': approval.output,
       },
     );
@@ -135,6 +198,18 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
       }
     }
     if (!navigator.mounted || !parent.isConnected) return;
+    var launchUnconfirmed = false;
+    if (proposal != null) {
+      try {
+        await backend.sessionAgentAction(parent.sessionId, 'task_launch', {
+          'session': id,
+          'access': result['access'] as String,
+        });
+      } catch (_) {
+        launchUnconfirmed = true;
+      }
+      if (!navigator.mounted) return;
+    }
     await showAppDialog<void>(
       navigator.context,
       secure: true,
@@ -149,7 +224,12 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [SelectableText(id), const SizedBox(height: 8), Text(l.agentTaskDelivery)],
+              children: [
+                SelectableText(id),
+                const SizedBox(height: 8),
+                if (launchUnconfirmed) Text(l.agentTaskUnconfirmed),
+                Text(l.agentTaskDelivery),
+              ],
             ),
             secondaryActions: [GlassButton(label: l.commonClose, onPressed: () => closeDialog<void>(context))],
             primaryAction: GlassButton.prominent(
@@ -303,6 +383,11 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                     ),
                   const Divider(),
                   if (!AppPlatform.isMobile) ...[
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.inbox_outlined),
+                      label: Text(l.agentTaskProposals),
+                      onPressed: busy ? null : () => run((from) => proposals(from, host['user'] as String, large)),
+                    ),
                     OutlinedButton.icon(
                       icon: const Icon(Icons.play_arrow_rounded),
                       label: Text(l.agentTaskNew),

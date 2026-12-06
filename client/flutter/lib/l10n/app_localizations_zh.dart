@@ -10,6 +10,48 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get cliSkillsInstall => '安装技能';
+
+  @override
+  String get cliSkillsChoose => '选择一个智能体，为当前用户安装 cc-run 和 cc-result。';
+
+  @override
+  String get cliSkillsGuide => '技能安装指南';
+
+  @override
+  String get cliSkillsReady => '已就绪';
+
+  @override
+  String get cliSkillsModified => '已保留修改过的副本';
+
+  @override
+  String get cliSkillsFailed => '安装失败';
+
+  @override
+  String get agentTaskProposals => 'AI 提议';
+
+  @override
+  String get agentTaskReview => '审核命令';
+
+  @override
+  String get agentTaskApproveRun => '批准并运行';
+
+  @override
+  String get agentTaskNoProposals => '没有等待批准的命令。';
+
+  @override
+  String get agentTaskHome => '主目录';
+
+  @override
+  String get agentTaskDismiss => '拒绝提议';
+
+  @override
+  String get agentTaskProposalGone => '提议已过期或已被处理，请刷新列表。';
+
+  @override
+  String get agentTaskUnconfirmed => '无法确认是否已启动。重试前请按此 ID 查看任务状态。';
+
+  @override
   String get agentTaskById => '按 ID 查找任务';
 
   @override

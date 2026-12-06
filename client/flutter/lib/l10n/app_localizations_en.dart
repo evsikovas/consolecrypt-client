@@ -10,6 +10,48 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get cliSkillsInstall => 'Install skills';
+
+  @override
+  String get cliSkillsChoose => 'Choose an agent to install cc-run and cc-result for your user account.';
+
+  @override
+  String get cliSkillsGuide => 'Skill installation guide';
+
+  @override
+  String get cliSkillsReady => 'Ready';
+
+  @override
+  String get cliSkillsModified => 'Edited copy kept';
+
+  @override
+  String get cliSkillsFailed => 'Installation failed';
+
+  @override
+  String get agentTaskProposals => 'AI proposals';
+
+  @override
+  String get agentTaskReview => 'Review proposed command';
+
+  @override
+  String get agentTaskApproveRun => 'Approve and run';
+
+  @override
+  String get agentTaskNoProposals => 'No commands awaiting approval.';
+
+  @override
+  String get agentTaskHome => 'Home directory';
+
+  @override
+  String get agentTaskDismiss => 'Dismiss proposal';
+
+  @override
+  String get agentTaskProposalGone => 'The proposal expired or was already reviewed. Refresh the list.';
+
+  @override
+  String get agentTaskUnconfirmed => 'Launch could not be confirmed. Check this task ID before trying again.';
+
+  @override
   String get agentTaskById => 'Find a task by ID';
 
   @override

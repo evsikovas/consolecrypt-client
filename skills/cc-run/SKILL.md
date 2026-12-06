@@ -1,10 +1,16 @@
 ---
 name: cc-run
-description: Start a task approved by the operator in ConsoleCrypt and follow that launch to completion. Use when an agent is asked to initiate work via a ConsoleCrypt task grant.
+description: Propose a command for review on a host the operator chooses in ConsoleCrypt, or start a previously approved task with its grant. Follow the run by ID.
 ---
 
 Use the installed `consolecrypt-cli task --help` for the supported interface.
-The operator chooses the SSH host, exact program, arguments, working directory and output permission in the desktop app. The task capability comes through the tool's environment or protected stdin. Keep it out of prompts, shell history, arguments, logs and responses. Do not inspect the environment for it.
+The operator chooses the SSH host and grants access in the desktop app. The task capability comes through the tool's environment or protected stdin. Keep it out of prompts, shell history, arguments, logs and responses. Do not inspect the environment for it.
+
+## Propose a command
+
+When asked to suggest a task, submit the absolute executable and each literal argument separately. For example, use `consolecrypt-cli task propose -- /usr/bin/systemctl is-active nginx`. For an explicit working directory, put `--cwd /srv/app` before `--`. Use a direct argument vector where the tool supports it. Keep credentials and tokens out of arguments. Proposals are local to the same desktop account.
+
+Return the public ID and say that the proposal awaits review for up to 15 minutes. Ask the operator to open the intended SSH host and choose **Session agent → AI proposals**, inspect the command, choose output sharing, and approve. Approval opens the tab and starts the command. Do not start it again. A proposal ID alone grants no access. Once a scoped read grant is available through the tool, check the same ID. If an acknowledgement is lost, check the existing ID with the operator before submitting another proposal.
 
 ## Start a task
 

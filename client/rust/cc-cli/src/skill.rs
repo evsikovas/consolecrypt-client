@@ -15,10 +15,7 @@ pub enum Guide {
 impl Guide {
     fn package(self) -> (&'static str, &'static str) {
         match self {
-            Self::Tasks => (
-                "cc-run",
-                include_str!("../../../../skills/cc-run/SKILL.md"),
-            ),
+            Self::Tasks => ("cc-run", include_str!("../../../../skills/cc-run/SKILL.md")),
             Self::Results => (
                 "cc-result",
                 include_str!("../../../../skills/cc-result/SKILL.md"),
@@ -46,6 +43,7 @@ pub enum Skill {
 enum Client {
     Codex,
     Claude,
+    Antigravity,
     Opencode,
     Pi,
 }
@@ -79,6 +77,8 @@ impl Location {
                 Some(p) => PathBuf::from(p),
                 None => home()?.join(".claude"),
             }
+        } else if matches!(self.agent, Client::Antigravity) {
+            home()?.join(".gemini").join("config")
         } else {
             home()?.join(".agents")
         };

@@ -94,6 +94,90 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('es'), Locale('ru'), Locale('zh')];
 
+  /// Desktop skill installer: Install skills
+  ///
+  /// In en, this message translates to:
+  /// **'Install skills'**
+  String get cliSkillsInstall;
+
+  /// Desktop skill installer: Choose an agent to install cc-run and cc-result for your user account.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an agent to install cc-run and cc-result for your user account.'**
+  String get cliSkillsChoose;
+
+  /// Desktop skill installer: Skill installation guide
+  ///
+  /// In en, this message translates to:
+  /// **'Skill installation guide'**
+  String get cliSkillsGuide;
+
+  /// Desktop skill installer: Ready
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get cliSkillsReady;
+
+  /// Desktop skill installer: Edited copy kept
+  ///
+  /// In en, this message translates to:
+  /// **'Edited copy kept'**
+  String get cliSkillsModified;
+
+  /// Desktop skill installer: Installation failed
+  ///
+  /// In en, this message translates to:
+  /// **'Installation failed'**
+  String get cliSkillsFailed;
+
+  /// Review of a proposed CLI task: AI proposals
+  ///
+  /// In en, this message translates to:
+  /// **'AI proposals'**
+  String get agentTaskProposals;
+
+  /// Review of a proposed CLI task: Review proposed command
+  ///
+  /// In en, this message translates to:
+  /// **'Review proposed command'**
+  String get agentTaskReview;
+
+  /// Review of a proposed CLI task: Approve and run
+  ///
+  /// In en, this message translates to:
+  /// **'Approve and run'**
+  String get agentTaskApproveRun;
+
+  /// Review of a proposed CLI task: No commands awaiting approval.
+  ///
+  /// In en, this message translates to:
+  /// **'No commands awaiting approval.'**
+  String get agentTaskNoProposals;
+
+  /// Review of a proposed CLI task: Home directory
+  ///
+  /// In en, this message translates to:
+  /// **'Home directory'**
+  String get agentTaskHome;
+
+  /// Review of a proposed CLI task: Dismiss proposal
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss proposal'**
+  String get agentTaskDismiss;
+
+  /// Review of a proposed CLI task: The proposal expired or was already reviewed. Refresh the list.
+  ///
+  /// In en, this message translates to:
+  /// **'The proposal expired or was already reviewed. Refresh the list.'**
+  String get agentTaskProposalGone;
+
+  /// Review of a proposed CLI task: Launch could not be confirmed. Check this task ID before trying again.
+  ///
+  /// In en, this message translates to:
+  /// **'Launch could not be confirmed. Check this task ID before trying again.'**
+  String get agentTaskUnconfirmed;
+
   /// Look up a previous CLI task on the current SSH host.
   ///
   /// In en, this message translates to:

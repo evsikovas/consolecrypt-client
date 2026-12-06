@@ -24,6 +24,30 @@ void main() {
     ..createSync(recursive: true)
     ..writeAsStringSync('cli');
 
+  test('installs both skills through the bundled executable and preserves an edited first skill', () async {
+    final bundled = touch('${root.path}/$cliCommand');
+    final calls = <List<String>>[];
+    final installer = CliInstaller(
+      executable: '${root.path}/ConsoleCrypt',
+      platform: TargetPlatform.linux,
+      run: (executable, args, {environment}) async {
+        expect(File(executable).absolute.path, bundled.absolute.path);
+        calls.add(args);
+        if (args[1] == 'status') return ProcessResult(0, 0, '{"state":"modified"}', '');
+        return args.last == 'tasks' ? ProcessResult(0, 2, '', '') : ProcessResult(0, 0, '{"state":"installed"}', '');
+      },
+    );
+    expect(await installer.installSkills(SkillClient.opencode), {
+      'cc-run': SkillInstallState.modified,
+      'cc-result': SkillInstallState.ready,
+    });
+    expect(calls, [
+      ['skill', 'setup', '--agent', 'opencode', '--kind', 'tasks'],
+      ['skill', 'status', '--agent', 'opencode', '--kind', 'tasks'],
+      ['skill', 'setup', '--agent', 'opencode', '--kind', 'results'],
+    ]);
+  });
+
   group('Linux', () {
     late String bundled, home;
     CliInstaller installer({String path = '/usr/bin'}) => CliInstaller(

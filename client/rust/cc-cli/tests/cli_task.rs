@@ -6,7 +6,7 @@ use tokio::{io::AsyncWriteExt, process::Command};
 #[test]
 fn each_agent_can_install_and_remove_either_guide_without_overwriting_edits() {
     let tmp = tempfile::tempdir().unwrap();
-    for agent in ["codex", "claude", "opencode", "pi"] {
+    for agent in ["codex", "claude", "antigravity", "opencode", "pi"] {
         for (kind, name) in [("tasks", "cc-run"), ("results", "cc-result")] {
             let skill = |op: &str, extra: &[&str]| {
                 std::process::Command::new(env!("CARGO_BIN_EXE_consolecrypt-cli"))
@@ -27,7 +27,19 @@ fn each_agent_can_install_and_remove_either_guide_without_overwriting_edits() {
             };
             let preview = state(skill("setup", &["--dry-run"]));
             let path = Path::new(preview["path"].as_str().unwrap());
-            assert!(path.ends_with(Path::new(name).join("SKILL.md")));
+            let config = if agent == "claude" {
+                ".claude"
+            } else {
+                ".agents"
+            };
+            assert_eq!(
+                path,
+                tmp.path()
+                    .join(config)
+                    .join("skills")
+                    .join(name)
+                    .join("SKILL.md")
+            );
             assert!(!path.exists());
             assert_eq!(state(skill("setup", &[]))["state"], "installed");
             let original = std::fs::read(path).unwrap();
@@ -51,6 +63,69 @@ fn each_agent_can_install_and_remove_either_guide_without_overwriting_edits() {
             assert!(!path.exists());
         }
     }
+}
+
+#[test]
+fn global_skill_paths_match_the_agent_and_preview_writes_nothing() {
+    for (client, folder) in [
+        ("antigravity", ".gemini/config"),
+        ("codex", ".agents"),
+        ("claude", ".claude"),
+        ("opencode", ".agents"),
+    ] {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_consolecrypt-cli"))
+            .env_remove("CC_TASK_ACCESS")
+            .env_remove("CLAUDE_CONFIG_DIR")
+            .args([
+                "skill",
+                "setup",
+                "--dry-run",
+                "--agent",
+                client,
+                "--kind",
+                "results",
+            ])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        let preview: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert!(Path::new(preview["path"].as_str().unwrap())
+            .ends_with(Path::new(folder).join("skills/cc-result/SKILL.md")));
+    }
+}
+
+#[test]
+fn proposal_is_local_and_cannot_specify_host_or_access() {
+    let tmp = tempfile::tempdir().unwrap();
+    let propose = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_consolecrypt-cli"))
+            .env_remove("CC_TASK_ACCESS")
+            .arg("--data-dir")
+            .arg(tmp.path())
+            .args(["task", "propose"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for invalid in [
+        &["--host", "demo", "--", "/bin/date"][..],
+        &["--output", "--", "/bin/date"],
+        &["--", "relative"],
+    ] {
+        assert!(!propose(invalid).status.success());
+    }
+    let out = propose(&["--cwd", "/tmp", "--", "/usr/bin/printf", "%s", "a b", ""]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(cc_task_access::valid_id(reply["id"].as_str().unwrap()));
+    assert_eq!(reply["state"], "pending_approval");
+    assert_eq!(reply.as_object().unwrap().len(), 2);
+    assert!(tmp.path().join("task-proposals/inbox.sqlite").exists());
+    assert_eq!(tmp.path().read_dir().unwrap().count(), 1);
 }
 
 async fn query(profile: &Path, args: &[&str], key: &str) -> (i32, Value) {

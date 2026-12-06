@@ -281,6 +281,7 @@ mod teams_api;
 mod transfers;
 
 pub mod validate;
+pub mod task_proposals;
 
 mod working_set;
 

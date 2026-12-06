@@ -16,6 +16,8 @@ import 'package:material_ui/material_ui.dart';
 import '../helpers/test_app.dart';
 
 class _Agent extends Fake implements TerminalService, SessionAgentService {
+  static const proposalId = 'c0ffee1234567890c0ffee1234567890';
+  static const proposedArgv = ['/usr/bin/printf', '%s', 'a b', '', 'line\nnext', '\u202e'];
   bool installed = false;
   bool large = false;
   String? sessionName;
@@ -105,7 +107,17 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
       case 'task_prepare':
         preparedTask = fields;
         sessionName = 'uptime';
-        return {'session': 'demo', 'access': 'mock-capability'};
+        return {'session': fields['proposal'] ?? 'demo', 'access': 'mock-capability'};
+      case 'task_proposals':
+        return {
+          'proposals': [
+            <String, dynamic>{'id': proposalId, 'argv': proposedArgv, 'cwd': '/tmp'},
+          ],
+        };
+      case 'task_launch':
+        expect(offers, isNotEmpty);
+        expect(fields, {'session': proposalId, 'access': 'mock-capability'});
+        return {'id': proposalId, 'state': 'queued'};
       case 'task_access':
         readTask = fields;
         return {'session': fields['session'], 'access': 'second-mock-capability'};
@@ -121,7 +133,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
     String session, {
     required bool large,
   }) async {
-    if (session != 'demo') throw StateError('Unexpected agent session: $session');
+    if (session != 'demo' && session != proposalId) throw StateError('Unexpected agent session: $session');
     offers.add(large);
     await attachGate?.future;
     return (handle: handle(snapshot: 'snapshot ${offers.length}'), wire: 'CCZ2');
@@ -129,6 +141,46 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
 }
 
 void main() {
+  testWidgets('reviewing a proposal shows literal arguments and starts once only after confirmation', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final agent = _Agent()..installed = true;
+    await pumpApp(
+      tester,
+      backend,
+      size: const Size(1600, 1000),
+      overrides: [terminalServiceProvider.overrideWithValue(agent)],
+    );
+    await enterKey(tester, 'hosts-search', 'staging-web');
+    await tapKey(tester, 'connect-staging-web');
+    await tapKey(tester, 'nav-agent');
+    Future<void> tap(String label) async {
+      final item = find.text(label).first;
+      await tester.ensureVisible(item);
+      await tester.tap(item);
+      await settle(tester);
+    }
+
+    await tap('AI proposals');
+    await tap(_Agent.proposalId);
+    expect(find.text('"%s"\n"a b"\n""\n"line\\nnext"\n"\\u202e"'), findsOneWidget);
+    expect(find.textContaining('test@'), findsOneWidget);
+    await tap('Cancel');
+    expect(agent.preparedTask, isNull);
+    await tap('AI proposals');
+    await tap(_Agent.proposalId);
+    await tap('Approve and run');
+    expect(agent.preparedTask, {
+      'proposal': _Agent.proposalId,
+      'argv': _Agent.proposedArgv,
+      'cwd': '/tmp',
+      'output': false,
+    });
+    expect(agent.operations.where((a) => a == 'task_launch'), hasLength(1));
+    expect(find.text('CLI task access'), findsOneWidget);
+    await tap('Close');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   testWidgets('a CLI grant opens the approved task in its own tab with output private by default', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);

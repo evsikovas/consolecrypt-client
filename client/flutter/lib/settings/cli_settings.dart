@@ -8,6 +8,7 @@ import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/settings/cli_installer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Settings → Command line: installs the bundled `consolecrypt-cli` (desktop).
 class CliSettingsSection extends ConsumerStatefulWidget {
@@ -19,6 +20,64 @@ class CliSettingsSection extends ConsumerStatefulWidget {
 
 class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
   bool _busy = false;
+
+  Future<void> _skills() async {
+    final l = context.l10n;
+    final client = await showAppDialog<SkillClient>(
+      context,
+      builder: (dialog) => GlassDialog(
+        title: l.cliSkillsInstall,
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(l.cliSkillsChoose),
+              for (final client in SkillClient.values)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(client.label),
+                  onTap: () => closeDialog(dialog, client),
+                  trailing: IconButton(
+                    tooltip: '${l.cliSkillsGuide} · ${client.label}',
+                    icon: const Icon(Icons.open_in_new_rounded),
+                    onPressed: () async {
+                      try {
+                        if (await launchUrl(Uri.parse(client.guide), mode: LaunchMode.externalApplication)) return;
+                      } on Exception {
+                        /* The system has no browser handler. */
+                      }
+                      if (dialog.mounted) showSnack(dialog, l.aboutOpenLinkError, error: true);
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+        secondaryActions: [GlassButton(label: l.commonCancel, onPressed: () => closeDialog<SkillClient>(dialog))],
+      ),
+    );
+    if (!mounted || client == null) return;
+    setState(() => _busy = true);
+    try {
+      final states = await ref.read(cliInstallerProvider).installSkills(client);
+      if (!mounted) return;
+      final results = states.entries
+          .map((s) {
+            final status = switch (s.value) {
+              SkillInstallState.ready => l.cliSkillsReady,
+              SkillInstallState.modified => l.cliSkillsModified,
+              SkillInstallState.failed => l.cliSkillsFailed,
+            };
+            return '${s.key} — $status';
+          })
+          .join('\n');
+      showSnack(context, '${client.label}\n$results', error: states.containsValue(SkillInstallState.failed));
+    } on CliInstallException {
+      if (mounted) showSnack(context, l.cliFailed, error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _change({required bool install}) async {
     final l = context.l10n;
@@ -71,23 +130,32 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
             ],
             if (bundled) ...[
               const SizedBox(height: GlassSpacing.s12),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: installed
-                    ? GlassButton(
-                        key: const ValueKey('cli-uninstall'),
-                        label: l.cliUninstall,
-                        icon: Icons.remove_circle_outline_rounded,
-                        busy: _busy,
-                        onPressed: _busy ? null : () => _change(install: false),
-                      )
-                    : GlassButton.prominent(
-                        key: const ValueKey('cli-install'),
-                        label: l.cliInstall,
-                        icon: Icons.download_rounded,
-                        busy: _busy,
-                        onPressed: _busy ? null : () => _change(install: true),
-                      ),
+              Wrap(
+                spacing: GlassSpacing.s8,
+                runSpacing: GlassSpacing.s8,
+                children: [
+                  installed
+                      ? GlassButton(
+                          key: const ValueKey('cli-uninstall'),
+                          label: l.cliUninstall,
+                          icon: Icons.remove_circle_outline_rounded,
+                          busy: _busy,
+                          onPressed: _busy ? null : () => _change(install: false),
+                        )
+                      : GlassButton.prominent(
+                          key: const ValueKey('cli-install'),
+                          label: l.cliInstall,
+                          icon: Icons.download_rounded,
+                          busy: _busy,
+                          onPressed: _busy ? null : () => _change(install: true),
+                        ),
+                  GlassButton(
+                    key: const ValueKey('cli-skills'),
+                    label: l.cliSkillsInstall,
+                    icon: Icons.extension_outlined,
+                    onPressed: _busy ? null : _skills,
+                  ),
+                ],
               ),
             ],
           ],

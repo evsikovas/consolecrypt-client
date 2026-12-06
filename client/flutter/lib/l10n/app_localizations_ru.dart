@@ -10,6 +10,48 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get cliSkillsInstall => 'Установить скиллы';
+
+  @override
+  String get cliSkillsChoose => 'Выберите агента. КК установит cc-run и cc-result для вашей учётной записи.';
+
+  @override
+  String get cliSkillsGuide => 'Инструкция по установке скиллов';
+
+  @override
+  String get cliSkillsReady => 'Готов к работе';
+
+  @override
+  String get cliSkillsModified => 'Сохранена ваша редакция';
+
+  @override
+  String get cliSkillsFailed => 'Не удалось установить';
+
+  @override
+  String get agentTaskProposals => 'Предложения ИИ';
+
+  @override
+  String get agentTaskReview => 'Проверить команду ИИ';
+
+  @override
+  String get agentTaskApproveRun => 'Подтвердить и запустить';
+
+  @override
+  String get agentTaskNoProposals => 'Нет команд, ожидающих подтверждения.';
+
+  @override
+  String get agentTaskHome => 'Домашняя папка';
+
+  @override
+  String get agentTaskDismiss => 'Отклонить предложение';
+
+  @override
+  String get agentTaskProposalGone => 'Срок предложения истёк или его уже рассмотрели. Обновите список.';
+
+  @override
+  String get agentTaskUnconfirmed => 'Не удалось подтвердить запуск. Проверьте состояние по этому ID перед повтором.';
+
+  @override
   String get agentTaskById => 'Найти задачу по ID';
 
   @override

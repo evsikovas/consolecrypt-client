@@ -12,6 +12,13 @@ class _Installer extends CliInstaller {
   final bool bundled;
   bool installed = false;
   int installs = 0, removals = 0;
+  final skillClients = <SkillClient>[];
+
+  @override
+  Future<Map<String, SkillInstallState>> installSkills(SkillClient client) async {
+    skillClients.add(client);
+    return {'cc-run': SkillInstallState.ready, 'cc-result': SkillInstallState.modified};
+  }
 
   @override
   Future<CliCommandState> state() async => CliCommandState(
@@ -49,6 +56,19 @@ Future<void> _pump(WidgetTester tester, CliInstaller installer) async {
 }
 
 void main() {
+  for (final client in SkillClient.values) {
+    testWidgets('installs the pair of skills for ${client.label} from Settings', (tester) async {
+      final installer = _Installer();
+      await _pump(tester, installer);
+      await tapKey(tester, 'cli-skills');
+      expect(find.byTooltip('Инструкция по установке скиллов · ${client.label}'), findsOneWidget);
+      expect(installer.skillClients, isEmpty);
+      await tester.tap(find.text(client.label));
+      await settle(tester);
+      expect(installer.skillClients, [client]);
+      expect(find.textContaining('cc-result — Сохранена ваша редакция'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  }
   testWidgets('installs and removes the bundled command from Settings', (tester) async {
     final installer = _Installer();
     await _pump(tester, installer);

@@ -514,7 +514,12 @@ async fn main() {
     let cli = Cli::parse();
     // These entry points never initialize AppCore, open a profile, or unlock the vault.
     let restricted = match &cli.cmd {
-        Cmd::Task { cmd } => Some(task::run(cmd).await),
+        Cmd::Task { cmd } => {
+            let directory = if matches!(cmd, task::Task::Propose { .. }) {
+                cli.data_dir.clone().or_else(app_data_dir)
+            } else { None };
+            Some(task::run(cmd, directory.as_deref()).await)
+        },
         _ if std::env::var_os("CC_TASK_ACCESS").is_some() => Some(Err(CliError::Usage(
             "task access authorizes only task commands".into(),
         ))),

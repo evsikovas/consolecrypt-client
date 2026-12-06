@@ -74,6 +74,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 tracing-log = "0.2"
 uuid.workspace = true
+rusqlite.workspace = true
 chrono.workspace = true
 jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 secrecy.workspace = true
@@ -94,7 +95,6 @@ windows-sys = { version = "0.61", features = ["Win32_System_Registry", "Win32_UI
 
 [dev-dependencies]
 base64.workspace = true
-rusqlite.workspace = true
 cc-sync-core = { workspace = true, features = ["mock-server"] }
 cc-sftp-core = { workspace = true, features = ["test-harness"] }
 cc-ssh-core = { workspace = true, features = ["test-harness"] }

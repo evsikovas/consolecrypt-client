@@ -1,4 +1,8 @@
 use super::{agent_control, agent_stream, parse_terminal_id, AppCore, AppError, AppResult};
+use crate::{
+    secrets::blocking,
+    task_proposals::{self, CommandSpec},
+};
 use cc_ssh_core::SshSession;
 use cc_terminal_core::{OpenedShell, TerminalSize, TerminalTarget};
 use serde::Deserialize;
@@ -39,6 +43,15 @@ enum Action {
         argv: Vec<String>,
         cwd: String,
         output: bool,
+        proposal: Option<String>,
+    },
+    TaskProposals,
+    TaskDismiss {
+        proposal: String,
+    },
+    TaskLaunch {
+        session: String,
+        access: String,
     },
     TaskAccess {
         session: String,
@@ -226,6 +239,30 @@ impl AppCore {
             return Err(AppError::VaultLocked);
         }
         let operation = async {
+            let root = self.inner.dirs.root().to_path_buf();
+            match action {
+                Action::TaskProposals => {
+                    let proposals = blocking(move || task_proposals::list(&root)).await?;
+                    return Ok(json!({"proposals":proposals}));
+                }
+                Action::TaskDismiss { proposal } => {
+                    blocking(move || task_proposals::take(&root, &proposal, None)).await?;
+                    return Ok(json!({}));
+                }
+                Action::TaskLaunch { session, access } => {
+                    let reply = cc_task_access::request(
+                        &access,
+                        &session,
+                        cc_task_access::Operation::Start,
+                    )
+                    .await?;
+                    if reply["id"] != session || reply.get("error").is_some() {
+                        return Err(invalid("task_start_unconfirmed"));
+                    }
+                    return Ok(reply);
+                }
+                _ => {}
+            }
             let probe: &[&str] = if matches!(action, Action::Probe | Action::Install) {
                 &["probe"]
             } else {
@@ -255,37 +292,40 @@ impl AppCore {
                     let slot = SLOTS
                         .try_acquire()
                         .map_err(|_| invalid("too many active task grants"))?;
-                    let (id, output, spec) = match action {
-                        Action::TaskPrepare { argv, cwd, output } => {
-                            if argv.is_empty()
-                                || argv.len() > 64
-                                || !argv[0].starts_with('/')
-                                || (!cwd.is_empty() && !cwd.starts_with('/'))
-                                || argv.iter().chain([&cwd]).any(|s| s.contains('\0'))
-                            {
-                                return Err(invalid("invalid_task_command"));
+                    let (id, output, spec, proposed) = match action {
+                        Action::TaskPrepare {
+                            argv,
+                            cwd,
+                            output,
+                            proposal,
+                        } => {
+                            let spec = CommandSpec { argv, cwd }.encode()?;
+                            let proposed = proposal.is_some();
+                            let id = proposal
+                                .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
+                            if !cc_task_access::valid_id(&id) {
+                                return Err(invalid("invalid_task_id"));
                             }
-                            let spec = serde_json::to_vec(&json!({"argv":argv,"cwd":cwd}))
-                                .map_err(|_| invalid("invalid_task_command"))?;
-                            if spec.len() > 4096 {
-                                return Err(invalid("invalid_task_command"));
-                            }
-                            (
-                                uuid::Uuid::new_v4().simple().to_string(),
-                                output,
-                                Some(hex::encode(spec)),
-                            )
+                            (id, output, Some(spec), proposed)
                         }
                         Action::TaskAccess { session, output }
                             if cc_task_access::valid_id(&session) =>
                         {
-                            (session, output, None)
+                            (session, output, None, false)
                         }
                         _ => return Err(invalid("invalid_task_id")),
                     };
                     let (endpoint, ticket) = Endpoint::new(&id).await?;
                     if let Some(argv) = &spec {
-                        helper(&ssh, &["task_prepare", &id, argv]).await?;
+                        if proposed {
+                            let reviewed = argv.clone();
+                            let pending = id.clone();
+                            blocking(move || {
+                                task_proposals::take(&root, &pending, Some(&reviewed))
+                            })
+                            .await?;
+                        }
+                        helper(&ssh, &["task_prepare", &id, &hex::encode(argv)]).await?;
                     }
                     let lease = uuid::Uuid::new_v4().simple().to_string();
                     let launch = spec.is_some();
@@ -381,7 +421,10 @@ impl AppCore {
                     env["sessions"] = sessions;
                     Ok(env)
                 }
-                Action::Remove => unreachable!(),
+                Action::Remove
+                | Action::TaskProposals
+                | Action::TaskDismiss { .. }
+                | Action::TaskLaunch { .. } => unreachable!(),
                 Action::Start => helper(&ssh, &["start"]).await,
                 Action::Preference { large } => {
                     helper(

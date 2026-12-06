@@ -58,6 +58,12 @@ consolecrypt-cli ai search | ask | ...        # ИИ: поиск, вопросы
 
 ## Задачи для ИИ-агента
 
+В **Настройки → Командная строка → Установить скиллы** выберите Claude Code, Codex, Antigravity или OpenCode. КК установит `cc-run` и `cc-result` для текущего пользователя. Значок рядом с названием агента открывает его инструкцию. Для установки только в одном проекте используйте CLI с флагом `--project`.
+
+Для [Codex](https://developers.openai.com/codex/skills/) и [OpenCode](https://opencode.ai/docs/skills/) КК использует общую папку `~/.agents/skills`. Для [Claude Code](https://code.claude.com/docs/en/skills) это `~/.claude/skills` с учётом `CLAUDE_CONFIG_DIR`, для [Antigravity](https://antigravity.google/docs/skills/) — `~/.gemini/config/skills`.
+
+Чтобы предложить команду, ИИ вызывает, например, `consolecrypt-cli task propose -- /usr/bin/systemctl is-active nginx`. Для рабочей папки добавьте `--cwd /srv/app` перед `--`. CLI сохраняет программу и аргументы локально и возвращает ID. В течение 15 минут откройте нужный SSH-хост и **Агент сессий → Предложения ИИ**. Проверьте пользователя, программу, аргументы и рабочую папку. По желанию включите доступ к выводу. **Подтвердить и запустить** открывает вкладку и запускает команду с этим ID. Для чтения результата ИИ понадобится выданный вами ключ.
+
 В настольном КК откройте нужное SSH-подключение к Linux и выберите **Агент сессий → Разрешить задачу CLI**. Укажите программу (например, `/usr/bin/uptime`), аргументы по одному на строку и рабочую папку. После подтверждения КК откроет отдельную вкладку. Программа запустится, когда локальный CLI получит команду `task start`.
 
 Скопируйте ключ доступа в защищённый ввод инструмента или передайте через переменную окружения `CC_TASK_ACCESS` только этому процессу. В контексте ИИ достаточно сохранить ID задачи. Ключ действует 15 минут. Блокировка хранилища и выход из приложения закрывают доступ. Уже запущенная программа продолжает работу на сервере.
@@ -73,7 +79,7 @@ consolecrypt-cli ai search | ask | ...        # ИИ: поиск, вопросы
 
 После перезапуска откройте тот же SSH-хост под той же учётной записью, выберите **Агент сессий → Найти задачу по ID** и выдайте новый ключ для чтения. Старый ключ перестанет действовать. Результат и параметры запуска хранятся на сервере в закрытой папке пользователя. Администратор сервера имеет к ним доступ.
 
-Команда `consolecrypt-cli skill setup --agent codex --project` установит скилл в текущий проект. Доступны также `claude`, `opencode` и `pi`. Команды `skill show`, `skill status` и `skill remove` позволяют прочитать инструкции, проверить и удалить установку. Для проверки и удаления укажите те же `--agent` и `--project`.
+Команда `consolecrypt-cli skill setup --agent codex --project` установит скилл в текущий проект. Доступны также `claude`, `antigravity`, `opencode` и `pi`. Команды `skill show`, `skill status` и `skill remove` позволяют прочитать инструкции, проверить и удалить установку. Для проверки и удаления укажите те же `--agent` и `--project`.
 
 В чате Codex напишите `$cc-run Запусти разрешённую задачу и верни её ID`.
 
@@ -110,6 +116,12 @@ earlier builds inside `~/Library/Containers`); `--data-dir` or
 
 ### Agent tasks
 
+Under **Settings → Command line → Install skills**, choose Claude Code, Codex, Antigravity or OpenCode to install both `cc-run` and `cc-result` for your user account. The link next to each agent opens its instructions. For a project-only installation, use the CLI with `--project`.
+
+ConsoleCrypt uses the shared `~/.agents/skills` directory for [Codex](https://developers.openai.com/codex/skills/) and [OpenCode](https://opencode.ai/docs/skills/). For [Claude Code](https://code.claude.com/docs/en/skills) it uses `~/.claude/skills`, respecting `CLAUDE_CONFIG_DIR`. For [Antigravity](https://antigravity.google/docs/skills/) it uses `~/.gemini/config/skills`.
+
+An agent can suggest a command with `consolecrypt-cli task propose -- /usr/bin/systemctl is-active nginx`. Add `--cwd /srv/app` before `--` to specify a working directory. The CLI stores the arguments locally and returns a public ID. Within 15 minutes open the intended SSH host and **Session agent → AI proposals**. Review the account, executable, arguments and directory, then choose whether to share output. **Approve and run** opens a tab and launches the command with that ID. Reading the result requires a separate access key from you.
+
 On a desktop SSH connection to the chosen Linux account, open **Session agent → Authorize a CLI task**. Choose an absolute executable such as `/usr/bin/uptime`, one literal argument per line, and an optional working directory. Approval opens a dedicated tab. The local tool starts the approved program with `consolecrypt-cli task start` and keeps the returned task ID.
 
 Pass the access key through protected stdin or a process-scoped `CC_TASK_ACCESS` environment variable. Keep it out of chat and shell history. Access lasts 15 minutes and closes when the vault locks or the desktop exits. A running process continues on the host. Use `task status ID` for the state and exit code or `task wait ID --seconds 30` to wait. CLI exit code 3 means the wait timed out. With explicit output permission, `task result ID` includes the last 4 KiB of combined stdout and stderr plus a truncation flag.
@@ -118,7 +130,7 @@ After restarting the desktop, reconnect to the same SSH account, choose **Find a
 
 For a manual check immediately after copying the key, use `Get-Clipboard | consolecrypt-cli task start` in PowerShell or `pbpaste | consolecrypt-cli task start` on macOS. The returned JSON contains the task ID.
 
-Use `consolecrypt-cli skill setup --agent codex --project` to install the guide into the current project. Supported selectors are `codex`, `claude`, `opencode` and `pi`. Use `skill show` to read the shipped guide, or `skill status` and `skill remove` with the original location flags.
+Use `consolecrypt-cli skill setup --agent codex --project` to install the guide into the current project. Supported selectors are `codex`, `claude`, `antigravity`, `opencode` and `pi`. Use `skill show` to read the shipped guide, or `skill status` and `skill remove` with the original location flags.
 
 In Codex, write `$cc-run Start the approved task and return its ID`.
 

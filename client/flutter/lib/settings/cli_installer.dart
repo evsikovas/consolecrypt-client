@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// The command the desktop packages carry (`consolecrypt` itself starts the
 /// app on Linux).
 const cliCommand = 'consolecrypt-cli';
+
+enum SkillClient {
+  claude('Claude Code', 'https://code.claude.com/docs/en/skills'),
+  codex('Codex', 'https://developers.openai.com/codex/skills/'),
+  antigravity('Antigravity', 'https://antigravity.google/docs/skills/'),
+  opencode('OpenCode', 'https://opencode.ai/docs/skills/');
+
+  const SkillClient(this.label, this.guide);
+  final String label, guide;
+}
+
+enum SkillInstallState { ready, modified, failed }
 
 /// Where the bundled command is and whether the user's shell finds it.
 @immutable
@@ -85,6 +98,35 @@ class CliInstaller {
   }
 
   String get _windowsFolder => '$_appFolder\\bin';
+
+  Future<Map<String, SkillInstallState>> installSkills(SkillClient client) async {
+    final bundled = _bundled ?? (throw const CliInstallException('failed', 'not_bundled'));
+    final states = <String, SkillInstallState>{};
+    for (final (kind, name) in [('tasks', 'cc-run'), ('results', 'cc-result')]) {
+      try {
+        final options = ['--agent', client.name, '--kind', kind];
+        final result = await _runProcess(bundled, ['skill', 'setup', ...options]);
+        if (result.exitCode == 0) {
+          final data = jsonDecode(result.stdout as String);
+          states[name] = data is Map && const {'installed', 'current'}.contains(data['state'])
+              ? SkillInstallState.ready
+              : SkillInstallState.failed;
+        } else {
+          final status = await _runProcess(bundled, ['skill', 'status', ...options]);
+          final data = status.exitCode == 0 ? jsonDecode(status.stdout as String) : null;
+          states[name] = data is Map && data['state'] == 'modified'
+              ? SkillInstallState.modified
+              : SkillInstallState.failed;
+        }
+      } on FormatException {
+        states[name] = SkillInstallState.failed;
+      } on ProcessException {
+        states[name] = SkillInstallState.failed;
+      }
+    }
+    return states;
+  }
+
   String get _link => _platform == TargetPlatform.macOS ? '$_systemBin/$cliCommand' : '$_home/.local/bin/$cliCommand';
 
   Future<CliCommandState> state() async {
