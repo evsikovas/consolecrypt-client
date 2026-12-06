@@ -120,19 +120,55 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentInUse => '此会话已在另一客户端打开。请先断开该客户端。';
 
   @override
-  String get sessionAgentFallback => '服务器已协商使用最大 16 KiB 的帧。';
-
-  @override
-  String get sessionAgent16 => '输出上限 16 KiB';
-
-  @override
-  String get sessionAgent64 => '输出上限 64 KiB';
+  String get sessionAgentFallback => '服务器在当前会话中使用标准输出模式。';
 
   @override
   String get sessionAgentTitle => '会话代理';
 
   @override
   String get sessionAgentIntro => '创建 SSH 断开后仍可继续使用的终端会话。';
+
+  @override
+  String get sessionAgentLingerConfirm => '允许此账户的服务在退出 SSH 后继续运行吗？这也会影响该账户的其他服务，移除代理后此设置仍然有效。';
+
+  @override
+  String get sessionAgentLingerDenied => '服务器需要管理员权限。请以管理员权限为此账户执行以下命令，然后刷新面板。';
+
+  @override
+  String get sessionAgentDismiss => '从列表移除';
+
+  @override
+  String get sessionAgentDismissHint => '会话已结束，其日志将保留在服务器上。';
+
+  @override
+  String get sessionAgentDetach => '转到后台';
+
+  @override
+  String get sessionAgentCurrent => '当前会话';
+
+  @override
+  String get sessionAgentOtherTab => '已在其他标签页打开';
+
+  @override
+  String get sessionAgentSettings => '代理设置';
+
+  @override
+  String get sessionAgentDisconnectHint => '返回 SSH 并保持会话运行';
+
+  @override
+  String get sessionAgentPlatform => '会话代理支持 x86-64 和 ARM64 上的 Linux。';
+
+  @override
+  String get sessionAgentSystemdMissing => '服务器需要 systemctl 和 loginctl 才能将代理作为用户服务运行。';
+
+  @override
+  String get sessionAgentLingerDisabled => 'ConsoleCrypt 可以设置服务器，让会话在断开 SSH 后继续运行。';
+
+  @override
+  String get sessionAgentLoginctlFailed => '无法读取用户的注销策略。请在当前 SSH 终端中检查。';
+
+  @override
+  String get sessionAgentManagerUnavailable => '已启用 linger，但 SSH 连接无法访问该用户的 systemd 管理器。请检查服务状态，然后重新连接。';
 
   @override
   String get sessionAgentRequirements => '需要 Linux x86-64 或 ARM64，以及允许在注销后运行的 systemd 用户服务。';
@@ -155,7 +191,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentEmpty => '暂无会话';
 
   @override
-  String get sessionAgentRunning => '运行中 · 打开会话';
+  String get sessionAgentRunning => '后台运行';
 
   @override
   String get sessionAgentEnded => '已结束';
@@ -170,7 +206,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentLarge => '大量输出';
 
   @override
-  String get sessionAgentNext => '下次连接时使用最大 64 KiB 的数据帧';
+  String get sessionAgentNext => '下次打开会话时生效';
 
   @override
   String get sessionAgentBusy => '请先结束运行中的会话，再更新或移除代理。';

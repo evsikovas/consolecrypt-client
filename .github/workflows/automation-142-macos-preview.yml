@@ -1,6 +1,7 @@
-name: Automation 1.4.2 macOS preview
+name: macOS installer preview
 
 on:
+  workflow_dispatch:
   push:
     branches: ['preview/automation-142']
 
@@ -9,11 +10,10 @@ permissions:
 
 jobs:
   macos:
-    if: github.repository == 'evsikovas/consolecrypt-client'
+    if: github.repository == 'evsikovas/consolecrypt-client' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
     runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
     timeout-minutes: 180
     env:
-      CC_BUILD_NUMBER: '104045'
       CARGO_BUILD_JOBS: '3'
       CC_CODESIGN_IDENTITY: ${{ vars.CC_CODESIGN_IDENTITY }}
     steps:
@@ -27,15 +27,19 @@ jobs:
         shell: bash
         run: |
           git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then export CC_BUILD_NUMBER=104045; fi
           caffeinate -i bash client/scripts/build-macos.sh
 
       - name: Verify test installer
+        id: verify
         shell: bash
         run: |
           set -euo pipefail
           cd dist/macos
           version="$(cat ConsoleCrypt.version)"
-          test "$version" = "1.4.2+$CC_BUILD_NUMBER"
+          source_version="$(git show HEAD:client/flutter/pubspec.yaml | awk '/^version: / {print $2}')"
+          [[ "${version%+*}" == "${source_version%+*}" ]]
+          echo "installer=ConsoleCrypt-$version-macos-universal.dmg" >> "$GITHUB_OUTPUT"
           hdiutil verify ConsoleCrypt.dmg >/dev/null
           mountpoint="$(mktemp -d "$RUNNER_TEMP/cc-automation-142.XXXXXX")"
           hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" ConsoleCrypt.dmg >/dev/null
@@ -56,6 +60,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           path: |
-            dist/macos/ConsoleCrypt-1.4.2+${{ env.CC_BUILD_NUMBER }}-macos-universal.dmg
+            dist/macos/${{ steps.verify.outputs.installer }}
             dist/macos/SHA256SUMS-macos.txt
             dist/macos/ConsoleCrypt.version

@@ -23,6 +23,7 @@ const MANIFEST: &str = include_str!("../../../session-agent/bundle/linux-agent-m
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
     Probe,
+    EnableLinger,
     Install,
     Start,
     Remove,
@@ -239,6 +240,9 @@ impl AppCore {
             return Err(AppError::VaultLocked);
         }
         let operation = async {
+            if matches!(action, Action::EnableLinger) {
+                return helper(&ssh, &["enable_linger"]).await;
+            }
             let root = self.inner.dirs.root().to_path_buf();
             match action {
                 Action::TaskProposals => {
@@ -421,7 +425,8 @@ impl AppCore {
                     env["sessions"] = sessions;
                     Ok(env)
                 }
-                Action::Remove
+                Action::EnableLinger
+                | Action::Remove
                 | Action::TaskProposals
                 | Action::TaskDismiss { .. }
                 | Action::TaskLaunch { .. } => unreachable!(),

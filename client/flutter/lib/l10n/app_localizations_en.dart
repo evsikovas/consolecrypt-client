@@ -123,19 +123,59 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentInUse => 'Another viewer is connected. Detach it before opening this session.';
 
   @override
-  String get sessionAgentFallback => 'The server accepted frames up to 16 KiB.';
-
-  @override
-  String get sessionAgent16 => 'Output up to 16 KiB';
-
-  @override
-  String get sessionAgent64 => 'Output up to 64 KiB';
+  String get sessionAgentFallback => 'The server uses standard output mode for this session.';
 
   @override
   String get sessionAgentTitle => 'Session agent';
 
   @override
   String get sessionAgentIntro => 'Start a terminal session that stays available after you disconnect from SSH.';
+
+  @override
+  String get sessionAgentLingerConfirm =>
+      'Allow this account’s services to keep running after logout? This setting also applies to its other services and stays enabled after the agent is removed.';
+
+  @override
+  String get sessionAgentLingerDenied =>
+      'An administrator must allow this account’s services to run after logout. Run the command with administrator privileges, then refresh.';
+
+  @override
+  String get sessionAgentDismiss => 'Remove from list';
+
+  @override
+  String get sessionAgentDismissHint => 'The session has ended. Its journal will stay on the server.';
+
+  @override
+  String get sessionAgentDetach => 'Leave running';
+
+  @override
+  String get sessionAgentCurrent => 'Open here';
+
+  @override
+  String get sessionAgentOtherTab => 'Open in another tab';
+
+  @override
+  String get sessionAgentSettings => 'Agent settings';
+
+  @override
+  String get sessionAgentDisconnectHint => 'Return to SSH and leave the session running';
+
+  @override
+  String get sessionAgentPlatform => 'The session agent supports Linux on x86-64 and ARM64.';
+
+  @override
+  String get sessionAgentSystemdMissing =>
+      'The server needs systemctl and loginctl to run the agent as a user service.';
+
+  @override
+  String get sessionAgentLingerDisabled => 'ConsoleCrypt can let your sessions keep running after you disconnect.';
+
+  @override
+  String get sessionAgentLoginctlFailed => 'Could not read the user\'s logout policy. Check it in this SSH terminal.';
+
+  @override
+  String get sessionAgentManagerUnavailable =>
+      'Linger is enabled, but the SSH connection cannot reach the user\'s systemd manager. Check its status, then reconnect.';
 
   @override
   String get sessionAgentRequirements =>
@@ -159,7 +199,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentEmpty => 'No sessions yet';
 
   @override
-  String get sessionAgentRunning => 'Running · Open session';
+  String get sessionAgentRunning => 'Running in background';
 
   @override
   String get sessionAgentEnded => 'Finished';
@@ -174,7 +214,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentLarge => 'Large output';
 
   @override
-  String get sessionAgentNext => 'Use frames up to 64 KiB on the next attachment';
+  String get sessionAgentNext => 'Applies the next time you open a session';
 
   @override
   String get sessionAgentBusy => 'End running sessions before updating or removing the agent.';

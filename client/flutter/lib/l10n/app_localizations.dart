@@ -310,23 +310,11 @@ abstract class AppLocalizations {
   /// **'Another viewer is connected. Detach it before opening this session.'**
   String get sessionAgentInUse;
 
-  /// The server accepted frames up to 16 KiB.
+  /// Only shown when the server declines large output mode
   ///
   /// In en, this message translates to:
-  /// **'The server accepted frames up to 16 KiB.'**
+  /// **'The server uses standard output mode for this session.'**
   String get sessionAgentFallback;
-
-  /// Session agent panel: Output up to 16 KiB
-  ///
-  /// In en, this message translates to:
-  /// **'Output up to 16 KiB'**
-  String get sessionAgent16;
-
-  /// Session agent panel: Output up to 64 KiB
-  ///
-  /// In en, this message translates to:
-  /// **'Output up to 64 KiB'**
-  String get sessionAgent64;
 
   /// Session agent panel: Session agent
   ///
@@ -339,6 +327,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start a terminal session that stays available after you disconnect from SSH.'**
   String get sessionAgentIntro;
+
+  /// Session agent panel
+  ///
+  /// In en, this message translates to:
+  /// **'Allow this account’s services to keep running after logout? This setting also applies to its other services and stays enabled after the agent is removed.'**
+  String get sessionAgentLingerConfirm;
+
+  /// Session agent panel
+  ///
+  /// In en, this message translates to:
+  /// **'An administrator must allow this account’s services to run after logout. Run the command with administrator privileges, then refresh.'**
+  String get sessionAgentLingerDenied;
+
+  /// Remove a finished session from the manager list
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from list'**
+  String get sessionAgentDismiss;
+
+  /// Remove a finished session from the manager list
+  ///
+  /// In en, this message translates to:
+  /// **'The session has ended. Its journal will stay on the server.'**
+  String get sessionAgentDismissHint;
+
+  /// Detach and keep the remote shell running
+  ///
+  /// In en, this message translates to:
+  /// **'Leave running'**
+  String get sessionAgentDetach;
+
+  /// Session agent panel
+  ///
+  /// In en, this message translates to:
+  /// **'Open here'**
+  String get sessionAgentCurrent;
+
+  /// Session agent panel
+  ///
+  /// In en, this message translates to:
+  /// **'Open in another tab'**
+  String get sessionAgentOtherTab;
+
+  /// Session agent panel
+  ///
+  /// In en, this message translates to:
+  /// **'Agent settings'**
+  String get sessionAgentSettings;
+
+  /// Session agent panel
+  ///
+  /// In en, this message translates to:
+  /// **'Return to SSH and leave the session running'**
+  String get sessionAgentDisconnectHint;
+
+  /// Session agent installation prerequisite
+  ///
+  /// In en, this message translates to:
+  /// **'The session agent supports Linux on x86-64 and ARM64.'**
+  String get sessionAgentPlatform;
+
+  /// Session agent installation prerequisite
+  ///
+  /// In en, this message translates to:
+  /// **'The server needs systemctl and loginctl to run the agent as a user service.'**
+  String get sessionAgentSystemdMissing;
+
+  /// Session agent installation prerequisite
+  ///
+  /// In en, this message translates to:
+  /// **'ConsoleCrypt can let your sessions keep running after you disconnect.'**
+  String get sessionAgentLingerDisabled;
+
+  /// Session agent installation prerequisite
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the user\'s logout policy. Check it in this SSH terminal.'**
+  String get sessionAgentLoginctlFailed;
+
+  /// Session agent installation prerequisite
+  ///
+  /// In en, this message translates to:
+  /// **'Linger is enabled, but the SSH connection cannot reach the user\'s systemd manager. Check its status, then reconnect.'**
+  String get sessionAgentManagerUnavailable;
 
   /// Session agent panel: Requires Linux x86-64 or ARM64 and a systemd user service allowed to run after logout.
   ///
@@ -358,7 +430,7 @@ abstract class AppLocalizations {
   /// **'Install agent'**
   String get sessionAgentInstall;
 
-  /// No description provided for @sessionAgentInstallAt.
+  /// Installation confirmation showing the remote user's program directory
   ///
   /// In en, this message translates to:
   /// **'Install the Linux programs in {path} for this SSH user and start their user service?'**
@@ -376,10 +448,10 @@ abstract class AppLocalizations {
   /// **'No sessions yet'**
   String get sessionAgentEmpty;
 
-  /// Session agent panel: Running · Open session
+  /// Live remote session with no open local tab
   ///
   /// In en, this message translates to:
-  /// **'Running · Open session'**
+  /// **'Running in background'**
   String get sessionAgentRunning;
 
   /// Session agent panel: Finished
@@ -409,7 +481,7 @@ abstract class AppLocalizations {
   /// Session agent panel: Use frames up to 64 KiB on the next attachment
   ///
   /// In en, this message translates to:
-  /// **'Use frames up to 64 KiB on the next attachment'**
+  /// **'Applies the next time you open a session'**
   String get sessionAgentNext;
 
   /// Session agent panel: End running sessions before updating or removing the agent.

@@ -345,7 +345,11 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
                             if (selected == WorkspaceTool.systemd && tab != null)
                               SystemServicesPanel(key: ValueKey(tab.sessionId), host: tab.host!),
                             if (selected == WorkspaceTool.agent && tab != null && tools.contains(selected))
-                              SessionAgentPanel(key: ValueKey((tab.sshParent ?? tab).sessionId), parent: tab.sshParent ?? tab),
+                              SessionAgentPanel(
+                                key: ValueKey((tab.sshParent ?? tab).sessionId),
+                                parent: tab.sshParent ?? tab,
+                                hasOuterTitle: !widget.integrated,
+                              ),
                             if (selected == WorkspaceTool.tmux && tab != null && tools.contains(selected))
                               TmuxPanel(
                                 key: ValueKey((tab.sshParent ?? tab).sessionId),

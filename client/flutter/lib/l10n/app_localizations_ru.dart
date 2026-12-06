@@ -123,19 +123,60 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentInUse => 'Сессия открыта в другом клиенте. Отсоедините его, чтобы подключиться здесь.';
 
   @override
-  String get sessionAgentFallback => 'Сервер согласовал кадры до 16 КиБ.';
-
-  @override
-  String get sessionAgent16 => 'Вывод до 16 КиБ';
-
-  @override
-  String get sessionAgent64 => 'Вывод до 64 КиБ';
+  String get sessionAgentFallback => 'Для этой сессии сервер выбрал обычный режим вывода.';
 
   @override
   String get sessionAgentTitle => 'Агент сессий';
 
   @override
   String get sessionAgentIntro => 'Создайте сессию терминала, к которой можно вернуться после отключения SSH.';
+
+  @override
+  String get sessionAgentLingerConfirm =>
+      'Разрешить службам этой учётной записи работать после выхода из SSH? Это касается и других её служб. Настройка сохранится после удаления агента.';
+
+  @override
+  String get sessionAgentLingerDenied =>
+      'Сервер требует права администратора. Выполните команду ниже с правами администратора для этой учётной записи и обновите панель.';
+
+  @override
+  String get sessionAgentDismiss => 'Убрать из списка';
+
+  @override
+  String get sessionAgentDismissHint => 'Сессия завершена. Её журнал останется на сервере.';
+
+  @override
+  String get sessionAgentDetach => 'Оставить в фоне';
+
+  @override
+  String get sessionAgentCurrent => 'Открыта здесь';
+
+  @override
+  String get sessionAgentOtherTab => 'Открыта в другой вкладке';
+
+  @override
+  String get sessionAgentSettings => 'Настройки агента';
+
+  @override
+  String get sessionAgentDisconnectHint => 'Вернуться в SSH и оставить сессию работающей';
+
+  @override
+  String get sessionAgentPlatform => 'Агент сессий поддерживает Linux на x86-64 и ARM64.';
+
+  @override
+  String get sessionAgentSystemdMissing => 'Для запуска агента на сервере нужны systemctl и loginctl.';
+
+  @override
+  String get sessionAgentLingerDisabled =>
+      'ConsoleCrypt может настроить сервер, чтобы сессии продолжали работать после выхода из SSH.';
+
+  @override
+  String get sessionAgentLoginctlFailed =>
+      'Не удалось проверить настройки пользователя в systemd-logind. Проверьте их в этом SSH-терминале.';
+
+  @override
+  String get sessionAgentManagerUnavailable =>
+      'Linger включён, но пользовательский systemd недоступен через SSH. Проверьте состояние службы и подключитесь заново.';
 
   @override
   String get sessionAgentRequirements =>
@@ -159,7 +200,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentEmpty => 'Сессий пока нет';
 
   @override
-  String get sessionAgentRunning => 'Работает · Вернуться в сессию';
+  String get sessionAgentRunning => 'Работает в фоне';
 
   @override
   String get sessionAgentEnded => 'Завершена';
@@ -174,7 +215,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentLarge => 'Большой вывод';
 
   @override
-  String get sessionAgentNext => 'При следующем подключении использовать кадры до 64 КиБ';
+  String get sessionAgentNext => 'Применяется при следующем открытии сессии';
 
   @override
   String get sessionAgentBusy => 'Для обновления или удаления агента завершите работающие сессии.';
