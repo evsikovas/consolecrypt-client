@@ -144,6 +144,10 @@ final class RustTerminalService
       await for (final item in rs_metrics.hostMetricsWatch(requestJson: request)) {
         final frame = decodeObject(item);
         if (frame['error'] case final Map<String, dynamic> error) {
+          if (target.containsKey('terminalId') &&
+              (error['code'] == 'cancelled' || error['details']?['rule'] == 'host_metrics_session_closed')) {
+            return;
+          }
           throw mapBridgeError(BridgeError(
             code: error['code'] as String,
             message: error['message'] as String,

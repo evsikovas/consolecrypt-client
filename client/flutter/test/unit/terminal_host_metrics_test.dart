@@ -52,6 +52,19 @@ void main() {
     expect(history.value.latest, isNull);
   });
 
+  testWidgets('closing the tab consumes a pending metrics cancellation error', (tester) async {
+    final service = _MetricsTerminal();
+    final history = TerminalHostMetrics();
+    final id = TerminalSessionId.generate();
+    final pending = Completer<void>();
+    history.start(Host.create(name: 'demo', address: 'localhost'), id, service);
+    service.streams[id]!.onCancel = () => pending.future;
+    history.dispose();
+    pending.completeError(const AppException(AppErrorCode.cancelled, 'cancelled'));
+    await tester.pump();
+    expect(service.cancelled, [service.operations[id]]);
+  });
+
   test('sessions sample offscreen independently and retire their watchers on disconnect, lock and dispose', () async {
     final backend = MockBackend(config: const MockConfig.test());
     addTearDown(backend.dispose);

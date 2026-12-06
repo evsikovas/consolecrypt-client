@@ -98,7 +98,9 @@ final class TerminalHostMetrics extends ValueNotifier<HostMetricsHistory> {
     _operation = null;
     _reader = null;
     if (id != null && reader != null) unawaited(reader.cancelHostWatch(id).catchError((Object _) {}));
-    unawaited(_subscription?.cancel());
+    // A native frame already in flight can complete the subscription's cancel
+    // future with an error after this tab has stopped observing the stream.
+    unawaited(_subscription?.cancel().catchError((Object _) {}));
     _subscription = null;
     value = const HostMetricsHistory();
   }
