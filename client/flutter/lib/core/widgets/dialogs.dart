@@ -86,12 +86,13 @@ Future<bool> showConfirmDialog(
 
 /// Toast (LIQUID_GLASS_SPEC §4.11): glass capsule at the bottom centre.
 /// Errors stay until dismissed.
-void showSnack(BuildContext context, String message, {bool error = false, GlassTone? tone}) {
+void showSnack(BuildContext context, String message, {String? title, bool error = false, GlassTone? tone}) {
   if (!context.mounted) return;
   final effective = tone ?? (error ? GlassTone.danger : GlassTone.neutral);
   GlassToast.show(
     context,
     GlassToastRequest(
+      title: title,
       message: message,
       tone: effective,
       icon: switch (effective) {

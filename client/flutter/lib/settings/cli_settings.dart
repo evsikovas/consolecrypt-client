@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/widgets/action_list_row.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/settings/cli_installer.dart';
@@ -23,52 +24,60 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
 
   Future<void> _skills() async {
     final l = context.l10n;
+    SkillClient? selected;
     final client = await showAppDialog<SkillClient>(
       context,
-      builder: (dialog) => GlassDialog(
-        title: l.cliSkillsInstall,
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(l.cliSkillsChoose),
-              const SizedBox(height: GlassSpacing.s12),
-              for (final client in SkillClient.values)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => closeDialog(dialog, client),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            child: Text(client.label),
+      builder: (dialog) => StatefulBuilder(
+        builder: (dialog, select) => GlassDialog(
+          title: l.cliSkillsInstall,
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(l.cliSkillsChoose),
+                const SizedBox(height: GlassSpacing.s12),
+                for (final client in SkillClient.values)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: ActionListRow(
+                            key: ValueKey('skill-choice-${client.name}'),
+                            title: client.label,
+                            selected: selected == client,
+                            onPressed: () => select(() => selected = client),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: GlassSpacing.s8),
-                      GlassIconButton(
-                        style: GlassIconButtonStyle.plain,
-                        tooltip: '${l.cliSkillsGuide} · ${client.label}',
-                        icon: Icons.open_in_new_rounded,
-                        onPressed: () async {
-                          try {
-                            if (await launchUrl(Uri.parse(client.guide), mode: LaunchMode.externalApplication)) return;
-                          } on Exception {
-                            /* The system has no browser handler. */
-                          }
-                          if (dialog.mounted) showSnack(dialog, l.aboutOpenLinkError, error: true);
-                        },
-                      ),
-                    ],
+                        const SizedBox(width: GlassSpacing.s8),
+                        GlassIconButton(
+                          style: GlassIconButtonStyle.plain,
+                          tooltip: '${l.cliSkillsGuide} · ${client.label}',
+                          icon: Icons.open_in_new_rounded,
+                          onPressed: () async {
+                            try {
+                              if (await launchUrl(Uri.parse(client.guide), mode: LaunchMode.externalApplication)) {
+                                return;
+                              }
+                            } on Exception {
+                              /* The system has no browser handler. */
+                            }
+                            if (dialog.mounted) showSnack(dialog, l.aboutOpenLinkError, error: true);
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
+          ),
+          secondaryActions: [GlassButton(label: l.commonCancel, onPressed: () => closeDialog<SkillClient>(dialog))],
+          primaryAction: GlassButton.prominent(
+            key: const ValueKey('skill-install-confirm'),
+            label: l.cliSkillsInstall,
+            onPressed: selected == null ? null : () => closeDialog(dialog, selected),
           ),
         ),
-        secondaryActions: [GlassButton(label: l.commonCancel, onPressed: () => closeDialog<SkillClient>(dialog))],
       ),
     );
     if (!mounted || client == null) return;
@@ -86,7 +95,7 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
             return '${s.key} — $status';
           })
           .join('\n');
-      showSnack(context, '${client.label}\n$results', error: states.containsValue(SkillInstallState.failed));
+      showSnack(context, results, title: client.label, error: states.containsValue(SkillInstallState.failed));
     } on CliInstallException {
       if (mounted) showSnack(context, l.cliFailed, error: true);
     } finally {

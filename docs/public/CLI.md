@@ -58,7 +58,7 @@ consolecrypt-cli ai search | ask | ...        # ИИ: поиск, вопросы
 
 ## Задачи для ИИ-агента
 
-В **Настройки → Командная строка → Установить скиллы** выберите Claude Code, Codex, Antigravity или OpenCode. КК установит `cc-run` и `cc-result` для текущего пользователя. Значок рядом с названием агента открывает его инструкцию. Для установки только в одном проекте используйте CLI с флагом `--project`.
+В **Настройки → Командная строка → Установить скиллы** выберите Claude Code, Codex, Antigravity или OpenCode и нажмите **Установить скиллы**. КК установит `cc-run` и `cc-result` для текущего пользователя. Значок рядом с названием агента открывает его инструкцию. Для установки только в одном проекте используйте CLI с флагом `--project`.
 
 Для [Codex](https://developers.openai.com/codex/skills/) и [OpenCode](https://opencode.ai/docs/skills/) КК использует общую папку `~/.agents/skills`. Для [Claude Code](https://code.claude.com/docs/en/skills) это `~/.claude/skills` с учётом `CLAUDE_CONFIG_DIR`, для [Antigravity](https://antigravity.google/docs/skills/) — `~/.gemini/config/skills`.
 
@@ -116,7 +116,7 @@ earlier builds inside `~/Library/Containers`); `--data-dir` or
 
 ### Agent tasks
 
-Under **Settings → Command line → Install skills**, choose Claude Code, Codex, Antigravity or OpenCode to install both `cc-run` and `cc-result` for your user account. The link next to each agent opens its instructions. For a project-only installation, use the CLI with `--project`.
+Under **Settings → Command line → Install skills**, choose Claude Code, Codex, Antigravity or OpenCode, then select **Install skills** to install both `cc-run` and `cc-result` for your user account. The link next to each agent opens its instructions. For a project-only installation, use the CLI with `--project`.
 
 ConsoleCrypt uses the shared `~/.agents/skills` directory for [Codex](https://developers.openai.com/codex/skills/) and [OpenCode](https://opencode.ai/docs/skills/). For [Claude Code](https://code.claude.com/docs/en/skills) it uses `~/.claude/skills`, respecting `CLAUDE_CONFIG_DIR`. For [Antigravity](https://antigravity.google/docs/skills/) it uses `~/.gemini/config/skills`.
 

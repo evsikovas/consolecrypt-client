@@ -5,6 +5,7 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/services/session_agent_service.dart';
+import 'package:consolecrypt/core/widgets/action_list_row.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/terminal/agent_task_details.dart';
 import 'package:consolecrypt/terminal/agent_task_dialog.dart';
@@ -130,16 +131,26 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
             children: [
               if (entries.isEmpty) Text(l.agentTaskNoProposals),
               for (final item in entries)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(literalArgument(item.argv.first), maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(item.id),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    tooltip: l.agentTaskDismiss,
-                    onPressed: () => closeDialog(dialog, (item: item, dismiss: true)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ActionListRow(
+                          title: literalArgument(item.argv.first),
+                          subtitle: item.id,
+                          onPressed: () => closeDialog(dialog, (item: item, dismiss: false)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      GlassIconButton(
+                        style: GlassIconButtonStyle.plain,
+                        icon: Icons.close_rounded,
+                        tooltip: l.agentTaskDismiss,
+                        onPressed: () => closeDialog(dialog, (item: item, dismiss: true)),
+                      ),
+                    ],
                   ),
-                  onTap: () => closeDialog(dialog, (item: item, dismiss: false)),
                 ),
             ],
           ),
@@ -615,22 +626,17 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                     for (final t in tasks)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
-                        child: ListTile(
+                        child: ActionListRow(
                           key: ValueKey('agent-task-${t['id']}'),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          title: Text(t['label'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          subtitle: Text(
-                            [
-                              agentTaskStatus(l, t),
-                              if (t['created_at'] case final int seconds when seconds >= 0 && seconds <= 253402300799)
-                                DateFormat.yMd(l.localeName)
-                                    .add_Hm()
-                                    .format(DateTime.fromMillisecondsSinceEpoch(seconds * 1000)),
-                            ].join(' · '),
-                          ),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: busy
+                          title: t['label'] as String,
+                          subtitle: [
+                            agentTaskStatus(l, t),
+                            if (t['created_at'] case final int seconds when seconds >= 0 && seconds <= 253402300799)
+                              DateFormat.yMd(l.localeName)
+                                  .add_Hm()
+                                  .format(DateTime.fromMillisecondsSinceEpoch(seconds * 1000)),
+                          ].join(' · '),
+                          onPressed: busy
                               ? null
                               : () => run(
                                   (from) => inspectTask(

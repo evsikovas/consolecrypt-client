@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 final class GlassToastRequest {
   const GlassToastRequest({
     required this.message,
+    this.title,
     this.tone = GlassTone.neutral,
     this.icon,
     this.actionLabel,
@@ -27,6 +28,7 @@ final class GlassToastRequest {
   });
 
   final String message;
+  final String? title;
   final GlassTone tone;
   final IconData? icon;
   final String? actionLabel;
@@ -54,7 +56,7 @@ final class GlassToastHandle {
   void dismiss() => _host.dismiss(_id);
 }
 
-/// Toasts (LIQUID_GLASS_SPEC §4.11): `glass.regular` capsule, height 44,
+/// Toasts (LIQUID_GLASS_SPEC §4.11): compact notices are at least 44 high,
 /// width 320–520, bottom centre 24 above the window bottom; stacks at most
 /// 3 with 8 px gaps. Materializes from below (a fade under Reduce Motion),
 /// announced to screen readers (assertive for errors). On routes that
@@ -109,6 +111,7 @@ final class _ToastHostController extends ChangeNotifier {
       for (final shown in _items) {
         if (!shown.leaving &&
             shown.request.message == request.message &&
+            shown.request.title == request.title &&
             shown.request.tone == request.tone &&
             shown.request.countdown == null &&
             shown.request.onAction == null) {
@@ -164,6 +167,7 @@ class _ToastHost extends StatelessWidget {
         right: 0,
         bottom: GlassSpacing.s24,
         child: SafeArea(
+          minimum: const EdgeInsets.symmetric(horizontal: GlassSpacing.s8),
           top: false,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -240,7 +244,7 @@ class _GlassToastViewState extends State<_GlassToastView> with TickerProviderSta
         unawaited(
           SemanticsService.sendAnnouncement(
             view,
-            widget.request.message,
+            [if (widget.request.title != null) widget.request.title, widget.request.message].join('\n'),
             Directionality.maybeOf(context) ?? TextDirection.ltr,
             assertiveness: widget.request.tone == GlassTone.danger ? Assertiveness.assertive : Assertiveness.polite,
           ),
@@ -273,7 +277,16 @@ class _GlassToastViewState extends State<_GlassToastView> with TickerProviderSta
     final color = request.tone == GlassTone.neutral ? tokens.secondaryLabel : tokens.palette.tone(request.tone);
     final countdown = _countdown;
 
-    final content = Row(
+    final titled = request.title != null;
+    final closeButton = GlassIconButton(
+      icon: Icons.close_rounded,
+      tooltip: GlassStrings.of(context).dismiss,
+      style: GlassIconButtonStyle.plain,
+      size: 24,
+      iconSize: 16,
+      onPressed: widget.onDismiss,
+    );
+    final header = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (countdown != null)
@@ -293,13 +306,14 @@ class _GlassToastViewState extends State<_GlassToastView> with TickerProviderSta
           )
         else if (request.icon != null)
           Icon(request.icon, size: 18, color: color),
-        const SizedBox(width: GlassSpacing.s8),
+        if (countdown != null || request.icon != null) const SizedBox(width: GlassSpacing.s8),
         Flexible(
+          fit: titled ? FlexFit.tight : FlexFit.loose,
           child: Text(
-            request.message,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: tokens.typography.body.copyWith(color: tokens.palette.label),
+            request.title ?? request.message,
+            maxLines: titled ? null : 2,
+            overflow: titled ? null : TextOverflow.ellipsis,
+            style: titled ? tokens.typography.bodyEmph : tokens.typography.body.copyWith(color: tokens.palette.label),
           ),
         ),
         if (countdown != null) ...[
@@ -332,15 +346,8 @@ class _GlassToastViewState extends State<_GlassToastView> with TickerProviderSta
             },
           ),
         ],
-        const SizedBox(width: GlassSpacing.s4),
-        GlassIconButton(
-          icon: Icons.close_rounded,
-          tooltip: GlassStrings.of(context).dismiss,
-          style: GlassIconButtonStyle.plain,
-          size: 24,
-          iconSize: 16,
-          onPressed: widget.onDismiss,
-        ),
+        const SizedBox(width: GlassSpacing.s8),
+        closeButton,
       ],
     );
 
@@ -368,19 +375,42 @@ class _GlassToastViewState extends State<_GlassToastView> with TickerProviderSta
               ),
               child: GlassSurface(
                 variant: GlassVariant.regular,
-                shape: const StadiumBorder(),
+                shape: titled ? GlassRadii.shape(tokens.radii.card) : const StadiumBorder(),
                 backdrop: BackdropMode.live,
                 overlay: true,
                 presence: t,
-                padding: const EdgeInsetsDirectional.only(start: GlassSpacing.s16, end: GlassSpacing.s8),
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  GlassSpacing.s16,
+                  titled ? GlassSpacing.s8 : GlassSpacing.s4,
+                  GlassSpacing.s8,
+                  titled ? GlassSpacing.s12 : GlassSpacing.s4,
+                ),
                 child: child!,
               ),
             ),
           );
         },
-        child: SizedBox(
-          height: GlassSizes.toast,
-          child: Semantics(liveRegion: true, child: content),
+        child: Semantics(
+          liveRegion: true,
+          child: titled
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    header,
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: countdown != null || request.icon != null ? 18 + GlassSpacing.s8 : 0,
+                        end: GlassSpacing.s8,
+                      ),
+                      child: Text(
+                        request.message,
+                        style: tokens.typography.body.copyWith(color: tokens.secondaryLabel),
+                      ),
+                    ),
+                  ],
+                )
+              : header,
         ),
       ),
     );
