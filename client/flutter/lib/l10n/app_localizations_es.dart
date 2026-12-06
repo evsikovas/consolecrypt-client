@@ -49,6 +49,54 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentIntro => 'Crea una sesión de terminal que siga disponible tras desconectar SSH.';
 
   @override
+  String get sessionAgentLingerConfirm =>
+      '¿Permitir que los servicios de esta cuenta sigan activos al cerrar sesión? También afecta a sus otros servicios y seguirá activo al eliminar el agente.';
+
+  @override
+  String get sessionAgentLingerDenied =>
+      'El servidor requiere permisos de administrador. Ejecuta el comando con esos permisos para esta cuenta y actualiza el panel.';
+
+  @override
+  String get sessionAgentDismiss => 'Quitar de la lista';
+
+  @override
+  String get sessionAgentDismissHint => 'La sesión ha terminado. Su registro se conservará en el servidor.';
+
+  @override
+  String get sessionAgentDetach => 'Dejar en segundo plano';
+
+  @override
+  String get sessionAgentCurrent => 'Abierta aquí';
+
+  @override
+  String get sessionAgentOtherTab => 'Abierta en otra pestaña';
+
+  @override
+  String get sessionAgentSettings => 'Ajustes del agente';
+
+  @override
+  String get sessionAgentDisconnectHint => 'Volver a SSH y dejar la sesión en ejecución';
+
+  @override
+  String get sessionAgentPlatform => 'El agente de sesiones requiere Linux x86-64 o ARM64.';
+
+  @override
+  String get sessionAgentSystemdMissing =>
+      'El servidor necesita systemctl y loginctl para ejecutar el agente como servicio de usuario.';
+
+  @override
+  String get sessionAgentLingerDisabled =>
+      'ConsoleCrypt puede configurar el servidor para mantener las sesiones al desconectar SSH.';
+
+  @override
+  String get sessionAgentLoginctlFailed =>
+      'No se pudo consultar la política de cierre de sesión del usuario. Compruébala en esta terminal SSH.';
+
+  @override
+  String get sessionAgentManagerUnavailable =>
+      'Linger está activado, pero la conexión SSH no tiene acceso al gestor systemd del usuario. Comprueba su estado y vuelve a conectarte.';
+
+  @override
   String get sessionAgentRequirements =>
       'Requiere Linux x86-64 o ARM64 y un servicio de usuario de systemd que pueda seguir activo al cerrar sesión.';
 
@@ -70,7 +118,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentEmpty => 'Aún no hay sesiones';
 
   @override
-  String get sessionAgentRunning => 'En ejecución · Abrir sesión';
+  String get sessionAgentRunning => 'En segundo plano';
 
   @override
   String get sessionAgentEnded => 'Finalizada';
@@ -85,7 +133,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentLarge => 'Salida de gran volumen';
 
   @override
-  String get sessionAgentNext => 'Usar bloques de hasta 64 KiB en la próxima conexión';
+  String get sessionAgentNext => 'Usar bloques mayores para registros extensos en la próxima conexión';
 
   @override
   String get sessionAgentBusy => 'Finaliza las sesiones activas antes de actualizar o eliminar el agente.';

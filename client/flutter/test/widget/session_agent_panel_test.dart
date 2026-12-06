@@ -2,8 +2,10 @@ import 'dart:typed_data';
 
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/services/session_agent_service.dart';
 import 'package:consolecrypt/core/services/terminal_service.dart';
+import 'package:consolecrypt/terminal/session_agent_panel.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,8 @@ import '../helpers/test_app.dart';
 
 class _Agent extends Fake implements TerminalService, SessionAgentService {
   bool installed = false;
+  String? policyReason;
+  bool denyLinger = false;
   bool large = false;
   String? sessionName;
   final offers = <bool>[];
@@ -41,22 +45,29 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
       case 'probe':
         return {
           'linux': true,
-          'policy': true,
+          'policy': policyReason == null,
+          'policy_reason': policyReason,
           'arch': 'aarch64',
           'home': '/home/test',
           'user': 'test',
+          'uid': 1000,
           'installed': installed,
           'ready': installed,
           'large': large,
           'version': 'test',
           'available_version': 'test',
           'histories': sessionName == null ? 0 : 1,
-          'labels': <String, dynamic>{'demo': sessionName},
+          'labels': <String, dynamic>{'demo': sessionName, 'old': 'Previous session'},
           'sessions': [
             if (sessionName != null) <String, dynamic>{'session': 'demo', 'running': true},
+            if (sessionName != null) <String, dynamic>{'session': 'old', 'running': false},
           ],
         };
+      case 'enable_linger':
+        if (denyLinger) throw const AppException(AppErrorCode.validation, 'denied', args: {'rule': 'linger_denied'});
+        policyReason = null;
       case 'install':
+        expect(policyReason, isNull);
         installed = true;
       case 'preference':
         large = fields['large']! as bool;
@@ -82,11 +93,62 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
 }
 
 void main() {
+  testWidgets('a narrow agent panel keeps session controls and adjacent cards apart', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final service = _Agent()
+      ..installed = true
+      ..sessionName = 'Production database migration from the weekend backup';
+    await pumpApp(
+      tester,
+      backend,
+      size: const Size(1200, 900),
+      overrides: [terminalServiceProvider.overrideWithValue(service)],
+    );
+    await enterKey(tester, 'hosts-search', 'staging-web');
+    await tapKey(tester, 'connect-staging-web');
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    final context = navigator.overlay!.context;
+    final parent = ProviderScope.containerOf(context).read(terminalTabsProvider).active!;
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        child: SizedBox(
+          width: 240,
+          height: 680,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)),
+            child: SessionAgentPanel(parent: parent),
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    final live = find.byKey(const ValueKey('agent-card-demo'));
+    final ended = find.byKey(const ValueKey('agent-card-old'));
+    final open = find.descendant(of: live, matching: find.widgetWithText(OutlinedButton, 'Open'));
+    final stop = find.descendant(of: live, matching: find.widgetWithText(TextButton, 'End session'));
+    final openBounds = tester.getRect(open);
+    final stopBounds = tester.getRect(stop);
+    expect(openBounds.overlaps(stopBounds), isFalse);
+    final bounds = tester.getRect(live);
+    for (final button in [openBounds, stopBounds]) {
+      expect(button.left, greaterThanOrEqualTo(bounds.left));
+      expect(button.right, lessThanOrEqualTo(bounds.right));
+      expect(button.bottom, lessThanOrEqualTo(bounds.bottom));
+    }
+    expect(bounds.bottom, lessThan(tester.getRect(ended).top));
+    expect(find.descendant(of: ended, matching: find.text('Remove from list')), findsOneWidget);
+    navigator.pop();
+    await settle(tester);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
   testWidgets('install, detach and return to the same agent session with negotiated output', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);
     await backend.debugSignInDemoAndUnlock();
-    final service = _Agent();
+    final service = _Agent()..policyReason = 'linger_disabled';
     await pumpApp(
       tester,
       backend,
@@ -105,9 +167,28 @@ void main() {
       await settle(tester);
     }
 
+    final install = find.widgetWithText(FilledButton, 'Install agent');
+    expect(tester.widget<FilledButton>(install).onPressed, isNotNull);
+    service.policyReason = 'user_manager_unavailable';
+    await tester.tap(find.byTooltip('Refresh').last);
+    await settle(tester);
+    expect(find.text(r'systemctl status "user@$(id -u).service"'), findsOneWidget);
+    expect(tester.widget<FilledButton>(install).onPressed, isNull);
+    service.policyReason = 'linger_disabled';
+    await tester.tap(find.byTooltip('Refresh').last);
+    await settle(tester);
+    expect(tester.widget<FilledButton>(install).onPressed, isNotNull);
     await tapText('Install agent');
+    expect(find.textContaining('other services'), findsOneWidget);
     await tapKey(tester, 'confirm-cancel');
     expect(service.installed, isFalse);
+    expect(service.operations.contains('enable_linger'), isFalse);
+    service.denyLinger = true;
+    await tapText('Install agent');
+    await tapKey(tester, 'confirm-ok');
+    expect(find.text('loginctl enable-linger 1000'), findsOneWidget);
+    expect(service.operations.contains('install'), isFalse);
+    service.denyLinger = false;
     await tapText('Install agent');
     await tapKey(tester, 'confirm-ok');
     await tapText('New session');
@@ -119,13 +200,26 @@ void main() {
     expect(first.displayTitle, 'Build job');
     expect(service.offers, [false]);
     expect(find.text('Output up to 16 KiB'), findsOneWidget);
+    expect(find.text('Open here'), findsOneWidget);
+    final selectedCard = find.byKey(const ValueKey('agent-card-demo'));
+    final endedCard = find.byKey(const ValueKey('agent-card-old'));
+    expect(tester.getRect(selectedCard).bottom, lessThan(tester.getRect(endedCard).top));
+    final selectedSurface = tester.widget<Material>(
+      find.descendant(of: selectedCard, matching: find.byType(Material)).first,
+    );
+    final endedSurface = tester.widget<Material>(find.descendant(of: endedCard, matching: find.byType(Material)).first);
+    expect(selectedSurface.color, isNot(endedSurface.color));
+    expect(tester.widget<Semantics>(selectedCard).properties.selected, isTrue);
+    await tapText('Agent settings');
     final remove = tester.widget<TextButton>(find.widgetWithText(TextButton, 'Remove agent'));
     expect(remove.onPressed, isNull);
-    await tapText('Detach from session');
+    await tapText('Leave running');
     expect(container.read(terminalTabsProvider).active, same(root));
+    expect(find.text('Running in background'), findsOneWidget);
+    if (find.text('Large output').evaluate().isEmpty) await tapText('Agent settings');
     await tapText('Large output');
     expect(service.large, isTrue);
-    await tapText('Running · Open session');
+    await tapText('Open');
     expect(service.offers, [false, true]);
     expect(find.text('The server accepted frames up to 16 KiB.'), findsOneWidget);
     await container.read(terminalTabsProvider.notifier).close(root);

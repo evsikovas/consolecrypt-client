@@ -36,9 +36,43 @@ def private_dir(path):
         fail("directory_not_private")
 
 
-def systemctl(*args, check=True):
-    return subprocess.run(["systemctl", "--user", *args], check=check, timeout=15,
+def systemctl(*args, check=True, timeout=15):
+    env = os.environ.copy()
+    # sshd's non-interactive exec channel can omit the runtime directory
+    # even when logind has already started this account's manager.
+    if not env.get("XDG_RUNTIME_DIR"):
+        runtime = Path("/run/user") / str(os.getuid())
+        try:
+            meta = runtime.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            if stat.S_ISDIR(meta.st_mode) and meta.st_uid == os.getuid() and stat.S_IMODE(meta.st_mode) == 0o700:
+                env["XDG_RUNTIME_DIR"] = str(runtime)
+    return subprocess.run(["systemctl", "--user", *args], check=check, timeout=timeout, env=env,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def policy_reason(linux, arch):
+    if not linux or arch not in ("x86_64", "aarch64"):
+        return "platform"
+    if not shutil.which("systemctl") or not shutil.which("loginctl"):
+        return "systemd_missing"
+    try:
+        linger = subprocess.run(["loginctl", "show-user", str(os.getuid()), "--property=Linger", "--value"],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return "loginctl_failed"
+    if linger.returncode or linger.stdout.strip() not in ("yes", "no"):
+        return "loginctl_failed"
+    if linger.stdout.strip() == "no":
+        return "linger_disabled"
+    try:
+        if systemctl("show", "--property=Version", "--value", check=False, timeout=3).returncode == 0:
+            return None
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "user_manager_unavailable"
 
 
 def environment():
@@ -47,11 +81,7 @@ def environment():
     shell = pwd.getpwuid(os.getuid()).pw_shell or "/bin/sh"
     installed = (ROOT / "current/cc-terminal-control").is_file()
     version = (ROOT / "current").resolve().name if installed else None
-    ready = False
-    if linux and shutil.which("systemctl") and shutil.which("loginctl"):
-        linger = subprocess.run(["loginctl", "show-user", str(os.getuid()), "--property=Linger", "--value"],
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
-        ready = linger.returncode == 0 and linger.stdout.strip() == "yes" and systemctl("show-environment", check=False).returncode == 0
+    reason = policy_reason(linux, arch)
     prefs = STATE / "ui.json"
     settings = {}
     if prefs.is_file() and not prefs.is_symlink():
@@ -63,8 +93,8 @@ def environment():
         settings = {}
     active = installed and shutil.which("systemctl") is not None and systemctl("is-active", UNIT, check=False).returncode == 0
     histories = sum(1 for p in STATE.glob("*/session-state/terminal.journal") if p.is_file())
-    return dict(linux=linux, arch=arch, user=pwd.getpwuid(os.getuid()).pw_name, home=str(HOME),
-                shell=shell, policy=ready, installed=installed, active=active, version=version,
+    return dict(linux=linux, arch=arch, user=pwd.getpwuid(os.getuid()).pw_name, uid=os.getuid(), home=str(HOME),
+                shell=shell, policy=reason is None, policy_reason=reason, installed=installed, active=active, version=version,
                 large=settings.get("large", False), labels=settings.get("labels", {}),
                 histories=histories,
                 socket=str(STATE / "manager.sock"), state=str(STATE), available_version=VERSION)
@@ -197,6 +227,25 @@ def dispatch(op, args):
         return env
     if not env["linux"] or env["arch"] not in ("x86_64", "aarch64"):
         fail("unsupported")
+    if op == "enable_linger":
+        if env["policy"]:
+            return {}
+        if env["policy_reason"] != "linger_disabled":
+            fail(env["policy_reason"])
+        # This operation is requested separately after the user confirms
+        # the persistent account setting. Never prompt for sudo over SSH.
+        result = subprocess.run(["loginctl", "--no-ask-password", "enable-linger", str(os.getuid())],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        if result.returncode:
+            fail("linger_denied")
+        deadline = time.monotonic() + 3
+        while True:
+            reason = policy_reason(True, env["arch"])
+            if reason is None:
+                return {}
+            if reason not in ("user_manager_unavailable", "linger_disabled") or time.monotonic() >= deadline:
+                fail(reason)
+            time.sleep(0.25)
     private_dir(ROOT)
     lock = os.open(ROOT / "lifecycle.lock", os.O_NOFOLLOW | os.O_CREAT | os.O_RDWR, 0o600)
     try:
