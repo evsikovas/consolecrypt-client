@@ -4,6 +4,16 @@ use std::{path::Path, process::Stdio};
 use tokio::{io::AsyncWriteExt, process::Command};
 
 #[test]
+fn scoped_requests_parse_separately_from_the_global_vault_selector() {
+    let output=std::process::Command::new(env!("CARGO_BIN_EXE_consolecrypt-cli"))
+        .env_remove("CC_TASK_ACCESS")
+        .args(["--profile","unused-vault","access","run","uptime","--scope","invalid","--all"])
+        .output().unwrap();
+    assert_eq!(output.status.code(),Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("invalid profile or run ID"));
+}
+
+#[test]
 fn each_agent_can_install_and_remove_either_guide_without_overwriting_edits() {
     let tmp = tempfile::tempdir().unwrap();
     for agent in ["codex", "claude", "antigravity", "opencode", "pi"] {

@@ -9,7 +9,7 @@ pub enum Access {
     Info,
     /// Submit one catalog operation on the named approved hosts, or explicitly on all.
     Run {
-        #[arg(long)]
+        #[arg(long = "scope", id = "access_scope")]
         profile: String,
         operation: String,
         #[arg(long, required_unless_present = "all", conflicts_with = "all")]
@@ -25,7 +25,7 @@ pub enum Access {
     },
     /// Read the per-host results of a run made with this profile.
     Result {
-        #[arg(long)]
+        #[arg(long = "scope", id = "access_scope")]
         profile: String,
         id: String,
         #[arg(long, required_unless_present = "all", conflicts_with = "all")]
