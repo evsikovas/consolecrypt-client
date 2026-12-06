@@ -99,7 +99,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   int get rustContentHash => -2089487222;
 
   static const kDefaultExternalLibraryLoaderConfig = ExternalLibraryLoaderConfig(
-    stem: 'UNKNOWN',
+    stem: 'cc_bridge',
     ioDirectory: '../rust/bridge/target/release/',
     webPrefix: 'pkg/',
     wasmBindgenName: 'wasm_bindgen',

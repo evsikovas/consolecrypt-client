@@ -12,6 +12,7 @@ publish.workspace = true
 # Built by cargokit (client/flutter/rust_builder): static library on macOS
 # (force-loaded into the app), DLL on Windows. `rlib` for tests/clippy.
 [lib]
+name = "cc_bridge"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
