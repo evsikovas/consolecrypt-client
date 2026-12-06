@@ -1,5 +1,5 @@
 ---
-name: consolecrypt-task-results
+name: cc-result
 description: Report the state, exit code or permitted output of an existing ConsoleCrypt run when given its ID. Use for read-only follow-up after a disconnect or restart.
 ---
 

@@ -16,12 +16,12 @@ impl Guide {
     fn package(self) -> (&'static str, &'static str) {
         match self {
             Self::Tasks => (
-                "consolecrypt-tasks",
-                include_str!("../../../../skills/consolecrypt-tasks/SKILL.md"),
+                "cc-run",
+                include_str!("../../../../skills/cc-run/SKILL.md"),
             ),
             Self::Results => (
-                "consolecrypt-task-results",
-                include_str!("../../../../skills/consolecrypt-task-results/SKILL.md"),
+                "cc-result",
+                include_str!("../../../../skills/cc-result/SKILL.md"),
             ),
         }
     }

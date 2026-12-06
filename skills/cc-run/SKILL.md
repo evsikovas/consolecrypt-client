@@ -1,5 +1,5 @@
 ---
-name: consolecrypt-tasks
+name: cc-run
 description: Start a task approved by the operator in ConsoleCrypt and follow that launch to completion. Use when an agent is asked to initiate work via a ConsoleCrypt task grant.
 ---
 

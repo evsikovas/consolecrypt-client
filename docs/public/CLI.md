@@ -75,7 +75,9 @@ consolecrypt-cli ai search | ask | ...        # ИИ: поиск, вопросы
 
 Команда `consolecrypt-cli skill setup --agent codex --project` установит скилл в текущий проект. Доступны также `claude`, `opencode` и `pi`. Команды `skill show`, `skill status` и `skill remove` позволяют прочитать инструкции, проверить и удалить установку. Для проверки и удаления укажите те же `--agent` и `--project`.
 
-Если агенту поручено только проверить существующую задачу, установите скилл `consolecrypt-task-results` с помощью `consolecrypt-cli skill setup --kind results --agent codex --project` и выдайте ключ для чтения по ID. В этом режиме CLI может проверять состояние и разрешённый вывод.
+В чате Codex напишите `$cc-run Запусти разрешённую задачу и верни её ID`.
+
+Для проверки существующей задачи установите второй скилл командой `consolecrypt-cli skill setup --kind results --agent codex --project`, выдайте доступ на чтение и напишите `$cc-result Покажи результат задачи <ID>`. Подставьте ID, который вернул первый запуск.
 
 Для внешнего ИИ выделите инструменту только команды `task` и ключ конкретной задачи. Обычная оболочка с доступом к SSH-ключам, паролю хранилища или профилю пользователя имеет собственные права независимо от этого механизма. Выбирайте программу и аргументы с учётом прав SSH-пользователя. Секреты в аргументах будут видны в параметрах процесса.
 
@@ -118,4 +120,6 @@ For a manual check immediately after copying the key, use `Get-Clipboard | conso
 
 Use `consolecrypt-cli skill setup --agent codex --project` to install the guide into the current project. Supported selectors are `codex`, `claude`, `opencode` and `pi`. Use `skill show` to read the shipped guide, or `skill status` and `skill remove` with the original location flags.
 
-For a reporting agent, install `consolecrypt-task-results` with `consolecrypt-cli skill setup --kind results --agent codex --project` and issue read access for the existing ID. This grant allows status checks and any explicitly shared output.
+In Codex, write `$cc-run Start the approved task and return its ID`.
+
+To check an existing run, install the second skill with `consolecrypt-cli skill setup --kind results --agent codex --project`, grant read access, and write `$cc-result Show the result of task <ID>`. Use the ID returned by the original launch.

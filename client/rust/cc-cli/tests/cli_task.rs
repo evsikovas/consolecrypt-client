@@ -7,7 +7,7 @@ use tokio::{io::AsyncWriteExt, process::Command};
 fn each_agent_can_install_and_remove_either_guide_without_overwriting_edits() {
     let tmp = tempfile::tempdir().unwrap();
     for agent in ["codex", "claude", "opencode", "pi"] {
-        for kind in ["tasks", "results"] {
+        for (kind, name) in [("tasks", "cc-run"), ("results", "cc-result")] {
             let skill = |op: &str, extra: &[&str]| {
                 std::process::Command::new(env!("CARGO_BIN_EXE_consolecrypt-cli"))
                     .current_dir(tmp.path())
@@ -27,9 +27,17 @@ fn each_agent_can_install_and_remove_either_guide_without_overwriting_edits() {
             };
             let preview = state(skill("setup", &["--dry-run"]));
             let path = Path::new(preview["path"].as_str().unwrap());
+            assert!(path.ends_with(Path::new(name).join("SKILL.md")));
             assert!(!path.exists());
             assert_eq!(state(skill("setup", &[]))["state"], "installed");
             let original = std::fs::read(path).unwrap();
+            let guide = std::str::from_utf8(&original).unwrap();
+            let expected_name = format!("name: {name}");
+            assert!(guide
+                .lines()
+                .skip(1)
+                .take_while(|line| *line != "---")
+                .any(|line| line == expected_name));
             assert_eq!(state(skill("status", &[]))["state"], "current");
             std::fs::write(path, "custom instructions").unwrap();
             assert!(!skill("setup", &[]).status.success());
