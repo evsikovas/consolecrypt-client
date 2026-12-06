@@ -33,13 +33,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentInUse => '此会话已在另一客户端打开。请先断开该客户端。';
 
   @override
-  String get sessionAgentFallback => '服务器已协商使用最大 16 KiB 的帧。';
-
-  @override
-  String get sessionAgent16 => '输出上限 16 KiB';
-
-  @override
-  String get sessionAgent64 => '输出上限 64 KiB';
+  String get sessionAgentFallback => '服务器在当前会话中使用标准输出模式。';
 
   @override
   String get sessionAgentTitle => '会话代理';
@@ -125,7 +119,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentLarge => '大量输出';
 
   @override
-  String get sessionAgentNext => '下次连接时使用较大的数据块传输大量日志';
+  String get sessionAgentNext => '下次打开会话时生效';
 
   @override
   String get sessionAgentBusy => '请先结束运行中的会话，再更新或移除代理。';

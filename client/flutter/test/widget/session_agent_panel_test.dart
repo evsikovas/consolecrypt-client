@@ -199,7 +199,7 @@ void main() {
     expect(first.sshParent, same(root));
     expect(first.displayTitle, 'Build job');
     expect(service.offers, [false]);
-    expect(find.text('Output up to 16 KiB'), findsOneWidget);
+    expect(find.textContaining('KiB'), findsNothing);
     expect(find.text('Open here'), findsOneWidget);
     final selectedCard = find.byKey(const ValueKey('agent-card-demo'));
     final endedCard = find.byKey(const ValueKey('agent-card-old'));
@@ -221,7 +221,9 @@ void main() {
     expect(service.large, isTrue);
     await tapText('Open');
     expect(service.offers, [false, true]);
-    expect(find.text('The server accepted frames up to 16 KiB.'), findsOneWidget);
+    if (find.text('Large output').evaluate().isEmpty) await tapText('Agent settings');
+    expect(find.text('The server uses standard output mode for this session.'), findsOneWidget);
+    expect(find.textContaining('KiB'), findsNothing);
     await container.read(terminalTabsProvider.notifier).close(root);
     await settle(tester);
     expect(container.read(terminalTabsProvider).tabs, isEmpty);

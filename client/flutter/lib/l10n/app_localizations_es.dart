@@ -34,13 +34,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentInUse => 'La sesión está abierta en otro cliente. Desconéctalo para abrirla aquí.';
 
   @override
-  String get sessionAgentFallback => 'El servidor aceptó tramas de hasta 16 KiB.';
-
-  @override
-  String get sessionAgent16 => 'Salida de hasta 16 KiB';
-
-  @override
-  String get sessionAgent64 => 'Salida de hasta 64 KiB';
+  String get sessionAgentFallback => 'El servidor usa el modo de salida estándar para esta sesión.';
 
   @override
   String get sessionAgentTitle => 'Agente de sesiones';
@@ -133,7 +127,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentLarge => 'Salida de gran volumen';
 
   @override
-  String get sessionAgentNext => 'Usar bloques mayores para registros extensos en la próxima conexión';
+  String get sessionAgentNext => 'Se aplica la próxima vez que abras una sesión';
 
   @override
   String get sessionAgentBusy => 'Finaliza las sesiones activas antes de actualizar o eliminar el agente.';

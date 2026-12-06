@@ -136,23 +136,11 @@ abstract class AppLocalizations {
   /// **'Another viewer is connected. Detach it before opening this session.'**
   String get sessionAgentInUse;
 
-  /// The server accepted frames up to 16 KiB.
+  /// Only shown when the server declines large output mode
   ///
   /// In en, this message translates to:
-  /// **'The server accepted frames up to 16 KiB.'**
+  /// **'The server uses standard output mode for this session.'**
   String get sessionAgentFallback;
-
-  /// Session agent panel: Output up to 16 KiB
-  ///
-  /// In en, this message translates to:
-  /// **'Output up to 16 KiB'**
-  String get sessionAgent16;
-
-  /// Session agent panel: Output up to 64 KiB
-  ///
-  /// In en, this message translates to:
-  /// **'Output up to 64 KiB'**
-  String get sessionAgent64;
 
   /// Session agent panel: Session agent
   ///
@@ -319,7 +307,7 @@ abstract class AppLocalizations {
   /// Session agent panel: Use frames up to 64 KiB on the next attachment
   ///
   /// In en, this message translates to:
-  /// **'Use larger blocks for large logs on the next connection'**
+  /// **'Applies the next time you open a session'**
   String get sessionAgentNext;
 
   /// Session agent panel: End running sessions before updating or removing the agent.

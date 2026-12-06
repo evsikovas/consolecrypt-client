@@ -34,13 +34,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentInUse => 'Сессия открыта в другом клиенте. Отсоедините его, чтобы подключиться здесь.';
 
   @override
-  String get sessionAgentFallback => 'Сервер согласовал кадры до 16 КиБ.';
-
-  @override
-  String get sessionAgent16 => 'Вывод до 16 КиБ';
-
-  @override
-  String get sessionAgent64 => 'Вывод до 64 КиБ';
+  String get sessionAgentFallback => 'Для этой сессии сервер выбрал обычный режим вывода.';
 
   @override
   String get sessionAgentTitle => 'Агент сессий';
@@ -132,7 +126,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentLarge => 'Большой вывод';
 
   @override
-  String get sessionAgentNext => 'Для больших логов. Применяется при следующем подключении';
+  String get sessionAgentNext => 'Применяется при следующем открытии сессии';
 
   @override
   String get sessionAgentBusy => 'Для обновления или удаления агента завершите работающие сессии.';

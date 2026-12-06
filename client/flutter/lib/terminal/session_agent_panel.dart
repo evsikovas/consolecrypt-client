@@ -15,8 +15,9 @@ final _host = FutureProvider.autoDispose.family<Map<String, dynamic>, TerminalTa
 });
 
 class SessionAgentPanel extends ConsumerStatefulWidget {
-  const SessionAgentPanel({super.key, required this.parent});
+  const SessionAgentPanel({super.key, required this.parent, this.hasOuterTitle = false});
   final TerminalTab parent;
+  final bool hasOuterTitle;
   @override
   ConsumerState<SessionAgentPanel> createState() => _SessionAgentPanelState();
 }
@@ -150,17 +151,6 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                   ],
                 ),
               ),
-              if (selected) ...[
-                const SizedBox(height: 4),
-                Text(
-                  openTab.agentWire == 'CCZ3'
-                      ? l.sessionAgent64
-                      : openTab.agentLargeRequested
-                      ? l.sessionAgentFallback
-                      : l.sessionAgent16,
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -210,6 +200,8 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
     final tabs = ref.watch(terminalTabsProvider);
     final tab = tabs.active;
     final result = ref.watch(_host(widget.parent));
+    final user = result.value?['user'];
+    final account = user is String ? '$user@${widget.parent.target.label}' : widget.parent.target.label;
     final retry = IconButton(
       onPressed: busy
           ? null
@@ -227,7 +219,12 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
         children: [
           Row(
             children: [
-              Expanded(child: Text(l.sessionAgentTitle, style: GlassTokens.of(context).typography.bodyEmph)),
+              Expanded(
+                child: Text(
+                  widget.hasOuterTitle ? account : l.sessionAgentTitle,
+                  style: GlassTokens.of(context).typography.bodyEmph,
+                ),
+              ),
               retry,
             ],
           ),
@@ -264,7 +261,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                 _ => (l.sessionAgentRequirements, null),
               };
               return [
-                Text("${host['user']}@${widget.parent.target.label}"),
+                if (!widget.hasOuterTitle) Text(account),
                 const SizedBox(height: 16),
                 if (failure case final AppException e when e.args['rule'] == 'linger_denied')
                   if (host['uid'] case final int uid)
@@ -359,7 +356,11 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(l.sessionAgentLarge),
-                        subtitle: Text(l.sessionAgentNext),
+                        subtitle: Text(
+                          tab?.agentLargeRequested == true && tab?.agentWire == 'CCZ2'
+                              ? l.sessionAgentFallback
+                              : l.sessionAgentNext,
+                        ),
                         value: large,
                         onChanged: busy
                             ? null

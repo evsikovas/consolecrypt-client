@@ -34,13 +34,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentInUse => 'Another viewer is connected. Detach it before opening this session.';
 
   @override
-  String get sessionAgentFallback => 'The server accepted frames up to 16 KiB.';
-
-  @override
-  String get sessionAgent16 => 'Output up to 16 KiB';
-
-  @override
-  String get sessionAgent64 => 'Output up to 64 KiB';
+  String get sessionAgentFallback => 'The server uses standard output mode for this session.';
 
   @override
   String get sessionAgentTitle => 'Session agent';
@@ -131,7 +125,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentLarge => 'Large output';
 
   @override
-  String get sessionAgentNext => 'Use larger blocks for large logs on the next connection';
+  String get sessionAgentNext => 'Applies the next time you open a session';
 
   @override
   String get sessionAgentBusy => 'End running sessions before updating or removing the agent.';
