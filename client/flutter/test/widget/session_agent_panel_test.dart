@@ -113,7 +113,7 @@ void main() {
     final parent = ProviderScope.containerOf(context).read(terminalTabsProvider).active!;
     showDialog<void>(
       context: context,
-      builder: (context) => Dialog(
+      builder: (context) => Center(
         child: SizedBox(
           width: 240,
           height: 680,
@@ -125,6 +125,7 @@ void main() {
       ),
     );
     await settle(tester);
+    expect(tester.getSize(find.byType(SessionAgentPanel)).width, 240);
     final live = find.byKey(const ValueKey('agent-card-demo'));
     final ended = find.byKey(const ValueKey('agent-card-old'));
     final open = find.descendant(of: live, matching: find.widgetWithText(OutlinedButton, 'Open'));
