@@ -15,6 +15,7 @@ import 'package:consolecrypt/core/services/tmux_service.dart';
 import 'package:consolecrypt/core/util/value_stream.dart';
 import 'package:consolecrypt/src/rust/api/app.dart' as rs_app;
 import 'package:consolecrypt/src/rust/api/docker.dart' as rs_docker;
+import 'package:consolecrypt/src/rust/api/error.dart' show BridgeError;
 import 'package:consolecrypt/src/rust/api/host_metrics.dart' as rs_metrics;
 import 'package:consolecrypt/src/rust/api/inventory.dart' as rs_inv;
 import 'package:consolecrypt/src/rust/api/kubernetes.dart' as rs_kube;
@@ -141,7 +142,16 @@ final class RustTerminalService
     });
     try {
       await for (final item in rs_metrics.hostMetricsWatch(requestJson: request)) {
-        yield HostMetricsSample.fromJson(jsonDecode(item) as Json);
+        final frame = decodeObject(item);
+        if (frame['error'] case final Map<String, dynamic> error) {
+          throw mapBridgeError(BridgeError(
+            code: error['code'] as String,
+            message: error['message'] as String,
+            reason: error['reason'] as String?,
+            details: (error['details'] as Map<String, dynamic>).cast<String, String>(),
+          ));
+        }
+        yield HostMetricsSample.fromJson(frame);
       }
     } catch (error) {
       throw toAppException(error);
