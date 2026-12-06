@@ -63,7 +63,7 @@ fn open(root: &Path, create: bool) -> AppResult<Option<Connection>> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        if meta.mode() & 0o077 != 0 || meta.uid() != unsafe { libc::geteuid() } {
+        if meta.mode() & 0o077 != 0 || meta.uid() != rustix::process::geteuid().as_raw() {
             return Err(invalid("task_inbox_unavailable"));
         }
     }

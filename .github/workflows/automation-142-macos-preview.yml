@@ -2,6 +2,11 @@ name: macOS installer preview
 
 on:
   workflow_dispatch:
+    inputs:
+      build_number:
+        description: Test build number
+        type: string
+        required: false
   push:
     branches: ['preview/automation-142']
 
@@ -24,10 +29,16 @@ jobs:
       - name: Native toolchain
         run: source client/scripts/ci-macos-tools.sh --xcode
       - name: Build universal macOS preview
+        env:
+          PREVIEW_BUILD_NUMBER: ${{ inputs.build_number }}
         shell: bash
         run: |
           git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then export CC_BUILD_NUMBER=104045; fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            export CC_BUILD_NUMBER=104045
+          elif [[ -n "$PREVIEW_BUILD_NUMBER" ]]; then
+            export CC_BUILD_NUMBER="$PREVIEW_BUILD_NUMBER"
+          fi
           caffeinate -i bash client/scripts/build-macos.sh
 
       - name: Verify test installer

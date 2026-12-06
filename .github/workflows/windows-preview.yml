@@ -37,6 +37,7 @@ jobs:
           persist-credentials: false
       - name: Package Windows preview
         run: |
+          if ([string]::IsNullOrEmpty($env:CC_BUILD_NUMBER)) { Remove-Item Env:\CC_BUILD_NUMBER -ErrorAction SilentlyContinue }
           & client/scripts/ci-windows.ps1 -PackageOnly
           if ($LASTEXITCODE -ne 0) { throw 'Windows preview build failed' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
