@@ -10,7 +10,7 @@ The operator chooses the SSH host and grants access in the desktop app. The task
 
 When asked to suggest a task, submit the absolute executable and each literal argument separately. For example, use `consolecrypt-cli task propose -- /usr/bin/systemctl is-active nginx`. For an explicit working directory, put `--cwd /srv/app` before `--`. Use a direct argument vector where the tool supports it. Keep credentials and tokens out of arguments. Proposals are local to the same desktop account.
 
-Return the public ID and say that the proposal awaits review for up to 15 minutes. Ask the operator to open the intended SSH host and choose **Session agent → AI proposals**, inspect the command, choose output sharing, and approve. Approval opens the tab and starts the command. Do not start it again. A proposal ID alone grants no access. Once a scoped read grant is available through the tool, check the same ID. If an acknowledgement is lost, check the existing ID with the operator before submitting another proposal.
+Return the public ID and say that the proposal awaits review for up to 15 minutes. Ask the operator to open the intended SSH host and create a session with **+** if needed, then choose **Session agent → Tasks → AI proposals**, inspect the command and approve. Output stays private until the operator allows it in the task’s **CLI access** dialog. Approval opens the tab and starts the command. Do not start it again. A proposal ID alone grants no access. Once a scoped read grant is available through the tool, check the same ID. If an acknowledgement is lost, check the existing ID with the operator before submitting another proposal.
 
 ## Start a task
 

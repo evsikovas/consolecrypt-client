@@ -28,7 +28,6 @@ class _AgentTaskDialogState extends State<AgentTaskDialog> {
   final program = TextEditingController();
   final arguments = TextEditingController();
   final directory = TextEditingController();
-  bool output = false;
   @override
   void dispose() {
     program.dispose();
@@ -95,25 +94,30 @@ class _AgentTaskDialogState extends State<AgentTaskDialog> {
             ] else
               SelectableText(widget.existingId!),
             const SizedBox(height: 8),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(l.agentTaskOutput),
-              value: output,
-              onChanged: (v) => setState(() => output = v == true),
-            ),
             Text(l.agentTaskExpiry),
           ],
         ),
       ),
-      secondaryActions: [GlassButton(label: l.commonCancel, onPressed: () => closeDialog<AgentTaskApproval>(context))],
+      secondaryActions: [
+        GlassButton(label: l.commonCancel, onPressed: () => closeDialog<AgentTaskApproval>(context)),
+        if (!create)
+          GlassButton(
+            label: l.agentTaskShareOutput,
+            onPressed: () => closeDialog<AgentTaskApproval>(context, (argv: const [], cwd: '', output: true)),
+          ),
+      ],
       primaryAction: GlassButton.prominent(
-        label: proposal == null ? l.agentTaskAllow : l.agentTaskApproveRun,
+        label: !create
+            ? l.agentTaskStatusOnly
+            : proposal == null
+            ? l.agentTaskAllow
+            : l.agentTaskApproveRun,
         onPressed: valid
             ? () {
                 closeDialog(context, (
                   argv: proposal?.argv ?? [program.text, if (arguments.text.isNotEmpty) ...arguments.text.split('\n')],
                   cwd: proposal?.cwd ?? directory.text,
-                  output: output,
+                  output: false,
                 ));
               }
             : null,

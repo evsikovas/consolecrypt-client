@@ -92,8 +92,12 @@ def task_list():
             entries.append((spec.stat().st_mtime, path.name, spec))
     recent = []
     budget = 8192
-    for _, run, spec in sorted(entries, reverse=True)[:64]:
+    for created, run, spec in sorted(entries, reverse=True)[:64]:
         item = {"id": run, "label": Path(json.loads(spec.read_text())["argv"][0]).name[:80]}
+        item["created_at"] = int(created)
+        state = task_state(spec.parent)
+        item["state"] = "queued" if state["state"] == "waiting" and (spec.parent / "launch").exists() else state["state"]
+        item["exit_code"] = state.get("exit_code")
         budget -= len(json.dumps(item)) + 2
         if budget < 0:
             break
@@ -156,11 +160,14 @@ def task_action(op, args):
             "until": time.time() + 900,
         })
         return {}
-    grant = json.loads(leasefile.read_text()) if leasefile.is_file() else {}
-    if grant.get("lease") != args[1] or grant.get("until", 0) <= time.time():
-        fail("task_access_expired")
-    if op == "task_result" and not grant["output"]:
-        fail("task_output_denied")
+    # The operator reads via their unlocked desktop SSH connection. Only the
+    # scoped start/status/result RPCs can be requested by an external client.
+    if op != "task_inspect":
+        grant = json.loads(leasefile.read_text()) if leasefile.is_file() else {}
+        if grant.get("lease") != args[1] or grant.get("until", 0) <= time.time():
+            fail("task_access_expired")
+        if op == "task_result" and not grant["output"]:
+            fail("task_output_denied")
     state = task_state(path)
     if state["state"] in ("waiting", "running"):
         sessions = manager_call("session.list")
@@ -181,7 +188,7 @@ def task_action(op, args):
                 pass
             state["state"] = "queued"
     reply = {"id": run, "state": state["state"], "exit_code": state["exit_code"]}
-    if op == "task_result":
+    if op in ("task_result", "task_inspect"):
         tail = base64.b64decode(state.get("tail", ""))
         reply["output"] = tail.decode("utf-8", errors="replace")
         reply["truncated"] = state.get("bytes", 0) > len(tail)

@@ -6,9 +6,11 @@ import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/services/session_agent_service.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/terminal/agent_task_details.dart';
 import 'package:consolecrypt/terminal/agent_task_dialog.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 final _host = FutureProvider.autoDispose.family<Map<String, dynamic>, TerminalTab>((ref, parent) {
@@ -26,6 +28,7 @@ class SessionAgentPanel extends ConsumerStatefulWidget {
 
 class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
   bool busy = false;
+  bool? _showTasks;
   Object? failure;
 
   String message(Object error) {
@@ -267,6 +270,23 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
     );
   }
 
+  Future<void> inspectTask(TerminalTab from, String id, String label, bool live, bool large) async {
+    final choice = await showAppDialog<AgentTaskAction>(
+      context,
+      secure: true,
+      builder: (_) => AgentTaskDetails(parent: widget.parent, id: id, title: label, live: live),
+    );
+    if (choice == null || !current(from)) return;
+    switch (choice) {
+      case AgentTaskAction.open:
+        await attach(from, id, label, large);
+      case AgentTaskAction.access:
+        await task(from, existingId: id);
+      case AgentTaskAction.revoke:
+        await service.sessionAgentAction(widget.parent.sessionId, 'task_revoke', {'session': id});
+    }
+  }
+
   Future<void> newSession(bool large) => run((from) async {
     final l = context.l10n;
     final name = (await showTextInputDialog(
@@ -277,6 +297,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
     ))?.trim();
     if (name == null || name.isEmpty || !current(from)) return;
     final created = await service.sessionAgentAction(widget.parent.sessionId, 'create', {'name': name});
+    if (mounted) setState(() => _showTasks = false);
     await attach(from, created['session'] as String, name, large);
   });
 
@@ -439,6 +460,10 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
               final live = sessions.where((s) => s['running'] == true).isNotEmpty;
               final tasks = (host['tasks'] as List<Object?>? ?? const []).whereType<Map<String, dynamic>>();
               final taskIds = tasks.map((t) => t['id']).toSet();
+              final hasViews = !AppPlatform.isMobile && (sessions.isNotEmpty || tasks.isNotEmpty);
+              final showTasks =
+                  hasViews &&
+                  (_showTasks ?? (tasks.isNotEmpty && sessions.every((s) => taskIds.contains(s['session']))));
               final enableLinger =
                   host['policy_reason'] == 'linger_disabled' &&
                   host['linux'] == true &&
@@ -497,91 +522,128 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                       child: Text(l.sessionAgentStart),
                     ),
                 ] else ...[
-                  if (sessions.isEmpty)
+                  if (hasViews) ...[
+                    GlassSegmented<bool>(
+                      selected: showTasks,
+                      segments: [
+                        GlassSegment(
+                          value: false,
+                          label: l.agentSessionList,
+                          key: const ValueKey('agent-sessions-view'),
+                        ),
+                        GlassSegment(value: true, label: l.agentTaskHeading, key: const ValueKey('agent-tasks-view')),
+                      ],
+                      onChanged: busy ? null : (value) => setState(() => _showTasks = value),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (!showTasks && sessions.every((s) => taskIds.contains(s['session'])))
                     Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(l.sessionAgentEmpty)),
-                  for (final s in sessions)
-                    if (s['session'] case final String id when !taskIds.contains(id))
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: sessionCard(
-                          id,
-                          (labels[id] as String?) ?? id,
-                          s['running'] == true,
-                          tabs.tabs
-                              .where(
-                                (t) =>
-                                    identical(t.sshParent, widget.parent) &&
-                                    t.agentSession == id &&
-                                    t.isConnected &&
-                                    !t.exited,
-                              )
-                              .firstOrNull,
-                          tab,
-                          large,
+                  if (!showTasks)
+                    for (final s in sessions)
+                      if (s['session'] case final String id when !taskIds.contains(id))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: sessionCard(
+                            id,
+                            (labels[id] as String?) ?? id,
+                            s['running'] == true,
+                            tabs.tabs
+                                .where(
+                                  (t) =>
+                                      identical(t.sshParent, widget.parent) &&
+                                      t.agentSession == id &&
+                                      t.isConnected &&
+                                      !t.exited,
+                                )
+                                .firstOrNull,
+                            tab,
+                            large,
+                          ),
                         ),
-                      ),
-                  const SizedBox(height: 16),
-                  if (!AppPlatform.isMobile) ...[
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.inbox_outlined),
-                      label: Text(l.agentTaskProposals),
-                      onPressed: busy ? null : () => run((from) => proposals(from, host['user'] as String, large)),
+                  if (showTasks) ...[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (sessions.isNotEmpty) ...[
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.inbox_outlined),
+                            label: Text(l.agentTaskProposals),
+                            onPressed: busy
+                                ? null
+                                : () => run((from) => proposals(from, host['user'] as String, large)),
+                          ),
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: Text(l.agentTaskNew),
+                            onPressed: busy
+                                ? null
+                                : () => run((from) => task(from, user: host['user'] as String, large: large)),
+                          ),
+                        ],
+                        TextButton.icon(
+                          icon: const Icon(Icons.search_rounded),
+                          label: Text(l.agentTaskById),
+                          onPressed: busy
+                              ? null
+                              : () => run((from) async {
+                                  final id = (await showTextInputDialog(
+                                    context,
+                                    title: l.agentTaskById,
+                                    label: 'ID',
+                                    confirmLabel: l.commonOpen,
+                                  ))?.trim();
+                                  if (id == null || !current(from)) return;
+                                  if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(id)) {
+                                    throw const FormatException('invalid_task_id');
+                                  }
+                                  final match = tasks.where((t) => t['id'] == id).firstOrNull;
+                                  await inspectTask(
+                                    from,
+                                    id,
+                                    match?['label'] as String? ?? l.automationJobDetails,
+                                    sessions.any((s) => s['session'] == id && s['running'] == true),
+                                    large,
+                                  );
+                                }),
+                        ),
+                      ],
                     ),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: Text(l.agentTaskNew),
-                      onPressed: busy ? null : () => run((from) => task(from, large: large)),
-                    ),
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () => run((from) async {
-                              final id = (await showTextInputDialog(
-                                context,
-                                title: l.agentTaskById,
-                                label: 'ID',
-                                confirmLabel: l.agentTaskRead,
-                              ))?.trim();
-                              if (id == null || !current(from)) return;
-                              if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(id)) {
-                                throw const FormatException('invalid_task_id');
-                              }
-                              await task(from, existingId: id);
-                            }),
-                      child: Text(l.agentTaskById),
-                    ),
+                    const SizedBox(height: 8),
+                    if (tasks.isEmpty) Text(l.agentTaskEmpty),
                     for (final t in tasks)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(t['label'] as String),
-                        subtitle: SelectableText(t['id'] as String),
-                        onTap: busy ? null : () => run((from) => task(from, existingId: t['id'] as String)),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (sessions.any((s) => s['session'] == t['id'] && s['running'] == true))
-                              IconButton(
-                                icon: const Icon(Icons.terminal_rounded),
-                                tooltip: l.sessionAgentRunning,
-                                onPressed: busy
-                                    ? null
-                                    : () => run((from) => attach(from, t['id'] as String, t['label'] as String, large)),
-                              ),
-                            IconButton(
-                              icon: const Icon(Icons.block),
-                              tooltip: l.agentTaskRevoke,
-                              onPressed: busy
-                                  ? null
-                                  : () => run((_) async {
-                                      await service.sessionAgentAction(widget.parent.sessionId, 'task_revoke', {
-                                        'session': t['id'] as String,
-                                      });
-                                    }),
-                            ),
-                          ],
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: ListTile(
+                          key: ValueKey('agent-task-${t['id']}'),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          title: Text(t['label'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(
+                            [
+                              agentTaskStatus(l, t),
+                              if (t['created_at'] case final int seconds when seconds >= 0 && seconds <= 253402300799)
+                                DateFormat.yMd(l.localeName)
+                                    .add_Hm()
+                                    .format(DateTime.fromMillisecondsSinceEpoch(seconds * 1000)),
+                            ].join(' · '),
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: busy
+                              ? null
+                              : () => run(
+                                  (from) => inspectTask(
+                                    from,
+                                    t['id'] as String,
+                                    t['label'] as String,
+                                    sessions.any((s) => s['session'] == t['id'] && s['running'] == true),
+                                    large,
+                                  ),
+                                ),
                         ),
                       ),
-                    const Divider(),
+                    const SizedBox(height: 8),
                   ],
                   ExpansionTile(
                     key: PageStorageKey(('agent-settings', widget.parent.sessionId)),

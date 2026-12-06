@@ -32,22 +32,37 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(l.cliSkillsChoose),
+              const SizedBox(height: GlassSpacing.s12),
               for (final client in SkillClient.values)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(client.label),
-                  onTap: () => closeDialog(dialog, client),
-                  trailing: IconButton(
-                    tooltip: '${l.cliSkillsGuide} · ${client.label}',
-                    icon: const Icon(Icons.open_in_new_rounded),
-                    onPressed: () async {
-                      try {
-                        if (await launchUrl(Uri.parse(client.guide), mode: LaunchMode.externalApplication)) return;
-                      } on Exception {
-                        /* The system has no browser handler. */
-                      }
-                      if (dialog.mounted) showSnack(dialog, l.aboutOpenLinkError, error: true);
-                    },
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => closeDialog(dialog, client),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            child: Text(client.label),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: GlassSpacing.s8),
+                      GlassIconButton(
+                        style: GlassIconButtonStyle.plain,
+                        tooltip: '${l.cliSkillsGuide} · ${client.label}',
+                        icon: Icons.open_in_new_rounded,
+                        onPressed: () async {
+                          try {
+                            if (await launchUrl(Uri.parse(client.guide), mode: LaunchMode.externalApplication)) return;
+                          } on Exception {
+                            /* The system has no browser handler. */
+                          }
+                          if (dialog.mounted) showSnack(dialog, l.aboutOpenLinkError, error: true);
+                        },
+                      ),
+                    ],
                   ),
                 ),
             ],

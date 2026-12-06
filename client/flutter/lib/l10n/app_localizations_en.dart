@@ -10,6 +10,36 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get agentSessionList => 'Sessions';
+
+  @override
+  String get agentTaskEmpty => 'Tasks will appear here after you authorize a command.';
+
+  @override
+  String get agentTaskHeading => 'Tasks';
+
+  @override
+  String get agentTaskStatusOnly => 'Allow status only';
+
+  @override
+  String get agentTaskShareOutput => 'Allow CLI to read output';
+
+  @override
+  String get agentTaskCliAccess => 'CLI access';
+
+  @override
+  String get agentTaskWaiting => 'Waiting to start';
+
+  @override
+  String get agentTaskEmptyOutput => 'No output yet';
+
+  @override
+  String get agentTaskOutputTail => 'Showing the end of the output';
+
+  @override
+  String get agentTaskNotFound => 'Task not found on this host';
+
+  @override
   String get cliSkillsInstall => 'Install skills';
 
   @override
@@ -71,9 +101,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentTaskCwd => 'Working directory (default: home)';
-
-  @override
-  String get agentTaskOutput => 'Share the last 4 KiB of output';
 
   @override
   String get agentTaskExpiry =>
@@ -196,7 +223,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentNew => 'New session';
 
   @override
-  String get sessionAgentEmpty => 'No sessions yet';
+  String get sessionAgentEmpty => 'Use + to create your first session.';
 
   @override
   String get sessionAgentRunning => 'Running in background';

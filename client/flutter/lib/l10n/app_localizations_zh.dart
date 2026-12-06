@@ -10,6 +10,36 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get agentSessionList => '会话';
+
+  @override
+  String get agentTaskEmpty => '授权命令后，任务将显示在这里。';
+
+  @override
+  String get agentTaskHeading => '任务';
+
+  @override
+  String get agentTaskStatusOnly => '仅允许查看状态';
+
+  @override
+  String get agentTaskShareOutput => '允许 CLI 读取输出';
+
+  @override
+  String get agentTaskCliAccess => 'CLI 访问';
+
+  @override
+  String get agentTaskWaiting => '等待启动';
+
+  @override
+  String get agentTaskEmptyOutput => '暂无输出';
+
+  @override
+  String get agentTaskOutputTail => '仅显示末尾输出';
+
+  @override
+  String get agentTaskNotFound => '此主机上未找到任务';
+
+  @override
   String get cliSkillsInstall => '安装技能';
 
   @override
@@ -71,9 +101,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get agentTaskCwd => '工作目录（默认为主目录）';
-
-  @override
-  String get agentTaskOutput => '共享最后 4 KiB 的输出';
 
   @override
   String get agentTaskExpiry => '访问权限有效期为 15 分钟。锁定 ConsoleCrypt 会关闭访问，已启动的任务将继续在服务器上运行。';
@@ -188,7 +215,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentNew => '新建会话';
 
   @override
-  String get sessionAgentEmpty => '暂无会话';
+  String get sessionAgentEmpty => '按 + 创建会话。';
 
   @override
   String get sessionAgentRunning => '后台运行';

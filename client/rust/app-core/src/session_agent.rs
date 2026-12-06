@@ -58,6 +58,9 @@ enum Action {
         session: String,
         output: bool,
     },
+    TaskInspect {
+        session: String,
+    },
     TaskRevoke {
         session: String,
     },
@@ -378,6 +381,13 @@ impl AppCore {
                     });
                     Ok(json!({"session":id,"access":ticket}))
                 }
+                Action::TaskInspect { session } => {
+                    if !cc_task_access::valid_id(&session) {
+                        return Err(invalid("invalid_task_id"));
+                    }
+                    let data = helper(&ssh, &["task_inspect", &session]).await?;
+                    Ok(task_reply(&session, &data, true))
+                }
                 Action::TaskRevoke { session } => {
                     if !cc_task_access::valid_id(&session) {
                         return Err(invalid("invalid_task_id"));
@@ -420,6 +430,21 @@ impl AppCore {
                             )
                             .await?;
                             row["running"] = (status["state"]["eof"] != true).into();
+                        }
+                    }
+                    if let (Some(tasks), Some(rows)) =
+                        (env["tasks"].as_array_mut(), sessions.as_array())
+                    {
+                        for task in tasks {
+                            if matches!(
+                                task["state"].as_str(),
+                                Some("waiting" | "running" | "queued")
+                            ) && !rows
+                                .iter()
+                                .any(|row| row["session"] == task["id"] && row["running"] == true)
+                            {
+                                task["state"] = "interrupted".into();
+                            }
                         }
                     }
                     env["sessions"] = sessions;

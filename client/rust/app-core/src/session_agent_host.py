@@ -258,7 +258,7 @@ def dispatch(op, args):
     lock = os.open(ROOT / "lifecycle.lock", os.O_NOFOLLOW | os.O_CREAT | os.O_RDWR, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if op in ("task_prepare", "task_grant", "task_revoke", "task_start", "task_status", "task_result"):
+        if op in ("task_prepare", "task_grant", "task_revoke", "task_start", "task_status", "task_result", "task_inspect"):
             private_dir(STATE)
             return task_action(op, args)
         env = environment()

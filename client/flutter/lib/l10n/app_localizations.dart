@@ -94,6 +94,66 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('es'), Locale('ru'), Locale('zh')];
 
+  /// SSH session agent panel: Sessions
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get agentSessionList;
+
+  /// SSH session agent panel: Tasks will appear here after you authorize a command.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks will appear here after you authorize a command.'**
+  String get agentTaskEmpty;
+
+  /// SSH session task panel: Tasks
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get agentTaskHeading;
+
+  /// SSH session task panel: Allow status only
+  ///
+  /// In en, this message translates to:
+  /// **'Allow status only'**
+  String get agentTaskStatusOnly;
+
+  /// SSH session task panel: Allow CLI to read output
+  ///
+  /// In en, this message translates to:
+  /// **'Allow CLI to read output'**
+  String get agentTaskShareOutput;
+
+  /// SSH session task panel: CLI access
+  ///
+  /// In en, this message translates to:
+  /// **'CLI access'**
+  String get agentTaskCliAccess;
+
+  /// SSH session task panel: Waiting to start
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to start'**
+  String get agentTaskWaiting;
+
+  /// SSH session task panel: No output yet
+  ///
+  /// In en, this message translates to:
+  /// **'No output yet'**
+  String get agentTaskEmptyOutput;
+
+  /// SSH session task panel: Showing the end of the output
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the end of the output'**
+  String get agentTaskOutputTail;
+
+  /// SSH session task panel: Task not found on this host
+  ///
+  /// In en, this message translates to:
+  /// **'Task not found on this host'**
+  String get agentTaskNotFound;
+
   /// Desktop skill installer: Install skills
   ///
   /// In en, this message translates to:
@@ -219,12 +279,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Working directory (default: home)'**
   String get agentTaskCwd;
-
-  /// Desktop permission dialog for one CLI task (output).
-  ///
-  /// In en, this message translates to:
-  /// **'Share the last 4 KiB of output'**
-  String get agentTaskOutput;
 
   /// Desktop permission dialog for one CLI task (expiry).
   ///
@@ -445,7 +499,7 @@ abstract class AppLocalizations {
   /// Session agent panel: No sessions yet
   ///
   /// In en, this message translates to:
-  /// **'No sessions yet'**
+  /// **'Use + to create your first session.'**
   String get sessionAgentEmpty;
 
   /// Live remote session with no open local tab

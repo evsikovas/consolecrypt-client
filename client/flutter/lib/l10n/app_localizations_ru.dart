@@ -10,6 +10,36 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get agentSessionList => 'Сессии';
+
+  @override
+  String get agentTaskEmpty => 'Задачи появятся здесь после подтверждения команды.';
+
+  @override
+  String get agentTaskHeading => 'Задачи';
+
+  @override
+  String get agentTaskStatusOnly => 'Разрешить только статус';
+
+  @override
+  String get agentTaskShareOutput => 'Разрешить CLI читать вывод';
+
+  @override
+  String get agentTaskCliAccess => 'Доступ для CLI';
+
+  @override
+  String get agentTaskWaiting => 'Ожидает запуска';
+
+  @override
+  String get agentTaskEmptyOutput => 'Вывода пока нет';
+
+  @override
+  String get agentTaskOutputTail => 'Показан конец вывода';
+
+  @override
+  String get agentTaskNotFound => 'Задача на этом хосте не найдена';
+
+  @override
   String get cliSkillsInstall => 'Установить скиллы';
 
   @override
@@ -71,9 +101,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get agentTaskCwd => 'Рабочая папка (по умолчанию домашняя)';
-
-  @override
-  String get agentTaskOutput => 'Передавать последние 4 КиБ вывода';
 
   @override
   String get agentTaskExpiry =>
@@ -197,7 +224,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentNew => 'Новая сессия';
 
   @override
-  String get sessionAgentEmpty => 'Сессий пока нет';
+  String get sessionAgentEmpty => 'Нажмите «+», чтобы создать сессию.';
 
   @override
   String get sessionAgentRunning => 'Работает в фоне';

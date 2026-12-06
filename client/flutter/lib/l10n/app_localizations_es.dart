@@ -10,6 +10,36 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get agentSessionList => 'Sesiones';
+
+  @override
+  String get agentTaskEmpty => 'Las tareas aparecerán aquí cuando autorices un comando.';
+
+  @override
+  String get agentTaskHeading => 'Tareas';
+
+  @override
+  String get agentTaskStatusOnly => 'Permitir solo el estado';
+
+  @override
+  String get agentTaskShareOutput => 'Permitir al CLI leer la salida';
+
+  @override
+  String get agentTaskCliAccess => 'Acceso para el CLI';
+
+  @override
+  String get agentTaskWaiting => 'Pendiente de inicio';
+
+  @override
+  String get agentTaskEmptyOutput => 'Aún no hay salida';
+
+  @override
+  String get agentTaskOutputTail => 'Se muestra el final de la salida';
+
+  @override
+  String get agentTaskNotFound => 'No se encontró la tarea en este host';
+
+  @override
   String get cliSkillsInstall => 'Instalar habilidades';
 
   @override
@@ -72,9 +102,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get agentTaskCwd => 'Directorio de trabajo (por defecto, el personal)';
-
-  @override
-  String get agentTaskOutput => 'Compartir los últimos 4 KiB de salida';
 
   @override
   String get agentTaskExpiry =>
@@ -199,7 +226,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentNew => 'Nueva sesión';
 
   @override
-  String get sessionAgentEmpty => 'Aún no hay sesiones';
+  String get sessionAgentEmpty => 'Pulsa + para crear una sesión.';
 
   @override
   String get sessionAgentRunning => 'En segundo plano';

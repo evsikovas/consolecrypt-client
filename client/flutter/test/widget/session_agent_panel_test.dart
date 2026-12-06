@@ -22,6 +22,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
   static const proposalId = 'c0ffee1234567890c0ffee1234567890';
   static const proposedArgv = ['/usr/bin/printf', '%s', 'a b', '', 'line\nnext', '\u202e'];
   bool installed = false;
+  final tasks = <Map<String, dynamic>>[];
   String? policyReason;
   bool denyLinger = false;
   bool large = false;
@@ -95,6 +96,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
           'uid': 1000,
           'installed': installed,
           'ready': installed,
+          'tasks': tasks,
           'large': large,
           'version': 'test',
           'available_version': 'test',
@@ -130,6 +132,8 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
         expect(offers, isNotEmpty);
         expect(fields, {'session': proposalId, 'access': 'mock-capability'});
         return {'id': proposalId, 'state': 'queued'};
+      case 'task_inspect':
+        return {'id': fields['session'], 'state': 'finished', 'exit_code': 7, 'output': 'job log', 'truncated': true};
       case 'task_access':
         readTask = fields;
         return {'session': fields['session'], 'access': 'second-mock-capability'};
@@ -157,7 +161,9 @@ void main() {
     final backend = testBackend();
     addTearDown(backend.dispose);
     await backend.debugSignInDemoAndUnlock();
-    final agent = _Agent()..installed = true;
+    final agent = _Agent()
+      ..installed = true
+      ..sessionName = 'Interactive shell';
     await pumpApp(
       tester,
       backend,
@@ -174,10 +180,12 @@ void main() {
       await settle(tester);
     }
 
+    await tapKey(tester, 'agent-tasks-view');
     await tap('AI proposals');
     await tap(_Agent.proposalId);
     expect(find.text('"%s"\n"a b"\n""\n"line\\nnext"\n"\\u202e"'), findsOneWidget);
     expect(find.text('staging-web · test@staging.example.net'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNothing);
     await tap('Cancel');
     expect(agent.preparedTask, isNull);
     await tap('AI proposals');
@@ -197,7 +205,9 @@ void main() {
     final backend = testBackend();
     addTearDown(backend.dispose);
     await backend.debugSignInDemoAndUnlock();
-    final agent = _Agent()..installed = true;
+    final agent = _Agent()
+      ..installed = true
+      ..sessionName = 'Interactive shell';
     await pumpApp(
       tester,
       backend,
@@ -216,6 +226,7 @@ void main() {
       await settle(tester);
     }
 
+    await tapKey(tester, 'agent-tasks-view');
     await tapText('Authorize a CLI task');
     await tapText('Cancel');
     expect(agent.preparedTask, isNull);
@@ -233,16 +244,58 @@ void main() {
     expect(find.text('mock-capability'), findsNothing);
     await tapText('Close');
     const savedId = '1234567890abcdef1234567890abcdef';
+    await tapKey(tester, 'agent-tasks-view');
     await tapText('Find a task by ID');
     await enterKey(tester, 'text-input-dialog-field', savedId);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester);
-    await tapText('Share the last 4 KiB of output');
-    await tapText('Authorize');
+    expect(find.text('job log'), findsOneWidget);
+    expect(agent.readTask, isNull);
+    await tapText('CLI access');
+    expect(find.byType(CheckboxListTile), findsNothing);
+    await tapText('Allow CLI to read output');
     expect(agent.readTask, {'session': savedId, 'output': true});
     expect(agent.operations.where((action) => action == 'task_prepare'), hasLength(1));
     expect(find.text('CLI task access'), findsOneWidget);
     await tapText('Close');
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
+  testWidgets('empty host guides session creation; history opens without issuing CLI access', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final agent = _Agent()..installed = true;
+    await pumpApp(
+      tester,
+      backend,
+      size: const Size(1600, 1000),
+      overrides: [terminalServiceProvider.overrideWithValue(agent)],
+    );
+    await enterKey(tester, 'hosts-search', 'staging-web');
+    await tapKey(tester, 'connect-staging-web');
+    await tapKey(tester, 'nav-agent');
+    expect(find.byKey(const ValueKey('agent-new-session')), findsOneWidget);
+    expect(find.text('AI proposals'), findsNothing);
+    expect(find.text('Authorize a CLI task'), findsNothing);
+    expect(find.text('Find a task by ID'), findsNothing);
+    const id = 'aabbccddeeff00112233445566778899';
+    agent.tasks.add({'id': id, 'label': 'hostname', 'state': 'finished', 'exit_code': 7});
+    await tester.tap(find.byTooltip('Refresh').last);
+    await settle(tester);
+    final row = find.byKey(const ValueKey('agent-task-$id'));
+    expect(find.descendant(of: row, matching: find.textContaining('Exit code 7')), findsOneWidget);
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await settle(tester);
+    expect(find.text('job log'), findsOneWidget);
+    expect(find.text('Showing the end of the output'), findsOneWidget);
+    expect(agent.readTask, isNull);
+    expect(agent.operations, isNot(contains('task_launch')));
+    await tester.tap(find.text('CLI access'));
+    await settle(tester);
+    await tester.tap(find.text('Allow status only'));
+    await settle(tester);
+    expect(agent.readTask, {'session': id, 'output': false});
   }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
 
   testWidgets('SSH recovery reuses the tab, and a fresh workspace restores only the saved agent ID', (tester) async {
@@ -410,6 +463,11 @@ void main() {
     }
     expect(bounds.bottom, lessThan(tester.getRect(ended).top));
     expect(find.descendant(of: ended, matching: find.text('Remove from list')), findsOneWidget);
+    await tapKey(tester, 'agent-tasks-view');
+    final proposals = tester.getRect(find.widgetWithText(OutlinedButton, 'AI proposals'));
+    final authorize = tester.getRect(find.widgetWithText(OutlinedButton, 'Authorize a CLI task'));
+    expect(authorize.top - proposals.bottom, greaterThanOrEqualTo(8));
+    expect(tester.takeException(), isNull);
     navigator.pop();
     await settle(tester);
   }, variant: const TargetPlatformVariant({TargetPlatform.windows}));

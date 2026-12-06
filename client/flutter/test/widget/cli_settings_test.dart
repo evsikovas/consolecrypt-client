@@ -62,6 +62,11 @@ void main() {
       await _pump(tester, installer);
       await tapKey(tester, 'cli-skills');
       expect(find.byTooltip('Инструкция по установке скиллов · ${client.label}'), findsOneWidget);
+      final guide = tester.getRect(find.byTooltip('Инструкция по установке скиллов · ${client.label}'));
+      final label = find.text(client.label);
+      final hit = tester.getRect(find.ancestor(of: label, matching: find.byType(InkWell)).first);
+      expect(tester.getRect(label).left - hit.left, greaterThanOrEqualTo(12));
+      expect(guide.left - hit.right, greaterThanOrEqualTo(8));
       expect(installer.skillClients, isEmpty);
       await tester.tap(find.text(client.label));
       await settle(tester);

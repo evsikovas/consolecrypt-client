@@ -53,7 +53,9 @@ class AgentTaskTest(unittest.TestCase):
                 spec = {"cwd":directory, "argv":[sys.executable,"-c",
                         "import time;open('count','a').write('1');time.sleep(.4);print('a'*5000+' END');raise SystemExit(7)"]}
                 call("task_prepare",run,json.dumps(spec).encode().hex())
-                self.assertEqual(call("probe")["tasks"], [{"id": run, "label": Path(sys.executable).name}])
+                entry, = call("probe")["tasks"]
+                self.assertGreater(entry.pop("created_at"), 0)
+                self.assertEqual(entry, {"id": run, "label": Path(sys.executable).name, "state": "waiting", "exit_code": None})
                 self.assertNotIn("tasks", call("probe", "connection"))
                 self.assertFalse((home/"count").exists())
                 call("task_grant",run,first,"no","yes")
@@ -91,6 +93,15 @@ class AgentTaskTest(unittest.TestCase):
                 # Creating the next task retired the completed PTY. Its result is still available.
                 call("task_grant", run, second, "yes", "no")
                 self.assertEqual(call("task_result", run, second)["exit_code"], 7)
+                call("task_revoke", run)
+                inspected = call("task_inspect", run)
+                self.assertEqual(inspected["exit_code"], 7)
+                self.assertIn(" END", inspected["output"])
+                self.assertNotIn("output", next(t for t in call("probe")["tasks"] if t["id"] == run))
+                call("task_result", run, second, expected_error="task_access_expired")
+                call("task_grant", run, second, "no", "no")
+                call("task_inspect", run)
+                call("task_result", run, second, expected_error="task_output_denied")
                 self.assertEqual((home / "count").read_text(), "1")
                 lease_path = state / "tasks" / run / "access.json"
                 lease = json.loads(lease_path.read_text())
