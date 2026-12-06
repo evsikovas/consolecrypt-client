@@ -22,6 +22,7 @@ fn invalid(rule: &str) -> AppError {
 
 pub(crate) struct Active {
     id: String,
+    expires_at: i64,
     metadata: Value,
     stop: oneshot::Sender<()>,
     worker: tokio::task::JoinHandle<()>,
@@ -92,11 +93,28 @@ async fn private_plan(u: &Unlocked, id: &str) -> AppResult<ConnectionPlan> {
 
 struct Scope {
     id: String,
+    expires_at: i64,
     metadata: Value,
     hosts: BTreeMap<String, ConnectionPlan>,
     operations: BTreeSet<String>,
     // Bind retries to the original operation and arguments. Only the digest is retained.
     jobs: Mutex<BTreeMap<(String, String), Vec<u8>>>,
+}
+
+fn check_expiry(expires_at: i64) -> AppResult<()> {
+    // The monotonic listener deadline may pause during system sleep on macOS.
+    if chrono::Utc::now().timestamp() >= expires_at {
+        return Err(invalid("profile_expired"));
+    }
+    Ok(())
+}
+
+impl Active {
+    fn available(&self) -> bool {
+        check_expiry(self.expires_at).is_ok()
+            && !self.worker.is_finished()
+            && !self.stop.is_closed()
+    }
 }
 
 impl Scope {
@@ -149,6 +167,7 @@ impl Scope {
     }
 
     async fn dispatch(&self, u: &Unlocked, payload: Value) -> AppResult<Value> {
+        check_expiry(self.expires_at)?;
         let request: Request =
             serde_json::from_value(payload).map_err(|_| invalid("invalid_request"))?;
         let (host, run, start) = match request {
@@ -173,6 +192,7 @@ impl Scope {
             .map_err(|_| invalid("profile_host_unavailable"))?;
         let digest = Sha256::digest(format!("{}:{host}:{run}", self.id).as_bytes());
         let remote_id = hex::encode(&digest[..16]);
+        check_expiry(self.expires_at)?;
         let remote = if let Some((op, note)) = &start {
             let encoded = if note.is_empty() {
                 "-".into()
@@ -192,6 +212,7 @@ impl Scope {
                 return Ok(json!({"error":"profile_agent_unavailable","id":remote_id,"run":run}))
             }
         };
+        check_expiry(self.expires_at)?;
         let mut reply = task_reply(&remote_id, &remote, true);
         reply["run"] = run.into();
         Ok(reply)
@@ -200,9 +221,7 @@ impl Scope {
 
 pub(super) async fn info(u: &Unlocked) -> Value {
     match u.task_profile.lock().await.as_ref() {
-        Some(active) if !active.worker.is_finished() && !active.stop.is_closed() => {
-            active.metadata.clone()
-        }
+        Some(active) if active.available() => active.metadata.clone(),
         _ => json!({}),
     }
 }
@@ -237,10 +256,7 @@ pub(super) async fn create(
         plans.insert(plan.host_id.to_string(), plan);
     }
     let mut guard = u.task_profile.lock().await;
-    if guard
-        .as_ref()
-        .is_some_and(|a| !a.worker.is_finished() && !a.stop.is_closed())
-    {
+    if guard.as_ref().is_some_and(Active::available) {
         return Err(invalid("profile_already_active"));
     }
     let id = task_profiles::new_run_id();
@@ -253,6 +269,7 @@ pub(super) async fn create(
     let metadata = json!({"profile":id,"level":level,"expires_at":expiry,"operations":operations,
         "hosts": plans.iter().map(|(id,p)| json!({"id":id,"name":p.name,"user":p.username,"address":p.target.host,"port":p.target.port})).collect::<Vec<_>>()});
     let scope = Scope {
+        expires_at: expiry,
         id: id.clone(),
         metadata: metadata.clone(),
         hosts: plans,
@@ -289,6 +306,7 @@ pub(super) async fn create(
         let _ = tokio::task::spawn_blocking(move || task_profiles::forget(&cleanup)).await;
     });
     *guard = Some(Active {
+        expires_at: expiry,
         id,
         metadata: metadata.clone(),
         stop,
@@ -320,6 +338,7 @@ mod tests {
             warnings: vec![],
         };
         let scope = Scope {
+            expires_at: i64::MAX,
             id: "profile".into(),
             metadata: Value::Null,
             hosts: BTreeMap::from([(host.clone(), plan)]),
@@ -342,6 +361,12 @@ mod tests {
             .authorize(&host, id, Some(&("host_info".into(), String::new())))
             .is_err());
         assert!(scope.authorize(&host, id, None).is_ok());
+    }
+
+    #[test]
+    fn wall_clock_expiry_is_checked_even_after_suspension() {
+        assert!(check_expiry(chrono::Utc::now().timestamp()).is_err());
+        assert!(check_expiry(chrono::Utc::now().timestamp() + 60).is_ok());
     }
 
     #[test]
