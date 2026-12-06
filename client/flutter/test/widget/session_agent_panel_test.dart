@@ -191,7 +191,12 @@ void main() {
     service.denyLinger = false;
     await tapText('Install agent');
     await tapKey(tester, 'confirm-ok');
-    await tapText('New session');
+    final plus = find.byTooltip('New session');
+    final refresh = find.byTooltip('Refresh').last;
+    expect(find.text('New session'), findsNothing);
+    expect(tester.getCenter(plus).dy, tester.getCenter(refresh).dy);
+    expect(tester.getRect(plus).right, lessThanOrEqualTo(tester.getRect(refresh).left));
+    await tapKey(tester, 'agent-new-session');
     await enterKey(tester, 'text-input-dialog-field', 'Build job');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester);

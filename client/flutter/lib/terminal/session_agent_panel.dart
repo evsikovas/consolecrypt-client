@@ -102,6 +102,19 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
     await ref.read(terminalTabsProvider.notifier).attachAgent(tab, id, label: label, large: large);
   }
 
+  Future<void> newSession(bool large) => run((from) async {
+    final l = context.l10n;
+    final name = (await showTextInputDialog(
+      context,
+      title: l.sessionAgentNew,
+      label: l.commonName,
+      confirmLabel: l.commonCreate,
+    ))?.trim();
+    if (name == null || name.isEmpty || !current(from)) return;
+    final created = await service.sessionAgentAction(widget.parent.sessionId, 'create', {'name': name});
+    await attach(from, created['session'] as String, name, large);
+  });
+
   Widget sessionCard(String id, String label, bool running, TerminalTab? openTab, TerminalTab? activeTab, bool large) {
     final l = context.l10n;
     final theme = Theme.of(context);
@@ -131,7 +144,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
             ? colors.surfaceContainerHigh
             : colors.surfaceContainerLow,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -151,7 +164,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
@@ -200,7 +213,8 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
     final tabs = ref.watch(terminalTabsProvider);
     final tab = tabs.active;
     final result = ref.watch(_host(widget.parent));
-    final user = result.value?['user'];
+    final hostData = result.asData?.value;
+    final user = hostData?['user'];
     final account = user is String ? '$user@${widget.parent.target.label}' : widget.parent.target.label;
     final retry = IconButton(
       onPressed: busy
@@ -225,6 +239,13 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                   style: GlassTokens.of(context).typography.bodyEmph,
                 ),
               ),
+              if (hostData?['installed'] == true && hostData?['ready'] == true)
+                IconButton(
+                  key: const ValueKey('agent-new-session'),
+                  tooltip: l.sessionAgentNew,
+                  onPressed: busy ? null : () => newSession(hostData?['large'] == true),
+                  icon: const Icon(Icons.add_rounded),
+                ),
               retry,
             ],
           ),
@@ -303,31 +324,12 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                       child: Text(l.sessionAgentStart),
                     ),
                 ] else ...[
-                  FilledButton.icon(
-                    icon: const Icon(Icons.add_rounded),
-                    label: Text(l.sessionAgentNew),
-                    onPressed: busy
-                        ? null
-                        : () => run((from) async {
-                            final name = (await showTextInputDialog(
-                              context,
-                              title: l.sessionAgentNew,
-                              label: l.commonName,
-                              confirmLabel: l.commonCreate,
-                            ))?.trim();
-                            if (name == null || name.isEmpty || !current(from)) return;
-                            final created = await service.sessionAgentAction(widget.parent.sessionId, 'create', {
-                              'name': name,
-                            });
-                            await attach(from, created['session'] as String, name, large);
-                          }),
-                  ),
                   if (sessions.isEmpty)
                     Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(l.sessionAgentEmpty)),
                   for (final s in sessions)
                     if (s['session'] case final String id)
                       Padding(
-                        padding: const EdgeInsets.only(top: 8),
+                        padding: const EdgeInsets.only(top: 4),
                         child: sessionCard(
                           id,
                           (labels[id] as String?) ?? id,
