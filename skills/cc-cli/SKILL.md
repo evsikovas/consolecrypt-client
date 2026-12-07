@@ -2,12 +2,14 @@
 name: cc-cli
 description: Use ConsoleCrypt to diagnose services and containers on authorized SSH hosts, manage reviewed Docker deployments, ports, container lifecycle and host maintenance, and read existing task results by ID after a disconnect.
 metadata:
-  version: "1.5.2"
+  version: "1.5.3"
 ---
 
 For a temporary desktop profile, start with `consolecrypt-cli access info`. Match the user's intended hosts to `hosts[].id` and use the returned `profile`, `level`, `operations` and `expires_at`. Use `expires_at` to determine the remaining time. An active profile can last up to 12 hours and covers further requested work within those limits. Use `--all` only if the user requested every host in the profile. Keep credentials and access grants out of arguments, logs and chat.
 
 **Diagnose.** Choose the relevant operation yourself. Run `consolecrypt-cli access run OPERATION --scope PROFILE --host HOST`. For a failing service, use `failed_services`, then `service_status` or `service_logs` with `--target UNIT`. For a container, start with `list_containers`, then `container_status` or `container_logs` with `--target NAME`. Use `uptime` for time since boot. Use only operations advertised for the selected profile. Base the next diagnostic on the preceding result. Distinguish an observed symptom from a verified cause. If the evidence is inconclusive, say what remains unknown. In write or execute mode, `save_note --note TEXT` can save a requested non-sensitive note.
+
+For overall server utilization, use `resource_usage` to measure CPU, load average, RAM and the root filesystem together. Start a fresh measurement for a new question. Use the public run ID returned by the broker when following a task.
 
 **Deploy a container.** An execute profile with `deploy_container` accepts a plan for one selected host:
 

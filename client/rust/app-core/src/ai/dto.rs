@@ -34,6 +34,9 @@ pub struct AiContextOptionsDto {
     /// A file-editor turn is isolated from terminal tools and chat history.
     #[serde(default)]
     pub editor: bool,
+    /// Per-request UI confirmation bound to the displayed provider endpoint.
+    #[serde(default)]
+    pub confirmed_cli_endpoint: Option<String>,
     #[serde(default)]
     pub editor_history: Vec<cc_ai_core::assistant::EditorTurn>,
     /// Explicit dialect for a local terminal; it never grants execution access.

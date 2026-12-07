@@ -131,8 +131,49 @@ async fn cli_chat_routes_only_explicit_local_requests_and_leaves_plans_for_owner
     f.app.save_ai_provider(public).await.unwrap();
     let mut denied = ask("$cc-cli show uptime").await.unwrap();
     assert!(
-        matches!(denied.chunks.recv().await, Some(AiAskChunk::Error{message,..}) if message.contains("cli_chat_local_required"))
+        matches!(denied.chunks.recv().await, Some(AiAskChunk::Error{message,..}) if message.contains("cli_chat_consent_required"))
     );
+    assert!(f.fake.execs.lock().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cli_chat_deepseek_uses_json_mode_and_keeps_host_results_and_history_local() {
+    let f = fixture(PrivacyProfile::Standard).await;
+    let mut cfg = f.app.list_ai_providers().await.unwrap().remove(0);
+    let endpoint = cfg.base_url.clone();
+    cfg.provider = AiProviderKind::Deepseek;
+    f.app.save_ai_provider(cfg).await.unwrap();
+    let (_, u) = f.app.unlocked().await.unwrap();
+    f.app.add_known_host("10.9.8.7".into(), 22, "ssh-ed25519 YWJj".into()).await.unwrap();
+    let grant = crate::ssh_api::agent_profile::install_chat_fixture(&u, &f.host.id, "execute").await;
+    f.mock.push_chat(r#"{"action":"result","host":1,"run":"PUBLIC_RUN_ID"}"#);
+    f.mock.push_chat(r#"{"action":"maintenance","host":1,"operation":"rotate_logs"}"#);
+    let mut response = f.app.ai_ask(None, AiAskRequestDto {
+        question: "$cc-cli prepare log rotation on pg-main password=hold-this-locally".into(),
+        ..Default::default()
+    }, AiContextOptionsDto {
+        confirmed_cli_endpoint: Some(endpoint),
+        selected_text: Some("selected terminal buffer that must stay local".into()),
+        include_terminal: true,
+        ..Default::default()
+    }).await.unwrap();
+    let Some(AiAskChunk::Delta { text }) = response.chunks.recv().await else { panic!("expected local receipt"); };
+    let view = grant.info().unwrap();
+    let plan = &view["deployment_plans"][0];
+    assert_eq!(plan["state"], "pending");
+    let run = plan["run"].as_str().unwrap();
+    assert!(text.contains(run));
+    assert!(matches!(response.chunks.recv().await, Some(AiAskChunk::Done(_))));
+    let requests = f.mock.requests();
+    assert_eq!(requests.len(), 2);
+    for request in &requests {
+        let body: serde_json::Value = serde_json::from_str(&request.body).unwrap();
+        assert_eq!(body["response_format"]["type"], "json_object");
+        for private in [run, &f.host.id, "pg-main", "10.9.8.7", "hold-this-locally", "selected terminal buffer"] {
+            assert!(!request.body.contains(private));
+        }
+    }
+    assert!(u.ai.memory_conversation(&response.conversation_id).is_none());
     assert!(f.fake.execs.lock().unwrap().is_empty());
 }
 

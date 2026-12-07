@@ -20996,7 +20996,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cliChatHint => '输入消息，或输入 \$cc-cli 和任务说明';
 
   @override
-  String get cliChatLocal => '要使用 \$cc-cli，请选择此设备或专用网络上的模型。';
+  String get cliChatExternalTitle => '将此任务发送给外部 AI？';
+
+  @override
+  String cliChatExternalWarning(String provider, String host) {
+    return '$provider（$host）将收到过滤后的请求文本和允许的操作列表。请移除消息中的机密信息。终端输出和聊天记录将保留在 ConsoleCrypt 中。';
+  }
+
+  @override
+  String get cliChatConsentRequired => '请确认将此请求发送给外部提供商。';
+
+  @override
+  String get cliChatLocal => '请打开新聊天以继续使用此提供商。';
 
   @override
   String get cliChatGrant => '请授予主机临时 CLI 访问权限，然后重新发送请求。';

@@ -141,6 +141,7 @@ impl ReviewPlan {
 }
 
 pub(crate) const DIAGNOSTICS: &[&str] = &[
+    "resource_usage",
     "host_info",
     "uptime",
     "disk_usage",

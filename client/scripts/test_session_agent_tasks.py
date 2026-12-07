@@ -34,6 +34,15 @@ class ProfileOperationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 argv("service_status", target.encode().hex())
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "uses Linux procfs")
+    def test_resource_usage_reads_cpu_memory_and_root_without_arguments(self):
+        argv = self.helpers["profile_diagnostic_argv"]
+        with self.assertRaises(ValueError):
+            argv("resource_usage", "ff")
+        output = subprocess.check_output(argv("resource_usage", "-"), text=True)
+        for label in ["CPU:", "RAM:", "Disk /:", "Load average (1/5/15 min):"]:
+            self.assertIn(label, output)
+
     def test_docker_plan_only_starts_a_new_restricted_container(self):
         argv = self.helpers["profile_deploy_argv"]
         image = "registry.example:5000/org/demo@sha256:" + "d" * 64

@@ -38731,10 +38731,28 @@ abstract class AppLocalizations {
   /// **'Message or \$cc-cli followed by a task'**
   String get cliChatHint;
 
+  /// Confirm a remote CLI skill request.
+  ///
+  /// In en, this message translates to:
+  /// **'Send this task to an external AI?'**
+  String get cliChatExternalTitle;
+
+  /// One-time disclosure before sending a CLI skill request.
+  ///
+  /// In en, this message translates to:
+  /// **'{provider} ({host}) will receive the filtered text of this request and the permitted operations. Remove any confidential details from your message. Terminal output and chat history stay in ConsoleCrypt.'**
+  String cliChatExternalWarning(String provider, String host);
+
+  /// The external CLI skill request requires consent.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm this request before sending it to the external provider.'**
+  String get cliChatConsentRequired;
+
   /// Built-in cc-cli skill in the AI chat.
   ///
   /// In en, this message translates to:
-  /// **'Select a model on this device or your private network to use \$cc-cli.'**
+  /// **'Open a new chat to continue with this provider.'**
   String get cliChatLocal;
 
   /// Built-in cc-cli skill in the AI chat.

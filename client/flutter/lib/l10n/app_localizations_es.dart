@@ -22036,7 +22036,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cliChatHint => 'Mensaje o \$cc-cli seguido de una tarea';
 
   @override
-  String get cliChatLocal => 'Para usar \$cc-cli, selecciona un modelo en este dispositivo o en tu red privada.';
+  String get cliChatExternalTitle => '¿Enviar esta tarea a una IA externa?';
+
+  @override
+  String cliChatExternalWarning(String provider, String host) {
+    return '$provider ($host) recibirá el texto filtrado de esta solicitud y las operaciones permitidas. Retira los datos confidenciales del mensaje. La salida del terminal y el historial del chat permanecerán en ConsoleCrypt.';
+  }
+
+  @override
+  String get cliChatConsentRequired => 'Confirma el envío de esta solicitud al proveedor externo.';
+
+  @override
+  String get cliChatLocal => 'Abre un chat nuevo para continuar con este proveedor.';
 
   @override
   String get cliChatGrant => 'Concede acceso temporal de CLI a un host y vuelve a enviar la solicitud.';

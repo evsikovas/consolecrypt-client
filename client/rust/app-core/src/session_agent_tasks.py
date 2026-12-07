@@ -184,9 +184,41 @@ def profile_docker():
     return ["/usr/bin/docker", "--host", "unix://" + socket.as_posix()]
 
 
+RESOURCE_USAGE = r'''
+import os
+import shutil
+import time
+from pathlib import Path
+
+def cpu_sample():
+    with open("/proc/stat", encoding="ascii") as stats:
+        ticks = [int(x) for x in stats.readline().split()[1:9]]
+    return sum(ticks), sum(ticks[3:5])
+
+first, idle_before = cpu_sample()
+time.sleep(0.35)
+last, idle_after = cpu_sample()
+if last > first:
+    busy = max(0, min(last - first, last - first - (idle_after - idle_before)))
+    print(f"CPU: {100 * busy / (last - first):.1f}%")
+print("Load average (1/5/15 min):", " / ".join(f"{n:.2f}" for n in os.getloadavg()))
+mem = {}
+for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
+    key, value = line.split(":", 1)
+    if key in ("MemTotal", "MemAvailable"):
+        mem[key] = int(value.split()[0])
+if "MemAvailable" in mem and mem.get("MemTotal", 0):
+    used = mem["MemTotal"] - mem["MemAvailable"]
+    print(f"RAM: {used / 1024:.0f} / {mem['MemTotal'] / 1024:.0f} MiB ({100 * used / mem['MemTotal']:.1f}%)")
+disk = shutil.disk_usage("/")
+print(f"Disk /: {disk.used / 2**30:.1f} / {disk.total / 2**30:.1f} GiB ({disk.free / 2**30:.1f} GiB free)")
+'''
+
+
 def profile_diagnostic_argv(operation, argument):
     target = profile_target(argument, 255)
     summary = {
+        "resource_usage": [sys.executable, "-I", "-c", RESOURCE_USAGE],
         "host_info": ["/usr/bin/uname", "-nsrm"],
         "uptime": ["/usr/bin/uptime", "-p"],
         "disk_usage": ["/usr/bin/df", "-h", "--", "/"],

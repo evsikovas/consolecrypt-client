@@ -73,8 +73,50 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
     });
   }
 
-  void _send() {
-    if (_input.text.trim().isEmpty || ref.read(aiChatControllerProvider).isStreaming) return;
+  bool _confirming = false;
+
+  Future<void> _send() async {
+    if (_confirming || _input.text.trim().isEmpty || ref.read(aiChatControllerProvider).isStreaming) return;
+    final prompt = _input.text;
+    String? confirmedEndpoint;
+    if (RegExp(r'^\s*\$cc-cli(?:\s|$)').hasMatch(prompt)) {
+      AiProviderConfig? selected() {
+        final items = ref.read(aiProvidersProvider).value ?? const <AiProviderConfig>[];
+        final id = ref.read(aiChatControllerProvider.notifier).effectiveProviderId(items);
+        return items.where((p) => p.id == id).firstOrNull;
+      }
+
+      final provider = selected();
+      if (provider != null && (provider.isRemote || provider.provider == AiProviderKind.deepseek)) {
+        final profile = ref.read(activeProfileProvider)?.id;
+        final vault = ref.read(vaultStatusProvider).value?.vaultId;
+        _confirming = true;
+        try {
+          final destination = Uri.tryParse(provider.baseUrl)?.host ?? '';
+          final ok = await showConfirmDialog(
+            context,
+            secure: true,
+            title: context.l10n.cliChatExternalTitle,
+            message: context.l10n.cliChatExternalWarning(provider.name, destination),
+            confirmLabel: context.l10n.aiChatSend,
+          );
+          if (!mounted ||
+              !ok ||
+              _input.text != prompt ||
+              ref.read(activeProfileProvider)?.id != profile ||
+              ref.read(vaultStatusProvider).value?.vaultId != vault)
+            return;
+          final current = selected();
+          if (current?.id != provider.id ||
+              current?.baseUrl != provider.baseUrl ||
+              current?.chatModel != provider.chatModel)
+            return;
+          confirmedEndpoint = provider.baseUrl;
+        } finally {
+          _confirming = false;
+        }
+      }
+    }
     final tab = ref.read(terminalTabsProvider).active;
     final attachment = ref.read(terminalAttachmentProvider);
     final selection = attachment?.sessionId == tab?.sessionId && attachment != null
@@ -85,8 +127,9 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
     ref
         .read(aiChatControllerProvider.notifier)
         .send(
-          _input.text,
+          prompt,
           context: AiContextSelection(
+            confirmedCliEndpoint: confirmedEndpoint,
             hostId: tab?.host?.id,
             selectedTerminalText: selection,
             shellTarget: tab?.isLocal == true ? tab!.target.shellType : null,
@@ -231,9 +274,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
                           : 8,
                       keyboardType: TextInputType.multiline,
                       decoration: InputDecoration.collapsed(
-                        hintText: !AppPlatform.isMobile && provider?.isRemote == false
-                            ? l10n.cliChatHint
-                            : l10n.mobileMessageHint,
+                        hintText: !AppPlatform.isMobile && provider != null ? l10n.cliChatHint : l10n.mobileMessageHint,
                       ),
                     ),
                   ),
@@ -399,6 +440,7 @@ Widget _errorBanner(AppLocalizations l10n, AiChatError error, String? detail) =>
     title: l10n.aiChatErrorRequestFailed,
     message: switch (detail) {
       'invalid cc_cli_chat: cli_chat_empty' => l10n.cliChatHint,
+      'invalid cc_cli_chat: cli_chat_consent_required' => l10n.cliChatConsentRequired,
       'invalid cc_cli_chat: cli_chat_local_required' => l10n.cliChatLocal,
       'invalid cc_cli_chat: cli_chat_invalid_response' => l10n.cliChatInvalid,
       'invalid cc_cli_chat: cli_chat_unknown_host' => l10n.cliChatHost,

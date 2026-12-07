@@ -225,9 +225,11 @@ final class AiContextSelection {
     this.lastCommand,
     this.shellTarget,
     this.editor = false,
+    this.confirmedCliEndpoint,
   });
 
   final bool editor;
+  final String? confirmedCliEndpoint;
 
   static const none = AiContextSelection();
 

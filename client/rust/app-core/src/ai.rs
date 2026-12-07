@@ -650,15 +650,24 @@ impl AppCore {
             ));
         }
         let provider = ai.provider_for(&cfg).await?;
-        let (conversation_id, handle) = match existing {
-            Some(h) => (conv_id.unwrap_or_default().to_owned(), h),
-            None => ai.open_conversation(record, cfg.id, provider.privacy_profile()),
+        let skill = !context.editor && cli_chat::invocation(&question).is_some();
+        let external_skill = skill && (cfg.provider == AiProviderKind::Deepseek
+            || !provider.locality().is_local() || context.confirmed_cli_endpoint.is_some());
+        let confirmed = context.confirmed_cli_endpoint.as_deref().is_some_and(|url|
+            url.trim_end_matches('/') == cfg.base_url.trim_end_matches('/'));
+        let (conversation_id, handle) = if external_skill {
+            ai.open_conversation(None, cfg.id, PrivacyProfile::Strict)
+        } else {
+            match existing {
+                Some(h) => (conv_id.unwrap_or_default().to_owned(), h),
+                None => ai.open_conversation(record, cfg.id, provider.privacy_profile()),
+            }
         };
-        if context.editor {
+        if context.editor || external_skill {
             ai.forget_conversation(&conversation_id);
         }
-        let cli = if !context.editor && cli_chat::invocation(&question).is_some() {
-            Some(cli_chat::Turn::open(u.clone(), provider.as_ref()).await)
+        let cli = if skill {
+            Some(cli_chat::Turn::open(u.clone(), external_skill, confirmed).await)
         } else {
             None
         };
@@ -690,7 +699,7 @@ impl AppCore {
             opts,
             token,
             tx,
-            persist: !context.editor && sync_conversations_enabled(&u),
+            persist: !context.editor && !external_skill && sync_conversations_enabled(&u),
             writer: u.writer.clone(),
         };
         let rid = request_id.clone();

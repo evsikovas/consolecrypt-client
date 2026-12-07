@@ -22205,7 +22205,18 @@ class AppLocalizationsRu extends AppLocalizations {
   String get cliChatHint => 'Сообщение или \$cc-cli и описание задачи';
 
   @override
-  String get cliChatLocal => 'Для \$cc-cli выберите модель на устройстве или в частной сети.';
+  String get cliChatExternalTitle => 'Отправить задачу внешнему ИИ?';
+
+  @override
+  String cliChatExternalWarning(String provider, String host) {
+    return '$provider ($host) получит текст этого запроса после фильтрации и список разрешённых операций. Уберите из сообщения конфиденциальные сведения. Вывод терминала и история чата останутся в ConsoleCrypt.';
+  }
+
+  @override
+  String get cliChatConsentRequired => 'Подтвердите отправку этого запроса внешнему провайдеру.';
+
+  @override
+  String get cliChatLocal => 'Откройте новый чат для работы с этим провайдером.';
 
   @override
   String get cliChatGrant => 'Дайте временный доступ CLI к хосту и отправьте запрос ещё раз.';

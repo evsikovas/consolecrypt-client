@@ -13,7 +13,7 @@ fn token(value: &str, max: usize, separators: &[u8]) -> bool {
 
 pub(crate) fn diagnostic_argument(operation: &str, target: &str) -> AppResult<()> {
     let valid = match operation {
-        "host_info" | "uptime" | "disk_usage" | "docker_disk_usage" | "failed_services"
+        "resource_usage" | "host_info" | "uptime" | "disk_usage" | "docker_disk_usage" | "failed_services"
         | "list_containers" | "dangling_images" | "journal_disk_usage" => target.is_empty(),
         "service_status" | "service_logs" => {
             token(target, 255, b"_.@:-") && target.ends_with(".service")

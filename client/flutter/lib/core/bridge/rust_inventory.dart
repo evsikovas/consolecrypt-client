@@ -808,6 +808,9 @@ final class RustAiService implements AiService, DeviceLocalAiBridge, AiConversat
   }
 
   static String? _contextJson(AiContextSelection c, {List<ChatMessage> editorHistory = const []}) {
+    if (c.confirmedCliEndpoint != null) {
+      return encodeJson({'confirmed_cli_endpoint': c.confirmedCliEndpoint, 'include_terminal': false});
+    }
     if (!c.editor && c.hostId == null && c.selectedTerminalText == null && c.shellTarget == null) return null;
     return encodeJson({
       if (c.editor) 'editor': true,
@@ -847,7 +850,8 @@ final class RustAiService implements AiService, DeviceLocalAiBridge, AiConversat
   }) {
     final question = history.where((m) => m.role == ChatRole.user).lastOrNull?.content ?? '';
     final userTurns = history.where((m) => m.role == ChatRole.user).length;
-    final conversation = !context.editor && userTurns > 1 ? _conversations[providerId.value] : null;
+    final privateTurn = context.editor || context.confirmedCliEndpoint != null;
+    final conversation = !privateTurn && userTurns > 1 ? _conversations[providerId.value] : null;
     return bridgeAiChatStream(
       chunks: () => rs_ai.aiAsk(
         providerId: providerId.value,
@@ -862,7 +866,7 @@ final class RustAiService implements AiService, DeviceLocalAiBridge, AiConversat
         await rs_ai.aiCancel(requestId: requestId);
       },
       onConversation: (id) {
-        if (!context.editor) _conversations[providerId.value] = id;
+        if (!privateTurn) _conversations[providerId.value] = id;
       },
       report: (summary) => _report(summary, providerId.value),
     );

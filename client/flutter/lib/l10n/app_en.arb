@@ -26655,7 +26655,13 @@
   "@cliChatHint": {
     "description": "Built-in cc-cli skill in the AI chat."
   },
-  "cliChatLocal": "Select a model on this device or your private network to use $cc-cli.",
+  "@cliChatExternalTitle": {"description": "Confirm a remote CLI skill request."},
+  "@cliChatConsentRequired": {"description": "The external CLI skill request requires consent."},
+  "cliChatExternalTitle": "Send this task to an external AI?",
+  "cliChatExternalWarning": "{provider} ({host}) will receive the filtered text of this request and the permitted operations. Remove any confidential details from your message. Terminal output and chat history stay in ConsoleCrypt.",
+  "cliChatConsentRequired": "Confirm this request before sending it to the external provider.",
+  "@cliChatExternalWarning": {"description": "One-time disclosure before sending a CLI skill request.", "placeholders": {"provider": {"type": "String"}, "host": {"type": "String"}}},
+  "cliChatLocal": "Open a new chat to continue with this provider.",
   "@cliChatLocal": {
     "description": "Built-in cc-cli skill in the AI chat."
   },
