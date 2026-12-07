@@ -22141,4 +22141,28 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get automationRunLaunchFailed =>
       'Runner не смог запустить задание. Проверьте параметры задания и настройки Runner.';
+
+  @override
+  String get cliChatHint => 'Сообщение или \$cc-cli и описание задачи';
+
+  @override
+  String get cliChatLocal => 'Для \$cc-cli выберите модель на устройстве или в частной сети.';
+
+  @override
+  String get cliChatGrant => 'Дайте временный доступ CLI к хосту и отправьте запрос ещё раз.';
+
+  @override
+  String get cliChatInvalid => 'Модель вернула неподдерживаемое действие. Уточните запрос.';
+
+  @override
+  String get cliChatHost => 'Укажите в запросе имя или адрес хоста из профиля CLI.';
+
+  @override
+  String get cliChatImage => 'Укажите в запросе имя и тег Docker-образа или полный адрес образа с дайджестом.';
+
+  @override
+  String get cliChatPending => 'План готов. Проверьте хост и изменения в панели доступа CLI перед запуском.';
+
+  @override
+  String get cliChatDenied => 'Эта операция недоступна с текущими правами CLI.';
 }

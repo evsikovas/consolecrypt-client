@@ -140,7 +140,7 @@ impl ReviewPlan {
     }
 }
 
-const DIAGNOSTICS: &[&str] = &[
+pub(crate) const DIAGNOSTICS: &[&str] = &[
     "host_info",
     "uptime",
     "disk_usage",
@@ -663,6 +663,39 @@ async fn owner_scope(u: &Unlocked, id: &str) -> AppResult<Arc<Scope>> {
     Ok(active)
 }
 
+/// A chat turn holds the same grant for its entire lifetime, including model calls.
+pub(crate) struct ChatProfile(Arc<Scope>);
+
+impl ChatProfile {
+    pub(crate) async fn open(u: &Unlocked) -> AppResult<Self> {
+        let guard = u.task_profile.active.lock().await;
+        let scope = guard
+            .as_ref()
+            .and_then(Active::live)
+            .ok_or_else(|| invalid("cli_chat_profile_required"))?;
+        scope.check(u)?;
+        Ok(Self(scope))
+    }
+
+    pub(crate) fn info(&self) -> AppResult<Value> {
+        self.0.info(false)
+    }
+
+    pub(crate) async fn request(&self, u: &Unlocked, payload: Value) -> AppResult<Value> {
+        owner_dispatch(&self.0, u, payload).await
+    }
+
+    pub(crate) async fn closed(&self, u: &Unlocked) {
+        let mut revoke = self.0.revoked.subscribe();
+        let mut lock = u.sharing_shutdown.subscribe();
+        tokio::select! {
+            _ = revoke.wait_for(|x| *x) => (),
+            _ = lock.wait_for(|x| *x) => (),
+            _ = wait_for_expiry(self.0.expires_at) => (),
+        }
+    }
+}
+
 pub(super) async fn approve_task(
     u: &Unlocked,
     id: &str,
@@ -908,3 +941,5 @@ pub(super) async fn create(
 #[cfg(test)]
 #[path = "session_agent_profile_tests.rs"]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::install_chat_fixture;

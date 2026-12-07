@@ -5,6 +5,8 @@ import 'package:consolecrypt/ai/ai_history_dialog.dart';
 import 'package:consolecrypt/ai/code_blocks.dart';
 import 'package:consolecrypt/ai/terminal_attachment.dart';
 import 'package:consolecrypt/app/gate.dart';
+import 'package:consolecrypt/app/platform.dart';
+import 'package:consolecrypt/app/workspace_tools_controller.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/l10n/labels.dart';
@@ -169,7 +171,11 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
                             padding: const EdgeInsets.symmetric(vertical: GlassSpacing.s8),
                             children: [
                               for (final (i, m) in state.messages.indexed)
-                                _Bubble(message: m, stopped: state.stopped.contains(i)),
+                                _Bubble(
+                                  message: m,
+                                  stopped: state.stopped.contains(i),
+                                  skillTurn: i > 0 && _isCliRequest(state.messages[i - 1]),
+                                ),
                               if (state.isStreaming)
                                 _Bubble(
                                   message: ChatMessage.now(
@@ -224,7 +230,11 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
                           ? 4
                           : 8,
                       keyboardType: TextInputType.multiline,
-                      decoration: InputDecoration.collapsed(hintText: l10n.mobileMessageHint),
+                      decoration: InputDecoration.collapsed(
+                        hintText: !AppPlatform.isMobile && provider?.isRemote == false
+                            ? l10n.cliChatHint
+                            : l10n.mobileMessageHint,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -369,22 +379,51 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
   }
 }
 
-/// Localized error; the provider's raw diagnostic (if any) is secondary.
+bool _isCliRequest(ChatMessage message) =>
+    message.role == ChatRole.user && RegExp(r'^\s*\$cc-cli(?:\s|$)').hasMatch(message.content);
+
+class _OpenCliAccess extends ConsumerWidget {
+  const _OpenCliAccess();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => TextButton(
+    onPressed: () => ref.read(workspaceToolsProvider.notifier).open(WorkspaceTool.cliAccess),
+    child: Text(context.l10n.cliAccessTitle),
+  );
+}
+
 Widget _errorBanner(AppLocalizations l10n, AiChatError error, String? detail) => switch (error) {
   AiChatError.noProvider => InfoBanner(tone: BannerTone.danger, message: l10n.aiChatErrorNoProvider),
   AiChatError.requestFailed when detail != null && detail.isNotEmpty => InfoBanner(
     tone: BannerTone.danger,
     title: l10n.aiChatErrorRequestFailed,
-    message: detail,
+    message: switch (detail) {
+      'invalid cc_cli_chat: cli_chat_empty' => l10n.cliChatHint,
+      'invalid cc_cli_chat: cli_chat_local_required' => l10n.cliChatLocal,
+      'invalid cc_cli_chat: cli_chat_invalid_response' => l10n.cliChatInvalid,
+      'invalid cc_cli_chat: cli_chat_unknown_host' => l10n.cliChatHost,
+      'invalid cc_cli_chat: cli_chat_image_required' => l10n.cliChatImage,
+      'invalid session_agent: cli_chat_profile_required' ||
+      'invalid cc_cli_chat: cli_chat_profile_required' => l10n.cliChatGrant,
+      'invalid session_agent: profile_expired' ||
+      'invalid session_agent: profile_unavailable' => l10n.cliProfileUnavailable,
+      'invalid session_agent: profile_host_changed' => l10n.cliProfileChanged,
+      'invalid session_agent: profile_host_unavailable' ||
+      'invalid session_agent: profile_agent_unavailable' => l10n.cliAccessHostOffline,
+      'invalid session_agent: not_permitted' || 'invalid cc_cli_chat: not_permitted' => l10n.cliChatDenied,
+      _ => detail,
+    },
+    action: !AppPlatform.isMobile && detail.endsWith('cli_chat_profile_required') ? const _OpenCliAccess() : null,
   ),
   AiChatError.requestFailed => InfoBanner(tone: BannerTone.danger, message: l10n.aiChatErrorRequestFailed),
 };
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, this.streaming = false, this.stopped = false});
+  const _Bubble({required this.message, this.streaming = false, this.stopped = false, this.skillTurn = false});
 
   final ChatMessage message;
   final bool streaming;
+  final bool skillTurn;
 
   /// The answer was cut short by Stop; a localized marker is appended.
   final bool stopped;
@@ -393,6 +432,7 @@ class _Bubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = GlassTokens.of(context);
     final user = message.role == ChatRole.user;
+    final pending = skillTurn && !user ? RegExp(r'^CLI · pending · ([0-9a-f]{32})$').firstMatch(message.content) : null;
     final shape = GlassRadii.shape(tokens.radii.card);
     return Align(
       alignment: user ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
@@ -412,9 +452,15 @@ class _Bubble extends StatelessWidget {
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        AnswerView(
-                          text: stopped ? '${message.content} ${context.l10n.aiChatStoppedSuffix}' : message.content,
-                        ),
+                        if (pending != null) ...[
+                          Text(context.l10n.cliChatPending),
+                          SelectableText(pending.group(1)!, style: tokens.typography.mono),
+                          if (!AppPlatform.isMobile)
+                            const Align(alignment: AlignmentDirectional.centerStart, child: _OpenCliAccess()),
+                        ] else
+                          AnswerView(
+                            text: stopped ? '${message.content} ${context.l10n.aiChatStoppedSuffix}' : message.content,
+                          ),
                         if (streaming) const LinearProgressIndicator(minHeight: 2),
                       ],
                     ),

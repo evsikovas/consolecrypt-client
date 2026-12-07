@@ -17,6 +17,7 @@
 //!   `exec_approved` / `terminal_run_approved` accept it.
 
 mod context;
+mod cli_chat;
 pub(crate) mod automation_context;
 pub(crate) mod dto;
 mod index;
@@ -631,7 +632,16 @@ impl AppCore {
             Some(h) => (conv_id.unwrap_or_default().to_owned(), h),
             None => ai.open_conversation(record, cfg.id, provider.privacy_profile()),
         };
-        let index = ai.fresh_index().await.ok();
+        let cli = if cli_chat::invocation(&question).is_some() {
+            Some(cli_chat::Turn::open(u.clone(), provider.as_ref()).await)
+        } else {
+            None
+        };
+        let (context, index) = if cli.is_some() {
+            (AiContextOptionsDto::default(), None)
+        } else {
+            (context, ai.fresh_index().await.ok())
+        };
         let (ctx, host_id) = Self::ai_context(&u, &ai, &context, index.clone())?;
         let mut assistant = AiAssistant::new(provider, Arc::new(ctx));
         if let Some(i) = index {
@@ -646,6 +656,7 @@ impl AppCore {
         let (tx, rx) = mpsc::channel(64);
         let job = AskJob {
             assistant,
+            cli,
             question,
             opts,
             token,
@@ -1197,6 +1208,7 @@ fn automation_ai_error(error: AiError) -> AppError {
 /// One streamed Ask AI turn.
 struct AskJob {
     assistant: AiAssistant,
+    cli: Option<AppResult<cli_chat::Turn>>,
     question: String,
     opts: AskOptions,
     token: CancellationToken,
@@ -1220,40 +1232,80 @@ impl AskJob {
         }
     }
 
-    async fn run(self, state: Arc<tokio::sync::Mutex<ConversationState>>) {
+    async fn run(mut self, state: Arc<tokio::sync::Mutex<ConversationState>>) {
         let mut guard = tokio::select! {
             () = self.token.cancelled() => return self.fail(AppError::Cancelled).await,
             g = state.lock_owned() => g,
         };
         let st = &mut *guard;
-        let started = with_cancellation(
+        if !self.assistant.provider().locality().is_local()
+            && st.record.messages.iter().any(|message| {
+                message.role == ChatRole::User && cli_chat::invocation(&message.content).is_some()
+            })
+        {
+            return self.fail(AppError::invalid("cc_cli_chat", "cli_chat_local_required")).await;
+        }
+        let answer = if let Some(turn) = self.cli.take() {
+            let turn = match turn {
+                Ok(turn) => turn,
+                Err(e) => return self.fail(e).await,
+            };
+            let question = cli_chat::invocation(&self.question).unwrap_or_default();
+            if question.is_empty() {
+                return self.fail(AppError::invalid("cc_cli_chat", "cli_chat_empty")).await;
+            }
+            let result = tokio::select! { biased;
+                _ = self.token.cancelled() => return self.fail(AppError::Cancelled).await,
+                _ = self.tx.closed() => return,
+                answer = turn.run(self.assistant.provider().as_ref(), question) => answer,
+            };
+            let answer = match result {
+                Ok(value) => value,
+                Err(e) => return self.fail(e).await,
+            };
+            if !send_ask_chunk(&self.tx, &self.token, AiAskChunk::Delta { text: answer.clone() }).await {
+                return;
+            }
+            st.conv.record_skill_turn(&self.question, &answer);
+            answer
+        } else {
+            match self.stream_chat(st).await {
+                Ok(answer) => answer,
+                Err(e) => return self.fail(e).await,
+            }
+        };
+        self.finish_turn(st, answer).await;
+    }
+
+    async fn stream_chat(&self, st: &mut ConversationState) -> AppResult<String> {
+        let mut stream = with_cancellation(
             &self.token,
             self.assistant
                 .ask_stream(&mut st.conv, &self.question, &self.opts),
         )
-        .await;
-        let mut stream = match started {
-            Ok(s) => s,
-            Err(e) => return self.fail(e.into()).await,
-        };
+        .await?;
         let mut answer = String::new();
         loop {
             let item = tokio::select! {
-                () = self.token.cancelled() => return self.fail(AppError::Cancelled).await,
+                () = self.token.cancelled() => return Err(AppError::Cancelled),
                 item = stream.next() => item,
             };
             match item {
                 Some(Ok(text)) => {
                     answer.push_str(&text);
                     if !send_ask_chunk(&self.tx, &self.token, AiAskChunk::Delta { text }).await {
-                        return; // receiver dropped: abort (drops the HTTP stream)
+                        return Err(AppError::Cancelled);
                     }
                 }
-                Some(Err(e)) => return self.fail(e.into()).await,
+                Some(Err(e)) => return Err(e.into()),
                 None => break,
             }
         }
         stream.finish(&self.assistant, &mut st.conv);
+        Ok(answer)
+    }
+
+    async fn finish_turn(&self, st: &mut ConversationState, answer: String) {
         let now = chrono::Utc::now();
         // The record may be persisted (and synced): secrets the user typed
         // into the question are replaced by placeholders (`Local` profile —

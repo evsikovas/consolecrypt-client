@@ -6421,5 +6421,13 @@
   "automationMoreHosts": "Mostrar más hosts",
   "automationRunConnectAgain": "Vuelve a conectar el Runner para actualizar el acceso al proyecto y a sus hosts. Después vuelve a validar la tarea.",
   "automationRunProjectChanged": "El proyecto cambió después de la validación. Revisa el playbook y los destinos y vuelve a validar.",
-  "automationRunLaunchFailed": "El Runner no pudo iniciar la tarea. Revisa los parámetros de la tarea y la configuración del Runner."
+  "automationRunLaunchFailed": "El Runner no pudo iniciar la tarea. Revisa los parámetros de la tarea y la configuración del Runner.",
+  "cliChatHint": "Mensaje o $cc-cli seguido de una tarea",
+  "cliChatLocal": "Para usar $cc-cli, selecciona un modelo en este dispositivo o en tu red privada.",
+  "cliChatGrant": "Concede acceso temporal de CLI a un host y vuelve a enviar la solicitud.",
+  "cliChatInvalid": "El modelo devolvió una acción no compatible. Prueba con una solicitud más concreta.",
+  "cliChatHost": "Indica el nombre o la dirección de un host de tu perfil de CLI.",
+  "cliChatImage": "Incluye el nombre y la etiqueta de la imagen de Docker o la referencia completa con el digest.",
+  "cliChatPending": "El plan está listo. Revisa el host y los cambios en el panel de acceso CLI antes de ejecutarlo.",
+  "cliChatDenied": "El perfil de CLI actual no permite esta operación."
 }

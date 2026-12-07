@@ -20938,4 +20938,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get automationRunLaunchFailed => 'Runner 无法启动此任务。请检查任务参数和 Runner 设置。';
+
+  @override
+  String get cliChatHint => '输入消息，或输入 \$cc-cli 和任务说明';
+
+  @override
+  String get cliChatLocal => '要使用 \$cc-cli，请选择此设备或专用网络上的模型。';
+
+  @override
+  String get cliChatGrant => '请授予主机临时 CLI 访问权限，然后重新发送请求。';
+
+  @override
+  String get cliChatInvalid => '模型返回了不支持的操作。请更具体地描述任务。';
+
+  @override
+  String get cliChatHost => '请在请求中指定 CLI 配置中的主机名或地址。';
+
+  @override
+  String get cliChatImage => '请提供 Docker 镜像名和标签，或带摘要的完整镜像引用。';
+
+  @override
+  String get cliChatPending => '计划已准备好。运行前请在 CLI 访问面板中核对主机和更改。';
+
+  @override
+  String get cliChatDenied => '当前 CLI 配置不允许执行此操作。';
 }

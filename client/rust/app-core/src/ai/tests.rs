@@ -16,6 +16,126 @@ use std::sync::Mutex;
 
 const PASSPHRASE: &str = "correct horse vault passphrase 42";
 
+/// Run explicitly against a loaded LM Studio model. The disposable vault contains
+/// one synthetic host and the maintenance plan is never approved.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires a loopback LM Studio endpoint and CC_TEST_CHAT_MODEL"]
+async fn cli_chat_local_model_creates_a_reviewable_plan() {
+    let f = fixture(PrivacyProfile::Local).await;
+    let mut config = f.app.list_ai_providers().await.unwrap().remove(0);
+    config.base_url = "http://127.0.0.1:1234/v1".into();
+    config.chat_model = std::env::var("CC_TEST_CHAT_MODEL").unwrap();
+    config.provider = AiProviderKind::LmStudio;
+    config.timeout_secs = 120;
+    f.app.save_ai_provider(config).await.unwrap();
+    let (_, u) = f.app.unlocked().await.unwrap();
+    f.app
+        .add_known_host("10.9.8.7".into(), 22, "ssh-ed25519 YWJj".into())
+        .await
+        .unwrap();
+    let grant =
+        crate::ssh_api::agent_profile::install_chat_fixture(&u, &f.host.id, "execute").await;
+    let mut reply = f
+        .app
+        .ai_ask(
+            None,
+            AiAskRequestDto {
+                question: "$cc-cli Подготовь ротацию системного журнала на pg-main".into(),
+                ..Default::default()
+            },
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    let Some(AiAskChunk::Delta { text }) = reply.chunks.recv().await else {
+        panic!("missing model reply")
+    };
+    assert!(
+        text.starts_with("CLI · pending · "),
+        "unexpected model response: {text}"
+    );
+    assert_eq!(
+        grant.info().unwrap()["deployment_plans"][0]["state"],
+        "pending"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cli_chat_routes_only_explicit_local_requests_and_leaves_plans_for_owner_review() {
+    let f = fixture(PrivacyProfile::Local).await;
+    let ask = |text: &str| {
+        f.app.ai_ask(
+            None,
+            AiAskRequestDto {
+                question: text.into(),
+                ..Default::default()
+            },
+            AiContextOptionsDto {
+                selected_text: Some("private terminal selection".into()),
+                include_terminal: true,
+                ..Default::default()
+            },
+        )
+    };
+    let mut missing = ask("$cc-cli show uptime").await.unwrap();
+    assert!(
+        matches!(missing.chunks.recv().await, Some(AiAskChunk::Error{message,..}) if message.contains("cli_chat_profile_required"))
+    );
+    assert_eq!(f.mock.count("/v1/chat/completions"), 0);
+
+    let (_, u) = f.app.unlocked().await.unwrap();
+    f.app
+        .add_known_host("10.9.8.7".into(), 22, "ssh-ed25519 YWJj".into())
+        .await
+        .unwrap();
+    let grant =
+        crate::ssh_api::agent_profile::install_chat_fixture(&u, &f.host.id, "execute").await;
+    f.mock
+        .push_chat(r#"{"action":"maintenance","host":1,"operation":"rotate_logs"}"#);
+    let mut requested = ask("$cc-cli rotate the journal on pg-main password=not-for-the-model")
+        .await
+        .unwrap();
+    let Some(AiAskChunk::Delta { text }) = requested.chunks.recv().await else {
+        panic!("missing plan receipt")
+    };
+    let id = text.strip_prefix("CLI · pending · ").unwrap();
+    assert!(cc_task_access::valid_id(id));
+    assert!(matches!(
+        requested.chunks.recv().await,
+        Some(AiAskChunk::Done(_))
+    ));
+    let view = grant.info().unwrap();
+    assert_eq!(view["deployment_plans"][0]["run"], id);
+    assert_eq!(view["deployment_plans"][0]["state"], "pending");
+    let requests = f.mock.requests();
+    let body = &requests
+        .iter()
+        .find(|r| r.path == "/v1/chat/completions")
+        .unwrap()
+        .body;
+    assert!(!body.contains("not-for-the-model") && !body.contains("private terminal selection"));
+    assert!(!body.contains(&f.host.id));
+
+    f.mock.push_chat(r#"{"action":"approve","host":1}"#);
+    let mut invalid = ask("$cc-cli approve this plan").await.unwrap();
+    assert!(
+        matches!(invalid.chunks.recv().await, Some(AiAskChunk::Error{message,..}) if message.contains("cli_chat_invalid_response"))
+    );
+    assert_eq!(
+        grant.info().unwrap()["deployment_plans"][0]["state"],
+        "pending"
+    );
+
+    let mut public = f.app.list_ai_providers().await.unwrap().remove(0);
+    public.base_url = "https://public.example/v1".into();
+    f.app.save_ai_provider(public).await.unwrap();
+    let mut denied = ask("$cc-cli show uptime").await.unwrap();
+    assert!(
+        matches!(denied.chunks.recv().await, Some(AiAskChunk::Error{message,..}) if message.contains("cli_chat_local_required"))
+    );
+    assert!(f.fake.execs.lock().unwrap().is_empty());
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn automation_ai_sends_only_the_reviewed_context_once_without_execution() {
     let f = fixture(PrivacyProfile::Strict).await;

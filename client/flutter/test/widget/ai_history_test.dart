@@ -1,4 +1,5 @@
 import 'package:consolecrypt/ai/ai_chat_controller.dart';
+import 'package:consolecrypt/app/workspace_tools_controller.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,39 @@ ProviderContainer _container(WidgetTester tester) =>
     ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
 
 void main() {
+  testWidgets('a cc-cli plan in the transcript opens its review panel', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    await pumpApp(tester, backend);
+    await tapKey(tester, 'nav-ai');
+    final container = _container(tester);
+    const run = '0123456789abcdef0123456789abcdef';
+    final now = DateTime.now();
+    container
+        .read(aiChatControllerProvider.notifier)
+        .resume(
+          AiConversation(
+            id: ObjectId.generate(),
+            providerId: ObjectId.generate(),
+            title: 'Review',
+            messages: [
+              ChatMessage.now(ChatRole.user, r'$cc-cli stop web'),
+              ChatMessage.now(ChatRole.assistant, 'CLI · pending · $run'),
+            ],
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await settle(tester);
+    expect(find.text(run), findsOneWidget);
+    final open = find.widgetWithText(TextButton, 'CLI access');
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await settle(tester);
+    expect(container.read(workspaceToolsProvider).selected, WorkspaceTool.cliAccess);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('a conversation from the history comes back and goes on', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);

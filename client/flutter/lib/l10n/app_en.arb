@@ -26616,5 +26616,37 @@
   "automationRunLaunchFailed": "The Runner could not start this job. Check the job parameters and Runner settings.",
   "@automationRunLaunchFailed": {
     "description": "Automation job target selection and validation."
+  },
+  "cliChatHint": "Message or $cc-cli followed by a task",
+  "@cliChatHint": {
+    "description": "Built-in cc-cli skill in the AI chat."
+  },
+  "cliChatLocal": "Select a model on this device or your private network to use $cc-cli.",
+  "@cliChatLocal": {
+    "description": "Built-in cc-cli skill in the AI chat."
+  },
+  "cliChatGrant": "Grant temporary CLI access to a host, then send the request again.",
+  "@cliChatGrant": {
+    "description": "Built-in cc-cli skill in the AI chat."
+  },
+  "cliChatInvalid": "The model returned an unsupported action. Try a more specific request.",
+  "@cliChatInvalid": {
+    "description": "Built-in cc-cli skill in the AI chat."
+  },
+  "cliChatHost": "Include the name or address of a host in your CLI profile.",
+  "@cliChatHost": {
+    "description": "Built-in cc-cli skill in the AI chat."
+  },
+  "cliChatImage": "Include the Docker image name and tag, or the full image digest.",
+  "@cliChatImage": {
+    "description": "Built-in cc-cli skill in the AI chat."
+  },
+  "cliChatPending": "Plan ready. Review the host and changes in CLI access before running it.",
+  "@cliChatPending": {
+    "description": "Built-in cc-cli skill in the AI chat."
+  },
+  "cliChatDenied": "This CLI profile does not permit the requested operation.",
+  "@cliChatDenied": {
+    "description": "Built-in cc-cli skill in the AI chat."
   }
 }

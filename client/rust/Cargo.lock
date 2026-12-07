@@ -1097,7 +1097,6 @@ dependencies = [
  "clap",
  "crossterm",
  "hex",
- "reqwest",
  "rpassword",
  "secrecy",
  "serde",

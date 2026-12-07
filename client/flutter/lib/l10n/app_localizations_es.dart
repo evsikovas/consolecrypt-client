@@ -21972,4 +21972,30 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get automationRunLaunchFailed =>
       'El Runner no pudo iniciar la tarea. Revisa los parámetros de la tarea y la configuración del Runner.';
+
+  @override
+  String get cliChatHint => 'Mensaje o \$cc-cli seguido de una tarea';
+
+  @override
+  String get cliChatLocal => 'Para usar \$cc-cli, selecciona un modelo en este dispositivo o en tu red privada.';
+
+  @override
+  String get cliChatGrant => 'Concede acceso temporal de CLI a un host y vuelve a enviar la solicitud.';
+
+  @override
+  String get cliChatInvalid => 'El modelo devolvió una acción no compatible. Prueba con una solicitud más concreta.';
+
+  @override
+  String get cliChatHost => 'Indica el nombre o la dirección de un host de tu perfil de CLI.';
+
+  @override
+  String get cliChatImage =>
+      'Incluye el nombre y la etiqueta de la imagen de Docker o la referencia completa con el digest.';
+
+  @override
+  String get cliChatPending =>
+      'El plan está listo. Revisa el host y los cambios en el panel de acceso CLI antes de ejecutarlo.';
+
+  @override
+  String get cliChatDenied => 'El perfil de CLI actual no permite esta operación.';
 }

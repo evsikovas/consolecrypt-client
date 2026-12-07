@@ -59,6 +59,31 @@ pub(crate) struct HttpClient {
     timeout: Duration,
 }
 
+/// Keep local endpoints local at connection time, including after a DNS change.
+struct LocalResolver(Locality);
+
+impl reqwest::dns::Resolve for LocalResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let locality = self.0;
+        Box::pin(async move {
+            let addresses: Vec<_> = tokio::net::lookup_host((name.as_str(), 0))
+                .await?
+                .filter(|addr| match locality {
+                    Locality::Loopback => Locality::of_ip(addr.ip()) == Locality::Loopback,
+                    Locality::PrivateNetwork => Locality::of_ip(addr.ip()).is_local(),
+                    Locality::Public => false,
+                })
+                .collect();
+            if addresses.is_empty() {
+                return Err(
+                    std::io::Error::other("Local model endpoint has no local address").into(),
+                );
+            }
+            Ok(Box::new(addresses.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
 impl fmt::Debug for HttpClient {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("HttpClient")
@@ -93,7 +118,10 @@ impl HttpClient {
             .user_agent(concat!("ConsoleCrypt/", env!("CARGO_PKG_VERSION")));
         if locality.is_local() {
             // Never route local model traffic through a system proxy.
-            b = b.no_proxy();
+            b = b
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .dns_resolver(std::sync::Arc::new(LocalResolver(locality)));
         }
         let client = b.build().map_err(|e| {
             AiError::Config(format!("cannot create HTTP client: {}", e.without_url()))

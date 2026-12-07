@@ -12,7 +12,7 @@ publish.workspace = true
 [dependencies]
 cc-models.workspace = true
 cc-search-core.workspace = true
-tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "net"] }
 futures.workspace = true
 async-trait.workspace = true
 bytes.workspace = true

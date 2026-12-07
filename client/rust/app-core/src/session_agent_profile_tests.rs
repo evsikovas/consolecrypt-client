@@ -216,6 +216,16 @@ async fn install_test_worker(u: &Unlocked, profile: &Arc<Scope>) {
     });
 }
 
+pub(crate) async fn install_chat_fixture(u: &Unlocked, host: &str, level: &str) -> ChatProfile {
+    let mut profile = scope(level);
+    profile
+        .hosts
+        .insert(host.into(), HostBinding::capture(u, host).await.unwrap());
+    let profile = Arc::new(profile);
+    install_test_worker(u, &profile).await;
+    ChatProfile(profile)
+}
+
 #[tokio::test]
 async fn workspace_profile_info_stays_available_while_a_revoked_worker_stops() {
     let dir = tempfile::tempdir().unwrap();
@@ -423,11 +433,13 @@ fn external_output_masks_known_secrets_and_access_tickets_while_local_inspection
         "x".repeat(43),
         "y".repeat(64)
     );
-    let raw = format!("service healthy\nAuthorization: Bearer sampleSensitiveValue123456\n{token}");
+    let container_id = "1a2b3c4d".repeat(8);
+    let raw = format!("service healthy id={container_id}\nAuthorization: Bearer sampleSensitiveValue123456\n{token}");
     let payload = json!({"state":"finished","exit_code":0,"output":raw,"truncated":false});
     let external = external_task_reply("id", &payload, true);
     let shown = external["output"].as_str().unwrap();
     assert!(shown.contains("service healthy"));
+    assert!(shown.contains(&format!("id={container_id}")));
     assert!(!shown.contains("sampleSensitiveValue123456"));
     assert!(!shown.contains("ccp1."));
     assert_eq!(

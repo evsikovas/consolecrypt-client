@@ -38622,6 +38622,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The Runner could not start this job. Check the job parameters and Runner settings.'**
   String get automationRunLaunchFailed;
+
+  /// Built-in cc-cli skill in the AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Message or \$cc-cli followed by a task'**
+  String get cliChatHint;
+
+  /// Built-in cc-cli skill in the AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a model on this device or your private network to use \$cc-cli.'**
+  String get cliChatLocal;
+
+  /// Built-in cc-cli skill in the AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Grant temporary CLI access to a host, then send the request again.'**
+  String get cliChatGrant;
+
+  /// Built-in cc-cli skill in the AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'The model returned an unsupported action. Try a more specific request.'**
+  String get cliChatInvalid;
+
+  /// Built-in cc-cli skill in the AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Include the name or address of a host in your CLI profile.'**
+  String get cliChatHost;
+
+  /// Built-in cc-cli skill in the AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Include the Docker image name and tag, or the full image digest.'**
+  String get cliChatImage;
+
+  /// Built-in cc-cli skill in the AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan ready. Review the host and changes in CLI access before running it.'**
+  String get cliChatPending;
+
+  /// Built-in cc-cli skill in the AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'This CLI profile does not permit the requested operation.'**
+  String get cliChatDenied;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -281,6 +281,7 @@ mod teams_api;
 mod transfers;
 
 pub mod validate;
+pub mod docker_image_reference;
 mod profile_operations;
 mod task_command;
 pub mod task_profiles;
