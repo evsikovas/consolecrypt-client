@@ -6,8 +6,38 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 typedef EditorFileEdit = ({String path, String content});
+typedef EditorChatMessage = ({bool user, String text});
+
+/// Visible turns only. Directory grants, attached buffers and generated file
+/// contents never become part of a restored conversation.
+class EditorChatHistory {
+  final Map<String, List<EditorChatMessage>> _threads = {};
+  final Map<String, String> _lastDirectory = {};
+
+  List<EditorChatMessage> visible(String provider) =>
+      _threads[jsonEncode([provider, _lastDirectory[provider]])] ?? const [];
+
+  List<EditorChatMessage> open(String provider, String directory) {
+    _lastDirectory[provider] = directory;
+    return _threads.putIfAbsent(jsonEncode([provider, directory]), () => []);
+  }
+
+  Map<String, Object?> snapshot() => {
+    'last': _lastDirectory,
+    'threads': {for (final e in _threads.entries) e.key: [for (final m in e.value) [m.user, m.text]]},
+  };
+
+  void restore(Map<String, dynamic> state) {
+    _lastDirectory.addAll((state['last'] as Map).cast<String, String>());
+    for (final entry in (state['threads'] as Map<String, dynamic>).entries) {
+      _threads[entry.key] = [for (final m in entry.value as List) (user: m[0] as bool, text: m[1] as String)];
+    }
+  }
+}
+
 typedef EditorAiTarget = ({
   ProjectFiles project,
+  EditorChatHistory history,
   String? activePath,
   EditorAiTurn Function(bool attach, String directory) capture,
 });

@@ -8,6 +8,7 @@ Map<String, Object?> _workspaceSnapshot(List<_Folder> folders, _Folder? selected
     for (final folder in folders)
       {
         'root': folder.project.root,
+        'chat': folder.chatHistory.snapshot(),
         if (folder.project case final SshProject remote) 'host': hostToJson(remote.host),
         'tree': folder.showTree,
         'expanded': folder.expanded.toList(),
@@ -47,6 +48,7 @@ Iterable<_Folder> _restoreFolders(Map<String, dynamic> state, WidgetRef ref) syn
     final folder = _Folder(project)
       ..showTree = json['tree'] as bool
       ..expanded.addAll((json['expanded'] as List).cast<String>());
+    if (json['chat'] case final Map<String, dynamic> history) folder.chatHistory.restore(history);
     for (final entry in (json['documents'] as List).cast<Map<String, dynamic>>()) {
       final origin = entry['root'] as String;
       final remote = entry['remote'] as bool;

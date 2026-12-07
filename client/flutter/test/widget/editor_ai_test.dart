@@ -8,6 +8,7 @@ import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/ai_service.dart';
 import 'package:consolecrypt/editor/editor_ai.dart';
+import 'package:consolecrypt/editor/editor_ai_panel.dart';
 import 'package:consolecrypt/editor/editor_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ import '../helpers/test_app.dart';
 class _RecordedModel extends Fake implements AiService {
   late List<EditorFileEdit> edits;
   AiContextSelection? contextSent;
+  List<ChatMessage> turns = [];
   @override
   Stream<AiStreamEvent> chat({
     required ObjectId providerId,
@@ -25,6 +27,7 @@ class _RecordedModel extends Fake implements AiService {
     AiContextSelection context = AiContextSelection.none,
   }) async* {
     contextSent = context;
+    turns = history;
     yield AiCompleted(
       fullText: jsonEncode({
         'message': '',
@@ -70,6 +73,7 @@ void main() {
     final root = Directory.systemTemp.createTempSync('cc-editor-ai-');
     final subdir = Directory('${root.path}/sandbox')..createSync();
     final destination = Directory(subdir.resolveSymbolicLinksSync());
+    var pickerPath = root.path;
     addTearDown(() => root.deleteSync(recursive: true));
     final backend = testBackend();
     addTearDown(backend.dispose);
@@ -81,7 +85,7 @@ void main() {
       backend,
       locale: AppLocale.en,
       overrides: [
-        editorFolderPickerProvider.overrideWithValue(() async => root.path),
+        editorFolderPickerProvider.overrideWithValue(() async => pickerPath),
         aiServiceProvider.overrideWithValue(ai),
         aiProvidersProvider.overrideWith((ref) => Stream.value([model])),
       ],
@@ -165,6 +169,32 @@ void main() {
     expect(find.text(l.editorAiConflict), findsOneWidget);
     expect(find.text('• unused.txt'), findsNothing);
     expect(File('${destination.path}/Chart.yaml').readAsStringSync(), chart.first.content);
+    await tester.tap(find.text(l.kubeAiGeneralChat).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(EditorAiPanel), matching: find.text(l.editorTitle)).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('editor-ai-input')), findsOneWidget);
+    expect(find.text(l.editorAiConflict), findsOneWidget);
+    expect(find.byKey(const ValueKey('editor-ai-revoke')), findsNothing);
+    await ask('Continue in the same folder', [], grant: true);
+    expect(ai.turns.any((m) => m.content == 'Make another chart'), isTrue);
+    final otherFile = find.text('Chart.yaml').hitTestable().first;
+    await tester.tap(otherFile);
+    await wait(() => container.read(editorAiTargetProvider).value?.activePath?.endsWith('Chart.yaml') == true);
+    expect(find.text('Continue in the same folder'), findsOneWidget);
+
+    final originalProject = target.project.root;
+    pickerPath = destination.path;
+    await tester.tap(find.byTooltip(l.editorOpen).first);
+    await wait(() => container.read(editorAiTargetProvider).value?.project.root == pickerPath);
+    await tester.pump();
+    expect(find.text('Continue in the same folder'), findsNothing);
+    await tester.tap(find.byTooltip(originalProject).first);
+    await wait(() => container.read(editorAiTargetProvider).value?.project.root == originalProject);
+    await tester.pump();
+    expect(find.text('Continue in the same folder'), findsOneWidget);
+    expect(find.byKey(const ValueKey('editor-ai-revoke')), findsNothing);
+    await ask('Resume the original project', [], grant: true);
     await tester.tap(find.byKey(const ValueKey('editor-ai-revoke')));
     await tester.pump();
     await tester.enterText(find.byKey(const ValueKey('editor-ai-input')), 'Create notes.txt');

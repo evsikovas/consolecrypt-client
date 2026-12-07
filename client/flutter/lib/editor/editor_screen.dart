@@ -75,6 +75,7 @@ class _Document {
 class _Folder {
   _Folder(this.project) : branches = project.branches();
   final ProjectFiles project;
+  final chatHistory = EditorChatHistory();
   final documents = <_Document>[];
   final expanded = <String>{};
   _Document? active;
@@ -876,6 +877,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         ? null
         : (
             project: folder.project,
+            history: folder.chatHistory,
             activePath: active != null && identical(active.files, folder.project) ? active.source.path : null,
             capture: _captureAi,
           );

@@ -76,7 +76,7 @@ class _EditorChat extends ConsumerStatefulWidget {
 class _EditorChatState extends ConsumerState<_EditorChat> {
   final input = TextEditingController();
   final scroll = ScrollController();
-  final messages = <({bool user, String text})>[];
+  String _providerKey(AiProviderConfig provider) => jsonEncode([provider.id.value, provider.baseUrl, provider.chatModel]);
   StreamIterator<AiStreamEvent>? running;
   String? directory;
   bool choosing = false;
@@ -90,6 +90,12 @@ class _EditorChatState extends ConsumerState<_EditorChat> {
     final choice = attachment;
     if (choice != null && choice.path == path && choice.provider == model.id) return choice.include;
     return model.id == deviceLocalAiProviderId;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    scrollToEnd();
   }
 
   @override
@@ -134,12 +140,12 @@ class _EditorChatState extends ConsumerState<_EditorChat> {
         return;
       }
       setState(() {
-        if (grantee != identity) messages.clear();
         directory = picked;
         grantee = identity;
       });
     }
     final request = ++generation;
+    final messages = target.history.open(_providerKey(provider), directory!);
     final host = target.project is SshProject ? (target.project as SshProject).host.id : null;
     final l = context.l10n;
     StreamIterator<AiStreamEvent>? stream;
@@ -173,6 +179,7 @@ class _EditorChatState extends ConsumerState<_EditorChat> {
       );
       setState(() {
         running = stream;
+        if (messages.length >= 100) messages.removeRange(0, messages.length - 98);
         messages.add((user: true, text: question));
         input.clear();
       });
@@ -237,6 +244,7 @@ class _EditorChatState extends ConsumerState<_EditorChat> {
     final chooser = ref.read(aiChatControllerProvider.notifier);
     final id = chooser.effectiveProviderId(providers);
     final model = providers.where((p) => p.id == id).firstOrNull;
+    final messages = model == null ? const <EditorChatMessage>[] : widget.target.history.visible(_providerKey(model));
     final project = widget.target.project;
     final path = widget.target.activePath;
     return Column(
