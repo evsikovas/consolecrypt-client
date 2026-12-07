@@ -122,6 +122,10 @@ void main() {
     await tapKey(tester, 'settings-section-2');
     expect(find.text('Оформление').hitTestable(), findsNWidgets(2));
     await captureAutomationWorkspace(tester, 'design-settings-windows');
+    final ai = find.byKey(const ValueKey('settings-section-9'));
+    expect(find.descendant(of: ai, matching: find.text('ИИ')), findsOneWidget);
+    await tapKey(tester, 'settings-section-9');
+    expect(find.text('ИИ-провайдеры').hitTestable(), findsOneWidget);
     await tapKey(tester, 'settings-section-7');
     expect(find.text('CLI-утилита').hitTestable(), findsNWidgets(2));
     await tapKey(tester, 'settings-section-8');

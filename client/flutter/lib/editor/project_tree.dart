@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:consolecrypt/app/platform.dart';
-import 'package:consolecrypt/core/glass/glass_menu.dart';
+import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/widgets/native_drag_drop.dart';
 import 'package:consolecrypt/editor/project_files.dart';
@@ -199,23 +199,39 @@ class _ProjectTreeState extends State<ProjectTree> {
   @override
   Widget build(BuildContext context) {
     final root = widget.project.root;
+    final name = widget.project.paths.basename(root);
+    final tokens = GlassTokens.of(context);
     final rows = _rows(root, 0).toList();
     final theme = Theme.of(context);
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _actions(
-          (path: root, directory: true),
-          Container(
-            color: hoveredDirectory == root ? theme.colorScheme.secondaryContainer : null,
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-            child: Tooltip(
-              message: root,
-              child: Text(
-                widget.project.paths.basename(root).isEmpty ? root : widget.project.paths.basename(root),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall,
+        DecoratedBox(
+          key: const ValueKey('editor-tree-root-header'),
+          decoration: BoxDecoration(
+            color: hoveredDirectory == root ? theme.colorScheme.secondaryContainer : tokens.surfaces.fillField,
+            border: Border(bottom: BorderSide(color: tokens.surfaces.separator)),
+          ),
+          child: _actions(
+            (path: root, directory: true),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: GlassSpacing.s12, vertical: GlassSpacing.s8),
+              child: Tooltip(
+                message: root,
+                child: Row(
+                  children: [
+                    Icon(Icons.folder_open_outlined, size: 16, color: tokens.secondaryLabel),
+                    const SizedBox(width: GlassSpacing.s8),
+                    Expanded(
+                      child: Text(
+                        name.isEmpty ? root : name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

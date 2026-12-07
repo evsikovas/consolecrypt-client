@@ -55,6 +55,8 @@ void main() {
       final container = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
       container.read(routerProvider).go(AppRoutes.settings);
       await settle(tester);
+      await tapKey(tester, 'settings-section-9');
+      expect(find.byKey(const ValueKey('local-ai-model')).hitTestable(), findsOneWidget);
       await tester.ensureVisible(find.byKey(const ValueKey('local-ai-default')));
       await tester.pump();
       expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('local-ai-default'))).value, isTrue);

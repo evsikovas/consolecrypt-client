@@ -436,6 +436,11 @@ void main() {
     expect(inside(find.text('Редактор')), findsOneWidget);
     await tester.tap(inside(find.text('Открыть папку')));
     await waitFor(() => inside(find.text('server.py')).evaluate().isNotEmpty);
+    final rootHeader = inside(find.byKey(const ValueKey('editor-tree-root-header')));
+    final folderIcon = find.descendant(of: rootHeader, matching: find.byIcon(Icons.folder_open_outlined));
+    final folderName = find.descendant(of: rootHeader, matching: find.text('service-api'));
+    expect(tester.getRect(folderIcon).right, lessThan(tester.getRect(folderName).left));
+    expect(tester.getRect(rootHeader).bottom, lessThanOrEqualTo(tester.getRect(inside(find.text('server.py'))).top));
     await tester.tap(inside(find.text('server.py')));
     await waitFor(() => inside(find.byType(WorkspaceCodeEditor)).hitTestable().evaluate().isNotEmpty);
     WorkspaceCodeEditor code() =>

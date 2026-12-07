@@ -47,7 +47,8 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final List<GlobalKey> _anchors = List.generate(9, (_) => GlobalKey());
+  static const _ai = 9;
+  final List<GlobalKey> _anchors = List.generate(_ai + 1, (_) => GlobalKey());
   final _settingsRoot = GlobalKey();
   int _selected = 0;
 
@@ -72,15 +73,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final entries = [
-      (l.settingsProfilesTitle, Icons.person_outline_rounded),
-      (l.settingsAccountLabel, Icons.sync_rounded),
-      (l.settingsAppearanceTitle, Icons.palette_outlined),
-      (l.settingsSecurityTitle, Icons.shield_outlined),
-      (l.settingsTerminalTitle, Icons.terminal_rounded),
-      (l.editorTitle, Icons.code_rounded),
-      (l.settingsShortcutsTitle, Icons.keyboard_outlined),
-      if (!AppPlatform.isMobile) (l.cliTitle, Icons.terminal_rounded),
-      (l.settingsAboutTitle, Icons.info_outline_rounded),
+      (0, l.settingsProfilesTitle, Icons.person_outline_rounded),
+      (1, l.settingsAccountLabel, Icons.sync_rounded),
+      (2, l.settingsAppearanceTitle, Icons.palette_outlined),
+      (3, l.settingsSecurityTitle, Icons.shield_outlined),
+      (_ai, l.paletteGroupAi, Icons.auto_awesome_rounded),
+      (4, l.settingsTerminalTitle, Icons.terminal_rounded),
+      (5, l.editorTitle, Icons.code_rounded),
+      (6, l.settingsShortcutsTitle, Icons.keyboard_outlined),
+      if (!AppPlatform.isMobile) (7, l.cliTitle, Icons.terminal_rounded),
+      (8, l.settingsAboutTitle, Icons.info_outline_rounded),
     ];
     Widget target(int index, Widget child) => KeyedSubtree(key: _anchors[index], child: child);
     const gap = SizedBox(height: GlassSpacing.s12);
@@ -101,8 +103,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           gap,
           target(3, const _SecuritySection()),
           gap,
-          const LocalAiSettings(),
-          const _AiSection(),
+          target(_ai, const Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [LocalAiSettings(), _AiSection()],
+          )),
           gap,
           target(4, const _TerminalSection()),
           gap,
@@ -116,7 +120,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (!AppPlatform.isMobile) ...[target(7, const CliSettingsSection()), gap],
           const UpdateSettingsSection(),
           gap,
-          target(AppPlatform.isMobile ? 7 : 8, const _AboutSection()),
+          target(8, const _AboutSection()),
         ],
       ),
     );
@@ -143,7 +147,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final (index, (label, icon)) in entries.indexed)
+                          for (final (index, label, icon) in entries)
                             GlassSidebarItem(
                               key: ValueKey('settings-section-$index'),
                               label: label,
