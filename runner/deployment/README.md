@@ -54,7 +54,7 @@ expected-hash checking and atomic replacement. A competing writer gets busy or
 stale denial; locks are never unlinked. This protects the software selection,
 not the whole manager stop/start workflow: coordinate one maintenance operator
 per instance. Non-cooperating root modifications and automatic rollback are
-not supported. Before software changes it verifies Ubuntu24.04/x86-64,
+not supported. On Ubuntu the preflight verifies Ubuntu 24.04/x86-64,
 the minimum GLIBC version extracted from the actual built ELF, systemd255 or
 newer, and the exact private Python/helper/dependency fingerprints. Public helper
 source is copied only to this operation's private temporary preflight directory;
@@ -71,13 +71,13 @@ and nonroot status;17–19 identify filesystem/PID/network sandbox refusal. Stag
 is result serialization;00 is an unclassified stage. A refusal still blocks all
 persistent writes; the stage number never grants permission to skip a check.
 
-The same-UID listener/systemd path has passed an installed two-boot fixture.
-The versioned loader has separately passed real concurrent Node-start testing;
-the full Ansible install/update/remove maintenance role still needs its actual
-installed-host gate. The final release build and license/source bundle also
-remain unrun here. These checks do not certify every Linux host or filesystem.
+On Debian 13 x86-64, select a saved root SSH connection and the extracted
+`install` directory in the Runner setup dialog. The installation job uses
+the selected execution environment to prepare the host. Once the service is
+running, select it for the project and review the schedule in ConsoleCrypt.
+The installed systemd service owns the approved schedule when the client exits.
 
-Before installation, the operator provisions the dedicated nonroot account and
+On Ubuntu 24.04, before installation the operator provisions the dedicated nonroot account and
 primary group `consolecrypt-service`, without supplementary privileged groups,
 and its mode0700 private `/var/lib/consolecrypt-service` home. The selected SSH
 login must have this SAME effective UID; owning the socket pathname alone is
