@@ -10,6 +10,50 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get editorAiFolderAccess => 'Folder access for this chat';
+
+  @override
+  String get editorAiFolderPermission =>
+      'Choose where this chat can create files and subfolders. Edits to an existing file open as a draft.';
+
+  @override
+  String get editorAiAllowHere => 'Allow creation here';
+
+  @override
+  String get editorAiRevoke => 'Revoke folder access';
+
+  @override
+  String get editorAiCreated => 'Created files';
+
+  @override
+  String get editorAiOpenFolder => 'Open a folder in the editor to work on its files.';
+
+  @override
+  String get editorAiHint => 'What would you like to create in this folder?';
+
+  @override
+  String editorAiAttach(String name) {
+    return 'Attach $name';
+  }
+
+  @override
+  String get editorAiSaveFiles => 'Save all AI drafts';
+
+  @override
+  String get editorAiDrafts => 'Opened in the editor as drafts';
+
+  @override
+  String get editorAiConflict =>
+      'The destination already exists or changed. To edit an existing file, open and attach its current version.';
+
+  @override
+  String get editorAiLimit =>
+      'The attachment or reply is too large. Attach a file of up to 64 KiB or request fewer files.';
+
+  @override
+  String get editorAiInvalidReply => 'The model returned an incomplete file response. Try a smaller edit.';
+
+  @override
   String cliAccessMinutes(int count) {
     final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);

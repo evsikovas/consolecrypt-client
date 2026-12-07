@@ -219,7 +219,15 @@ final class AiFailed extends AiStreamEvent {
 /// Allowed context the UI may attach (CLIENT_SPEC §14: host context,
 /// selected terminal text, last command). Never secrets.
 final class AiContextSelection {
-  const AiContextSelection({this.hostId, this.selectedTerminalText, this.lastCommand, this.shellTarget});
+  const AiContextSelection({
+    this.hostId,
+    this.selectedTerminalText,
+    this.lastCommand,
+    this.shellTarget,
+    this.editor = false,
+  });
+
+  final bool editor;
 
   static const none = AiContextSelection();
 

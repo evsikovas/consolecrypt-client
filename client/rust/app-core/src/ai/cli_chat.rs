@@ -273,6 +273,8 @@ impl Turn {
             )),
         ];
         let mut receipts = Vec::new();
+        let mut diagnostics = std::collections::HashSet::new();
+        let mut completed = std::collections::HashSet::new();
         for _ in 0..6 {
             check_hosts()?;
             let mut request = ChatRequest::new(messages.clone());
@@ -284,6 +286,12 @@ impl Turn {
                 return Err(invalid("cli_chat_invalid_response"));
             }
             let step = parse_step(&response.content)?;
+            // Some small models keep polling the same completed diagnostic.
+            if let Step::Result { run, host } = &step {
+                if completed.contains(&(*host, run.clone())) {
+                    return Ok(receipts.join("\n\n"));
+                }
+            }
             if matches!(step, Step::Answer { .. }) && receipts.is_empty() {
                 if messages.len() == 2 {
                     messages.push(Message::assistant(sanitizer.sanitize(&response.content)));
@@ -303,19 +311,34 @@ impl Turn {
                 }
                 return Ok(answer);
             }
-            let host = step
-                .host()
+            let host_index = step.host();
+            let host = host_index
                 .and_then(|h| h.checked_sub(1))
                 .and_then(|i| hosts.get(i))
                 .and_then(|h| h["id"].as_str())
                 .ok_or_else(|| invalid("cli_chat_unknown_host"))?;
             check_hosts()?;
             let single_run = matches!(step, Step::Note { .. } | Step::Approved { .. });
+            let basic_diagnostic = matches!(&step, Step::Read { operation, .. }
+                if matches!(operation.as_str(), "disk_usage" | "uptime" | "host_info"));
             let mut reply = self.request(host, step, question, &sanitizer, ops).await?;
             check_hosts()?;
             if let Some(run) = reply["run"].as_str() {
                 let state = reply["state"].as_str().unwrap_or("unknown");
-                let receipt = format!("CLI · {state} · {run}");
+                let mut receipt = format!("CLI · {state} · {run}");
+                let key = (host_index.unwrap_or_default(), run.to_owned());
+                if basic_diagnostic {
+                    diagnostics.insert(key.clone());
+                }
+                if diagnostics.contains(&key) && state == "finished" {
+                    if let Some(output) = reply["output"].as_str().filter(|s| !s.trim().is_empty())
+                    {
+                        let excerpt = super::context::clamp_text(output.trim().into(), 1600);
+                        receipt.push('\n');
+                        receipt.push_str(sanitizer.sanitize(&excerpt).as_str());
+                        completed.insert(key);
+                    }
+                }
                 if state == "pending" || single_run {
                     return Ok(receipt);
                 }

@@ -10,6 +10,50 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get editorAiFolderAccess => 'Доступ к папке для этого чата';
+
+  @override
+  String get editorAiFolderPermission =>
+      'Выберите, где чат сможет создавать файлы и вложенные папки. Правки существующего файла откроются как черновик.';
+
+  @override
+  String get editorAiAllowHere => 'Разрешить создание здесь';
+
+  @override
+  String get editorAiRevoke => 'Отозвать доступ к папке';
+
+  @override
+  String get editorAiCreated => 'Созданные файлы';
+
+  @override
+  String get editorAiOpenFolder => 'Откройте папку в редакторе, чтобы работать с её файлами.';
+
+  @override
+  String get editorAiHint => 'Что создать в этой папке?';
+
+  @override
+  String editorAiAttach(String name) {
+    return 'Прикрепить $name';
+  }
+
+  @override
+  String get editorAiSaveFiles => 'Сохранить все черновики ИИ';
+
+  @override
+  String get editorAiDrafts => 'Открыто в редакторе как черновики';
+
+  @override
+  String get editorAiConflict =>
+      'Файл уже существует или изменился. Для правки откройте его и прикрепите текущую версию.';
+
+  @override
+  String get editorAiLimit =>
+      'Вложение или ответ слишком велики. Прикрепите файл до 64 КиБ или запросите меньше файлов.';
+
+  @override
+  String get editorAiInvalidReply => 'Модель вернула неполный набор файлов. Попробуйте запросить меньшую правку.';
+
+  @override
   String cliAccessMinutes(int count) {
     final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);

@@ -11,6 +11,7 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/providers.dart' show activeProfileProvider, vaultStatusProvider;
 import 'package:consolecrypt/docker/docker_providers.dart';
 import 'package:consolecrypt/docker/docker_service.dart';
+import 'package:consolecrypt/editor/editor_ai_panel.dart';
 import 'package:consolecrypt/hosts/cron_panel.dart';
 import 'package:consolecrypt/hosts/systemd_services.dart';
 import 'package:consolecrypt/kubernetes/kube_ai_host.dart';
@@ -320,7 +321,10 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
                                     child: !_visited.contains(tool)
                                         ? const SizedBox.shrink()
                                         : switch (tool) {
-                                            WorkspaceTool.ai => const _AiTool(),
+                                            WorkspaceTool.ai =>
+                                              widget.branch == ShellBranch.editor
+                                                  ? const EditorAiPanel()
+                                                  : const _AiTool(),
                                             WorkspaceTool.snippets => const SnippetsScreen(embedded: true),
                                             WorkspaceTool.notes => NotesPanel(branch: widget.branch),
                                             WorkspaceTool.forwards => const WorkspaceForwardsPanel(),

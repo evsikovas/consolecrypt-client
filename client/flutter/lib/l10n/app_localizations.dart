@@ -94,6 +94,84 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('es'), Locale('ru'), Locale('zh')];
 
+  /// Folder access for this chat
+  ///
+  /// In en, this message translates to:
+  /// **'Folder access for this chat'**
+  String get editorAiFolderAccess;
+
+  /// Choose where this chat can create files and subfolders. Edits to an existing file open as a draft.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose where this chat can create files and subfolders. Edits to an existing file open as a draft.'**
+  String get editorAiFolderPermission;
+
+  /// Allow creation here
+  ///
+  /// In en, this message translates to:
+  /// **'Allow creation here'**
+  String get editorAiAllowHere;
+
+  /// Revoke folder access
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke folder access'**
+  String get editorAiRevoke;
+
+  /// Created files
+  ///
+  /// In en, this message translates to:
+  /// **'Created files'**
+  String get editorAiCreated;
+
+  /// Open a folder in the editor to work on its files.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a folder in the editor to work on its files.'**
+  String get editorAiOpenFolder;
+
+  /// What would you like to create in this folder?
+  ///
+  /// In en, this message translates to:
+  /// **'What would you like to create in this folder?'**
+  String get editorAiHint;
+
+  /// Attach {name}
+  ///
+  /// In en, this message translates to:
+  /// **'Attach {name}'**
+  String editorAiAttach(String name);
+
+  /// Save all AI drafts
+  ///
+  /// In en, this message translates to:
+  /// **'Save all AI drafts'**
+  String get editorAiSaveFiles;
+
+  /// Opened in the editor as drafts
+  ///
+  /// In en, this message translates to:
+  /// **'Opened in the editor as drafts'**
+  String get editorAiDrafts;
+
+  /// The destination already exists or changed. To edit an existing file, open and attach its current version.
+  ///
+  /// In en, this message translates to:
+  /// **'The destination already exists or changed. To edit an existing file, open and attach its current version.'**
+  String get editorAiConflict;
+
+  /// The attachment or reply is too large. Attach a file of up to 64 KiB or request fewer files.
+  ///
+  /// In en, this message translates to:
+  /// **'The attachment or reply is too large. Attach a file of up to 64 KiB or request fewer files.'**
+  String get editorAiLimit;
+
+  /// The model returned an incomplete file response. Try a smaller edit.
+  ///
+  /// In en, this message translates to:
+  /// **'The model returned an incomplete file response. Try a smaller edit.'**
+  String get editorAiInvalidReply;
+
   /// CLI profile duration in minutes.
   ///
   /// In en, this message translates to:

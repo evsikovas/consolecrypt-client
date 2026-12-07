@@ -10,6 +10,50 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get editorAiFolderAccess => 'Acceso a la carpeta para este chat';
+
+  @override
+  String get editorAiFolderPermission =>
+      'Elige dónde podrá crear archivos y subcarpetas este chat. Los cambios en un archivo existente se abrirán como borrador.';
+
+  @override
+  String get editorAiAllowHere => 'Permitir crear aquí';
+
+  @override
+  String get editorAiRevoke => 'Revocar acceso a la carpeta';
+
+  @override
+  String get editorAiCreated => 'Archivos creados';
+
+  @override
+  String get editorAiOpenFolder => 'Abre una carpeta en el editor para trabajar con sus archivos.';
+
+  @override
+  String get editorAiHint => '¿Qué quieres crear en esta carpeta?';
+
+  @override
+  String editorAiAttach(String name) {
+    return 'Adjuntar $name';
+  }
+
+  @override
+  String get editorAiSaveFiles => 'Guardar todos los borradores de IA';
+
+  @override
+  String get editorAiDrafts => 'Abiertos como borradores en el editor';
+
+  @override
+  String get editorAiConflict =>
+      'El archivo ya existe o ha cambiado. Para editarlo, ábrelo y adjunta su versión actual.';
+
+  @override
+  String get editorAiLimit =>
+      'El adjunto o la respuesta es demasiado grande. Adjunta un archivo de hasta 64 KiB o solicita menos archivos.';
+
+  @override
+  String get editorAiInvalidReply => 'La respuesta del modelo está incompleta. Prueba con un cambio más pequeño.';
+
+  @override
   String cliAccessMinutes(int count) {
     final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);

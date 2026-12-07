@@ -808,8 +808,9 @@ final class RustAiService implements AiService, DeviceLocalAiBridge, AiConversat
   }
 
   static String? _contextJson(AiContextSelection c) {
-    if (c.hostId == null && c.selectedTerminalText == null && c.shellTarget == null) return null;
+    if (!c.editor && c.hostId == null && c.selectedTerminalText == null && c.shellTarget == null) return null;
     return encodeJson({
+      if (c.editor) 'editor': true,
       'host_id': c.hostId?.value,
       'terminal_id': null,
       'selected_text': c.selectedTerminalText,
@@ -841,7 +842,7 @@ final class RustAiService implements AiService, DeviceLocalAiBridge, AiConversat
   }) {
     final question = history.where((m) => m.role == ChatRole.user).lastOrNull?.content ?? '';
     final userTurns = history.where((m) => m.role == ChatRole.user).length;
-    final conversation = userTurns > 1 ? _conversations[providerId.value] : null;
+    final conversation = !context.editor && userTurns > 1 ? _conversations[providerId.value] : null;
     return bridgeAiChatStream(
       chunks: () => rs_ai.aiAsk(
         providerId: providerId.value,
@@ -852,7 +853,9 @@ final class RustAiService implements AiService, DeviceLocalAiBridge, AiConversat
       cancel: (requestId) async {
         await rs_ai.aiCancel(requestId: requestId);
       },
-      onConversation: (id) => _conversations[providerId.value] = id,
+      onConversation: (id) {
+        if (!context.editor) _conversations[providerId.value] = id;
+      },
       report: (summary) => _report(summary, providerId.value),
     );
   }

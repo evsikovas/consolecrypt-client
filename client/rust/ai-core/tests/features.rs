@@ -308,6 +308,37 @@ async fn convert_to_snippet_local_and_llm() {
 }
 
 #[tokio::test]
+async fn editor_sends_only_the_sanitized_buffer_and_user_request() {
+    let hid = ObjectId::new();
+    let context = StaticContext {
+        hosts: vec![host(hid)],
+        selected_text: Some("def status():\n    password = \"dont-share-447\"".into()),
+        last_command: Some("unrelated_terminal_command".into()),
+        ..Default::default()
+    };
+    let (mock, a) = setup(MockProvider::remote(PrivacyProfile::Strict), context);
+    mock.push(r#"{"files":[],"message":"Ready"}"#);
+    a.ask(
+        &mut a.new_conversation(),
+        "Review this function",
+        &AskOptions {
+            editor: true,
+            host_id: Some(hid),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let sent = mock.all_sent();
+    assert!(sent.contains("def status()"));
+    assert!(
+        !sent.contains("dont-share-447")
+            && !sent.contains("billing-db")
+            && !sent.contains("unrelated_terminal_command")
+    );
+}
+
+#[tokio::test]
 async fn ask_ai_conversation_and_streaming() {
     let hid = ObjectId::new();
     let ctx = StaticContext {
@@ -323,6 +354,7 @@ async fn ask_ai_conversation_and_streaming() {
             &mut conv,
             "why is my disk full?",
             &AskOptions {
+                editor: false,
                 shell_target: None,
                 host_id: Some(hid),
                 include_terminal: true,

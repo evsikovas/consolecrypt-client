@@ -16,6 +16,7 @@ import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/core/widgets/native_drag_drop.dart';
 import 'package:consolecrypt/core/widgets/sudo_password_dialog.dart';
+import 'package:consolecrypt/editor/editor_ai.dart';
 import 'package:consolecrypt/editor/editor_language.dart';
 import 'package:consolecrypt/editor/editor_resume.dart';
 import 'package:consolecrypt/editor/editor_sftp_requests.dart';
@@ -53,6 +54,8 @@ class _Document {
   final TextEditingController controller;
   String saved;
   bool dirty = false;
+  bool pendingCreation = false;
+  bool aiDraft = false;
   bool markdownPreview = true;
   Timer? autoSaveTimer;
   bool autoSaveDue = false;
@@ -121,6 +124,8 @@ class EditorScreen extends ConsumerStatefulWidget {
 }
 
 class _EditorScreenState extends ConsumerState<EditorScreen> {
+  late final EditorAiBinding _aiTarget;
+  late final _captureAi = _captureEditorTurn;
   final folders = <_Folder>[];
   _Folder? selected;
   bool busy = false;
@@ -134,6 +139,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   @override
   void initState() {
     super.initState();
+    _aiTarget = ref.read(editorAiTargetProvider);
     resume = ref.read(editorResumeProvider);
     ref.listenManual(localSettingsProvider.select((s) => s.value?.editorAutoSaveDelay), (_, _) {
       for (final doc in folders.expand((folder) => folder.documents)) {
@@ -578,10 +584,116 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     if (doc != null && doc.dirty) await _writeDocument(doc);
   });
 
+  EditorAiTurn _captureEditorTurn(bool attach, String directory) {
+    final folder = selected;
+    if (folder == null || _resumeKey == null) throw EditorIssue.changed;
+    final project = folder.project;
+    final active = folder.active;
+    if (directory != project.root) project.checkChild(directory);
+    final attached =
+        attach &&
+            active != null &&
+            identical(active.files, project) &&
+            project.paths.isWithin(directory, active.source.path)
+        ? active
+        : null;
+    final originalText = attached?.controller.text;
+    final originalPath = attached?.source.path;
+    final relative = originalPath == null
+        ? null
+        : project.paths.split(project.paths.relative(originalPath, from: directory)).join('/');
+    final owner = resume.owner;
+    void check() {
+      if (!mounted ||
+          busy ||
+          _resumeKey == null ||
+          !identical(folder, selected) ||
+          ref.read(appStageProvider) != AppStage.unlocked ||
+          ref.read(activeProfileProvider)?.id != owner ||
+          (attached != null &&
+              (!identical(attached, folder.active) ||
+                  attached.source.path != originalPath ||
+                  attached.controller.text != originalText))) {
+        throw EditorIssue.changed;
+      }
+    }
+
+    return EditorAiTurn(
+      path: relative,
+      text: originalText,
+      stage: (edits, isCurrent) async {
+        final staged = <({_Document? doc, String path, String content})>[];
+        for (final edit in edits) {
+          check();
+          if (!isCurrent()) throw EditorIssue.changed;
+          if (attached != null && edit.path == relative) {
+            staged.add((doc: attached, path: originalPath!, content: edit.content));
+          } else {
+            final prefix = directory == project.root
+                ? ''
+                : '${project.paths.split(project.paths.relative(directory, from: project.root)).join('/')}/';
+            final path = await editorDraftPath(project, '$prefix${edit.path}');
+            if (!project.paths.isWithin(directory, path)) throw EditorIssue.outside;
+            if (folder.findDocument(project, path) != null) throw EditorIssue.changed;
+            staged.add((doc: null, path: path, content: edit.content));
+          }
+        }
+        check();
+        if (!isCurrent() || staged.any((e) => e.doc == null && folder.findDocument(project, e.path) != null)) {
+          throw EditorIssue.changed;
+        }
+        final created = <_Document>[];
+        setState(() {
+          _Document? first;
+          for (final edit in staged) {
+            final doc =
+                edit.doc ?? (_Document(project, ProjectText.decode(edit.path, Uint8List(0)))..pendingCreation = true);
+            if (edit.doc == null) {
+              folder.documents.add(doc);
+              created.add(doc);
+            }
+            doc.cancelAutoSave();
+            doc.controller.text = edit.content;
+            doc.dirty = doc.pendingCreation || edit.content != doc.saved;
+            doc.aiDraft = doc.dirty;
+            first ??= doc;
+          }
+          folder.active = first;
+          folder.showTree = false;
+          busy = created.isNotEmpty;
+        });
+        if (created.isEmpty) return;
+        void verifyAccess() {
+          if (!mounted ||
+              !isCurrent() ||
+              !identical(folder, selected) ||
+              _resumeKey == null ||
+              ref.read(appStageProvider) != AppStage.unlocked ||
+              ref.read(activeProfileProvider)?.id != owner) {
+            throw EditorIssue.changed;
+          }
+        }
+
+        try {
+          for (final doc in created) {
+            verifyAccess();
+            await _writeDocument(doc, automatic: true, verifyAccess: verifyAccess);
+          }
+        } finally {
+          if (mounted) {
+            setState(() => busy = false);
+            _handleSftpRequest();
+            _saveDueDocument();
+          }
+        }
+      },
+    );
+  }
+
   void _scheduleAutoSave(_Document doc) {
     doc.cancelAutoSave();
     final delay = ref.read(settingsServiceProvider).currentLocal.editorAutoSaveDelay;
-    if (!doc.dirty || delay == null || _resumeKey == null) return;
+    if (!doc.dirty || doc.aiDraft || delay == null || _resumeKey == null) return;
     doc.autoSaveTimer = Timer(delay, () {
       doc.autoSaveDue = true;
       _saveDueDocument();
@@ -613,12 +725,22 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     );
   }
 
-  Future<void> _writeDocument(_Document doc, {bool automatic = false}) async {
+  Future<void> _writeDocument(_Document doc, {bool automatic = false, void Function()? verifyAccess}) async {
     doc.cancelAutoSave();
     final text = doc.controller.text;
     final files = doc.files;
     late final ProjectText result;
     try {
+      if (doc.pendingCreation) {
+        final relative = files.paths.split(files.paths.relative(doc.source.path, from: files.root)).join('/');
+        final path = await editorDraftPath(files, relative, createParents: true, verifyAccess: verifyAccess);
+        verifyAccess?.call();
+        await files.createPath(path);
+        doc.pendingCreation = false;
+        final folder = folders.where((f) => f.documents.contains(doc)).firstOrNull;
+        if (mounted && folder != null) _refresh(folder);
+      }
+      verifyAccess?.call();
       result = await files.save(doc.source, text);
     } on AppException catch (error) {
       if (automatic || error.code != AppErrorCode.forbidden || files is! SshProject) rethrow;
@@ -630,6 +752,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     setState(() {
       doc.source = result;
       doc.saved = text;
+      doc.aiDraft = false;
       doc.dirty = doc.controller.text != text;
     });
     // The user can undo to the *old* baseline while a write is in flight.
@@ -736,6 +859,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
 
   @override
   void dispose() {
+    _aiTarget.detach(_captureAi);
     _resumeKey?.destroy();
     for (final folder in folders) {
       folder.dispose();
@@ -747,6 +871,19 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n, theme = Theme.of(context);
     final folder = selected;
+    final active = folder?.active;
+    final EditorAiTarget? target = folder == null
+        ? null
+        : (
+            project: folder.project,
+            activePath: active != null && identical(active.files, folder.project) ? active.source.path : null,
+            capture: _captureAi,
+          );
+    if (_aiTarget.value != target) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _aiTarget.value = target;
+      });
+    }
     if (_resumeError case final error?) {
       return Center(
         child: Column(
@@ -858,6 +995,19 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                       onPressed: busy || folder.active?.dirty != true ? null : () => _save(folder),
                       icon: Icons.save_outlined,
                     ),
+                    if (folder.documents.where((doc) => doc.aiDraft && doc.dirty).length > 1)
+                      EditorToolbarButton(
+                        tooltip: l.editorAiSaveFiles,
+                        icon: Icons.save_as_outlined,
+                        onPressed: busy
+                            ? null
+                            : () => _run(() async {
+                                for (final doc in folder.documents.where((d) => d.aiDraft && d.dirty).toList()) {
+                                  if (!mounted || selected != folder || _resumeKey == null) return;
+                                  await _writeDocument(doc);
+                                }
+                              }),
+                      ),
                   ],
                 ),
               ),
@@ -1075,7 +1225,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     limitMessage: l.editorUnsupported,
                     onCopySelection: (value) => copyPrivateWithNotice(context, ref, value, notify: false),
                     onChanged: (value) {
-                      final dirty = value != item.saved;
+                      final dirty = item.pendingCreation || value != item.saved;
                       if (dirty != item.dirty) setState(() => item.dirty = dirty);
                       _scheduleAutoSave(item);
                     },

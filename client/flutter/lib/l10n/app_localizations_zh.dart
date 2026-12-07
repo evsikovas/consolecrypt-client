@@ -10,6 +10,47 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get editorAiFolderAccess => '此聊天的文件夹权限';
+
+  @override
+  String get editorAiFolderPermission => '选择此聊天可创建文件和子文件夹的位置。对已有文件的修改将以草稿打开。';
+
+  @override
+  String get editorAiAllowHere => '允许在此创建';
+
+  @override
+  String get editorAiRevoke => '撤销文件夹权限';
+
+  @override
+  String get editorAiCreated => '已创建文件';
+
+  @override
+  String get editorAiOpenFolder => '在编辑器中打开文件夹以处理其中的文件。';
+
+  @override
+  String get editorAiHint => '要在此文件夹中创建什么？';
+
+  @override
+  String editorAiAttach(String name) {
+    return '附加 $name';
+  }
+
+  @override
+  String get editorAiSaveFiles => '保存所有 AI 草稿';
+
+  @override
+  String get editorAiDrafts => '已在编辑器中打开为草稿';
+
+  @override
+  String get editorAiConflict => '文件已存在或已更改。要编辑它，请打开并附加当前版本。';
+
+  @override
+  String get editorAiLimit => '附件或回复过大。请附加不超过 64 KiB 的文件，或减少请求的文件数。';
+
+  @override
+  String get editorAiInvalidReply => '模型返回的文件不完整。请尝试较小的修改。';
+
+  @override
   String cliAccessMinutes(int count) {
     final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
     final String countString = countNumberFormat.format(count);

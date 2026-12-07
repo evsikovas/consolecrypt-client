@@ -5,15 +5,16 @@ import 'package:material_ui/material_ui.dart';
 
 class ProjectMoveDialog extends StatefulWidget {
   const ProjectMoveDialog({required this.project, required this.entry, super.key});
+  const ProjectMoveDialog.editorAccess({required this.project, super.key}) : entry = null;
   final ProjectFiles project;
-  final ProjectEntry entry;
+  final ProjectEntry? entry;
 
   @override
   State<ProjectMoveDialog> createState() => _ProjectMoveDialogState();
 }
 
 class _ProjectMoveDialogState extends State<ProjectMoveDialog> {
-  late String current = widget.project.paths.dirname(widget.entry.path);
+  late String current = widget.entry == null ? widget.project.root : widget.project.paths.dirname(widget.entry!.path);
   late Future<List<ProjectEntry>> listing = widget.project.children(current);
 
   void navigate(String directory) => setState(() {
@@ -30,16 +31,17 @@ class _ProjectMoveDialogState extends State<ProjectMoveDialog> {
       builder: (context, snap) {
         final ready = snap.connectionState == ConnectionState.done && snap.hasData;
         final entries = ready
-            ? snap.data!.where((entry) => entry.directory && entry.path != widget.entry.path)
+            ? snap.data!.where((entry) => entry.directory && entry.path != widget.entry?.path)
             : const <ProjectEntry>[];
         return AlertDialog(
-          title: Text(l.editorMoveTo),
+          title: Text(widget.entry == null ? l.editorAiFolderAccess : l.editorMoveTo),
           content: SizedBox(
             width: 420,
             height: 300,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.entry == null) Text(l.editorAiFolderPermission),
                 Row(
                   children: [
                     IconButton(
@@ -57,6 +59,7 @@ class _ProjectMoveDialogState extends State<ProjectMoveDialog> {
                     children: [
                       for (final dir in entries)
                         ListTile(
+                          key: ValueKey(dir.path),
                           leading: const Icon(Icons.folder_outlined),
                           title: Text(paths.basename(dir.path)),
                           onTap: () => navigate(dir.path),
@@ -70,10 +73,11 @@ class _ProjectMoveDialogState extends State<ProjectMoveDialog> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: Text(l.commonCancel)),
             FilledButton(
-              onPressed: ready && !paths.equals(current, paths.dirname(widget.entry.path))
+              key: widget.entry == null ? const ValueKey('editor-ai-allow') : null,
+              onPressed: ready && (widget.entry == null || !paths.equals(current, paths.dirname(widget.entry!.path)))
                   ? () => Navigator.pop(context, current)
                   : null,
-              child: Text(l.editorMoveHere),
+              child: Text(widget.entry == null ? l.editorAiAllowHere : l.editorMoveHere),
             ),
           ],
         );

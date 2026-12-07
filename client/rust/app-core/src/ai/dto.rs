@@ -31,6 +31,9 @@ pub use cc_search_core::DocKind;
 /// field.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AiContextOptionsDto {
+    /// A file-editor turn is isolated from terminal tools and chat history.
+    #[serde(default)]
+    pub editor: bool,
     /// Explicit dialect for a local terminal; it never grants execution access.
     pub shell_target: Option<CommandTarget>,
     /// Host the request is about (defaults to the terminal's host).

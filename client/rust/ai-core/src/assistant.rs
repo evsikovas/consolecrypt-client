@@ -61,6 +61,8 @@ impl Default for AssistantOptions {
 /// Ask AI options.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AskOptions {
+    #[serde(default)]
+    pub editor: bool,
     pub shell_target: Option<CommandTarget>,
     pub host_id: Option<ObjectId>,
     /// Include selected terminal text / last error.
@@ -407,6 +409,20 @@ impl AiAssistant {
         question: &str,
         opts: &AskOptions,
     ) -> ChatRequest {
+        if opts.editor {
+            let buffer = self.context.get_selected_terminal_text().await;
+            let data = buffer.map(|text| prompts::editor_buffer(&mut conv.session, &text));
+            let user = prompts::user_message(&mut conv.session, "", question, data.as_ref());
+            return self.request(
+                vec![
+                    Message::system(crate::sanitizer::SanitizedText::from_static(
+                        prompts::EDITOR,
+                    )),
+                    Message::user(user),
+                ],
+                prompts::editor_format(),
+            );
+        }
         let host = self.host(opts.host_id).await;
         let mut raw = RawContext {
             host,

@@ -457,7 +457,9 @@ class _Bubble extends StatelessWidget {
                           SelectableText(pending.group(1)!, style: tokens.typography.mono),
                           if (!AppPlatform.isMobile)
                             const Align(alignment: AlignmentDirectional.centerStart, child: _OpenCliAccess()),
-                        ] else
+                        ] else if (skillTurn)
+                          SelectableText(message.content)
+                        else
                           AnswerView(
                             text: stopped ? '${message.content} ${context.l10n.aiChatStoppedSuffix}' : message.content,
                           ),

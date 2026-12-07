@@ -609,6 +609,19 @@ impl AppCore {
             .map(str::trim)
             .filter(|s| !s.is_empty());
         let existing = conv_id.and_then(|id| ai.memory_conversation(id));
+        if context.editor
+            && (conv_id.is_some()
+                || context.terminal_id.is_some()
+                || context
+                    .selected_text
+                    .as_ref()
+                    .is_some_and(|s| s.len() > MAX_SELECTION_BYTES))
+        {
+            return Err(AppError::invalid(
+                "editor_context",
+                "invalid attachment or conversation",
+            ));
+        }
         let (conv_provider, record) = match (&existing, conv_id) {
             (Some(h), _) => (Some(h.provider_id), None),
             (None, Some(id)) => {
@@ -632,13 +645,18 @@ impl AppCore {
             Some(h) => (conv_id.unwrap_or_default().to_owned(), h),
             None => ai.open_conversation(record, cfg.id, provider.privacy_profile()),
         };
-        let cli = if cli_chat::invocation(&question).is_some() {
+        if context.editor {
+            ai.forget_conversation(&conversation_id);
+        }
+        let cli = if !context.editor && cli_chat::invocation(&question).is_some() {
             Some(cli_chat::Turn::open(u.clone(), provider.as_ref()).await)
         } else {
             None
         };
         let (context, index) = if cli.is_some() {
             (AiContextOptionsDto::default(), None)
+        } else if context.editor {
+            (context, None)
         } else {
             (context, ai.fresh_index().await.ok())
         };
@@ -648,6 +666,7 @@ impl AppCore {
             assistant = assistant.with_index(i);
         }
         let opts = AskOptions {
+            editor: context.editor,
             host_id,
             include_terminal: context.include_terminal,
             shell_target: context.shell_target,
@@ -661,7 +680,7 @@ impl AppCore {
             opts,
             token,
             tx,
-            persist: sync_conversations_enabled(&u),
+            persist: !context.editor && sync_conversations_enabled(&u),
             writer: u.writer.clone(),
         };
         let rid = request_id.clone();

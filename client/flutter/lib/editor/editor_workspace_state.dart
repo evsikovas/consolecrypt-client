@@ -18,6 +18,8 @@ Map<String, Object?> _workspaceSnapshot(List<_Folder> folders, _Folder? selected
               'root': doc.files.root,
               'remote': doc.files is SshProject,
               'path': doc.source.path,
+              if (doc.pendingCreation) 'new': true,
+              if (doc.aiDraft) 'aiDraft': true,
               // Keep the exact baseline for conflict checks, BOM and line endings.
               'original': base64Encode(doc.source.bytes),
               if (doc.controller.text != doc.saved) 'draft': doc.controller.text,
@@ -57,7 +59,9 @@ Iterable<_Folder> _restoreFolders(Map<String, dynamic> state, WidgetRef ref) syn
       final draft = entry['draft'] as String?;
       final doc = _Document(files, source)
         ..markdownPreview = entry['preview'] as bool
-        ..dirty = draft != null;
+        ..pendingCreation = entry['new'] == true
+        ..aiDraft = entry['aiDraft'] == true
+        ..dirty = draft != null || entry['new'] == true;
       doc.controller.value = TextEditingValue(
         text: draft ?? source.text,
         selection: TextSelection(baseOffset: entry['base'] as int, extentOffset: entry['extent'] as int),
