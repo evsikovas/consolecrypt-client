@@ -323,6 +323,10 @@ async fn editor_sends_only_the_sanitized_buffer_and_user_request() {
         "Review this function",
         &AskOptions {
             editor: true,
+            editor_history: vec![
+                cc_ai_core::assistant::EditorTurn::User("Create a module".into()),
+                cc_ai_core::assistant::EditorTurn::Assistant("Module ready".into()),
+            ],
             host_id: Some(hid),
             ..Default::default()
         },
@@ -330,6 +334,8 @@ async fn editor_sends_only_the_sanitized_buffer_and_user_request() {
     .await
     .unwrap();
     let sent = mock.all_sent();
+    assert!(sent.contains("Create a module\nModule ready"));
+    assert!(sent.trim_end().ends_with("Review this function"));
     assert!(sent.contains("def status()"));
     assert!(
         !sent.contains("dont-share-447")
@@ -355,6 +361,7 @@ async fn ask_ai_conversation_and_streaming() {
             "why is my disk full?",
             &AskOptions {
                 editor: false,
+                editor_history: Vec::new(),
                 shell_target: None,
                 host_id: Some(hid),
                 include_terminal: true,

@@ -156,16 +156,18 @@ class _EditorChatState extends ConsumerState<_EditorChat> {
           .take(6)
           .toList()
           .reversed
-          .map((m) => {'role': m.user ? 'user' : 'assistant', 'text': String.fromCharCodes(m.text.runes.take(1000))});
-      final prompt = recent.isEmpty
-          ? turn.prompt(question)
-          : 'Previous turns in this editor chat:\n${jsonEncode(recent.toList())}\nCurrent request:\n${turn.prompt(question)}';
+          .map(
+            (m) => ChatMessage.now(
+              m.user ? ChatRole.user : ChatRole.assistant,
+              String.fromCharCodes(m.text.runes.take(1000)),
+            ),
+          );
       stream = StreamIterator(
         ref
             .read(aiServiceProvider)
             .chat(
               providerId: provider.id,
-              history: [ChatMessage.now(ChatRole.user, prompt)],
+              history: [...recent, ChatMessage.now(ChatRole.user, turn.prompt(question))],
               context: AiContextSelection(editor: true, hostId: host, selectedTerminalText: turn.text),
             ),
       );

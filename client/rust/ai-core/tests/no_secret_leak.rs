@@ -167,6 +167,7 @@ async fn run_every_feature(a: &AiAssistant, hid: ObjectId, s: &Secrets) {
     let mut conv = a.new_conversation();
     let ask = AskOptions {
         editor: false,
+        editor_history: Vec::new(),
         shell_target: None,
         host_id: Some(hid),
         include_terminal: true,

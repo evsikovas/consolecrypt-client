@@ -58,11 +58,22 @@ impl Default for AssistantOptions {
     }
 }
 
+/// Visible turns from the same editor folder and model. This wire type
+/// cannot convey a system or tool instruction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EditorTurn {
+    User(String),
+    Assistant(String),
+}
+
 /// Ask AI options.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AskOptions {
     #[serde(default)]
     pub editor: bool,
+    #[serde(default)]
+    pub editor_history: Vec<EditorTurn>,
     pub shell_target: Option<CommandTarget>,
     pub host_id: Option<ObjectId>,
     /// Include selected terminal text / last error.
@@ -412,16 +423,23 @@ impl AiAssistant {
         if opts.editor {
             let buffer = self.context.get_selected_terminal_text().await;
             let data = buffer.map(|text| prompts::editor_buffer(&mut conv.session, &text));
-            let user = prompts::user_message(&mut conv.session, "", question, data.as_ref());
-            return self.request(
-                vec![
-                    Message::system(crate::sanitizer::SanitizedText::from_static(
-                        prompts::EDITOR,
-                    )),
-                    Message::user(user),
-                ],
-                prompts::editor_format(),
-            );
+            let mut messages = vec![Message::system(
+                crate::sanitizer::SanitizedText::from_static(prompts::EDITOR),
+            )];
+            for turn in &opts.editor_history {
+                messages.push(match turn {
+                    EditorTurn::User(text) => Message::user(conv.session.sanitize(text)),
+                    EditorTurn::Assistant(text) => Message::assistant(conv.session.sanitize(text)),
+                });
+            }
+            let mut latest = PromptBuilder::new();
+            if let Some(buffer) = data {
+                latest.push(&buffer).push_static("\n\n");
+            }
+            let request = prompts::user_message(&mut conv.session, "", question, None);
+            latest.push(&request);
+            messages.push(Message::user(latest.build()));
+            return self.request(messages, prompts::editor_format());
         }
         let host = self.host(opts.host_id).await;
         let mut raw = RawContext {

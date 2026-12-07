@@ -609,6 +609,15 @@ impl AppCore {
             .map(str::trim)
             .filter(|s| !s.is_empty());
         let existing = conv_id.and_then(|id| ai.memory_conversation(id));
+        if !context.editor_history.is_empty()
+            && (!context.editor || context.editor_history.len() > 6 || context.editor_history.iter().any(|turn| {
+                use cc_ai_core::assistant::EditorTurn;
+                let (EditorTurn::User(text) | EditorTurn::Assistant(text)) = turn;
+                text.len() > 4000
+            }))
+        {
+            return Err(AppError::invalid("editor_context", "invalid editor history"));
+        }
         if context.editor
             && (conv_id.is_some()
                 || context.terminal_id.is_some()
@@ -667,6 +676,7 @@ impl AppCore {
         }
         let opts = AskOptions {
             editor: context.editor,
+            editor_history: context.editor_history,
             host_id,
             include_terminal: context.include_terminal,
             shell_target: context.shell_target,

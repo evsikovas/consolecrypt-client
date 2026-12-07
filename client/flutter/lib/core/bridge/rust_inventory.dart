@@ -807,10 +807,15 @@ final class RustAiService implements AiService, DeviceLocalAiBridge, AiConversat
     }
   }
 
-  static String? _contextJson(AiContextSelection c) {
+  static String? _contextJson(AiContextSelection c, {List<ChatMessage> editorHistory = const []}) {
     if (!c.editor && c.hostId == null && c.selectedTerminalText == null && c.shellTarget == null) return null;
     return encodeJson({
       if (c.editor) 'editor': true,
+      if (c.editor && editorHistory.isNotEmpty)
+        'editor_history': [
+          for (final m in editorHistory)
+            if (m.role != ChatRole.system) {m.role.name: m.content},
+        ],
       'host_id': c.hostId?.value,
       'terminal_id': null,
       'selected_text': c.selectedTerminalText,
@@ -848,7 +853,10 @@ final class RustAiService implements AiService, DeviceLocalAiBridge, AiConversat
         providerId: providerId.value,
         conversationId: conversation,
         question: question,
-        contextJson: _contextJson(context),
+        contextJson: _contextJson(
+          context,
+          editorHistory: context.editor && history.isNotEmpty ? history.sublist(0, history.length - 1) : const [],
+        ),
       ),
       cancel: (requestId) async {
         await rs_ai.aiCancel(requestId: requestId);
