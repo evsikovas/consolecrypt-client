@@ -7,6 +7,10 @@ on:
         description: Test build number
         type: string
         required: false
+      hosted:
+        description: Use a clean GitHub-hosted Mac
+        type: boolean
+        default: false
   push:
     branches: ['preview/automation-142']
 
@@ -16,7 +20,7 @@ permissions:
 jobs:
   macos:
     if: github.repository == 'evsikovas/consolecrypt-client' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
-    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    runs-on: ${{ fromJSON(inputs.hosted && '["macos-26"]' || '["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     timeout-minutes: 180
     env:
       CARGO_BUILD_JOBS: '3'
