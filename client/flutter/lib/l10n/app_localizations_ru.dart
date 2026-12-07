@@ -65,7 +65,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get cliAccessExecHint =>
-      'Чтение диагностики и журналов, запись заметок и развёртывание контейнеров Docker. Перед развёртыванием вы проверяете образ, хост и порты в этой панели.';
+      'Чтение диагностики и журналов, запись заметок. Здесь вы подтверждаете изменения контейнеров Docker, удаление образов и ротацию журналов.';
 
   @override
   String get cliAccessLimitedHint =>
@@ -95,6 +95,41 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get cliAccessApproved => 'Задача разрешена';
+
+  @override
+  String get cliDockerStop => 'Остановить контейнер';
+
+  @override
+  String get cliDockerRemove => 'Удалить контейнер';
+
+  @override
+  String get cliDockerStopRemove => 'Остановить и удалить';
+
+  @override
+  String get cliDockerRebind => 'Изменить привязку порта';
+
+  @override
+  String get cliDockerId => 'ID контейнера';
+
+  @override
+  String get cliDockerSubmitted => 'Задача отправлена';
+
+  @override
+  String get cliDockerBackup =>
+      'Новый контейнер использует тот же образ и тома. Исходный останется остановленным со своим записываемым слоем.';
+
+  @override
+  String get cliDockerKeepVolumes => 'При удалении записываемый слой будет удалён. Тома сохранятся.';
+
+  @override
+  String get cliDockerRemoveImage => 'Удалить неиспользуемый образ';
+
+  @override
+  String get cliRotateLogs => 'Запустить ротацию журналов';
+
+  @override
+  String get cliRotatePolicy =>
+      'logrotate проверит /etc/logrotate.conf и обработает файлы, для которых наступил срок ротации.';
 
   @override
   String get cliDeployTitle => 'Развёртывание Docker';

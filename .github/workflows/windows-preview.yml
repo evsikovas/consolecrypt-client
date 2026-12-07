@@ -19,6 +19,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  docker-cli:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test SSH task dispatch and Docker container lifecycle
+        env:
+          CC_TEST_DISPOSABLE_DOCKER: '1'
+        run: |
+          python3 client/scripts/test_session_agent_tasks.py
+          python3 client/scripts/test_cli_docker_engine.py -v
   windows:
     if: github.repository == 'evsikovas/consolecrypt-client'
     runs-on: windows-2025

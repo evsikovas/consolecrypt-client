@@ -68,7 +68,7 @@ consolecrypt-cli ai search | ask | ...        # ИИ: поиск, вопросы
 | --- | --- |
 | Чтение | Получить имя хоста, время работы и свободное место. Найти сбойные службы systemd и контейнеры Docker, прочитать их состояние и недавний журнал. |
 | Чтение и запись | Дополнительно сохранить заметку в личном каталоге задачи на сервере. |
-| Чтение, запись и выполнение | Дополнительно подготовить развёртывание нового контейнера. Владелец проверяет образ, имя, хост и порты в правой панели и одобряет запуск. |
+| Чтение, запись и выполнение | Подготовить создание, остановку и удаление контейнера, смену привязки порта, удаление выбранного образа и штатную ротацию журналов. Владелец видит точное действие и цель в разделе «Доступ CLI». |
 | Ограниченный доступ | Владелец выбирает хост и одобряет отдельную задачу с точными аргументами и доступом к её выводу. |
 
 Профилем могут пользоваться инструменты, запущенные под вашей локальной учётной записью. КК маскирует распознаваемые пароли, ключи и токены в выводе для CLI. В журналах всё ещё могут встречаться конфиденциальные данные приложения. Отзыв, истечение срока, блокировка хранилища и закрытие КК прекращают доступ. Уже запущенный на сервере процесс может завершиться самостоятельно. Открытые SSH-вкладки работают независимо от профиля.
@@ -78,7 +78,10 @@ consolecrypt-cli ai search | ask | ...        # ИИ: поиск, вопросы
 В **Настройки → CLI-утилита** установите CLI и скилл `cc-cli` для Claude Code, Codex, Antigravity или OpenCode. Здесь же можно проверить состояние установки, обновить или переустановить компоненты. В Codex можно обратиться к скиллу по имени:
 
 - `$cc-cli На тестовом сервере упала программа. Выясни, что случилось.` Агент сам проверит службы и контейнеры и прочитает журнал подходящего процесса.
-- `$cc-cli Разверни redis:7 на тестовом сервере в Docker под именем cache.` Для публичного образа Docker Hub CLI сам определит digest. Проверьте план в разделе «Доступ CLI». Нажатие «Подтвердить и развернуть» отправит задачу на сервер. ИИ прочитает результат по тому же ID и проверит состояние контейнера. Если нужен порт, укажите его в задаче. Порт публикуется на loopback сервера. Для другого реестра нужен образ с проверенным digest.
+- `$cc-cli Разверни redis:7 на тестовом сервере в Docker под именем cache.` Для публичного образа Docker Hub CLI сам определит digest. Проверьте план в разделе «Доступ CLI». Нажатие «Подтвердить и развернуть» отправит задачу на сервер. ИИ прочитает результат по тому же ID и проверит состояние контейнера. Если нужен порт, укажите его в задаче. Для доступа из сети укажите IP сервера или попросите опубликовать на всех IPv4-интерфейсах. По умолчанию порт доступен через 127.0.0.1. Для другого реестра нужен образ с проверенным digest.
+- `$cc-cli Останови и удали контейнер web на тестовом сервере.` КК покажет один план с полным ID контейнера. Тома сохранятся.
+- `$cc-cli Опубликуй порт web на всех IPv4-интерфейсах сервера.` КК создаст замену с тем же образом и томами. Исходный контейнер останется остановленным. Его записываемый слой доступен в резервной копии.
+- `$cc-cli Проверь, что занимает место на сервере.` Можно посмотреть расход Docker и системного журнала, выбрать для удаления неиспользуемый образ по ID или запустить ротацию файлов по правилам `/etc/logrotate.conf` с правами выбранного пользователя.
 - `$cc-cli Чем завершилась задача RUN?` Агент прочитает результат по исходному ID и покажет код завершения. Повторный запуск для этого не требуется.
 
 Для интеграции с другим инструментом используйте `consolecrypt-cli access info`. Ответ содержит публичный ID профиля, срок, разрешённые операции и идентификаторы хостов. Пример диагностики:
@@ -128,7 +131,7 @@ Open **CLI access** in the right sidebar. Search for a host by name or address, 
 | --- | --- |
 | Read | Read hostname, uptime and disk usage. Find failed systemd services and Docker containers, inspect their status and read recent logs. |
 | Read and write | Also save a note in the task’s private directory on the host. |
-| Read, write and execute | Also prepare a new container deployment. The owner reviews the image, name, host and ports in the sidebar and approves the deployment. |
+| Read, write and execute | Prepare container deployment, stop, removal, port changes, removal of an unused image, and log rotation. The owner reviews the action and target in CLI access. |
 | Limited | The owner authorizes an individual task on one host, including its exact arguments and whether to share output. |
 
 Local tools running under your OS account can use the profile. ConsoleCrypt masks recognized passwords, keys and tokens in CLI output. Application logs can still contain sensitive data. Revocation, expiry, vault lock and desktop exit end access. A job that has already started can finish on the host. Existing SSH tabs continue independently.
@@ -138,7 +141,18 @@ Local tools running under your OS account can use the profile. ConsoleCrypt mask
 Under **Settings → CLI utility**, install the CLI and the `cc-cli` skill for Claude Code, Codex, Antigravity or OpenCode. Check installation status, update or reinstall from the same screen. For example, in Codex:
 
 - `$cc-cli An application crashed on the test host. Find out what happened.` The agent checks services and containers and reads the relevant recent logs.
-- `$cc-cli Deploy redis:7 on the test host in Docker as cache.` For public Docker Hub tags the CLI resolves the digest. Review the plan in **CLI access**. Approving the plan in ConsoleCrypt starts the deployment. The AI reads the result using the same run ID and checks that the container is running. Specify a port if needed. Ports are published on the host loopback interface. Other registries require a verified digest.
+- `$cc-cli Deploy redis:7 on the test host in Docker as cache.` For public Docker Hub tags the CLI resolves the digest. Review the plan in **CLI access**. Approving the plan in ConsoleCrypt starts the deployment. The AI reads the result using the same run ID and checks that the container is running. Specify a port if needed. For network access, specify the server IP or request all IPv4 interfaces. The default is loopback. Other registries require a verified digest.
+- `$cc-cli Stop and remove web on the test host.` Review one plan bound to the full container ID. Docker keeps the volumes.
+- `$cc-cli Publish web on all IPv4 interfaces.` The replacement uses the same image and volumes. The stopped original retains its writable layer.
+- `$cc-cli Check disk usage on the test host.` Inspect Docker and journal usage, select one unused image by ID for removal, or rotate eligible log files under the server’s `/etc/logrotate.conf` policy with the SSH user's permissions.
 - `$cc-cli What happened to run RUN?` The agent reads the existing result and exit code.
 
 For integrations, call `consolecrypt-cli access info` for the public profile ID, expiry, hosts and operations. Use `access run failed_services --scope PROFILE --host HOST` for discovery, then `access result RUN --scope PROFILE --host HOST` to read the result. Inspect a service using `access run service_logs --target example.service --scope PROFILE --host HOST`. Reuse the same arguments and `--id RUN` after a lost reply. Keep the per-host task ID for the session agent history after the profile ends. If a security-sensitive SSH property changes, the CLI reports its category in `profile_host_changed`. Check the account, route or host key before granting fresh access.
+
+### Planned access to saved Kubernetes clusters and databases
+
+The SSH profile covers the selected SSH hosts. Future Kubernetes and database profiles will select saved connections directly in ConsoleCrypt. For a cluster, the owner will choose namespaces, resource types and allowed verbs. For a database, the owner will choose the database, schema and operations under a scoped database role. Both will use public resource IDs in the CLI and keep the kubeconfig, passwords and connection strings inside ConsoleCrypt. Plans that change state will identify the exact target and expire on revocation, lock or timeout.
+
+### Планируемый доступ к Kubernetes и базам данных
+
+Для кластеров и баз данных предусмотрены отдельные профили по сохранённому подключению КК. Для Kubernetes владелец выберет пространства имён, типы ресурсов и операции. Для БД — базу, схему и операции в пределах роли СУБД. CLI будет работать с публичными ID. Файлы kubeconfig, строки подключения и пароли останутся в КК. В плане изменения будет видна конкретная цель. Отзыв доступа, блокировка КК и истечение срока закроют профиль.

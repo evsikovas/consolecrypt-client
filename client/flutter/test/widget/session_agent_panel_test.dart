@@ -439,6 +439,26 @@ void main() {
     await tapKey(tester, 'workspace-tools-close');
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
+  testWidgets('reviews an exact container or maintenance target with its requested action', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final service = _Agent()..level = 'execute';
+    const container = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    service.plans.addAll([
+      {'host':'host-a', 'run':'web', 'name':'web', 'container_id':container, 'container_action':'rebind',
+       'bind_address':'0.0.0.0', 'host_port':14328, 'container_port':8000, 'state':'pending'},
+      {'host':'host-a', 'run':'logs', 'maintenance_action':'rotate_logs', 'state':'pending'},
+    ]);
+    await pumpApp(tester, backend, overrides: [terminalServiceProvider.overrideWithValue(service)]);
+    await tapKey(tester, 'nav-cliAccess');
+    expect(find.text(container), findsOneWidget);
+    expect(find.text('0.0.0.0:14328 → 8000/tcp'), findsOneWidget);
+    expect(find.text('Rotate logs'), findsWidgets);
+    expect(service.decisions, isEmpty);
+    await tapKey(tester, 'workspace-tools-close');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('limited approval keeps the SSH tab and uses a public run ID', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);

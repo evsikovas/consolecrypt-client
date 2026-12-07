@@ -1,6 +1,6 @@
 use super::agent::{external_task_reply, helper};
 use crate::{
-    profile_operations::{diagnostic_argument, DeployPlan},
+    profile_operations::{diagnostic_argument, ContainerAction, DeployPlan},
     session::Unlocked,
     task_command::CommandSpec,
     task_profiles, AppError, AppResult,
@@ -8,7 +8,7 @@ use crate::{
 #[path = "session_agent_profile_binding.rs"]
 mod binding;
 use binding::HostBinding;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -70,17 +70,83 @@ enum Request {
     PlanDeploy {
         host: String,
         run: String,
-        image: String,
+        image: Option<String>,
         name: String,
         host_port: Option<u16>,
         container_port: Option<u16>,
+        bind_address: Option<std::net::IpAddr>,
+        container_id: Option<String>,
+        container_action: Option<ContainerAction>,
     },
+    PlanMaintenance {
+        host: String,
+        run: String,
+        maintenance_action: MaintenanceAction,
+        image_id: Option<String>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum MaintenanceAction {
+    RemoveImage,
+    RotateLogs,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+enum ReviewPlan {
+    Docker(DeployPlan),
+    Maintenance {
+        maintenance_action: MaintenanceAction,
+        image_id: Option<String>,
+    },
+}
+
+impl From<DeployPlan> for ReviewPlan {
+    fn from(plan: DeployPlan) -> Self {
+        Self::Docker(plan)
+    }
+}
+
+impl ReviewPlan {
+    fn operation(&self) -> &'static str {
+        match self {
+            Self::Docker(plan) => plan.operation(),
+            Self::Maintenance { .. } => "maintain_host",
+        }
+    }
+
+    fn validate(&self) -> AppResult<()> {
+        match self {
+            Self::Docker(plan) => plan.validate(),
+            Self::Maintenance {
+                maintenance_action: MaintenanceAction::RotateLogs,
+                image_id: None,
+            } => Ok(()),
+            Self::Maintenance {
+                maintenance_action: MaintenanceAction::RemoveImage,
+                image_id: Some(id),
+            } if id.strip_prefix("sha256:").is_some_and(|s| {
+                s.len() == 64
+                    && s.bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            }) =>
+            {
+                Ok(())
+            }
+            _ => Err(invalid("invalid_maintenance_target")),
+        }
+    }
 }
 
 const DIAGNOSTICS: &[&str] = &[
     "host_info",
     "uptime",
     "disk_usage",
+    "docker_disk_usage",
+    "dangling_images",
+    "journal_disk_usage",
     "failed_services",
     "service_status",
     "service_logs",
@@ -103,6 +169,8 @@ fn approved(level: &str, requested: Vec<String>) -> AppResult<BTreeSet<String>> 
         }
         if level == "execute" {
             ops.insert("deploy_container".into());
+            ops.insert("manage_container".into());
+            ops.insert("maintain_host".into());
         }
     }
     if requested.is_empty() {
@@ -167,7 +235,7 @@ impl Review {
     }
 }
 struct Deployment {
-    plan: DeployPlan,
+    plan: ReviewPlan,
     state: Review,
 }
 struct Job {
@@ -243,15 +311,17 @@ impl Scope {
                 row["host"] = json!(host);
                 row["run"] = json!(run);
                 row["state"] = json!(d.state.label());
+                row["operation"] = json!(d.plan.operation());
                 row
             })
             .collect::<Vec<_>>();
         Ok(
-            json!({"profile":self.id,"level":self.level,"expires_at":self.expires_at,"operations":self.operations,"hosts":hosts,"approved_tasks":tasks,"deployment_plans":plans}),
+            json!({"profile":self.id,"level":self.level,"expires_at":self.expires_at,"operations":self.operations,"hosts":hosts,"approved_tasks":tasks,"deployment_plans":plans,"deployment_features":["bind_address","rebind"]}),
         )
     }
-    fn plan(&self, key: &TaskKey, plan: DeployPlan) -> AppResult<Value> {
-        if self.level != "execute" || !self.operations.contains("deploy_container") {
+    fn plan(&self, key: &TaskKey, plan: impl Into<ReviewPlan>) -> AppResult<Value> {
+        let plan = plan.into();
+        if self.level != "execute" || !self.operations.contains(plan.operation()) {
             return Err(invalid("not_permitted"));
         }
         plan.validate()?;
@@ -296,7 +366,11 @@ impl Scope {
             return Err(invalid("not_permitted"));
         }
         let mut ledger = self.ledger()?;
-        if op != "deploy_container" && ledger.deployments.contains_key(key) {
+        if !matches!(
+            op,
+            "deploy_container" | "manage_container" | "maintain_host"
+        ) && ledger.deployments.contains_key(key)
+        {
             return Err(invalid("task_conflict"));
         }
         let (arg, output) = match op {
@@ -313,12 +387,14 @@ impl Scope {
                     .ok_or_else(|| invalid("not_permitted"))?;
                 (hex::encode(task.encoded.as_bytes()), task.output)
             }
-            "deploy_container" => {
+            "deploy_container" | "manage_container" | "maintain_host" => {
                 let d = ledger
                     .deployments
                     .get(key)
                     .ok_or_else(|| invalid("not_permitted"))?;
-                if !matches!(d.state, Review::Approved | Review::Started) {
+                if op != d.plan.operation()
+                    || !matches!(d.state, Review::Approved | Review::Started)
+                {
                     return Err(invalid("not_permitted"));
                 }
                 (
@@ -372,6 +448,24 @@ impl Scope {
             serde_json::from_value(payload).map_err(|_| invalid("invalid_request"))?;
         let (key, start) = match request {
             Request::Info => return self.info(false),
+            Request::PlanMaintenance {
+                host,
+                run,
+                maintenance_action,
+                image_id,
+            } => {
+                self.host(&host)?;
+                if !cc_task_access::valid_id(&run) {
+                    return Err(invalid("invalid_task_id"));
+                }
+                return self.plan(
+                    &(host, run),
+                    ReviewPlan::Maintenance {
+                        maintenance_action,
+                        image_id,
+                    },
+                );
+            }
             Request::PlanDeploy {
                 host,
                 run,
@@ -379,6 +473,9 @@ impl Scope {
                 name,
                 host_port,
                 container_port,
+                bind_address,
+                container_id,
+                container_action,
             } => {
                 self.host(&host)?;
                 if !cc_task_access::valid_id(&run) {
@@ -391,6 +488,9 @@ impl Scope {
                         name,
                         host_port,
                         container_port,
+                        bind_address,
+                        container_id,
+                        container_action,
                     },
                 );
             }
@@ -624,7 +724,7 @@ pub(super) async fn review_deploy(
     approve: bool,
 ) -> AppResult<Value> {
     let s = owner_scope(u, id).await?;
-    {
+    let operation = {
         let mut ledger = s.ledger()?;
         let key = (host.to_owned(), run.to_owned());
         let deploy = ledger
@@ -644,13 +744,14 @@ pub(super) async fn review_deploy(
         if deploy.state == Review::Pending {
             deploy.state = Review::Approved;
         }
-    }
+        deploy.plan.operation()
+    };
     // A click in the desktop runs the original, immutable deployment. Both
     // the owner and any later CLI retry go through the same idempotent dispatch.
     owner_dispatch(
         &s,
         u,
-        json!({"action":"run","host":host,"run":run,"operation":"deploy_container"}),
+        json!({"action":"run","host":host,"run":run,"operation":operation}),
     )
     .await
 }

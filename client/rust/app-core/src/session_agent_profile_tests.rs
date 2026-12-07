@@ -122,10 +122,16 @@ fn reviewed_deployments_are_immutable_bound_to_host_and_id_and_never_implicitly_
     let s = scope("execute");
     let key = ("host".into(), task_profiles::new_run_id());
     let plan = DeployPlan {
-        image: format!("registry.example/org/image@sha256:{}", "e".repeat(64)),
+        image: Some(format!(
+            "registry.example/org/image@sha256:{}",
+            "e".repeat(64)
+        )),
         name: "reviewed".into(),
         host_port: None,
         container_port: None,
+        bind_address: None,
+        container_id: None,
+        container_action: None,
     };
     assert!(scope("write").plan(&key, plan.clone()).is_err());
     assert_eq!(s.plan(&key, plan.clone()).unwrap()["state"], "pending");
@@ -139,7 +145,7 @@ fn reviewed_deployments_are_immutable_bound_to_host_and_id_and_never_implicitly_
         .is_none());
     assert_eq!(
         s.info(true).unwrap()["deployment_plans"][0]["image"],
-        plan.image
+        plan.image.as_deref().unwrap()
     );
     s.ledger().unwrap().deployments.get_mut(&key).unwrap().state = Review::Approved;
     let encoded = s.reserve(&key, "deploy_container", "", "").unwrap();
@@ -158,6 +164,44 @@ fn reviewed_deployments_are_immutable_bound_to_host_and_id_and_never_implicitly_
     assert!(s
         .reserve(&key, "deploy_container", "", "--privileged")
         .is_err());
+}
+
+#[test]
+fn maintenance_requires_the_exact_reviewed_action_and_image() {
+    let s = scope("execute");
+    let key = ("host".into(), task_profiles::new_run_id());
+    let plan = ReviewPlan::Maintenance {
+        maintenance_action: MaintenanceAction::RemoveImage,
+        image_id: Some(format!("sha256:{}", "a".repeat(64))),
+    };
+    assert!(scope("write").plan(&key, plan.clone()).is_err());
+    assert!(s
+        .plan(
+            &key,
+            ReviewPlan::Maintenance {
+                maintenance_action: MaintenanceAction::RemoveImage,
+                image_id: Some("latest".into())
+            }
+        )
+        .is_err());
+    s.plan(&key, plan.clone()).unwrap();
+    assert!(s.reserve(&key, "maintain_host", "", "").is_err());
+    assert!(s
+        .plan(
+            &key,
+            ReviewPlan::Maintenance {
+                maintenance_action: MaintenanceAction::RotateLogs,
+                image_id: None
+            }
+        )
+        .is_err());
+    s.ledger().unwrap().deployments.get_mut(&key).unwrap().state = Review::Approved;
+    assert!(s.reserve(&key, "manage_container", "", "").is_err());
+    let encoded = s.reserve(&key, "maintain_host", "", "").unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&hex::decode(&*encoded).unwrap()).unwrap(),
+        json!(plan)
+    );
 }
 
 async fn install_test_worker(u: &Unlocked, profile: &Arc<Scope>) {

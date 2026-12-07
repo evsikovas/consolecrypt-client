@@ -12,7 +12,8 @@ import unittest
 
 CLIENT = Path(__file__).resolve().parents[1]
 SOURCE = CLIENT / "rust/app-core/src"
-HELPER = (SOURCE / "session_agent_tasks.py").read_bytes() + b"\n" + (SOURCE / "session_agent_host.py").read_bytes()
+WORKER = (SOURCE / "session_agent_rebind.py").read_text()
+HELPER = ("DOCKER_REBIND = " + repr(WORKER) + "\n").encode() + (SOURCE / "session_agent_tasks.py").read_bytes() + b"\n" + (SOURCE / "session_agent_host.py").read_bytes()
 
 
 class ProfileOperationTests(unittest.TestCase):
@@ -21,7 +22,7 @@ class ProfileOperationTests(unittest.TestCase):
         def fail(reason):
             raise ValueError(reason)
         from types import SimpleNamespace
-        self.helpers = {"re": re, "json": json, "fail": fail, "Path": Path, "os": SimpleNamespace(getuid=lambda: 1000)}
+        self.helpers = {"re": re, "json": json, "sys": sys, "DOCKER_REBIND": WORKER, "fail": fail, "Path": Path, "os": SimpleNamespace(getuid=lambda: 1000)}
         exec((SOURCE / "session_agent_tasks.py").read_text(), self.helpers)
 
     def test_select_diagnostic_from_service_or_container_name(self):
@@ -45,11 +46,37 @@ class ProfileOperationTests(unittest.TestCase):
         self.assertIn("--cap-drop=ALL", flags)
         self.assertIn("--security-opt=no-new-privileges", flags)
         self.assertEqual(flags[-4:], ["--publish", "127.0.0.1:8080:80", "--", image])
+        for address, binding in [("0.0.0.0", "0.0.0.0:8080:80"), ("::1", "[::1]:8080:80")]:
+            self.assertIn(binding, argv(encode(dict(plan, bind_address=address))))
         self.assertNotIn("--publish", argv(encode(dict(plan, host_port=None, container_port=None))))
         for change in [dict(image="demo:latest"), dict(name="-v"), dict(host_port=True), dict(host_port=0),
                        dict(container_port=None), dict(mount="/"), dict(entrypoint="sh"), dict(cap_add="ALL")]:
             with self.assertRaises(ValueError):
                 argv(encode(dict(plan, **change)))
+
+    def test_exact_container_identity_and_action(self):
+        argv = self.helpers["profile_deploy_argv"]
+        plan = dict(name="web", container_id="a"*64, host_port=None, container_port=None, container_action="stop_remove")
+        def command(**changes):
+            return argv(json.dumps(dict(plan, **changes)).encode().hex())
+        self.assertIn("stop_remove", command())
+        for changes in [dict(container_id="web"), dict(container_id="a"*12), dict(container_action="prune"),
+                        dict(container_action="rebind"), dict(bind_address="0.0.0.0"), dict(host_port=True)]:
+            with self.assertRaises(ValueError):
+                command(**changes)
+        self.assertEqual(command(container_action="rebind", bind_address="0.0.0.0", host_port=14328, container_port=8000)[-3:],
+                         ["0.0.0.0", "14328", "8000"])
+
+    def test_maintenance_has_fixed_targets(self):
+        argv = self.helpers["maintenance_argv"]
+        def plan(action, image=None, **extra):
+            return json.dumps(dict(maintenance_action=action, image_id=image, **extra)).encode().hex()
+        self.assertEqual(argv(plan("rotate_logs")), ["/usr/sbin/logrotate", "/etc/logrotate.conf"])
+        image = "sha256:" + "d"*64
+        self.assertEqual(argv(plan("remove_image", image))[-2:], ["remove_image", image])
+        for invalid in [plan("remove_image", "latest"), plan("rotate_logs", "/tmp/file"), plan("rotate_logs", force=True)]:
+            with self.assertRaises(ValueError):
+                argv(invalid)
 
 
 @unittest.skipUnless(sys.platform == "linux", "the remote session agent runs on Linux")

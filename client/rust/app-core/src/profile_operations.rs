@@ -13,9 +13,8 @@ fn token(value: &str, max: usize, separators: &[u8]) -> bool {
 
 pub(crate) fn diagnostic_argument(operation: &str, target: &str) -> AppResult<()> {
     let valid = match operation {
-        "host_info" | "uptime" | "disk_usage" | "failed_services" | "list_containers" => {
-            target.is_empty()
-        }
+        "host_info" | "uptime" | "disk_usage" | "docker_disk_usage" | "failed_services"
+        | "list_containers" | "dangling_images" | "journal_disk_usage" => target.is_empty(),
         "service_status" | "service_logs" => {
             token(target, 255, b"_.@:-") && target.ends_with(".service")
         }
@@ -76,20 +75,62 @@ fn pinned_image(image: &str) -> bool {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DeployPlan {
-    pub image: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
     pub name: String,
     pub host_port: Option<u16>,
     pub container_port: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bind_address: Option<std::net::IpAddr>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub container_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub container_action: Option<ContainerAction>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ContainerAction {
+    Rebind,
+    Stop,
+    Remove,
+    StopRemove,
 }
 
 impl DeployPlan {
+    pub(crate) fn operation(&self) -> &'static str {
+        if self.container_action.is_some() {
+            "manage_container"
+        } else {
+            "deploy_container"
+        }
+    }
+
     pub(crate) fn validate(&self) -> AppResult<()> {
         let ports = match (self.host_port, self.container_port) {
-            (None, None) => true,
+            (None, None) => {
+                self.bind_address.is_none()
+                    && self.container_action != Some(ContainerAction::Rebind)
+            }
             (Some(h), Some(c)) => h > 0 && c > 0,
             _ => false,
         };
-        if pinned_image(&self.image) && token(&self.name, 128, b"_.-") && ports {
+        let target = match (&self.image, &self.container_id, self.container_action) {
+            (Some(image), None, None) => pinned_image(image),
+            (None, Some(id), Some(action)) => {
+                id.len() == 64
+                    && id
+                        .bytes()
+                        .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+                    && if action == ContainerAction::Rebind {
+                        self.bind_address.is_some()
+                    } else {
+                        self.host_port.is_none()
+                    }
+            }
+            _ => false,
+        };
+        if target && token(&self.name, 128, b"_.-") && ports {
             Ok(())
         } else {
             Err(AppError::invalid(
@@ -121,10 +162,13 @@ mod tests {
     fn deployment_is_pinned_and_has_paired_ports() {
         let digest = "a".repeat(64);
         let mut plan = DeployPlan {
-            image: format!("registry.example:5000/org/app@sha256:{digest}"),
+            image: Some(format!("registry.example:5000/org/app@sha256:{digest}")),
             name: "app-1".into(),
             host_port: None,
             container_port: None,
+            bind_address: None,
+            container_id: None,
+            container_action: None,
         };
         assert!(plan.validate().is_ok());
         plan.host_port = Some(8080);
@@ -132,7 +176,7 @@ mod tests {
         plan.container_port = Some(80);
         assert!(plan.validate().is_ok());
         for image in ["repo:latest", "x/y@sha256:abc", "https://abc/a", "-v"] {
-            plan.image = image.into();
+            plan.image = Some(image.into());
             assert!(plan.validate().is_err());
         }
     }

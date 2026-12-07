@@ -8,6 +8,9 @@ use sha2::{Digest, Sha256};
 use std::{io::Read, time::Duration};
 
 const HELPER: &[u8] = concat!(
+    "DOCKER_REBIND = r'''\n",
+    include_str!("session_agent_rebind.py"),
+    "\n'''\n",
     include_str!("session_agent_tasks.py"),
     "\n",
     include_str!("session_agent_host.py")

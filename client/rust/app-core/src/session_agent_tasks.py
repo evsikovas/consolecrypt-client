@@ -1,5 +1,6 @@
 """Task helpers sent over the selected SSH channel with session_agent_host.py."""
 import base64
+import ipaddress
 
 # Run by the existing per-user session supervisor. Only this process writes
 # result.json. The launch marker is one-shot and survives lost acknowledgements.
@@ -39,7 +40,7 @@ try:
         publish("finished", 0)
         sys.exit(0)
     env = os.environ.copy()
-    if spec.get("operation") in ("list_containers", "container_status", "container_logs", "deploy_container"):
+    if spec.get("operation") in ("list_containers", "container_status", "container_logs", "deploy_container", "manage_container", "docker_disk_usage", "dangling_images"):
         for key in ("DOCKER_CONTEXT", "DOCKER_HOST", "DOCKER_TLS", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
             env.pop(key, None)
     if spec.get("operation") in ("failed_services", "service_status", "service_logs"):
@@ -189,6 +190,9 @@ def profile_diagnostic_argv(operation, argument):
         "host_info": ["/usr/bin/uname", "-nsrm"],
         "uptime": ["/usr/bin/uptime", "-p"],
         "disk_usage": ["/usr/bin/df", "-h", "--", "/"],
+        "docker_disk_usage": profile_docker() + ["system", "df"],
+        "dangling_images": profile_docker() + ["image", "ls", "--filter", "dangling=true", "--no-trunc", "--format", "{{.ID}}  {{.Size}}"],
+        "journal_disk_usage": ["/usr/bin/journalctl", "--disk-usage"],
         "failed_services": ["/usr/bin/systemctl", "--failed", "--type=service", "--no-legend", "--no-pager", "--plain"],
         "list_containers": profile_docker() + ["ps", "-a", "--format", "{{.Names}}  {{.Image}}  {{.Status}}"],
     }
@@ -200,7 +204,7 @@ def profile_diagnostic_argv(operation, argument):
         return ["/usr/bin/journalctl", "--no-pager", "--lines=40", "--since=-15min", "--output=cat", "--unit=" + target]
     if operation in ("container_status", "container_logs") and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", target):
         if operation == "container_status":
-            return profile_docker() + ["inspect", "--type", "container", "--format", "{{.Name}} {{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}", "--", target]
+            return profile_docker() + ["inspect", "--type", "container", "--format", "{{.Name}} {{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} id={{.Id}} ports={{json .NetworkSettings.Ports}}", "--", target]
         return profile_docker() + ["logs", "--since", "15m", "--tail", "40", "--", target]
     fail("invalid_diagnostic_target")
 
@@ -212,11 +216,39 @@ def profile_deploy_argv(argument):
         plan = json.loads(bytes.fromhex(argument))
     except (ValueError, UnicodeError):
         fail("invalid_deployment_plan")
-    if not isinstance(plan, dict) or set(plan) != {"image", "name", "host_port", "container_port"}:
+    if not isinstance(plan, dict) or set(plan) - {"image", "name", "host_port", "container_port", "bind_address", "container_id", "container_action"}:
         fail("invalid_deployment_plan")
-    image, name = plan["image"], plan["name"]
+    if not {"name", "host_port", "container_port"} <= set(plan) or ("image" in plan) == ("container_id" in plan) or ("container_action" in plan) != ("container_id" in plan):
+        fail("invalid_deployment_plan")
+    name = plan["name"]
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", name):
         fail("invalid_deployment_plan")
+    ports = (plan["host_port"], plan["container_port"])
+    address = plan.get("bind_address", "127.0.0.1")
+    try:
+        if not isinstance(address, str) or "%" in address:
+            raise ValueError()
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        fail("invalid_deployment_plan")
+    if ports != (None, None):
+        if not all(type(p) is int and 1 <= p <= 65535 for p in ports):
+            fail("invalid_deployment_plan")
+    elif "bind_address" in plan:
+        fail("invalid_deployment_plan")
+    if "container_id" in plan:
+        old, action = plan["container_id"], plan["container_action"]
+        if (not isinstance(old, str) or not re.fullmatch(r"[a-f0-9]{64}", old)
+                or action not in ("stop", "remove", "stop_remove", "rebind")
+                or (action == "rebind") != ("bind_address" in plan)
+                or (action == "rebind") != (ports != (None, None))):
+            fail("invalid_deployment_plan")
+        # SSH receives the worker embedded in the signed client. Standalone
+        # diagnostics load the same source from the local checkout.
+        worker = docker_worker()
+        socket_path = profile_docker()[2][len("unix://"):]
+        return [sys.executable, "-I", "-c", worker, socket_path, action, old, name, str(ip), str(ports[0]), str(ports[1])]
+    image = plan["image"]
     if not isinstance(image, str) or not re.fullmatch(r"[^@]{1,255}@sha256:[0-9a-f]{64}", image):
         fail("invalid_deployment_plan")
     registry, slash, path = image.split("@")[0].partition("/")
@@ -226,14 +258,28 @@ def profile_deploy_argv(argument):
             or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in domain.split("."))
             or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?", part) for part in path.split("/"))):
         fail("invalid_deployment_plan")
-    ports = (plan["host_port"], plan["container_port"])
     argv = profile_docker() + ["run", "--detach", "--name", name, "--cap-drop=ALL",
             "--security-opt=no-new-privileges", "--pids-limit=256"]
     if ports != (None, None):
-        if not all(type(p) is int and 1 <= p <= 65535 for p in ports):
-            fail("invalid_deployment_plan")
-        argv.extend(["--publish", "127.0.0.1:%d:%d" % ports])
+        literal = "[%s]" % ip if ip.version == 6 else str(ip)
+        argv.extend(["--publish", "%s:%d:%d" % (literal, *ports)])
     return argv + ["--", image]
+
+
+def docker_worker():
+    return globals().get("DOCKER_REBIND") or Path(__file__).with_name("session_agent_rebind.py").read_text()
+
+
+def maintenance_argv(argument):
+    plan = json.loads(bytes.fromhex(argument))
+    if not isinstance(plan, dict) or set(plan) != {"maintenance_action", "image_id"}:
+        fail("invalid_maintenance_target")
+    target = plan["image_id"]
+    if plan["maintenance_action"] == "rotate_logs" and target is None:
+        return ["/usr/sbin/logrotate", "/etc/logrotate.conf"]
+    if plan["maintenance_action"] != "remove_image" or not isinstance(target, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", target):
+        fail("invalid_maintenance_target")
+    return [sys.executable, "-I", "-c", docker_worker(), profile_docker()[2][len("unix://"):], "remove_image", target]
 
 
 def profile_submit(run, operation, argument, output):
@@ -253,8 +299,12 @@ def profile_submit(run, operation, argument, output):
         spec = json.loads(encoded)
         argv = spec["argv"]
         cwd = spec["cwd"] or cwd
-    elif operation == "deploy_container":
+    elif operation == "maintain_host":
+        argv = maintenance_argv(argument)
+    elif operation in ("deploy_container", "manage_container"):
         argv = profile_deploy_argv(argument)
+        if (operation == "manage_container") != (argv[0] == sys.executable):
+            fail("invalid_deployment_plan")
     else:
         argv = profile_diagnostic_argv(operation, argument)
     path = task_path(run)

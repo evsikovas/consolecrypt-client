@@ -59,7 +59,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cliAccessWriteHint => '读取诊断信息和日志，并在代理的私有任务目录中保存笔记。';
 
   @override
-  String get cliAccessExecHint => '读取诊断信息和日志、保存笔记及部署 Docker 容器。每次部署前，在此核对镜像、主机和端口。';
+  String get cliAccessExecHint => '读取诊断信息和日志，保存笔记，审核容器变更、镜像清理和日志轮转。';
 
   @override
   String get cliAccessLimitedHint => '逐项批准命令、参数及其输出访问权限。命令以 SSH 用户的权限运行。';
@@ -88,6 +88,39 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cliAccessApproved => '已授权任务';
+
+  @override
+  String get cliDockerStop => '停止容器';
+
+  @override
+  String get cliDockerRemove => '删除容器';
+
+  @override
+  String get cliDockerStopRemove => '停止并删除';
+
+  @override
+  String get cliDockerRebind => '更改端口绑定';
+
+  @override
+  String get cliDockerId => '容器 ID';
+
+  @override
+  String get cliDockerSubmitted => '任务已提交';
+
+  @override
+  String get cliDockerBackup => '新容器使用相同的镜像和卷。原容器将保持停止状态，并保留其可写层。';
+
+  @override
+  String get cliDockerKeepVolumes => '删除容器会删除可写层，数据卷将保留。';
+
+  @override
+  String get cliDockerRemoveImage => '删除未使用的镜像';
+
+  @override
+  String get cliRotateLogs => '轮转日志';
+
+  @override
+  String get cliRotatePolicy => 'logrotate 将读取 /etc/logrotate.conf，并按服务器策略轮转到期的日志文件。';
 
   @override
   String get cliDeployTitle => 'Docker 部署';

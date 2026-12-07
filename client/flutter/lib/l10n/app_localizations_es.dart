@@ -66,7 +66,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cliAccessExecHint =>
-      'Permite leer diagnósticos y registros, guardar notas y desplegar contenedores Docker. Revisa aquí la imagen, el host y los puertos antes de cada despliegue.';
+      'Lee diagnósticos y registros, guarda notas y revisa cambios en Docker, eliminación de imágenes y rotación de registros.';
 
   @override
   String get cliAccessLimitedHint =>
@@ -96,6 +96,41 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cliAccessApproved => 'Tarea autorizada';
+
+  @override
+  String get cliDockerStop => 'Detener contenedor';
+
+  @override
+  String get cliDockerRemove => 'Eliminar contenedor';
+
+  @override
+  String get cliDockerStopRemove => 'Detener y eliminar';
+
+  @override
+  String get cliDockerRebind => 'Cambiar la dirección del puerto';
+
+  @override
+  String get cliDockerId => 'ID del contenedor';
+
+  @override
+  String get cliDockerSubmitted => 'Tarea enviada';
+
+  @override
+  String get cliDockerBackup =>
+      'El reemplazo usa la misma imagen y los mismos volúmenes. El contenedor original queda detenido con su capa de escritura.';
+
+  @override
+  String get cliDockerKeepVolumes => 'Al eliminarlo se borra la capa de escritura. Los volúmenes se conservan.';
+
+  @override
+  String get cliDockerRemoveImage => 'Eliminar imagen sin usar';
+
+  @override
+  String get cliRotateLogs => 'Rotar registros';
+
+  @override
+  String get cliRotatePolicy =>
+      'logrotate comprueba /etc/logrotate.conf y rota los archivos que correspondan según la política del servidor.';
 
   @override
   String get cliDeployTitle => 'Despliegue de Docker';

@@ -378,10 +378,22 @@ class _DeploymentReview extends StatelessWidget {
     final l = context.l10n;
     final pending = plan['state'] == 'pending';
     final approved = plan['state'] == 'approved';
+    final action = plan['container_action'] ?? plan['maintenance_action'];
+    final title = switch (action) {
+      'remove_image' => l.cliDockerRemoveImage,
+      'rotate_logs' => l.cliRotateLogs,
+      'stop' => l.cliDockerStop,
+      'remove' => l.cliDockerRemove,
+      'stop_remove' => l.cliDockerStopRemove,
+      'rebind' => l.cliDockerRebind,
+      _ => l.cliDeployTitle,
+    };
+    final bind = plan['bind_address'] as String? ?? '127.0.0.1';
+    final address = bind.contains(':') ? '[$bind]' : bind;
     final state = switch (plan['state']) {
       'pending' => l.cliDeployReview,
       'approved' => l.cliDeployApproved,
-      'started' => l.cliDeployStarted,
+      'started' => action == null ? l.cliDeployStarted : l.cliDockerSubmitted,
       'denied' => l.cliDeployDenied,
       _ => l.automationStateUnknown,
     };
@@ -393,26 +405,33 @@ class _DeploymentReview extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l.cliDeployTitle, style: GlassTokens.of(context).typography.bodyEmph),
+            Text(title, style: GlassTokens.of(context).typography.bodyEmph),
             Text(result != null ? agentTaskStatus(l, result!) : state, style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 8),
             if (host != null)
               SelectableText("${host!['name']} · ${host!['user']}@${host!['address']}:${host!['port']}"),
             const SizedBox(height: 8),
-            Text(l.commonName, style: Theme.of(context).textTheme.labelSmall),
-            SelectableText(plan['name'] as String, textDirection: TextDirection.ltr),
-            const SizedBox(height: 8),
-            Text(l.dockerImage, style: Theme.of(context).textTheme.labelSmall),
-            SelectableText(plan['image'] as String, textDirection: TextDirection.ltr),
+            if (plan['name'] case final String name) ...[
+              Text(l.commonName, style: Theme.of(context).textTheme.labelSmall),
+              SelectableText(name, textDirection: TextDirection.ltr),
+              const SizedBox(height: 8),
+            ],
+            if ((plan['image'] ?? plan['container_id'] ?? plan['image_id']) case final String identity) ...[
+              Text(plan['container_id'] == null ? l.dockerImage : l.cliDockerId, style: Theme.of(context).textTheme.labelSmall),
+              SelectableText(identity, textDirection: TextDirection.ltr),
+            ],
+            if (action == 'rotate_logs') Text(l.cliRotatePolicy),
             const SizedBox(height: 8),
             if (plan['host_port'] != null && plan['container_port'] != null) ...[
               Text(l.cliDeployPorts, style: Theme.of(context).textTheme.labelSmall),
               SelectableText(
-                "127.0.0.1:${plan['host_port']} → ${plan['container_port']}/tcp",
+                "$address:${plan['host_port']} → ${plan['container_port']}/tcp",
                 textDirection: TextDirection.ltr,
               ),
-            ] else
+            ] else if (action == null)
               Text(l.cliDeployNoPorts),
+            if (action == 'rebind') Text(l.cliDockerBackup),
+            if (action == 'stop_remove' || action == 'remove') Text(l.cliDockerKeepVolumes),
             if (plan['state'] == 'started') ...[
               const SizedBox(height: 8),
               Align(
@@ -430,7 +449,7 @@ class _DeploymentReview extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   GlassButton.prominent(
-                    label: approved ? l.commonRetry : l.cliDeployApprove,
+                    label: approved ? l.commonRetry : (action == null ? l.cliDeployApprove : title),
                     onPressed: onAction == null || host == null ? null : () => onAction!(_DeploymentAction.approve),
                   ),
                   if (pending)

@@ -63,7 +63,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cliAccessExecHint =>
-      'Read diagnostics and logs, save notes, and deploy Docker containers. Review the image, host and ports here before each deployment.';
+      'Read diagnostics and logs, save notes, and review Docker changes, image cleanup and log rotation.';
 
   @override
   String get cliAccessLimitedHint =>
@@ -93,6 +93,41 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cliAccessApproved => 'Task authorized';
+
+  @override
+  String get cliDockerStop => 'Stop container';
+
+  @override
+  String get cliDockerRemove => 'Remove container';
+
+  @override
+  String get cliDockerStopRemove => 'Stop and remove';
+
+  @override
+  String get cliDockerRebind => 'Change port binding';
+
+  @override
+  String get cliDockerId => 'Container ID';
+
+  @override
+  String get cliDockerSubmitted => 'Task submitted';
+
+  @override
+  String get cliDockerBackup =>
+      'The replacement uses the same image and volumes. The original container is kept stopped with its writable layer.';
+
+  @override
+  String get cliDockerKeepVolumes => 'Removal deletes the writable layer and keeps the volumes.';
+
+  @override
+  String get cliDockerRemoveImage => 'Remove unused image';
+
+  @override
+  String get cliRotateLogs => 'Rotate logs';
+
+  @override
+  String get cliRotatePolicy =>
+      'logrotate checks /etc/logrotate.conf and rotates the files due under the server’s policy.';
 
   @override
   String get cliDeployTitle => 'Docker deployment';

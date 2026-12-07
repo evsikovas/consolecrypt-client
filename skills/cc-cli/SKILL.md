@@ -1,8 +1,8 @@
 ---
 name: cc-cli
-description: Use ConsoleCrypt to diagnose services and containers on authorized SSH hosts, prepare a Docker deployment for owner review, and read existing task results by ID after a disconnect.
+description: Use ConsoleCrypt to diagnose services and containers on authorized SSH hosts, manage reviewed Docker deployments, ports, container lifecycle and host maintenance, and read existing task results by ID after a disconnect.
 metadata:
-  version: "1.5.1"
+  version: "1.5.2"
 ---
 
 For a temporary desktop profile, start with `consolecrypt-cli access info`. Match the user's intended hosts to `hosts[].id` and use the returned `profile`, `level`, `operations` and `expires_at`. Use `expires_at` to determine the remaining time. An active profile can last up to 12 hours and covers further requested work within those limits. Use `--all` only if the user requested every host in the profile. Keep credentials and access grants out of arguments, logs and chat.
@@ -15,7 +15,20 @@ For a temporary desktop profile, start with `consolecrypt-cli access info`. Matc
 consolecrypt-cli access plan-deploy --scope PROFILE --host HOST --image IMAGE --name NAME
 ```
 
-Include the pair `--host-port PORT --container-port PORT` only for requested port publishing. The published port listens on the remote host’s loopback interface. Report that scope explicitly. External reachability requires separate verification and configuration. The CLI resolves Docker Hub names and tags to an immutable digest. Other registries require a verified digest. Preserve the returned run ID and per-host task ID with the profile and host IDs. The owner reviews the resolved image, host, container name and ports in **CLI access**. Read `deployment_plans` in `access info` for that host and run. A result query may also return `pending` or `denied` before execution. For `pending`, report where the review is waiting. The owner’s confirmation starts the deployment. For `started`, read the result. If confirmation was interrupted and the plan is still `approved`, use `consolecrypt-cli access run deploy_container --scope PROFILE --host HOST --id RUN` to retry the same plan. For `denied`, stop. Reuse the same plan ID when resuming. After the detached Docker launch returns, run `container_status --target NAME` on the same host. A zero launch exit code confirms only that Docker accepted the start. If the container exited unexpectedly, inspect `container_logs --target NAME` and report its observed state and evidence.
+For requested port publishing, supply `--host-port PORT --container-port PORT`. Local-only uses the default `127.0.0.1`. For access from another machine, select the requested server interface with `--bind-address IP`. Use `--bind-address 0.0.0.0` for all IPv4 interfaces when requested. Use the server’s reachable IP or hostname in the client URL. Verify the actual binding and report remote reachability only if tested. Docker Hub names and tags resolve to an immutable digest. Other registries require a verified digest.
+
+**Change an existing container.** Read `container_status --target NAME` and take its full ID from the result. With `manage_container`, submit one plan:
+
+```text
+consolecrypt-cli access plan-container --scope PROFILE --host HOST --name NAME --container-id FULL_ID --action stop-remove
+consolecrypt-cli access plan-container --scope PROFILE --host HOST --name NAME --container-id FULL_ID --action rebind --bind-address 0.0.0.0 --host-port HOST_PORT --container-port CONTAINER_PORT
+```
+
+Use `stop` to keep the container, `remove` for a stopped container, and `stop-remove` for a request to stop and delete. Volumes stay in place. Rebinding recreates the container with its original image and volumes. Changes in its writable layer stay in the stopped backup named in the result. Check the replacement's state and actual ports. Keep the backup until the owner requests its removal.
+
+**Inspect and clean up.** Use `disk_usage`, `docker_disk_usage`, `dangling_images` and `journal_disk_usage` to locate reclaimable space. With `maintain_host`, prepare `access plan-maintenance --scope PROFILE --host HOST --action remove-image --image-id sha256:FULL_ID` for the selected untagged, unused image. For log rotation use `--action rotate-logs` without an image ID. It runs the server's existing logrotate policy as the SSH user. Measure again after completion. Journal usage is a separate measurement from files managed by logrotate.
+
+**Track a plan.** Keep its profile, host, run and per-host task IDs. In **CLI access** the owner reviews the requested action and target. Read its state through `access result RUN --scope PROFILE --host HOST`. For `pending`, tell the owner where to review it. For `denied`, stop. For `approved` after an interrupted confirmation, retry with `access run OPERATION --scope PROFILE --host HOST --id RUN`, using the operation from `deployment_plans`. For `started`, read the task result. Verify the effect on the selected host before reporting success. If a newly launched container exited unexpectedly, inspect `container_logs --target NAME`.
 
 **Limited profiles.** Match an individually approved task in `approved_tasks` to its supplied ID and host, then use `consolecrypt-cli access run run_command --scope PROFILE --host HOST --id APPROVED_ID`. If it is absent, give the reason and stop. Never fall back to raw SSH, a separate proposal, or a request for broader privileges.
 

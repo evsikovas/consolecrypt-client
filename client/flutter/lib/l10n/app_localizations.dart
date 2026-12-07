@@ -172,10 +172,10 @@ abstract class AppLocalizations {
   /// **'Read diagnostics and logs, and save notes in the agent’s private task directory.'**
   String get cliAccessWriteHint;
 
-  /// Read diagnostics and logs, save notes, and deploy Docker containers. Review the image, host and ports here before each deployment.
+  /// Summary of the execute profile in the CLI access panel.
   ///
   /// In en, this message translates to:
-  /// **'Read diagnostics and logs, save notes, and deploy Docker containers. Review the image, host and ports here before each deployment.'**
+  /// **'Read diagnostics and logs, save notes, and review Docker changes, image cleanup and log rotation.'**
   String get cliAccessExecHint;
 
   /// Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH user’s permissions.
@@ -225,6 +225,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Task authorized'**
   String get cliAccessApproved;
+
+  /// Stop container
+  ///
+  /// In en, this message translates to:
+  /// **'Stop container'**
+  String get cliDockerStop;
+
+  /// Remove container
+  ///
+  /// In en, this message translates to:
+  /// **'Remove container'**
+  String get cliDockerRemove;
+
+  /// Stop and remove
+  ///
+  /// In en, this message translates to:
+  /// **'Stop and remove'**
+  String get cliDockerStopRemove;
+
+  /// Change port binding
+  ///
+  /// In en, this message translates to:
+  /// **'Change port binding'**
+  String get cliDockerRebind;
+
+  /// Container ID
+  ///
+  /// In en, this message translates to:
+  /// **'Container ID'**
+  String get cliDockerId;
+
+  /// Task submitted
+  ///
+  /// In en, this message translates to:
+  /// **'Task submitted'**
+  String get cliDockerSubmitted;
+
+  /// The replacement uses the same image and volumes. The original container is kept stopped with its writable layer.
+  ///
+  /// In en, this message translates to:
+  /// **'The replacement uses the same image and volumes. The original container is kept stopped with its writable layer.'**
+  String get cliDockerBackup;
+
+  /// Removal deletes the writable layer and keeps the volumes.
+  ///
+  /// In en, this message translates to:
+  /// **'Removal deletes the writable layer and keeps the volumes.'**
+  String get cliDockerKeepVolumes;
+
+  /// Remove unused image
+  ///
+  /// In en, this message translates to:
+  /// **'Remove unused image'**
+  String get cliDockerRemoveImage;
+
+  /// Rotate logs
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate logs'**
+  String get cliRotateLogs;
+
+  /// logrotate checks /etc/logrotate.conf and rotates the files due under the server’s policy.
+  ///
+  /// In en, this message translates to:
+  /// **'logrotate checks /etc/logrotate.conf and rotates the files due under the server’s policy.'**
+  String get cliRotatePolicy;
 
   /// Docker deployment
   ///
