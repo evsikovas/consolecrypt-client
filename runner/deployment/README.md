@@ -1,7 +1,7 @@
 # Linux delegated service
 
 This package supplies the real `cc-service-node`, fixed private Unix transport,
-and systemd unit for Ubuntu24.04/kernel6.8 with local EXT state. It does
+and systemd units for Ubuntu 24.04 and Debian 13 x86-64 with local EXT state. It does
 not enroll an owner, authorize a job, install a user Vault, or start a schedule.
 Windows/macOS service hosting and network filesystems are not supported here.
 
@@ -30,10 +30,16 @@ or passphrase is needed. These nonsecret parameters are the only choices:
 | remove | expected instance-pointer hash; stops/joins and disables this Node; preserves software, keys, encrypted capsules, scheduler slots, JobStore and the inactive-only raw-retention timer; this is not full uninstall |
 
 Run `service.yml` with those parameters through the existing normal review/job
-flow. `status` needs no privilege change. Other operations explicitly use the
-operator's already authorized privilege escalation; they do not create root
-logins, modify SSH policy, add users/groups, download software or disable host
-security. Each package has a separate root-owned readonly tree at
+flow. On Debian 13 choose the **Linux service** and connect as root. The installer
+prepares the pinned Python environment and system dependencies. systemd assigns
+the Runner a temporary UID and keeps its private state across service restarts.
+On Debian the bundle includes bubblewrap built from the Debian source package
+with upstream support for kernels or systemd units that filter `openat2`.
+Building that bundle requires `meson`, `ninja-build`, `pkgconf`, `dpkg-dev`,
+`libcap-dev` and `libselinux1-dev`. The source archives accompany the binary.
+The installed system service can run an enrolled schedule after ConsoleCrypt closes.
+`status` needs no privilege change. Other operations use the operator's
+authorized privilege escalation. Each package has a separate root-owned readonly tree at
 `/opt/consolecrypt/service-bundles/<manifest SHA256>`. Updates never overwrite
 an existing tree, including an incomplete one. The atomic root-owned
 `/etc/consolecrypt-service/<identity UUID>.json` selects software for only that

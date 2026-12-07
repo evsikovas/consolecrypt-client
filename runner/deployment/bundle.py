@@ -15,7 +15,7 @@ def unique(pairs):
 def relative(name):
  require(type(name)is str and 0<len(name)<=240 and name.isascii() and not name.startswith('/') and '\\' not in name)
  require(all(p not in ('','.','..') and re.fullmatch('[A-Za-z0-9_.@+-]+',p) for p in name.split('/')))
- require(name in FIXED or name=='session-role.pyz' or name.startswith('runner/consolecrypt_runner/') and Path(name).suffix in ('.py','.json') or name.startswith('notices/'))
+ require(name in FIXED or name in ('session-role.pyz','tools/bwrap') or name.startswith('runner/consolecrypt_runner/') and Path(name).suffix in ('.py','.json') or name.startswith('notices/'))
  return name
 def read_metadata(raw):
  require(type(raw)is bytes and len(raw)<=256*1024)
@@ -202,7 +202,7 @@ def stage_courier(directory,device,inode,expected,archive_hash):
          n=os.write(output,pending);require(n>0);pending=pending[n:]
       wanted=expected if item.filename=='bundle.json'else value['files'][item.filename]['sha256']
       require(count==item.file_size and digest.hexdigest()==wanted)
-      os.fchmod(output,0o555 if item.filename=='cc-service-node'else 0o444);os.fsync(output)
+      os.fchmod(output,0o555 if item.filename in ('cc-service-node','tools/bwrap') else 0o444);os.fsync(output)
      finally:os.close(output)
     for p in sorted(created,key=lambda p:len(p.parts),reverse=True):p.chmod(0o555)
     require(ident(os.fstat(fd))==ident(before)==ident(os.stat('bundle.zip',dir_fd=parent,follow_symlinks=False)))
@@ -227,6 +227,8 @@ def verify_installed(folder,expected):
    with os.scandir(path) as scan:paths.extend(Path(v.path) for v in scan)
   else:require(stat.S_ISREG(info.st_mode) and info.st_nlink==1)
  require((folder/'cc-service-node').lstat().st_mode & 0o111 == 0o111)
+ if value['target']['distribution']=='debian':
+  require('tools/bwrap' in value['files'] and stat.S_IMODE((folder/'tools/bwrap').lstat().st_mode)==0o555)
  return value
 
 def elf_identity(path):
@@ -316,6 +318,14 @@ def build(output):
    if item.name.upper().startswith(('LICENSE','COPYING','NOTICE')):candidates.append(item)
   require(len(candidates)<=32)
   key=p['name']+'-'+p['version'];require(re.fullmatch('[A-Za-z0-9_.+-]{1,128}',key))
+  # These published crates omit the workspace's license from the crate directory.
+  # The matching upstream license texts are tracked with the build sources.
+  extra={'russh-0.65.1':'russh','russh-util-0.52.0':'russh','russh-cryptovec-0.62.0':'russh',
+         'delegate-0.13.5':'delegate','bitcoin_hashes-0.14.101':'bitcoin_hashes','cc-protocol-0.1.0':'cc-protocol'}
+  if key in extra and not candidates:
+   package=root/'runner/deployment/notices'/extra[key]
+   candidates=list(package.glob('LICENSE*'))
+   require(candidates)
   for item in sorted(set(candidates)):
    if not item.is_absolute():item=package/item
    require(item.resolve().is_relative_to(package) and not item.is_symlink())
@@ -332,6 +342,8 @@ def build(output):
  session_role(root,bundle/'session-role.pyz',machine)
  for name in ('bundle.py','preflight.py','service.yml','unified-agent.yml','README.md'):shutil.copy2(root/'runner/deployment'/name,install/name)
  if distribution=='debian':
+  from debian_bwrap import build as build_bwrap
+  build_bwrap(source,bundle)
   shutil.copy2(root/'runner/deployment/debian_runtime.py',install/'debian_runtime.py')
   shutil.copy2(root/'runner/requirements-linux-x86_64-py313.lock',install/'requirements-linux-x86_64-py313.lock')
  files={p.relative_to(bundle).as_posix():{'sha256':sha(p),'bytes':p.stat().st_size} for p in bundle.rglob('*') if p.is_file()}

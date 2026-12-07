@@ -115,6 +115,20 @@
                 update_cache: true
                 cache_valid_time: 3600
                 install_recommends: false
+            - name: Check for the installed system bus provider
+              ansible.builtin.stat:
+                path: /usr/lib/systemd/system/dbus.socket
+              register: system_bus_socket
+            - name: Install the default system bus on minimal Debian images
+              ansible.builtin.apt:
+                name: dbus
+                state: present
+                install_recommends: false
+              when: not system_bus_socket.stat.exists
+            - name: Make the system bus available to systemd-run
+              ansible.builtin.systemd_service:
+                name: dbus.socket
+                state: started
             - name: Prepare the locked Python runtime
               ansible.builtin.command:
                 argv: [/usr/bin/python3, -I, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/debian_runtime.py') }}"]

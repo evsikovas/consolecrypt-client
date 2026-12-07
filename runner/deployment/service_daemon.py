@@ -97,6 +97,7 @@ def check_managed(raw,digest,initialize):
  selected=BUNDLES/digest
  verifier=runpy.run_path(str(LIBRARY))
  manifest=verifier['verify_installed'](selected,digest)
+ os.environ['PATH']=str(selected/'tools')+':/usr/bin:/bin'
  runtime=manifest['runtime']
  sys.path.insert(0,str(selected/'runner'))
  from consolecrypt_runner.probe import probe
@@ -131,6 +132,7 @@ def main():
  if fd!=3:os.dup2(fd,3,inheritable=True);os.close(fd)
  else:os.set_inheritable(3,True)
  env=dict(os.environ,LISTEN_PID=str(os.getpid()),LISTEN_FDS='1',LISTEN_FDNAMES='control')
+ if env.get('CC_RUNNER_MANAGED_STATE')=='1':env['PATH']=str(selected/'tools')+':/usr/bin:/bin'
  root=state_path(raw)
  node=str(selected/'cc-service-node');helper=str(selected/'runner')
  os.execve(node,[node,PYTHON,helper,str(root/'runtime'),'--identity-existing',str(root/'identities'),raw,'--private-ipc'],env)
