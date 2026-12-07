@@ -1,4 +1,4 @@
-"""Built-in macOS, Linux and WSL setup. Never reads a project or installs system packages."""
+"""Install the bundled Runner, preparing reviewed Debian packages on root SSH connections."""
 from __future__ import annotations
 
 import base64
@@ -18,10 +18,16 @@ import threading
 import uuid
 
 
+def runner_home():
+    if sys.argv[1:] == ['--ssh-managed']:
+        return Path(RUNNER_HOME)
+    return Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+
 def private_directory(path, *, create=True):
     """Reject symlink/foreign/writable parents rather than follow them."""
     path = Path(path)
-    home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    home = runner_home()
     if not home.is_absolute() or home.is_symlink() or home.stat().st_uid != os.getuid():
         raise ValueError('unsafe_home')
     if not path.is_relative_to(home) or os.getuid() == 0:
@@ -41,7 +47,7 @@ def private_directory(path, *, create=True):
 
 
 def managed_root():
-    return Path(pwd.getpwuid(os.getuid()).pw_dir) / '.local/share/consolecrypt/runner-environments'
+    return runner_home() / '.local/share/consolecrypt/runner-environments'
 
 
 # A deliberately small data parser: never source/eval os-release or expand it.
@@ -117,7 +123,7 @@ def _read_os_release(path='/etc/os-release'):
 def _environment_key():
     version = f'{sys.version_info.major}.{sys.version_info.minor}'
     machine = platform.machine()
-    if sys.platform == 'linux' and (machine == 'x86_64' and version in ('3.12', '3.14')
+    if sys.platform == 'linux' and (machine == 'x86_64' and version in ('3.12', '3.13', '3.14')
                                     or machine == 'aarch64' and version in ('3.12', '3.13')):
         return f'linux-{machine}-py{sys.version_info.major}{sys.version_info.minor}'
     if sys.platform == 'darwin' and machine == 'arm64' and version in ('3.12', '3.15'):
@@ -125,7 +131,7 @@ def _environment_key():
     return None
 
 
-def scan(expected_package_fingerprint=None):
+def scan(expected_package_fingerprint=None, *, planned_account=False):
     uid = os.getuid()
     user = pwd.getpwuid(uid)
     users = [user.pw_name] if uid else [
@@ -146,12 +152,12 @@ def scan(expected_package_fingerprint=None):
         missing.append('supported_python')
     if importlib.util.find_spec('venv') is None or importlib.util.find_spec('ensurepip') is None:
         missing.append('python_venv')
-    if uid == 0:
+    if uid == 0 and not planned_account:
         missing.append('non_root_user')
-    if str(Path(user.pw_dir)).startswith('/mnt/'):
+    if str(runner_home()).startswith('/mnt/'):
         missing.append('linux_home')
     try:
-        if os.statvfs(user.pw_dir).f_flag & getattr(os, 'ST_NOEXEC', 0):
+        if os.statvfs('/var/lib' if planned_account else runner_home()).f_flag & getattr(os, 'ST_NOEXEC', 0):
             missing.append('executable_home')
     except OSError:
         missing.append('executable_home')
@@ -167,7 +173,7 @@ def scan(expected_package_fingerprint=None):
             missing.append('namespaces')
     candidates = []
     outdated = []
-    root = managed_root()
+    root = Path(RUNNER_HOME) / '.local/share/consolecrypt/runner-environments' if planned_account else managed_root()
     # Scan only ConsoleCrypt's bounded, private installation directory.
     if uid and root.is_dir() and not root.is_symlink():
         private_directory(root, create=False)
@@ -190,8 +196,7 @@ def scan(expected_package_fingerprint=None):
     release = platform.release()
     os_release = _read_os_release()
     os_id = os_release.get('id', '')
-    packages = [package for key, package in [('python_venv', 'python3-venv'), ('bwrap', 'bubblewrap'),
-                ('git', 'git'), ('ssh', 'openssh-client')] if key in missing]
+    packages = [package for key, package in _APT_PACKAGES.items() if key in missing]
     command = ('sudo apt-get update && sudo apt-get install --no-install-recommends ' + ' '.join(packages)) \
         if os_id in ('ubuntu', 'debian') and packages else None
     return {'version': 1, 'user': user.pw_name, 'users': users, 'non_root': uid != 0,
@@ -225,7 +230,7 @@ def install(payload):
                 or '..' in parts.parts or '\\' in name
                 or not (name.startswith('src/consolecrypt_runner/') and name.endswith(('.py', '.json'))
                         or name == _MACOS_PYYAML_WHEEL
-                        or re.fullmatch(r'requirements-(?:linux-(?:x86_64-py(?:312|314)|aarch64-py(?:312|313))|darwin-arm64-py(?:312|315))\.lock', name))):
+                        or re.fullmatch(r'requirements-(?:linux-(?:x86_64-py(?:312|313|314)|aarch64-py(?:312|313))|darwin-arm64-py(?:312|315))\.lock', name))):
             raise ValueError('invalid_package')
         total += len(content.encode())
     if total > 4 * 1024 * 1024:
@@ -314,16 +319,57 @@ def install(payload):
         raise ValueError('installation_failed') from None
 
 
+_APT_PACKAGES = {'python_venv': 'python3-venv', 'bwrap': 'bubblewrap',
+                 'git': 'git', 'ssh': 'openssh-client'}
+
+
+def managed_plan(report):
+    remaining = set(report['missing'])
+    packages = []
+    if report['os_release'].get('id') in ('ubuntu', 'debian'):
+        packages = [pkg for key, pkg in _APT_PACKAGES.items() if key in remaining]
+        remaining.difference_update(_APT_PACKAGES)
+    return {**report, 'managed_runtime': True, 'system_packages': packages,
+            'install_supported': not remaining, 'prerequisite_command': None}
+
+
+def prepare_managed_install():
+    plan = managed_plan(scan(planned_account=True))
+    if not plan['install_supported']:
+        raise ValueError('prerequisites_missing')
+    if plan['system_packages']:
+        options = dict(env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'HOME': '/root',
+                            'DEBIAN_FRONTEND': 'noninteractive'}, cwd='/', stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=180)
+        try:
+            subprocess.run(['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30', 'update'], **options)
+            subprocess.run(['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30', 'install',
+                            '--yes', '--no-install-recommends', *plan['system_packages']], **options)
+        except (OSError, subprocess.SubprocessError):
+            raise ValueError('system_package_install_failed') from None
+
+
 def main():
     try:
+        managed_scan = False
+        if (len(sys.argv) == 2 and sys.argv[1] in ('--ssh-scan', '--ssh-install', '--ssh-cleanup')
+                and sys.platform == 'linux' and os.geteuid() == 0):
+            check_dynamic_support()
+            # First discovery is read-only. Reopen existing state in the
+            # unit's mount namespace so its ownership is correctly mapped.
+            managed_scan = sys.argv[1] == '--ssh-scan' and not os.path.lexists(RUNNER_HOME)
+            if not managed_scan:
+                if sys.argv[1] == '--ssh-install':
+                    prepare_managed_install()
+                launch_managed([*sys.orig_argv[:-1], '--ssh-managed'])
         request = json.loads(sys.stdin.buffer.readline(4 * 1024 * 1024 + 1))
-        if request == {'action': 'scan'}:
-            result = scan()
-        elif isinstance(request, dict) and set(request) == {'action', 'expected_package_fingerprint'} and request['action'] == 'scan':
-            expected = request['expected_package_fingerprint']
-            if not isinstance(expected, str) or re.fullmatch(r'[0-9a-f]{64}', expected) is None:
+        if isinstance(request, dict) and request.get('action') == 'scan' and request.keys() <= {'action', 'expected_package_fingerprint'}:
+            expected = request.get('expected_package_fingerprint')
+            if 'expected_package_fingerprint' in request and (not isinstance(expected, str) or re.fullmatch(r'[0-9a-f]{64}', expected) is None):
                 raise ValueError('invalid_request')
-            result = scan(expected)
+            result = scan(expected, planned_account=managed_scan)
+            if managed_scan or sys.argv[1:] == ['--ssh-managed']:
+                result = managed_plan(result)
         elif isinstance(request, dict) and request.get('action') == 'install':
             # The control pipe stays open for the operation. Parent exit/lock/
             # timeout closes it and kills only this private process group,

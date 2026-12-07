@@ -718,6 +718,10 @@ Future<T> _automationGuard<T>(Future<T> Function() action) async {
     if (error.args['field'] == 'automation_runner' &&
         const {
           'installation_failed',
+          'runner_systemd_required',
+          'runner_identity_conflict',
+          'executable_home_required',
+          'system_package_install_failed',
           'prerequisites_missing',
           'setup_failed',
           'setup_bootstrap_failed',

@@ -15709,7 +15709,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationRunnerNeedsSetup => '所需准备';
 
   @override
-  String get automationRemoteNonRootHint => '使用正则Linux账户选择一个SSH连接,而不是root。在终端中准备带有sudo的系统软件包; Runner 环境本身安装时没有root。';
+  String get automationRootPackages => '将安装的系统软件包';
+
+  @override
+  String get automationRootSystemd => '使用 root 安装需要正在运行的 systemd 和 systemd-run。';
+
+  @override
+  String get automationRootIdentityConflict => '此主机上的 cc-ansible-runner 已是永久账户。';
+
+  @override
+  String get automationSystemPackagesFailed => 'APT 未能安装系统软件包。请检查此主机上的软件源和 APT 锁。';
+
+  @override
+  String get automationPrerequisitesMissing => 'Runner 缺少必要组件。请重新查找环境以查看缺少的项目。';
+
+  @override
+  String get automationRunnerIsolationFailed => '依赖或隔离检查失败。请确认 Python 版本受支持且 bubblewrap 能创建非特权用户命名空间。';
+
+  @override
+  String get automationRemoteNonRootHint => '已通过 root 连接。Runner 使用 systemd 的临时 UID，环境会在运行之间保留，无需创建 Linux 用户。';
 
   @override
   String get automationSetupExecutableHome => '一个允许装入可执行库( 不是执行) 的家庭文件系统';
@@ -16340,7 +16358,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationSetupMissing => '所需先决条件';
 
   @override
-  String get automationSetupPython => 'Python 3.12 或 3.14 搭载 Linux x64,或 Python 3.12 或 3.13 搭载 Linux ARM64';
+  String get automationSetupPython => 'Linux x64 需要 Python 3.12 至 3.14，Linux ARM64 需要 3.12 至 3.13';
 
   @override
   String get automationSetupNotFound => '找不到ConsoleCrypt 环境。安装新环境或手动配置已有环境。';
@@ -17611,6 +17629,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get automationServiceConnectionIdentity => '安装服务身份UUID';
+
+  @override
+  String get automationServiceDiscover => '查找已安装的 Runner';
+
+  @override
+  String get automationServiceNotInstalled => '此主机上未找到后台 Runner。';
+
+  @override
+  String get automationServicePackageHint => '请选择 Linux 服务包中的 install 文件夹以检查安装 playbook。';
+
+  @override
+  String get automationServiceInstall => '安装后台 Runner';
+
+  @override
+  String get automationServiceUnsupported => '当前后台服务包支持 x86_64 上的 Ubuntu 24.04。';
+
+  @override
+  String get automationServiceInstallSubmitted => '可在任务中查看安装进度，完成后请查找已安装的 Runner。';
+
+  @override
+  String get automationServicePackageMissing => '请选择包含 unified-agent.yml 和 bundle/bundle.json 的 install 文件夹。';
 
   @override
   String get automationServiceConnectionHint =>

@@ -11,9 +11,9 @@ class BootstrapCapabilityTests(unittest.TestCase):
         setup=runpy.run_path(str(Path(__file__).resolve().parents[1]/'setup/environment.py'))
         key=setup['_environment_key']
         for system,machine,minor,expected in [('linux','x86_64',12,'linux-x86_64-py312'),
-                ('linux','x86_64',14,'linux-x86_64-py314'),('linux','aarch64',12,'linux-aarch64-py312'),
+                ('linux','x86_64',13,'linux-x86_64-py313'),('linux','x86_64',14,'linux-x86_64-py314'),('linux','aarch64',12,'linux-aarch64-py312'),
                 ('linux','aarch64',13,'linux-aarch64-py313'),('linux','aarch64',14,None),
-                ('linux','arm64',12,None),('darwin','arm64',12,None)]:
+                ('linux','arm64',12,None),('darwin','arm64',12,'darwin-arm64-py312')]:
             with self.subTest(system=system,machine=machine,minor=minor),patch.dict(key.__globals__,
                     sys=SimpleNamespace(platform=system,version_info=SimpleNamespace(major=3,minor=minor)),
                     platform=SimpleNamespace(machine=lambda:machine)):

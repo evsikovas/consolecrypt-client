@@ -27,10 +27,12 @@ def read_metadata(raw):
  require(all(type(value[k])is str and re.fullmatch('[0-9a-f]{64}',value[k]) for k in ('cargoLockSha256','runtimePinSha256')))
  target=value['target'];runtime=value['runtime']
  require(type(target)is dict and set(target)=={'system','arch','libc','minGlibc','distribution','distributionVersion','minSystemd'})
- require(target['system']=='Linux' and target['arch'] in ('x86_64','aarch64') and target['libc']=='glibc' and target['distribution']=='ubuntu' and target['distributionVersion']=='24.04')
- require(type(target['minGlibc'])is str and re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}(?:\.[0-9]{1,3})?',target['minGlibc']) and type(target['minSystemd'])is int and target['minSystemd']==255)
+ ubuntu=(target['distribution'],target['distributionVersion'])==('ubuntu','24.04')
+ debian=(target['distribution'],target['distributionVersion'],target['arch'])==('debian','13','x86_64')
+ require(target['system']=='Linux' and target['arch'] in ('x86_64','aarch64') and target['libc']=='glibc' and (ubuntu or debian))
+ require(type(target['minGlibc'])is str and re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}(?:\.[0-9]{1,3})?',target['minGlibc']) and type(target['minSystemd'])is int and target['minSystemd']==(255 if ubuntu else 257))
  require(type(runtime)is dict and set(runtime)=={'prefix','python','environmentDigest','helperDigest','dependencyFilesDigest','dependencyLock'})
- require(runtime['prefix']=='/opt/cc-runtime' and type(runtime['python'])is str and re.fullmatch(r'3\.12\.[0-9]{1,3}',runtime['python']))
+ require(runtime['prefix']=='/opt/cc-runtime' and type(runtime['python'])is str and re.fullmatch(r'3\.12\.[0-9]{1,3}' if ubuntu else r'3\.13\.[0-9]{1,3}',runtime['python']))
  require(all(type(runtime[k])is str and re.fullmatch('[0-9a-f]{64}',runtime[k]) for k in ('environmentDigest','helperDigest','dependencyFilesDigest','dependencyLock')))
  files=value['files'];require(type(files)is dict and 6<=len(files)<=1024 and FIXED<=files.keys())
  for name,record in files.items():
@@ -262,9 +264,11 @@ def build(output):
  require(not any(os.environ.get(k) for k in ('RUSTFLAGS','CARGO_ENCODED_RUSTFLAGS','RUSTC_WRAPPER','RUSTC_WORKSPACE_WRAPPER')))
  machine=platform.machine()
  require(sys.platform=='linux' and machine in ('x86_64','aarch64') and platform.libc_ver()[0]=='glibc')
- release=platform.freedesktop_os_release();require(release.get('ID')=='ubuntu' and release.get('VERSION_ID')=='24.04')
+ release=platform.freedesktop_os_release();distribution=release.get('ID');version=release.get('VERSION_ID')
+ require((distribution,version)==('ubuntu','24.04') or (distribution,version,machine)==('debian','13','x86_64'))
  root=Path(__file__).resolve().parents[2]
- pin=json.loads((root/'client/rust/automation-core/src/vault_validation/runtime-pin-v1.json').read_bytes(),object_pairs_hook=unique)
+ pin_path=root/('runner/deployment/debian13-x86_64-runtime.json' if distribution=='debian' else 'client/rust/automation-core/src/vault_validation/runtime-pin-v1.json')
+ pin=json.loads(pin_path.read_bytes(),object_pairs_hook=unique)
  # A new architecture needs its own reviewed actual runtime pin. Never stamp
  # the existing AMD observation onto an ARM service build.
  require(pin['system']=='Linux' and pin['machine']==machine)
@@ -286,7 +290,7 @@ def build(output):
  if not target.is_absolute():target=root/target
  node=target/'release/cc-service-node';require(node.is_file() and node.stat().st_size<=64*1024*1024)
  actual_elf=elf_identity(node);require(actual_elf['arch']==machine);minimum=actual_elf['minGlibc']
- target_identity={'system':'Linux','arch':machine,'libc':'glibc','minGlibc':minimum,'distribution':'ubuntu','distributionVersion':'24.04','minSystemd':255}
+ target_identity={'system':'Linux','arch':machine,'libc':'glibc','minGlibc':minimum,'distribution':distribution,'distributionVersion':version,'minSystemd':257 if distribution=='debian' else 255}
  runtime_identity={'prefix':'/opt/cc-runtime','python':pin['python'],'environmentDigest':pin['environment_digest'],'helperDigest':pin['helper_digest'],'dependencyFilesDigest':pin['dependency_files_digest'],'dependencyLock':pin['dependency_lock']}
  install=output/'install';install.mkdir();bundle=install/'bundle';bundle.mkdir()
  for name in ('service_daemon.py','service_control.py','consolecrypt-service@.service','consolecrypt-service-retention@.service','consolecrypt-service-retention@.timer','bundle.py','pointer.py'):shutil.copy2(root/'runner/deployment'/name,bundle/name)
@@ -326,7 +330,7 @@ def build(output):
  for name in ('bundle.py','preflight.py','service.yml','unified-agent.yml','README.md'):shutil.copy2(root/'runner/deployment'/name,install/name)
  files={p.relative_to(bundle).as_posix():{'sha256':sha(p),'bytes':p.stat().st_size} for p in bundle.rglob('*') if p.is_file()}
  data={'version':1,'kind':KIND,'nativeVersion':tomllib.loads((root/'client/rust/Cargo.toml').read_text())['workspace']['package']['version'],
-  'sourceRevision':revision,'cargoLockSha256':sha(root/'client/rust/Cargo.lock'),'runtimePinSha256':sha(root/'client/rust/automation-core/src/vault_validation/runtime-pin-v1.json'),'target':target_identity,'runtime':runtime_identity,'files':files}
+  'sourceRevision':revision,'cargoLockSha256':sha(root/'client/rust/Cargo.lock'),'runtimePinSha256':sha(pin_path),'target':target_identity,'runtime':runtime_identity,'files':files}
  manifest=bundle/'bundle.json';manifest.write_text(json.dumps(data,sort_keys=True,indent=2)+'\n');verify(bundle,sha(manifest))
  print(json.dumps({'version':1,'bundleManifestSha256':sha(manifest),'sourceRevision':revision,'nativeVersion':data['nativeVersion'],'sourceDirectory':'corresponding-source','installDirectory':'install'}))
 def main():

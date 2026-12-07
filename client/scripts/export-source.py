@@ -58,7 +58,8 @@ def publishable(name: str) -> bool:
         name.startswith(('runner/src/', 'runner/setup/', 'runner/deployment/', 'runner/tests/', 'runner/test-fixture/'))
         or name in {
             'runner/pyproject.toml', 'runner/environment.json',
-            'runner/requirements-linux-x86_64-py312.lock', 'runner/requirements-linux-x86_64-py314.lock',
+            'runner/requirements-linux-x86_64-py312.lock', 'runner/requirements-linux-x86_64-py313.lock',
+            'runner/requirements-linux-x86_64-py314.lock',
             'runner/requirements-linux-aarch64-py312.lock', 'runner/requirements-linux-aarch64-py313.lock',
             'runner/requirements-darwin-arm64-py312.lock', 'runner/requirements-darwin-arm64-py315.lock',
             'runner/vendor/package_pyyaml.py', 'runner/vendor/pyyaml-6.0.3-py3-none-any.whl',

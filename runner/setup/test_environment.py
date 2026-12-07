@@ -11,6 +11,19 @@ spec.loader.exec_module(setup)
 
 
 class SetupTests(unittest.TestCase):
+    def test_root_package_plan_prepares_only_known_os_dependencies(self):
+        observed = {'missing': ['bwrap', 'python_venv'], 'os_release': {'id': 'debian'}}
+        with patch.object(setup, 'scan', return_value=observed), patch.object(setup.subprocess, 'run') as run:
+            setup.prepare_managed_install()
+        self.assertEqual(len(run.call_args_list), 2)
+        self.assertEqual(run.call_args.args[0], ['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30',
+                         'install', '--yes', '--no-install-recommends', 'python3-venv', 'bubblewrap'])
+        observed['missing'].append('unsupported_python')
+        with patch.object(setup, 'scan', return_value=observed), patch.object(setup.subprocess, 'run') as run:
+            with self.assertRaisesRegex(ValueError, 'prerequisites_missing'):
+                setup.prepare_managed_install()
+        run.assert_not_called()
+
     def test_noexec_home_is_not_a_ready_installation_location(self):
         with patch.object(setup.os, 'statvfs', return_value=SimpleNamespace(f_flag=setup.os.ST_NOEXEC)):
             report = setup.scan()

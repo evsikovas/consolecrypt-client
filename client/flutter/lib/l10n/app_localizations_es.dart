@@ -16443,8 +16443,30 @@ class AppLocalizationsEs extends AppLocalizations {
   String get automationRunnerNeedsSetup => 'Preparación necesaria';
 
   @override
+  String get automationRootPackages => 'Paquetes del sistema que se instalarán';
+
+  @override
+  String get automationRootSystemd => 'La instalación como root requiere systemd activo y la herramienta systemd-run.';
+
+  @override
+  String get automationRootIdentityConflict =>
+      'El nombre cc-ansible-runner ya pertenece a una cuenta permanente de este host.';
+
+  @override
+  String get automationSystemPackagesFailed =>
+      'APT no pudo instalar los paquetes. Compruebe los repositorios y el bloqueo de APT en este host.';
+
+  @override
+  String get automationPrerequisitesMissing =>
+      'Faltan requisitos de Runner. Vuelva a buscar el entorno para ver cuáles.';
+
+  @override
+  String get automationRunnerIsolationFailed =>
+      'Falló la comprobación de dependencias o aislamiento. Compruebe la versión de Python y que bubblewrap pueda crear espacios de nombres de usuario.';
+
+  @override
   String get automationRemoteNonRootHint =>
-      'Elija una conexión SSH utilizando una cuenta regular Linux, no root. Prepare los paquetes del sistema con sudo en el terminal; el entorno Runner en sí se instala sin raíz.';
+      'Conexión como root. Runner usa una identidad temporal de systemd y conserva el entorno entre ejecuciones. No se crea una cuenta de Linux.';
 
   @override
   String get automationSetupExecutableHome =>
@@ -17124,7 +17146,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get automationSetupMissing => 'Prerrequisitos necesarios';
 
   @override
-  String get automationSetupPython => 'Python 3.12 o 3.14 en Linux x64, o Python 3.12 o 3.13 en Linux ARM64';
+  String get automationSetupPython => 'Python 3.12–3.14 en Linux x64 o 3.12–3.13 en Linux ARM64';
 
   @override
   String get automationSetupNotFound =>
@@ -18500,6 +18522,30 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get automationServiceConnectionIdentity => 'Identidad de servicio instalada UUID )';
+
+  @override
+  String get automationServiceDiscover => 'Buscar el Runner instalado';
+
+  @override
+  String get automationServiceNotInstalled => 'No se encontró un Runner en segundo plano en este host.';
+
+  @override
+  String get automationServicePackageHint =>
+      'Seleccione la carpeta install del paquete del servicio Linux para revisar el playbook de instalación.';
+
+  @override
+  String get automationServiceInstall => 'Instalar el Runner en segundo plano';
+
+  @override
+  String get automationServiceUnsupported => 'El paquete de servicio actual admite Ubuntu 24.04 en x86_64.';
+
+  @override
+  String get automationServiceInstallSubmitted =>
+      'Siga la instalación en Tareas. Cuando termine, busque el Runner instalado.';
+
+  @override
+  String get automationServicePackageMissing =>
+      'Seleccione la carpeta install con unified-agent.yml y bundle/bundle.json.';
 
   @override
   String get automationServiceConnectionHint =>

@@ -105,7 +105,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
     await service.sessionAgentAction(widget.parent.sessionId, action);
   });
 
-  Future<void> configureAnsible(String instance) => run((tab) async {
+  Future<void> configureAnsible(String? instance) => run((tab) async {
     final parent = widget.parent;
     final runners = ref.read(automationRunnerServiceProvider);
     final scope = ref.read(automationScopeProvider);
@@ -384,6 +384,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
               final tasks = (host['tasks'] as List<Object?>? ?? const []).whereType<Map<String, dynamic>>();
               String titleOf(Map<String, dynamic> task) => task['operation'] is String
                   ? switch (task['operation']) {
+                      'resource_usage' => l.hostMetricsTitle,
                       'host_info' => l.cliProfileHostInfo,
                       'uptime' => l.cliProfileUptime,
                       'disk_usage' => l.cliProfileDisk,
@@ -413,6 +414,8 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
               };
               return [
                 if (!widget.hasOuterTitle) Text(account),
+                if (instances.isEmpty && host['linux'] == true && widget.parent.host != null && !AppPlatform.isMobile)
+                  ActionListRow(title: l.automationServiceInstall, onPressed: () => configureAnsible(null)),
                 for (final instance in instances)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),

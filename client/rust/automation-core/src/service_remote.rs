@@ -64,10 +64,24 @@ impl ServiceRemoteConfig {
         Ok(id)
     }
     pub fn command(&self) -> Result<String> {
+        self.control_command(false)
+    }
+
+    fn control_command(&self, results: bool) -> Result<String> {
         let id = self.identity()?;
-        Ok(format!(
-            "exec '/opt/cc-runtime/bin/python' -I -B '/opt/consolecrypt/deployment/service_control.py' '{id}'"
-        ))
+        // A root SSH login may relay to the installed service. Its interpreter
+        // and relay must only ever start after switching to the service UID.
+        let mode = if results { "--results " } else { "" };
+        let recap = if results { "export CC_SERVICE_RECAP=1; " } else { "" };
+        Ok(format!(concat!(
+            "{recap}cc_uid=$(/usr/bin/id -u) || exit 77; set --; ",
+            "if [ \"$cc_uid\" = 0 ]; then ",
+            "u=$(/usr/bin/id -u consolecrypt-service) && g=$(/usr/bin/id -g consolecrypt-service) || exit 77; ",
+            "[ \"$u\" -gt 0 ] && [ \"$g\" -gt 0 ] || exit 77; ",
+            "set -- /usr/bin/setpriv --reuid \"$u\" --regid \"$g\" --clear-groups ",
+            "--inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs --; fi; ",
+            "exec \"$@\" '/opt/cc-runtime/bin/python' -I -B '/opt/consolecrypt/deployment/service_control.py' {mode}'{id}'"
+        ), recap=recap, mode=mode, id=id))
     }
     /// Fixed one-shot observation works even after the original Node exited.
     /// It starts no Node/Helper and never opens an enrollment/recovery lane.
@@ -81,7 +95,7 @@ impl ServiceRemoteConfig {
             result: Value,
             error: Option<Value>,
         }
-        let identity = self.identity()?;
+        let command = self.control_command(true)?;
         let request = Uuid::new_v4().to_string();
         let mut input = serde_json::to_vec(
             &json!({"version":1,"request_id":request,"operation":"service_results","body":body}),
@@ -91,9 +105,6 @@ impl ServiceRemoteConfig {
             return Err(denied());
         }
         input.push(b'\n');
-        let command = format!(
-            "CC_SERVICE_RECAP=1 exec '/opt/cc-runtime/bin/python' -I -B '/opt/consolecrypt/deployment/service_control.py' --results '{identity}'"
-        );
         let output = tokio::time::timeout(
             Duration::from_secs(30),
             session.exec_with_private_input(&command, &input, 65536),
@@ -212,12 +223,10 @@ mod tests {
         let config = ServiceRemoteConfig {
             identity_id: id.to_string(),
         };
-        assert_eq!(
-            config.command().unwrap(),
-            format!(
-                "exec '/opt/cc-runtime/bin/python' -I -B '/opt/consolecrypt/deployment/service_control.py' '{id}'"
-            )
-        );
+        let command = config.command().unwrap();
+        assert!(command.contains("/usr/bin/setpriv --reuid \"$u\" --regid \"$g\" --clear-groups"));
+        assert!(command.ends_with(&format!("'/opt/consolecrypt/deployment/service_control.py' '{id}'")));
+        assert!(config.control_command(true).unwrap().ends_with(&format!("--results '{id}'")));
         for bad in [
             Uuid::nil().to_string(),
             "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA".into(),

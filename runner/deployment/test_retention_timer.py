@@ -42,8 +42,8 @@ class TimerGuardTests(unittest.TestCase):
   block=next(t['block']for t in role['tasks']if t['name']=='Explicit operator maintenance')
   retain=next(t for t in block if t['name']=='Enable bounded inactive-only raw retention for this installed instance')
   self.assertTrue(retain['ansible.builtin.systemd_service']['enabled']);self.assertIn("'remove'",retain['when'])
-  node=next(t for t in block if t['name']=='Start existing identity only on explicit start')
-  self.assertEqual(node['when'],"service_operation == 'start'")
+  node=next(t for t in block if t['name']=='Start this instance when requested')
+  self.assertEqual(node['when'],"service_operation == 'start' or (service_operation == 'install' and service_start_after_install | default(false))")
 
 class AutomaticRegistrationTests(test_results.ResultsTests):
  # Do not discover/repeat the unchanged six parent tests under this subclass.

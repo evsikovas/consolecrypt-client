@@ -8062,7 +8062,13 @@
     "description": "Automation environment and AI review interface"
   },
   "automationRunnerNeedsSetup": "\u0422\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f \u043f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043a\u0430",
-  "automationRemoteNonRootHint": "\u0414\u043b\u044f Runner \u0432\u044b\u0431\u0435\u0440\u0438\u0442\u0435 SSH-\u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u043e\u0442 \u043e\u0431\u044b\u0447\u043d\u043e\u0433\u043e Linux-\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044f, \u043d\u0435 root. \u0421\u0438\u0441\u0442\u0435\u043c\u043d\u044b\u0435 \u043f\u0430\u043a\u0435\u0442\u044b \u043c\u043e\u0436\u043d\u043e \u043f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 sudo \u0432 \u0442\u0435\u0440\u043c\u0438\u043d\u0430\u043b\u0435; \u0441\u0430\u043c\u043e \u043e\u043a\u0440\u0443\u0436\u0435\u043d\u0438\u0435 \u0443\u0441\u0442\u0430\u043d\u0430\u0432\u043b\u0438\u0432\u0430\u0435\u0442\u0441\u044f \u0431\u0435\u0437 root.",
+  "automationRootPackages": "Будут установлены системные пакеты",
+  "automationRootSystemd": "Для установки через root нужны работающий systemd и утилита systemd-run.",
+  "automationRootIdentityConflict": "На этом хосте имя cc-ansible-runner уже занято постоянной учётной записью.",
+  "automationSystemPackagesFailed": "APT не смог установить системные пакеты. Проверьте репозитории и блокировку APT на этом хосте.",
+  "automationPrerequisitesMissing": "Для установки Runner не хватает компонентов. Нажмите «Найти окружение», чтобы увидеть список.",
+  "automationRunnerIsolationFailed": "Не пройдена проверка зависимостей или изоляции окружения. Проверьте версию Python и доступ bubblewrap к пользовательским пространствам имён.",
+  "automationRemoteNonRootHint": "Подключение через root. Runner работает с временным UID systemd и сохраняет окружение между запусками. Создавать пользователя Linux не требуется.",
   "@automationRemoteNonRootHint": {
     "description": "Remote managed Runner requires a non-root SSH login"
   },
@@ -8909,7 +8915,7 @@
   "@automationSetupMissing": {
     "description": "Explicit local or WSL Runner setup"
   },
-  "automationSetupPython": "Python 3.12 или 3.14 для Linux x64, Python 3.12 или 3.13 для Linux ARM64",
+  "automationSetupPython": "Python 3.12–3.14 для Linux x64 или 3.12–3.13 для Linux ARM64",
   "@automationSetupPython": {
     "description": "Explicit local or WSL Runner setup"
   },
@@ -10219,6 +10225,13 @@
   "automationWslPreparationRunner": "\u0417\u0430\u043a\u0440\u043e\u0439\u0442\u0435 \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044e, \u043e\u0431\u043d\u043e\u0432\u0438\u0442\u0435 \u0441\u043f\u0438\u0441\u043e\u043a \u0434\u0438\u0441\u0442\u0440\u0438\u0431\u0443\u0442\u0438\u0432\u043e\u0432, \u044f\u0432\u043d\u043e \u0432\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u043d\u0443\u0436\u043d\u044b\u0439 \u0438 \u043d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u041d\u0430\u0439\u0442\u0438 \u043e\u043a\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u00bb. \u041e\u0442\u0441\u0443\u0442\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u0435 \u043f\u0430\u043a\u0435\u0442\u044b \u043f\u043e\u043a\u0430\u0437\u0430\u043d\u044b \u043e\u0442\u0434\u0435\u043b\u044c\u043d\u043e. \u0423\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u0435 \u0438\u0445 \u0447\u0435\u0440\u0435\u0437 \u00ab\u0412\u044b\u043f\u043e\u043b\u043d\u0438\u0442\u044c \u0432 \u043e\u043a\u0440\u0443\u0436\u0435\u043d\u0438\u0438\u00bb, \u043f\u043e\u0432\u0442\u043e\u0440\u0438\u0442\u0435 \u043f\u043e\u0438\u0441\u043a \u0438 \u044f\u0432\u043d\u043e \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u0435 \u0438\u043b\u0438 \u0432\u044b\u0431\u0435\u0440\u0438\u0442\u0435 Runner.",
   "automationServiceConnectionMode": "\u0421\u043b\u0443\u0436\u0431\u0430 Linux (\u0444\u043e\u043d\u043e\u0432\u044b\u0435 \u0437\u0430\u0434\u0430\u043d\u0438\u044f \u0438 \u0440\u0430\u0441\u043f\u0438\u0441\u0430\u043d\u0438\u044f)",
   "automationServiceConnectionIdentity": "\u0418\u0434\u0435\u043d\u0442\u0438\u0444\u0438\u043a\u0430\u0442\u043e\u0440 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u043e\u0439 \u0441\u043b\u0443\u0436\u0431\u044b (UUID)",
+  "automationServiceDiscover": "Найти установленный Runner",
+  "automationServiceNotInstalled": "На этом хосте фоновый Runner не найден.",
+  "automationServicePackageHint": "Выберите папку install из пакета службы Linux, чтобы проверить плейбук установки.",
+  "automationServiceInstall": "Установить фоновый Runner",
+  "automationServiceUnsupported": "Пакет фоновой службы рассчитан на Ubuntu 24.04 для x86_64.",
+  "automationServiceInstallSubmitted": "Ход установки виден в «Заданиях». Когда она завершится, нажмите «Найти установленный Runner».",
+  "automationServicePackageMissing": "Выберите папку install с файлами unified-agent.yml и bundle/bundle.json.",
   "automationServiceConnectionHint": "Выберите сохранённый SSH-хост и укажите UUID установленной службы ConsoleCrypt Runner. После подтверждения доступа служба сможет выполнять задания по расписанию при закрытом приложении.",
   "automationServiceConnectionManageHint": "\u041f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u044c\u0442\u0435 \u0440\u0430\u0441\u043f\u0438\u0441\u0430\u043d\u0438\u0435, \u0447\u0442\u043e\u0431\u044b \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u044c\u0441\u044f, \u043f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435 \u0438\u043b\u0438 \u043e\u0442\u043e\u0437\u0432\u0430\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f.",
   "automationBackgroundInstance": "\u042d\u0442\u043e \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043d\u0438\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0435\u0442 \u043e\u0434\u0438\u043d \u044d\u043a\u0437\u0435\u043c\u043f\u043b\u044f\u0440 Runner \u0434\u043b\u044f \u043e\u0434\u043d\u043e\u0433\u043e \u0437\u0430\u043f\u0443\u0441\u043a\u0430. \u0414\u043b\u044f \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0435\u0433\u043e \u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0433\u043e \u0437\u0430\u043f\u0443\u0441\u043a\u0430 \u043f\u043e\u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f \u043d\u043e\u0432\u044b\u0439 \u044d\u043a\u0437\u0435\u043c\u043f\u043b\u044f\u0440.",

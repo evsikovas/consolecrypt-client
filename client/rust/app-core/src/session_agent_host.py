@@ -252,6 +252,14 @@ def ansible_instances():
 
 
 def dispatch(op, args):
+    if op == "runner_services" and not args:
+        try:
+            release = platform.freedesktop_os_release()
+        except (AttributeError, OSError):
+            release = {}
+        return {"instances": ansible_instances(), "system": platform.system(),
+                "distribution": release.get("ID", ""), "version": release.get("VERSION_ID", ""),
+                "machine": platform.machine()}
     if op == "probe":
         env = environment()
         if not args:

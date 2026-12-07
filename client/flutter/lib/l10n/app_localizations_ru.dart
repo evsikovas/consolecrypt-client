@@ -16640,8 +16640,30 @@ class AppLocalizationsRu extends AppLocalizations {
   String get automationRunnerNeedsSetup => 'Требуется подготовка';
 
   @override
+  String get automationRootPackages => 'Будут установлены системные пакеты';
+
+  @override
+  String get automationRootSystemd => 'Для установки через root нужны работающий systemd и утилита systemd-run.';
+
+  @override
+  String get automationRootIdentityConflict =>
+      'На этом хосте имя cc-ansible-runner уже занято постоянной учётной записью.';
+
+  @override
+  String get automationSystemPackagesFailed =>
+      'APT не смог установить системные пакеты. Проверьте репозитории и блокировку APT на этом хосте.';
+
+  @override
+  String get automationPrerequisitesMissing =>
+      'Для установки Runner не хватает компонентов. Нажмите «Найти окружение», чтобы увидеть список.';
+
+  @override
+  String get automationRunnerIsolationFailed =>
+      'Не пройдена проверка зависимостей или изоляции окружения. Проверьте версию Python и доступ bubblewrap к пользовательским пространствам имён.';
+
+  @override
   String get automationRemoteNonRootHint =>
-      'Для Runner выберите SSH-подключение от обычного Linux-пользователя, не root. Системные пакеты можно подготовить через sudo в терминале; само окружение устанавливается без root.';
+      'Подключение через root. Runner работает с временным UID systemd и сохраняет окружение между запусками. Создавать пользователя Linux не требуется.';
 
   @override
   String get automationSetupExecutableHome =>
@@ -17319,7 +17341,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get automationSetupMissing => 'Сначала подготовьте';
 
   @override
-  String get automationSetupPython => 'Python 3.12 или 3.14 для Linux x64, Python 3.12 или 3.13 для Linux ARM64';
+  String get automationSetupPython => 'Python 3.12–3.14 для Linux x64 или 3.12–3.13 для Linux ARM64';
 
   @override
   String get automationSetupNotFound =>
@@ -18695,6 +18717,30 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationServiceConnectionIdentity => 'Идентификатор установленной службы (UUID)';
+
+  @override
+  String get automationServiceDiscover => 'Найти установленный Runner';
+
+  @override
+  String get automationServiceNotInstalled => 'На этом хосте фоновый Runner не найден.';
+
+  @override
+  String get automationServicePackageHint =>
+      'Выберите папку install из пакета службы Linux, чтобы проверить плейбук установки.';
+
+  @override
+  String get automationServiceInstall => 'Установить фоновый Runner';
+
+  @override
+  String get automationServiceUnsupported => 'Пакет фоновой службы рассчитан на Ubuntu 24.04 для x86_64.';
+
+  @override
+  String get automationServiceInstallSubmitted =>
+      'Ход установки виден в «Заданиях». Когда она завершится, нажмите «Найти установленный Runner».';
+
+  @override
+  String get automationServicePackageMissing =>
+      'Выберите папку install с файлами unified-agent.yml и bundle/bundle.json.';
 
   @override
   String get automationServiceConnectionHint =>

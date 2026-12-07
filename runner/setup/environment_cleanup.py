@@ -113,7 +113,7 @@ def _cleanup_parent():
     if uid == 0:
         raise ValueError('cleanup_non_root_required')
     identity = pwd.getpwuid(uid)
-    home = Path(identity.pw_dir)
+    home = Path(RUNNER_HOME) if sys.argv[1:] == ['--ssh-managed'] else Path(identity.pw_dir)
     if (not home.is_absolute() or str(home) == '/' or len(str(home)) > 3500
             or any(part in ('.', '..') for part in home.parts)):
         raise ValueError('cleanup_unsafe_home')

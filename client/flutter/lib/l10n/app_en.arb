@@ -20831,7 +20831,19 @@
     "description": "Automation environment and AI review interface"
   },
   "automationRunnerNeedsSetup": "Preparation required",
-  "automationRemoteNonRootHint": "Choose an SSH connection using a regular Linux account, not root. Prepare system packages with sudo in the terminal; the Runner environment itself is installed without root.",
+  "automationRootPackages": "System packages to install",
+  "@automationRootPackages": {"description": "Runner setup diagnostic"},
+  "automationRootSystemd": "Root setup requires a running systemd system manager and systemd-run.",
+  "@automationRootSystemd": {"description": "Runner setup diagnostic"},
+  "automationRootIdentityConflict": "The name cc-ansible-runner already belongs to a permanent account on this host.",
+  "@automationRootIdentityConflict": {"description": "Runner setup diagnostic"},
+  "automationSystemPackagesFailed": "APT could not install the system packages. Check the package repositories and the APT lock on this host.",
+  "@automationSystemPackagesFailed": {"description": "Runner setup diagnostic"},
+  "automationPrerequisitesMissing": "Runner prerequisites are missing. Scan the environment to see which ones.",
+  "@automationPrerequisitesMissing": {"description": "Runner setup diagnostic"},
+  "automationRunnerIsolationFailed": "The installed environment failed its dependency or isolation check. Verify the supported Python version and that bubblewrap can create unprivileged user namespaces.",
+  "@automationRunnerIsolationFailed": {"description": "Runner setup diagnostic"},
+  "automationRemoteNonRootHint": "Connected as root. Runner uses a temporary systemd identity and keeps its environment between runs. No Linux account is created.",
   "@automationRemoteNonRootHint": {
     "description": "Remote managed Runner requires a non-root SSH login"
   },
@@ -21678,7 +21690,7 @@
   "@automationSetupMissing": {
     "description": "Explicit local or WSL Runner setup"
   },
-  "automationSetupPython": "Python 3.12 or 3.14 on Linux x64, or Python 3.12 or 3.13 on Linux ARM64",
+  "automationSetupPython": "Python 3.12–3.14 on Linux x64, or 3.12–3.13 on Linux ARM64",
   "@automationSetupPython": {
     "description": "Explicit local or WSL Runner setup"
   },
@@ -23428,6 +23440,20 @@
   "@automationServiceConnectionIdentity": {
     "description": "Persistent Linux service connection metadata form; never installation, activation or authority."
   },
+  "@automationServiceDiscover": {"description": "Background Runner setup. Find installed Runner"},
+  "automationServiceDiscover": "Find installed Runner",
+  "@automationServiceNotInstalled": {"description": "Background Runner setup. No background Runner was found on this host."},
+  "automationServiceNotInstalled": "No background Runner was found on this host.",
+  "@automationServicePackageHint": {"description": "Background Runner setup. Choose the install folder from the Linux service package to review the installation playbook."},
+  "automationServicePackageHint": "Choose the install folder from the Linux service package to review the installation playbook.",
+  "@automationServiceInstall": {"description": "Background Runner setup. Install background Runner"},
+  "automationServiceInstall": "Install background Runner",
+  "@automationServiceUnsupported": {"description": "Background Runner setup. The service package currently supports Ubuntu 24.04 on x86_64."},
+  "automationServiceUnsupported": "The service package currently supports Ubuntu 24.04 on x86_64.",
+  "@automationServiceInstallSubmitted": {"description": "Background Runner setup. Follow the installation in Jobs. When it finishes, search for the installed Runner."},
+  "automationServiceInstallSubmitted": "Follow the installation in Jobs. When it finishes, search for the installed Runner.",
+  "@automationServicePackageMissing": {"description": "Background Runner setup. Choose the install folder containing unified-agent.yml and bundle/bundle.json."},
+  "automationServicePackageMissing": "Choose the install folder containing unified-agent.yml and bundle/bundle.json.",
   "automationServiceConnectionHint": "Connect an installed ConsoleCrypt Runner service using its saved SSH host and service UUID. Once authorized, the service can run schedules while this application is closed.",
   "@automationServiceConnectionHint": {
     "description": "Persistent Linux service connection metadata form; never installation, activation or authority."

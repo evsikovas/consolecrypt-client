@@ -2,6 +2,14 @@ import copy,importlib.util,unittest
 from pathlib import Path
 spec=importlib.util.spec_from_file_location('service_host_preflight',Path(__file__).with_name('preflight.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class HostTests(unittest.TestCase):
+ def test_debian_13_requires_its_own_runtime_arch_and_manager(self):
+  expected,observed=self.facts()
+  expected['target'].update(distribution='debian',distributionVersion='13',minSystemd=257)
+  expected['runtime']['python']='3.13.5'
+  observed.update(distribution='debian',distributionVersion='13',systemd=257,python='3.13.5')
+  m.host(expected,observed)
+  for mismatch in [dict(distributionVersion='12'),dict(arch='aarch64'),dict(systemd=255),dict(python='3.12.3')]:
+   with self.subTest(mismatch=mismatch):self.assertRaises(ValueError,m.host,expected,observed|mismatch)
  def test_arm_observation_must_match_declared_arm_not_amd_or_alias(self):
   expected,observed=self.facts();expected['target']['arch']='aarch64';observed['arch']='aarch64';m.host(expected,observed)
   for architecture in ('x86_64','arm64','riscv64'):

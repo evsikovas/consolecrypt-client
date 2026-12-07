@@ -45,6 +45,7 @@ class AutomationRunDialog extends ConsumerStatefulWidget {
     required this.playbooks,
     this.initialPlaybook,
     this.initialExtraVars,
+    this.initialHostId,
     this.retryOf,
     this.checkedJob,
     this.checkedParameters,
@@ -66,6 +67,7 @@ class AutomationRunDialog extends ConsumerStatefulWidget {
   final List<String> playbooks;
   final String? initialPlaybook;
   final AutomationJson? initialExtraVars;
+  final String? initialHostId;
   final AutomationJson? retryOf;
   final AutomationJson? checkedJob, checkedParameters;
   final void Function(String jobId, AutomationJson parameters)? onCheckSubmitted;
@@ -123,6 +125,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialHostId case final id?) selectedHosts.add(id);
     if (widget.initialExtraVars case final values?) {
       variables.text = const JsonEncoder.withIndent('  ').convert(values);
     }

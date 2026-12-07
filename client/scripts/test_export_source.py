@@ -17,6 +17,7 @@ class ExportTests(unittest.TestCase):
             'runner/setup/environment.py',
             'runner/src/consolecrypt_runner/probe.py',
             'runner/requirements-linux-x86_64-py314.lock',
+            'runner/requirements-linux-x86_64-py313.lock',
             'runner/vendor/pyyaml-6.0.3-py3-none-any.whl',
         )
         private = ('runner/state/private.json', 'runner/deployment/.env', 'runner/src/user.sqlite')

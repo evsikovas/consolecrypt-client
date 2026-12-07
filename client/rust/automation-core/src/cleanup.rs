@@ -298,7 +298,7 @@ async fn local(target: &SetupTarget, value: Value) -> Result<Value> {
 }
 async fn remote(session: &cc_ssh_core::SshSession, value: Value) -> Result<Value> {
     let raw = encode(value)?;
-    let command=format!("for cc_python in /usr/bin/python3.12 /usr/bin/python3.14 /usr/bin/python3; do if [ -x \"$cc_python\" ]; then exec \"$cc_python\" -I -c '{}'; fi; done; exit 69",crate::setup::builtin_setup_script().map_err(bootstrap_error)?.replace('\'',"'\"'\"'"));
+    let command = crate::setup::remote_setup_command("cleanup").map_err(bootstrap_error)?;
     let output = tokio::time::timeout(
         Duration::from_secs(25),
         session.exec_with_private_input(&command, &raw, 65536),

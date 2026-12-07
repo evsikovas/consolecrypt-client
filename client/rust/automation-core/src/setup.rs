@@ -1,6 +1,5 @@
-//! Explicit setup of a device-local macOS, Linux or WSL Runner. Only fixed shell
-//! preflight; no caller shell interpolation, system package changes, target
-//! credentials or project code are involved.
+//! Runner setup for local, WSL and saved SSH connections. Root SSH setup may
+//! install the reviewed OS prerequisites before starting an isolated worker.
 use crate::{AutomationError, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -9,6 +8,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 include!(concat!(env!("OUT_DIR"), "/runner_package.rs"));
 const SCRIPT: &str = include_str!("../../../../runner/setup/environment.py");
+pub(crate) const SSH_IDENTITY: &str = include_str!("../../../../runner/setup/ssh_identity.py");
 const PYTHON_PREFLIGHT: &str = include_str!("setup/python_preflight.sh");
 const MACOS_PYTHON_PREFLIGHT: &str = include_str!("setup/macos_python_preflight.sh");
 const MAX_SETUP_SCRIPT_BYTES: usize = 16 * 1024;
@@ -111,6 +111,9 @@ pub enum SetupTarget {
         user: Option<String>,
     },
     Remote {
+        host_id: String,
+    },
+    ServiceRemote {
         host_id: String,
     },
 }
@@ -297,14 +300,22 @@ fn setup_result(output: &[u8], success: bool, install: bool) -> Result<Value> {
 
 /// The caller owns a dedicated, host-key-verified SSH route and closes it on
 /// completion/cancellation. Only this built-in script crosses the exec channel.
+pub(crate) fn remote_setup_command(action: &str) -> Result<String> {
+    if !matches!(action, "scan" | "install" | "cleanup") {
+        return Err(AutomationError::Invalid("invalid remote setup action"));
+    }
+    let script = format!("{SSH_IDENTITY}\n{}", builtin_setup_script()?);
+    Ok(format!(
+        "case \"$(/usr/bin/uname -m)\" in aarch64) cc_versions='3.12 3.13 3';; *) cc_versions='3.12 3.14 3.13 3';; esac; for cc_version in $cc_versions; do cc_python=/usr/bin/python$cc_version; if [ -x \"$cc_python\" ]; then exec \"$cc_python\" -I -S -c '{}' --ssh-{action}; fi; done; exit 69",
+        script.replace('\'', "'\"'\"'")
+    ))
+}
+
 pub async fn setup_remote_environment(
     session: &cc_ssh_core::SshSession,
     install: bool,
 ) -> Result<Value> {
-    let command = format!(
-        "case \"$(/usr/bin/uname -m)\" in aarch64) cc_versions='3.12 3.13 3';; *) cc_versions='3.12 3.14 3';; esac; for cc_version in $cc_versions; do cc_python=/usr/bin/python$cc_version; if [ -x \"$cc_python\" ]; then exec \"$cc_python\" -I -c '{}'; fi; done; exit 69",
-        builtin_setup_script()?.replace('\'', "'\"'\"'")
-    );
+    let command = remote_setup_command(if install { "install" } else { "scan" })?;
     let input = setup_payload(install, false)?;
     let output = tokio::time::timeout(
         Duration::from_secs(if install { 850 } else { 30 }),

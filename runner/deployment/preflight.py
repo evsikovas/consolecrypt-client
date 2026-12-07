@@ -22,8 +22,10 @@ def host(expected,observed):
  target=expected['target'];runtime=expected['runtime']
  require(observed['system']==target['system']=='Linux' and observed['arch']==target['arch'] in ('x86_64','aarch64'))
  require(observed['libc']==target['libc']=='glibc' and version(observed['libcVersion'])>=version(target['minGlibc']))
- require(observed['distribution']==target['distribution']=='ubuntu' and observed['distributionVersion']==target['distributionVersion']=='24.04')
- require(type(observed['systemd'])is int and observed['systemd']>=target['minSystemd']==255)
+ distro=(target['distribution'],target['distributionVersion'])
+ require(distro==(observed['distribution'],observed['distributionVersion']))
+ require(distro==('ubuntu','24.04') or (distro==('debian','13') and target['arch']=='x86_64'))
+ require(type(observed['systemd'])is int and observed['systemd']>=target['minSystemd']==(257 if distro[0]=='debian' else 255))
  require(observed['prefix']==runtime['prefix']=='/opt/cc-runtime' and observed['python']==runtime['python'])
 def checked_sources(raw,expected_hash,expected_manifest):
  # Read-only integrity projection, NOT a host/owner/runtime authorization.

@@ -20,6 +20,10 @@ mod agent_stream;
 mod agent_control;
 #[path = "session_agent.rs"]
 mod agent;
+
+pub(crate) async fn discover_runner_services(ssh: &cc_ssh_core::SshSession) -> AppResult<serde_json::Value> {
+    agent::helper(ssh, &["runner_services"]).await
+}
 #[path = "session_agent_profile.rs"]
 pub(crate) mod agent_profile;
 #[path = "ssh_tmux.rs"]

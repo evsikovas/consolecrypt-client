@@ -28846,10 +28846,46 @@ abstract class AppLocalizations {
   /// **'Preparation required'**
   String get automationRunnerNeedsSetup;
 
+  /// Runner setup diagnostic
+  ///
+  /// In en, this message translates to:
+  /// **'System packages to install'**
+  String get automationRootPackages;
+
+  /// Runner setup diagnostic
+  ///
+  /// In en, this message translates to:
+  /// **'Root setup requires a running systemd system manager and systemd-run.'**
+  String get automationRootSystemd;
+
+  /// Runner setup diagnostic
+  ///
+  /// In en, this message translates to:
+  /// **'The name cc-ansible-runner already belongs to a permanent account on this host.'**
+  String get automationRootIdentityConflict;
+
+  /// Runner setup diagnostic
+  ///
+  /// In en, this message translates to:
+  /// **'APT could not install the system packages. Check the package repositories and the APT lock on this host.'**
+  String get automationSystemPackagesFailed;
+
+  /// Runner setup diagnostic
+  ///
+  /// In en, this message translates to:
+  /// **'Runner prerequisites are missing. Scan the environment to see which ones.'**
+  String get automationPrerequisitesMissing;
+
+  /// Runner setup diagnostic
+  ///
+  /// In en, this message translates to:
+  /// **'The installed environment failed its dependency or isolation check. Verify the supported Python version and that bubblewrap can create unprivileged user namespaces.'**
+  String get automationRunnerIsolationFailed;
+
   /// Remote managed Runner requires a non-root SSH login
   ///
   /// In en, this message translates to:
-  /// **'Choose an SSH connection using a regular Linux account, not root. Prepare system packages with sudo in the terminal; the Runner environment itself is installed without root.'**
+  /// **'Connected as root. Runner uses a temporary systemd identity and keeps its environment between runs. No Linux account is created.'**
   String get automationRemoteNonRootHint;
 
   /// Managed Runner cannot load its native libraries from a noexec home filesystem
@@ -30103,7 +30139,7 @@ abstract class AppLocalizations {
   /// Explicit local or WSL Runner setup
   ///
   /// In en, this message translates to:
-  /// **'Python 3.12 or 3.14 on Linux x64, or Python 3.12 or 3.13 on Linux ARM64'**
+  /// **'Python 3.12–3.14 on Linux x64, or 3.12–3.13 on Linux ARM64'**
   String get automationSetupPython;
 
   /// Explicit local or WSL Runner setup
@@ -32529,6 +32565,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Installed service identity (UUID)'**
   String get automationServiceConnectionIdentity;
+
+  /// Background Runner setup. Find installed Runner
+  ///
+  /// In en, this message translates to:
+  /// **'Find installed Runner'**
+  String get automationServiceDiscover;
+
+  /// Background Runner setup. No background Runner was found on this host.
+  ///
+  /// In en, this message translates to:
+  /// **'No background Runner was found on this host.'**
+  String get automationServiceNotInstalled;
+
+  /// Background Runner setup. Choose the install folder from the Linux service package to review the installation playbook.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the install folder from the Linux service package to review the installation playbook.'**
+  String get automationServicePackageHint;
+
+  /// Background Runner setup. Install background Runner
+  ///
+  /// In en, this message translates to:
+  /// **'Install background Runner'**
+  String get automationServiceInstall;
+
+  /// Background Runner setup. The service package currently supports Ubuntu 24.04 on x86_64.
+  ///
+  /// In en, this message translates to:
+  /// **'The service package currently supports Ubuntu 24.04 on x86_64.'**
+  String get automationServiceUnsupported;
+
+  /// Background Runner setup. Follow the installation in Jobs. When it finishes, search for the installed Runner.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow the installation in Jobs. When it finishes, search for the installed Runner.'**
+  String get automationServiceInstallSubmitted;
+
+  /// Background Runner setup. Choose the install folder containing unified-agent.yml and bundle/bundle.json.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the install folder containing unified-agent.yml and bundle/bundle.json.'**
+  String get automationServicePackageMissing;
 
   /// Persistent Linux service connection metadata form; never installation, activation or authority.
   ///

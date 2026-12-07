@@ -654,10 +654,12 @@ impl AppCore {
         install: bool,
         expected: &Arc<crate::session::Unlocked>,
     ) -> AppResult<Value> {
-        let cc_automation_core::SetupTarget::Remote { host_id } = target else {
-            return cc_automation_core::setup_environment(target, install)
-                .await
-                .map_err(runner_error);
+        use cc_automation_core::SetupTarget;
+        let host_id = match target {
+            SetupTarget::Remote { host_id } => host_id,
+            SetupTarget::ServiceRemote { host_id } if !install => host_id,
+            SetupTarget::ServiceRemote { .. } => return Err(AppError::invalid("automation_runner", "service_install_project_required")),
+            _ => return cc_automation_core::setup_environment(target, install).await.map_err(runner_error),
         };
         crate::dto::parse_id("host_id", host_id)?;
         let mut prepared = self.sharing_prepare_connection(host_id).boxed().await?;
@@ -687,7 +689,11 @@ impl AppCore {
                         .boxed()
                         .await?,
                 )));
-                cc_automation_core::setup_remote_environment(remote.0.as_ref().unwrap(), install)
+                let session = remote.0.as_ref().unwrap();
+                if matches!(target, SetupTarget::ServiceRemote { .. }) {
+                    return crate::ssh_api::discover_runner_services(session).await;
+                }
+                cc_automation_core::setup_remote_environment(session, install)
                     .await
                     .map_err(runner_error)
             })

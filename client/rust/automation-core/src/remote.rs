@@ -23,9 +23,22 @@ fn quote_path(value: &str) -> Result<String> {
 }
 
 impl RemoteHelperConfig {
+    fn interpreter(&self) -> Result<String> {
+        // Check the effective SSH identity before executing a configurable path.
+        // All three helper transports must enter the same account used at setup.
+        let drop_identity = format!(
+            "{}\nlaunch_managed(sys.argv[1:])",
+            crate::setup::SSH_IDENTITY
+        );
+        Ok(format!(
+            "cc_uid=$(/usr/bin/id -u) || exit 77; if [ \"$cc_uid\" = 0 ]; then set -- /usr/bin/python3 -I -S -c '{}'; else set --; fi; exec \"$@\" {}",
+            drop_identity.replace('\'', "'\"'\"'"), quote_path(&self.python)?
+        ))
+    }
+
     pub(crate) fn private_validation_command(&self, operation: uuid::Uuid) -> Result<String> {
         crate::dependency_launch::DependencyExpectation::validation(&self.root, operation)?;
-        Ok(format!("exec {} -I -c {} {} --validation-stdio --root {} --operation-id {}",quote_path(&self.python)?,
+        Ok(format!("{} -I -c {} {} --validation-stdio --root {} --operation-id {}",self.interpreter()?,
             "'import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module(\"consolecrypt_runner\",run_name=\"__main__\")'",
             quote_path(&self.module_dir)?,quote_path(&self.root)?,operation))
     }
@@ -34,8 +47,8 @@ impl RemoteHelperConfig {
         operation: uuid::Uuid,
     ) -> Result<(String, crate::dependency_launch::DependencyExpectation)> {
         let expected = crate::dependency_launch::DependencyExpectation::new(&self.root, operation)?;
-        let command = format!("exec {} -I -c {} {} --dependency-stdio --root {} --operation-id {}",
-            quote_path(&self.python)?,
+        let command = format!("{} -I -c {} {} --dependency-stdio --root {} --operation-id {}",
+            self.interpreter()?,
             "'import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module(\"consolecrypt_runner\",run_name=\"__main__\")'",
             quote_path(&self.module_dir)?, quote_path(&self.root)?, operation);
         Ok((command, expected))
@@ -75,8 +88,8 @@ impl RemoteHelperConfig {
     pub fn command(&self) -> Result<String> {
         // SSH exec carries one POSIX command string, unlike local argv. Quote
         // every configured path once; no project content is part of this command.
-        Ok(format!("exec {} -I -c {} {} --stdio --root {}",
-            quote_path(&self.python)?,
+        Ok(format!("{} -I -c {} {} --stdio --root {}",
+            self.interpreter()?,
             "'import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module(\"consolecrypt_runner\",run_name=\"__main__\")'",
             quote_path(&self.module_dir)?, quote_path(&self.root)?))
     }

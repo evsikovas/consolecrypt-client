@@ -16,6 +16,7 @@
       ansible.builtin.assert:
         that:
           - service_operation in ['install', 'update', 'start', 'status', 'remove']
+          - service_start_after_install is not defined or (service_operation == 'install' and service_start_after_install is boolean)
           - service_identity_id is match('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
           - service_identity_id != '00000000-0000-0000-0000-000000000000'
           - service_operation not in ['install', 'update', 'start'] or (service_bundle_sha256 is defined and service_bundle_sha256 is match('^[0-9a-f]{64}$'))
@@ -406,6 +407,7 @@
         - name: Select only this instance under held metadata lock and expected-hash CAS
           ansible.builtin.command:
             argv: [/opt/cc-runtime/bin/python, -I, -B, /opt/consolecrypt/deployment/pointer.py, --identity, '{{ service_identity_id }}', --expected-pointer-sha256, '{{ "absent" if service_operation == "install" else expected_instance_pointer_sha256 }}', --bundle-sha256, '{{ service_bundle_sha256 }}']
+          register: selected_install
           when: service_operation in ['install', 'update']
         - name: Refuse start retargeting to a caller-chosen different bundle
           ansible.builtin.assert:
@@ -422,12 +424,27 @@
             state: started
             enabled: true
           when: service_operation in ['install', 'update', 'start', 'remove']
-        - name: Start existing identity only on explicit start
+        - name: Check the new selection before starting the installed instance
+          ansible.builtin.stat:
+            path: '{{ service_pointer }}'
+            follow: false
+            checksum_algorithm: sha256
+          register: installed_pointer
+          when: service_operation == 'install' and service_start_after_install | default(false)
+        - name: Require this installation's original software selection
+          ansible.builtin.assert:
+            that:
+              - installed_pointer.stat.isreg and not installed_pointer.stat.islnk
+              - installed_pointer.stat.uid == 0 and installed_pointer.stat.mode == '0444'
+              - installed_pointer.stat.checksum == (selected_install.stdout | from_json).pointerSha256
+              - (selected_install.stdout | from_json).bundle == service_bundle_sha256
+          when: service_operation == 'install' and service_start_after_install | default(false)
+        - name: Start this instance when requested
           ansible.builtin.systemd_service:
             name: '{{ service_unit }}'
             state: started
             enabled: true
-          when: service_operation == 'start'
+          when: service_operation == 'start' or (service_operation == 'install' and service_start_after_install | default(false))
         - name: Remove only this manager instance, preserving state and versioned software
           ansible.builtin.systemd_service:
             name: '{{ service_unit }}'
