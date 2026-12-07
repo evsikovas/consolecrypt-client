@@ -65,6 +65,8 @@ jobs:
           mountpoint="$(mktemp -d "$RUNNER_TEMP/cc-automation-142.XXXXXX")"
           hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" ConsoleCrypt.dmg >/dev/null
           trap 'hdiutil detach "$mountpoint" >/dev/null' EXIT
+          cli="$mountpoint/ConsoleCrypt.app/Contents/Helpers/consolecrypt-cli"
+          [[ "$("$cli" --version)" == "consolecrypt-cli $version" ]]
           for app in "$mountpoint/ConsoleCrypt.app" "$mountpoint/ConsoleCrypt Terminal.app"; do
             codesign --verify --deep --strict "$app"
             binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")

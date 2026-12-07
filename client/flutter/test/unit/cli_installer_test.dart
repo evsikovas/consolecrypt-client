@@ -144,6 +144,39 @@ void main() {
       expect(File('${root.path}/home/.zprofile').existsSync(), isFalse);
     });
 
+    test('a previous app with the same release offers a build update and reinstall repairs the link', () async {
+      Directory(systemBin).createSync();
+      final previous = touch('${root.path}/previous/ConsoleCrypt.app/Contents/Helpers/$cliCommand');
+      Process.runSync('/bin/chmod', ['755', previous.path]);
+      Link('$systemBin/$cliCommand').createSync(previous.path);
+      var previousBuild = '108078';
+      final cli = CliInstaller(
+        executable: '${root.path}/ConsoleCrypt.app/Contents/MacOS/ConsoleCrypt',
+        systemBin: systemBin,
+        home: '${root.path}/home',
+        macPathsRoot: '${root.path}/etc',
+        environment: {'PATH': systemBin},
+        platform: TargetPlatform.macOS,
+        run: (file, args, {environment}) async {
+          if (file == bundled && args.single == '--version')
+            return ProcessResult(0, 0, 'consolecrypt-cli 1.5.2+108079', '');
+          expect(file, '/usr/bin/plutil');
+          return ProcessResult(0, 0, args[1] == 'CFBundleVersion' ? previousBuild : '1.5.2', '');
+        },
+      );
+      final stale = await cli.state();
+      expect(stale.installedVersion, '1.5.2+108078');
+      expect(stale.needsUpdate, isTrue);
+      previousBuild = '108080';
+      expect((await cli.state()).needsUpdate, isFalse);
+      await cli.install();
+      await cli.install();
+      final repaired = await cli.state();
+      expect(repaired.installedVersion, repaired.bundledVersion);
+      expect(repaired.needsUpdate, isFalse);
+      expect(repaired.onPath, isTrue);
+    });
+
     test('PATH repair is effective in a new shell, idempotent and reversible', () async {
       Directory(systemBin).createSync();
       final cli = installer();

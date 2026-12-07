@@ -148,6 +148,12 @@ try {
         $CliDir = Join-Path $AppOut 'bin'
         New-Item -ItemType Directory -Force $CliDir | Out-Null
         Copy-Item (Join-Path $env:CARGO_TARGET_DIR 'release\consolecrypt-cli.exe') (Join-Path $CliDir 'consolecrypt-cli.exe') -Force
+        $stagedCli = Join-Path $CliDir 'consolecrypt-cli.exe'
+        $reported = & $stagedCli --version
+        if ($LASTEXITCODE -ne 0 -or $reported -ne "consolecrypt-cli $BuildVersion") {
+            throw "Bundled CLI version does not match $BuildVersion"
+        }
+        $RequiredBundle += 'bin\consolecrypt-cli.exe'
     }
     $Zip = Join-Path $Out 'ConsoleCrypt-windows.zip'
     if (Test-Path $Zip) { Remove-Item -Force $Zip }

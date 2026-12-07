@@ -194,6 +194,15 @@ class CliInstaller {
     }
   }
 
+  String? _packageBuild(String release, Object? build) {
+    final version = _parseVersion(release);
+    final number = build?.toString().trim();
+    if (version == null || version.contains('+') || number == null || !RegExp(r'^\d+$').hasMatch(number)) {
+      return version;
+    }
+    return '$version+$number';
+  }
+
   Future<String?> _packageVersion(String file) async {
     try {
       final target = File(file).resolveSymbolicLinksSync();
@@ -213,20 +222,20 @@ class CliInstaller {
         if (result.exitCode == 0) return _parseVersion(result.stdout as String);
       } else if (_platform == TargetPlatform.macOS && target.contains('.app/Contents/Helpers/')) {
         final info = '${File(target).parent.parent.path}/Info.plist';
-        final result = await _runProcess('/usr/bin/plutil', [
-          '-extract',
-          'CFBundleShortVersionString',
-          'raw',
-          '-o',
-          '-',
-          info,
-        ]);
-        if (result.exitCode == 0) return _parseVersion(result.stdout as String);
+        Future<String?> readKey(String key) async {
+          final result = await _runProcess('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', info]);
+          return result.exitCode == 0 ? (result.stdout as String).trim() : null;
+        }
+
+        final release = await readKey('CFBundleShortVersionString');
+        if (release != null) return _packageBuild(release, await readKey('CFBundleVersion'));
       } else {
         final manifest = File('${File(target).parent.path}/data/flutter_assets/version.json');
         if (manifest.existsSync() && manifest.lengthSync() < 4096) {
           final data = jsonDecode(await manifest.readAsString());
-          if (data is Map && data['version'] is String) return _parseVersion(data['version'] as String);
+          if (data is Map && data['version'] is String) {
+            return _packageBuild(data['version'] as String, data['build_number']);
+          }
         }
       }
     } on FileSystemException {
