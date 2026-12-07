@@ -252,6 +252,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cliReinstallAction => 'Reinstall';
 
   @override
+  String get cliAddToPath => 'Add to PATH';
+
+  @override
+  String cliPathProfileHint(String file) {
+    return 'ConsoleCrypt can add the CLI folder to PATH in $file.';
+  }
+
+  @override
+  String get cliPathAdded => 'PATH updated. Open a new terminal and run consolecrypt-cli --version.';
+
+  @override
+  String get cliAccessReadTimeout => 'CLI access details took too long to load.';
+
+  @override
   String cliInstalledVersion(String version) {
     return 'Installed version $version';
   }

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/error_messages.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
-import 'package:consolecrypt/core/models/ids.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/services/session_agent_service.dart';
@@ -15,14 +14,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
-const _workspace = TerminalSessionId('workspace');
+const _workspace = SessionAgentService.workspace;
 
 final _profile = FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
-  ref.watch(activeProfileProvider.select((p) => p?.id));
+  final owner = ref.watch(activeProfileProvider.select((p) => p?.id));
   final vault = ref.watch(vaultStatusProvider.select((s) => s.value?.isUnlocked == true ? s.value?.vaultId : null));
   final backend = ref.watch(terminalServiceProvider);
-  if (vault == null || backend is! SessionAgentService) return {};
-  final data = await (backend as SessionAgentService).sessionAgentAction(_workspace, 'profile_info');
+  if (owner == null || vault == null || backend is! SessionAgentService) return {};
+  final data = await (backend as SessionAgentService)
+      .sessionAgentAction(_workspace, 'profile_info')
+      .timeout(const Duration(seconds: 10));
   if (!ref.mounted) return {};
   if (data['expires_at'] case final int timestamp) {
     final remaining = DateTime.fromMillisecondsSinceEpoch(timestamp * 1000).difference(DateTime.now());
@@ -32,7 +33,7 @@ final _profile = FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
     ref.onDispose(timer.cancel);
   }
   return data;
-});
+}, retry: (_, _) => null);
 
 class CliAccessPanel extends ConsumerStatefulWidget {
   const CliAccessPanel({super.key});
@@ -51,7 +52,7 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
     super.initState();
     lifecycle = AppLifecycleListener(
       onResume: () {
-        if (mounted) ref.invalidate(_profile);
+        if (mounted && !busy && !ref.read(_profile).isLoading) ref.invalidate(_profile);
       },
     );
   }
@@ -151,6 +152,11 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
     if (owner == null || !unlocked) return const SizedBox.shrink();
     final hosts = ref.watch(hostsProvider);
     final groups = ref.watch(groupsProvider);
+    void refresh() {
+      setState(() => failure = null);
+      ref.invalidate(_profile);
+    }
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -161,12 +167,7 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
               icon: Icons.refresh_rounded,
               tooltip: l.dockerRefresh,
               style: GlassIconButtonStyle.plain,
-              onPressed: busy
-                  ? null
-                  : () {
-                      setState(() => failure = null);
-                      ref.invalidate(_profile);
-                    },
+              onPressed: busy || provider.isLoading ? null : refresh,
             ),
           ],
         ),
@@ -175,8 +176,16 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
         if (failure != null)
           Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SelectableText(error(failure!))),
         ...provider.when(
+          skipLoadingOnRefresh: provider.hasValue && !provider.hasError,
           loading: () => [const LinearProgressIndicator()],
-          error: (e, _) => [Text(error(e))],
+          error: (e, _) => [
+            Text(e is TimeoutException ? l.cliAccessReadTimeout : error(e)),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: GlassButton(label: l.commonRetry, onPressed: busy ? null : refresh),
+            ),
+          ],
           data: (data) {
             final profile = data['profile'] as String?;
             if (profile == null) {

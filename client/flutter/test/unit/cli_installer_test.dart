@@ -69,6 +69,7 @@ void main() {
     );
     setUp(() {
       bundled = touch('${root.path}/opt/consolecrypt/consolecrypt-cli').path;
+      Process.runSync('/bin/chmod', ['755', bundled]);
       home = '${root.path}/home';
     });
 
@@ -114,6 +115,8 @@ void main() {
     CliInstaller installer() => CliInstaller(
       executable: '${root.path}/ConsoleCrypt.app/Contents/MacOS/ConsoleCrypt',
       systemBin: systemBin,
+      home: '${root.path}/home',
+      macPathsRoot: '${root.path}/etc',
       environment: const {'PATH': '/usr/bin'},
       platform: TargetPlatform.macOS,
       run: (executable, arguments, {environment}) async {
@@ -123,9 +126,61 @@ void main() {
     );
     setUp(() {
       bundled = touch('${root.path}/ConsoleCrypt.app/Contents/Helpers/consolecrypt-cli').path;
+      Process.runSync('/bin/chmod', ['755', bundled]);
       systemBin = '${root.path}/usr-local-bin';
       calls.clear();
       reply = ProcessResult(0, 0, '', '');
+    });
+
+    test('Finder PATH can omit a directory supplied by macOS path_helper', () async {
+      Directory(systemBin).createSync();
+      touch('${root.path}/etc/paths.d/cli').writeAsStringSync('$systemBin\n');
+      final cli = installer();
+      await cli.install();
+      final state = await cli.state();
+      expect(state.onPath, isTrue);
+      expect(state.canRepairPath, isFalse);
+      await cli.repairPath();
+      expect(File('${root.path}/home/.zprofile').existsSync(), isFalse);
+    });
+
+    test('PATH repair is effective in a new shell, idempotent and reversible', () async {
+      Directory(systemBin).createSync();
+      final cli = installer();
+      await cli.install();
+      final profile = touch('${root.path}/home/.zprofile');
+      const original = '# User configuration\nexport PATH="/usr/bin:/bin"\n';
+      profile.writeAsStringSync(original);
+      expect((await cli.state()).canRepairPath, isTrue);
+      await cli.repairPath();
+      final updated = profile.readAsStringSync();
+      expect(updated, startsWith(original));
+      expect((await cli.state()).onPath, isTrue);
+      await cli.repairPath();
+      expect(profile.readAsStringSync(), updated);
+      final shell = Platform.isMacOS ? '/bin/zsh' : '/bin/sh';
+      final lookup = await Process.run(
+        shell,
+        [if (Platform.isMacOS) '-f', '-c', r'. "$1" && command -v consolecrypt-cli', 'test', profile.path],
+        environment: {'HOME': '${root.path}/home', 'PATH': '/usr/bin:/bin'},
+        includeParentEnvironment: false,
+      );
+      expect(lookup.exitCode, 0, reason: lookup.stderr.toString());
+      expect(lookup.stdout.toString().trim(), '$systemBin/$cliCommand');
+      await cli.uninstall();
+      expect(profile.readAsStringSync(), original);
+    });
+
+    test('a symlinked shell profile stays under user control', () async {
+      Directory(systemBin).createSync();
+      final external = touch('${root.path}/managed-profile');
+      final profile = Link('${root.path}/home/.zprofile')..createSync(external.path, recursive: true);
+      final cli = installer();
+      await cli.install();
+      expect((await cli.state()).canRepairPath, isFalse);
+      await expectLater(cli.repairPath(), throwsA(isA<CliInstallException>()));
+      expect(profile.targetSync(), external.path);
+      expect(external.readAsStringSync(), 'cli');
     });
 
     test('a writable /usr/local/bin gets the link directly', () async {

@@ -16,6 +16,9 @@ class _Installer extends CliInstaller {
   bool reinstalled = false;
   final bool bundled;
   bool installed = false;
+  bool onPath = true;
+  bool canRepairPath = true;
+  int repairs = 0;
   int installs = 0, removals = 0;
   final skillClients = <SkillClient>[];
 
@@ -48,8 +51,17 @@ class _Installer extends CliInstaller {
         : null,
     bundledVersion: '1.5.1',
     needsUpdate: stale,
+    onPath: onPath,
+    canRepairPath: canRepairPath,
+    pathProfile: '/Users/test/.zprofile',
     location: '/usr/local/bin/consolecrypt-cli',
   );
+
+  @override
+  Future<void> repairPath() async {
+    repairs++;
+    onPath = true;
+  }
 
   @override
   Future<void> install() async {
@@ -158,6 +170,30 @@ void main() {
     expect(find.byKey(const ValueKey('cli-install')), findsOneWidget);
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('adds a missing CLI path without reinstalling the executable', (tester) async {
+    final installer = _Installer()
+      ..installed = true
+      ..onPath = false;
+    await _pump(tester, installer);
+    expect(find.textContaining('/Users/test/.zprofile'), findsOneWidget);
+    await tapKey(tester, 'cli-add-path');
+    expect(installer.repairs, 1);
+    expect(installer.installs, 0);
+    expect(find.byKey(const ValueKey('cli-add-path')), findsNothing);
+    expect(find.byKey(const ValueKey('cli-not-on-path')), findsNothing);
+    expect(find.textContaining('consolecrypt-cli --version'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('shows manual PATH instructions for an unsupported shell', (tester) async {
+    final installer = _Installer()
+      ..installed = true
+      ..onPath = false
+      ..canRepairPath = false;
+    await _pump(tester, installer);
+    expect(find.byKey(const ValueKey('cli-add-path')), findsNothing);
+    expect(find.byKey(const ValueKey('cli-not-on-path')), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets('updates an older CLI and then offers to reinstall the current copy', (tester) async {
     final installer = _Installer(stale: true);

@@ -245,6 +245,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cliReinstallAction => '重新安装';
 
   @override
+  String get cliAddToPath => '添加到 PATH';
+
+  @override
+  String cliPathProfileHint(String file) {
+    return 'ConsoleCrypt 可以在 $file 中将 CLI 目录添加到 PATH。';
+  }
+
+  @override
+  String get cliPathAdded => 'PATH 已更新。请打开新的终端并运行 consolecrypt-cli --version。';
+
+  @override
+  String get cliAccessReadTimeout => '加载 CLI 访问权限信息超时。';
+
+  @override
   String cliInstalledVersion(String version) {
     return '已安装版本 $version';
   }

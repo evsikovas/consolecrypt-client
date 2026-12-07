@@ -25,7 +25,15 @@ fn invalid(rule: &str) -> AppError {
     AppError::invalid("session_agent", rule)
 }
 
-pub(crate) struct Active {
+#[derive(Default)]
+pub(crate) struct Profiles {
+    // Publishing the discovery ticket may require an OS keychain prompt.
+    // Only other creators wait for it; the desktop reads the active slot.
+    creating: tokio::sync::Mutex<()>,
+    active: tokio::sync::Mutex<Option<Active>>,
+}
+
+struct Active {
     scope: Weak<Scope>,
     stop: oneshot::Sender<()>,
     worker: tokio::task::JoinHandle<()>,
@@ -536,7 +544,7 @@ fn label(s: &str) -> String {
 }
 
 pub(super) async fn info(u: &Unlocked) -> Value {
-    let active = u.task_profile.lock().await;
+    let active = u.task_profile.active.lock().await;
     active
         .as_ref()
         .and_then(Active::live)
@@ -545,7 +553,7 @@ pub(super) async fn info(u: &Unlocked) -> Value {
 }
 
 async fn owner_scope(u: &Unlocked, id: &str) -> AppResult<Arc<Scope>> {
-    let guard = u.task_profile.lock().await;
+    let guard = u.task_profile.active.lock().await;
     let active = guard
         .as_ref()
         .and_then(Active::live)
@@ -682,7 +690,7 @@ async fn owner_dispatch(s: &Scope, u: &Unlocked, request: Value) -> AppResult<Va
 }
 
 pub(super) async fn revoke(u: &Unlocked, id: &str) -> AppResult<Value> {
-    let mut guard = u.task_profile.lock().await;
+    let mut guard = u.task_profile.active.lock().await;
     if !guard
         .as_ref()
         .and_then(|a| a.scope.upgrade())
@@ -695,6 +703,7 @@ pub(super) async fn revoke(u: &Unlocked, id: &str) -> AppResult<Value> {
             scope.revoked.send_replace(true);
         }
         let _ = active.stop.send(());
+        drop(guard);
         let _ = active.worker.await;
     }
     Ok(json!({}))
@@ -721,11 +730,14 @@ pub(super) async fn create(
         let binding = HostBinding::capture(u, &host).await?;
         plans.insert(binding.plan.host_id.to_string(), binding);
     }
-    let mut guard = u.task_profile.lock().await;
+    let _creator = u.task_profile.creating.lock().await;
+    let mut guard = u.task_profile.active.lock().await;
     if guard.as_ref().and_then(Active::live).is_some() {
         return Err(invalid("profile_already_active"));
     }
-    if let Some(old) = guard.take() {
+    let previous = guard.take();
+    drop(guard);
+    if let Some(old) = previous {
         let _ = old.stop.send(());
         let _ = old.worker.await;
     }
@@ -775,9 +787,13 @@ pub(super) async fn create(
         }
         scope.revoked.send_replace(true);
         drop(stop_rx);
-        let _ = tokio::task::spawn_blocking(move || task_profiles::forget(&id)).await;
+        // The listener has stopped and the unique ticket is already unusable.
+        // OS deletion can prompt. A revoke should only wait for the listener.
+        drop(tokio::task::spawn_blocking(move || {
+            task_profiles::forget(&id)
+        }));
     });
-    *guard = Some(Active {
+    *u.task_profile.active.lock().await = Some(Active {
         scope: active_scope,
         stop,
         worker,

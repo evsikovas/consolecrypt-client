@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:consolecrypt/updates/update_service.dart' show UpdateException, newerVersion;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as path;
+
+part 'cli_shell_path.dart';
 
 /// The command the desktop packages carry (`consolecrypt` itself starts the
 /// app on Linux).
@@ -37,6 +40,8 @@ final class CliCommandState {
     required this.installed,
     this.location,
     this.onPath = true,
+    this.pathProfile,
+    this.canRepairPath = false,
     this.installedVersion,
     this.bundledVersion,
     this.needsUpdate = false,
@@ -45,7 +50,10 @@ final class CliCommandState {
   });
 
   final String? bundled, location, installedVersion, bundledVersion;
-  final bool installed, onPath, needsUpdate, canRemove;
+  final bool installed, onPath, needsUpdate, canRemove, canRepairPath;
+
+  /// Startup file used by the current shell for an explicit, per-user PATH fix.
+  final String? pathProfile;
 
   /// Another executable takes precedence or occupies the installation path.
   final String? conflict;
@@ -82,17 +90,18 @@ class CliInstaller {
     String? executable,
     String? home,
     String? systemBin,
+    this._macPathsRoot = '/etc',
     Map<String, String>? environment,
     CliProcessRunner? run,
     TargetPlatform? platform,
   }) : _executable = executable ?? Platform.resolvedExecutable,
-       _home = home ?? Platform.environment['HOME'] ?? '',
+       _home = home ?? (environment ?? Platform.environment)['HOME'] ?? '',
        _systemBin = systemBin ?? '/usr/local/bin',
        _environment = environment ?? Platform.environment,
        _runProcess = run ?? _run,
        _platform = platform ?? defaultTargetPlatform;
 
-  final String _executable, _home, _systemBin;
+  final String _executable, _home, _systemBin, _macPathsRoot;
   final Map<String, String> _environment;
   final CliProcessRunner _runProcess;
   final TargetPlatform _platform;
@@ -290,9 +299,16 @@ class CliInstaller {
       );
     }
     final link = Link(_link), linkTarget = _linkTarget(link);
-    final pathFolders = (_environment['PATH'] ?? '').split(':').where((p) => p.startsWith('/'));
-    final candidates = pathFolders.map((p) => '$p/$cliCommand').where((p) => File(p).existsSync());
-    final fromPath = candidates.firstOrNull;
+    final shell = await _shellPath.inspect();
+    String? fromPath;
+    for (final folder in shell.folders) {
+      final candidate = '$folder/$cliCommand';
+      final stat = await FileStat.stat(candidate);
+      if (stat.type == FileSystemEntityType.file && stat.mode & 0x49 != 0) {
+        fromPath = candidate;
+        break;
+      }
+    }
     final active = fromPath ?? (File(_link).existsSync() ? _link : null);
     final current = active != null && _isBundled(active, bundled);
     final managedLink = _ours(linkTarget);
@@ -310,6 +326,8 @@ class CliInstaller {
       installed: active != null,
       location: active ?? _link,
       onPath: fromPath != null,
+      pathProfile: shell.profile,
+      canRepairPath: managedLink && !conflict && fromPath == null && shell.canEdit,
       canRemove: managedLink,
       installedVersion: installedVersion,
       needsUpdate: managedLink && !conflict && _isUpgrade(version, installedVersion),
@@ -319,6 +337,28 @@ class CliInstaller {
           ? _link
           : null,
     );
+  }
+
+  _CliShellPath get _shellPath => _CliShellPath(
+    home: _home,
+    folder: File(_link).parent.path,
+    environment: _environment,
+    mac: _platform == TargetPlatform.macOS,
+    macPathsRoot: _macPathsRoot,
+  );
+
+  Future<void> repairPath() async {
+    final current = await state();
+    if (current.conflict != null) throw CliInstallException('conflict', current.conflict);
+    if (current.onPath && current.installed) return;
+    if (_platform == TargetPlatform.windows && current.bundled != null) {
+      await _windowsPath(add: true);
+      return;
+    }
+    if (!current.canRepairPath || current.pathProfile == null) {
+      throw CliInstallException('failed', current.pathProfile);
+    }
+    await _shellPath.edit(current.pathProfile!, add: true);
   }
 
   Future<void> install() async {
@@ -349,6 +389,10 @@ class CliInstaller {
     if (_platform == TargetPlatform.windows) {
       await _windowsPath(add: false);
       return;
+    }
+    final shell = _shellPath;
+    for (final profile in shell.profiles) {
+      await shell.edit(profile, add: false);
     }
     final link = Link(_link);
     if (!link.existsSync() || !_ours(_linkTarget(link))) return;

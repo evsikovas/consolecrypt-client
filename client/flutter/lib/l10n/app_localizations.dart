@@ -520,6 +520,30 @@ abstract class AppLocalizations {
   /// **'Reinstall'**
   String get cliReinstallAction;
 
+  /// Settings button that adds the installed CLI directory to the user shell path.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to PATH'**
+  String get cliAddToPath;
+
+  /// The shell configuration file modified by the Add to PATH button.
+  ///
+  /// In en, this message translates to:
+  /// **'ConsoleCrypt can add the CLI folder to PATH in {file}.'**
+  String cliPathProfileHint(String file);
+
+  /// Shown after updating the user PATH.
+  ///
+  /// In en, this message translates to:
+  /// **'PATH updated. Open a new terminal and run consolecrypt-cli --version.'**
+  String get cliPathAdded;
+
+  /// Shown when reading the workspace CLI profile times out.
+  ///
+  /// In en, this message translates to:
+  /// **'CLI access details took too long to load.'**
+  String get cliAccessReadTimeout;
+
   /// CLI settings. Installed version {version}
   ///
   /// In en, this message translates to:

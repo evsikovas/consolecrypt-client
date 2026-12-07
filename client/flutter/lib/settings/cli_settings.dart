@@ -134,19 +134,22 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
     }
   }
 
-  Future<void> _change({required bool install}) async {
+  Future<void> _change(Future<void> Function(CliInstaller) change, String success) async {
+    if (_busy) return;
     final l = context.l10n;
     final installer = ref.read(cliInstallerProvider);
     setState(() => _busy = true);
     try {
-      install ? await installer.install() : await installer.uninstall();
-      if (mounted) showSnack(context, install ? l.cliInstalledHint : l.cliRemoved);
+      await change(installer);
+      if (mounted) showSnack(context, success);
     } on CliInstallException catch (e) {
       if (!mounted || e.code == 'cancelled') return;
       showSnack(context, e.code == 'conflict' ? l.cliConflict(e.detail ?? cliCommand) : l.cliFailed, error: true);
     } finally {
-      ref.invalidate(cliCommandStateProvider);
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        ref.invalidate(cliCommandStateProvider);
+        setState(() => _busy = false);
+      }
     }
   }
 
@@ -158,6 +161,7 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
     final state = response.value;
     final bundled = state?.bundled != null;
     final installed = state?.installed ?? false;
+    final repair = installed && !state!.onPath && state.canRepairPath && state.conflict == null;
     final status = state == null
         ? (response.hasError ? l.cliSkillCheckFailed : null)
         : !bundled
@@ -186,7 +190,9 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
             if (installed && !state!.onPath) ...[
               const SizedBox(height: GlassSpacing.s4),
               Text(
-                l.cliNotOnPath(state.location == null ? '~/.local/bin' : File(state.location!).parent.path),
+                repair && state.pathProfile != null
+                    ? l.cliPathProfileHint(state.pathProfile!)
+                    : l.cliNotOnPath(state.location == null ? '~/.local/bin' : File(state.location!).parent.path),
                 key: const ValueKey('cli-not-on-path'),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -197,8 +203,16 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
                 spacing: GlassSpacing.s8,
                 runSpacing: GlassSpacing.s8,
                 children: [
-                  if (state!.conflict == null)
+                  if (repair)
                     GlassButton.prominent(
+                      key: const ValueKey('cli-add-path'),
+                      label: l.cliAddToPath,
+                      icon: Icons.add_rounded,
+                      onPressed: _busy ? null : () => _change((i) => i.repairPath(), l.cliPathAdded),
+                    ),
+                  if (state!.conflict == null)
+                    GlassButton(
+                      style: repair ? GlassButtonStyle.glass : GlassButtonStyle.prominent,
                       key: ValueKey('cli-$action'),
                       label: switch (action) {
                         'update' => l.cliUpdateAction,
@@ -206,14 +220,14 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
                         _ => l.cliInstall,
                       },
                       icon: installed ? Icons.refresh_rounded : Icons.download_rounded,
-                      onPressed: _busy ? null : () => _change(install: true),
+                      onPressed: _busy ? null : () => _change((i) => i.install(), l.cliInstalledHint),
                     ),
                   if (installed && state.canRemove)
                     GlassButton(
                       key: const ValueKey('cli-uninstall'),
                       label: l.cliUninstall,
                       icon: Icons.remove_circle_outline_rounded,
-                      onPressed: _busy ? null : () => _change(install: false),
+                      onPressed: _busy ? null : () => _change((i) => i.uninstall(), l.cliRemoved),
                     ),
                   GlassButton(
                     key: const ValueKey('cli-skills'),

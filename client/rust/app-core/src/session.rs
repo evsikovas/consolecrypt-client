@@ -244,7 +244,7 @@ pub(crate) struct Unlocked {
     pub edit: Arc<crate::edit::EditRuntime>,
     /// SFTP transfer jobs.
     pub transfers: Arc<crate::transfers::TransferManager>,
-    pub(crate) task_profile: tokio::sync::Mutex<Option<crate::ssh_api::agent_profile::Active>>,
+    pub(crate) task_profile: crate::ssh_api::agent_profile::Profiles,
     /// In-flight sharing operations drop transient plaintext immediately on
     /// lock, before potentially slower SSH/edit shutdown finishes.
     pub sharing_shutdown: tokio::sync::watch::Sender<bool>,

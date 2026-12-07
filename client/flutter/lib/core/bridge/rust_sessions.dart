@@ -248,13 +248,21 @@ final class RustTerminalService
 
   @override
   Future<Json> sessionAgentAction(TerminalSessionId parent, String action, [Map<String, Object> fields = const {}]) async {
-    final session = _session(parent);
-    final id = session.rustId;
-    if (session.target is! SshTerminalTarget || !session.connected || session.closed || id == null) {
-      throw const AppException(AppErrorCode.notFound, 'SSH session closed', reason: AppErrorReason.sessionClosed);
+    String id;
+    if (parent == SessionAgentService.workspace && _hub != null) {
+      // Rust handles profile operations before resolving a terminal ID. Other
+      // operations require a live SSH terminal and reject this sentinel.
+      id = parent.value;
+    } else {
+      final session = _session(parent);
+      final runtimeId = session.rustId;
+      if (session.target is! SshTerminalTarget || !session.connected || session.closed || runtimeId == null) {
+        throw const AppException(AppErrorCode.notFound, 'SSH session closed', reason: AppErrorReason.sessionClosed);
+      }
+      id = runtimeId;
     }
     return decodeObject(await guard(() => rs_ssh.terminalSessionAgent(
-      terminalId: id, requestJson: jsonEncode({'action': action, ...fields}),
+      terminalId: id, requestJson: jsonEncode({...fields, 'action': action}),
     )));
   }
 

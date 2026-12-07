@@ -253,6 +253,20 @@ class AppLocalizationsRu extends AppLocalizations {
   String get cliReinstallAction => 'Переустановить';
 
   @override
+  String get cliAddToPath => 'Добавить в PATH';
+
+  @override
+  String cliPathProfileHint(String file) {
+    return 'КК может добавить папку CLI в PATH через файл $file.';
+  }
+
+  @override
+  String get cliPathAdded => 'PATH обновлён. Откройте новый терминал и выполните consolecrypt-cli --version.';
+
+  @override
+  String get cliAccessReadTimeout => 'Не удалось вовремя получить сведения о доступе CLI.';
+
+  @override
   String cliInstalledVersion(String version) {
     return 'Установлена версия $version';
   }

@@ -165,11 +165,59 @@ async fn install_test_worker(u: &Unlocked, profile: &Arc<Scope>) {
     let worker = tokio::spawn(async move {
         let _ = waiting.await;
     });
-    *u.task_profile.lock().await = Some(Active {
+    *u.task_profile.active.lock().await = Some(Active {
         scope: Arc::downgrade(profile),
         stop,
         worker,
     });
+}
+
+#[tokio::test]
+async fn workspace_profile_info_stays_available_while_a_revoked_worker_stops() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = crate::AppCore::new(crate::AppConfig::for_tests(
+        dir.path().to_string_lossy().into_owned(),
+    ))
+    .unwrap();
+    app.create_local_profile(
+        "Profile status".into(),
+        "workspace test passphrase 42".into(),
+    )
+    .await
+    .unwrap();
+    let (_, u) = app.unlocked().await.unwrap();
+    let profile = Arc::new(scope("read"));
+    let (stop, stop_rx) = oneshot::channel();
+    let (stopping_tx, stopping) = oneshot::channel();
+    let (finish, cleanup) = oneshot::channel();
+    let worker = tokio::spawn(async move {
+        stop_rx.await.unwrap();
+        stopping_tx.send(()).unwrap();
+        let _ = cleanup.await;
+    });
+    *u.task_profile.active.lock().await = Some(Active {
+        scope: Arc::downgrade(&profile),
+        stop,
+        worker,
+    });
+    let request =
+        |action: Value| app.terminal_session_agent("workspace".into(), action.to_string());
+    let revoking = request(json!({"action":"profile_revoke","profile":profile.id}));
+    tokio::pin!(revoking);
+    tokio::select! {
+        result = &mut revoking => panic!("worker was still running: {result:?}"),
+        result = stopping => result.unwrap(),
+    }
+    let info = tokio::time::timeout(
+        Duration::from_secs(2),
+        request(json!({"action":"profile_info"})),
+    )
+    .await
+    .expect("reading the desktop profile must not wait for worker cleanup");
+    assert_eq!(info.unwrap(), json!({}));
+    assert!(profile.check(&u).is_err());
+    finish.send(()).unwrap();
+    assert!(revoking.await.is_ok());
 }
 
 #[tokio::test]

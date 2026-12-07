@@ -13,8 +13,12 @@ macOS, Windows и Linux (с версии 0.9.14) и работает с теми
   администратора.
 - **Windows** — папка `bin` программы добавляется в PATH пользователя.
 - **Linux** (DEB, RPM) — ссылка `~/.local/bin/consolecrypt-cli` на
-  `/opt/consolecrypt/consolecrypt-cli`. Если `~/.local/bin` нет в PATH, раздел
-  подскажет это; добавьте папку в настройки своей оболочки.
+  `/opt/consolecrypt/consolecrypt-cli`.
+
+Если папки CLI нет в PATH, в настройках появится кнопка **Добавить в PATH**.
+На macOS и Linux КК покажет, какой файл оболочки обновит. Для оболочек
+без автоматической настройки КК покажет путь для добавления вручную.
+После изменения откройте новый терминал и проверьте `consolecrypt-cli --version`.
 
 Откройте новое окно терминала. «Удалить команды CLI» убирает только ссылку или
 запись в PATH, созданные ConsoleCrypt; чужой файл с тем же именем не трогается.
@@ -96,8 +100,10 @@ the app; the vault, keys and credentials are not copied.
 **Settings → CLI utility → Install CLI commands** links it into
 `/usr/local/bin` on macOS (asking for the administrator password when needed),
 adds the installation's `bin` folder to the user PATH on Windows, and links it
-into `~/.local/bin` on Linux (the section tells you when that folder is not on
-PATH). Open a new terminal afterwards. Remove CLI commands removes only the link
+into `~/.local/bin` on Linux. If the CLI directory is missing from PATH, select
+**Add to PATH**. On macOS and Linux, Settings shows which shell file it will
+update. For unsupported shells, it shows the directory to add manually.
+Open a new terminal and run `consolecrypt-cli --version`. Remove CLI commands removes only the link
 or PATH entry ConsoleCrypt created; a foreign file of the same name is left
 alone. Phones have no command line.
 

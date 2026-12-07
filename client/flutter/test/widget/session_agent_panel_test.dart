@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:consolecrypt/app/app.dart';
 import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/core/bridge/mapping.dart';
@@ -34,6 +35,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
       'registry.example.org/reports@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   String? level;
   DateTime? expiresAt;
+  Future<Map<String, dynamic>> Function()? readProfile;
   Map<String, Object>? profileFields;
   final plans = <Map<String, dynamic>>[];
   final approvals = <Map<String, dynamic>>[];
@@ -140,6 +142,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
         return {'session': 'demo'};
       case 'profile_info':
         expect(parent.value, 'workspace');
+        if (readProfile case final read?) return read();
         if (level == null) return {};
         return {
           'profile': profileId,
@@ -241,6 +244,61 @@ void main() {
     expect(find.byType(CliAccessForm), findsOneWidget);
     expect(scope.read(terminalTabsProvider).tabs, isEmpty);
     expect(service.operations, isNot(contains('probe')));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('CLI profile errors stop loading and only one read survives rebuilds and a user retry', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    setTestLocale(backend, AppLocale.en);
+    final service = _Agent()
+      ..readProfile = () async =>
+          throw const AppException(AppErrorCode.notFound, 'Session closed', reason: AppErrorReason.sessionClosed);
+    // Production uses Riverpod's default retry policy for providers without their own policy.
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appServicesProvider.overrideWithValue(backend.services),
+          terminalServiceProvider.overrideWithValue(service),
+        ],
+        child: const ConsoleCryptApp(),
+      ),
+    );
+    await settle(tester);
+    await tapKey(tester, 'nav-cliAccess');
+    final retry = find.widgetWithText(GlassButton, 'Retry');
+    expect(find.text('The session is closed.'), findsOneWidget);
+    expect(retry, findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    int reads() => service.operations.where((op) => op == 'profile_info').length;
+    expect(reads(), 1);
+
+    final stalled = Completer<Map<String, dynamic>>();
+    service.readProfile = () => stalled.future;
+    await tap(tester, retry);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await backend.services.settings.updateLocal(backend.services.settings.currentLocal.copyWith(uiFontScale: 1.1));
+    await settle(tester);
+    expect(reads(), 2);
+    await tester.pump(const Duration(seconds: 11));
+    await settle(tester);
+    expect(find.text('CLI access details took too long to load.'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(retry, findsOneWidget);
+
+    service.readProfile = null;
+    await tap(tester, retry);
+    expect(find.byType(CliAccessForm), findsOneWidget);
+    expect(reads(), 3);
+    stalled.complete({'profile': 'old'});
+    await settle(tester);
+    expect(find.byType(CliAccessForm), findsOneWidget);
+    expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   for (final (locale, label) in [

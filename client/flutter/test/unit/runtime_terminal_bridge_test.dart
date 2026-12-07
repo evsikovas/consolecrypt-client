@@ -6,6 +6,7 @@ import 'package:consolecrypt/core/bridge/rust_backend.dart';
 import 'package:consolecrypt/core/bridge/rust_sessions.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/services/errors.dart';
+import 'package:consolecrypt/core/services/session_agent_service.dart';
 import 'package:consolecrypt/src/rust/api/app.dart';
 import 'package:consolecrypt/src/rust/api/ssh.dart';
 import 'package:consolecrypt/src/rust/frb_generated.dart';
@@ -43,6 +44,31 @@ void main() {
     expect(api.closed, ['approved-installer']);
   });
 
+  test('workspace CLI access reaches native code without an open terminal', () async {
+    const workspace = SessionAgentService.workspace;
+    final info = await service.sessionAgentAction(workspace, 'profile_info');
+    expect(info, isEmpty);
+    await service.sessionAgentAction(workspace, 'profile_create', {'level': 'read', 'minutes': 15});
+    await service.sessionAgentAction(workspace, 'profile_revoke', {'profile': 'test'});
+    expect(api.agentCalls, [
+      {'terminalId': 'workspace', 'action': 'profile_info'},
+      {'terminalId': 'workspace', 'level': 'read', 'minutes': 15, 'action': 'profile_create'},
+      {'terminalId': 'workspace', 'profile': 'test', 'action': 'profile_revoke'},
+    ]);
+  });
+
+  test('closed SSH sessions and the standalone terminal cannot use the workspace route', () async {
+    await expectLater(
+      service.sessionAgentAction(const TerminalSessionId('closed'), 'probe'),
+      throwsA(isA<AppException>()),
+    );
+    await expectLater(
+      RustTerminalService.localOnly(null).sessionAgentAction(SessionAgentService.workspace, 'profile_info'),
+      throwsA(isA<AppException>()),
+    );
+    expect(api.agentCalls, isEmpty);
+  });
+
   test('unapproved runtime profile is not resized or attached', () async {
     api.profile = 'arbitrary-command';
     await expectLater(service.attachRuntime('other'), throwsA(isA<AppException>()));
@@ -59,6 +85,13 @@ class _Native implements RustLibApi {
   final closed = <String>[];
   final attached = <String>[];
   String profile = 'kubectl-install';
+  final agentCalls = <Map<String, dynamic>>[];
+
+  @override
+  Future<String> crateApiSshTerminalSessionAgent({required String terminalId, required String requestJson}) async {
+    agentCalls.add({'terminalId': terminalId, ...jsonDecode(requestJson) as Map<String, dynamic>});
+    return '{}';
+  }
 
   @override
   Future<String> crateApiSshTerminalInfo({required String terminalId}) async => jsonEncode({
