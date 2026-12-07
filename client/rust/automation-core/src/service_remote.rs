@@ -75,13 +75,19 @@ impl ServiceRemoteConfig {
         let recap = if results { "export CC_SERVICE_RECAP=1; " } else { "" };
         Ok(format!(concat!(
             "{recap}cc_uid=$(/usr/bin/id -u) || exit 77; set --; ",
-            "if [ \"$cc_uid\" = 0 ]; then ",
+            "if [ \"$cc_uid\" = 0 ] && /usr/bin/grep -qxF 'Environment=CC_RUNNER_MANAGED_STATE=1' ",
+            "'/etc/systemd/system/consolecrypt-service@.service'; then ",
+            "set -- /usr/bin/systemd-run --quiet --collect --wait --pipe --service-type=exec ",
+            "--property=DynamicUser=yes --property=User=cc-bg-runner --property=CapabilityBoundingSet= ",
+            "--property=StateDirectory=cc-runner-{id} --property=StateDirectoryMode=0700 ",
+            "--property=UMask=0077 --setenv=CC_RUNNER_MANAGED_STATE=1 {managed_recap}--; ",
+            "elif [ \"$cc_uid\" = 0 ]; then ",
             "u=$(/usr/bin/id -u consolecrypt-service) && g=$(/usr/bin/id -g consolecrypt-service) || exit 77; ",
             "[ \"$u\" -gt 0 ] && [ \"$g\" -gt 0 ] || exit 77; ",
             "set -- /usr/bin/setpriv --reuid \"$u\" --regid \"$g\" --clear-groups ",
             "--inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs --; fi; ",
             "exec \"$@\" '/opt/cc-runtime/bin/python' -I -B '/opt/consolecrypt/deployment/service_control.py' {mode}'{id}'"
-        ), recap=recap, mode=mode, id=id))
+        ), recap=recap, managed_recap=if results { "--setenv=CC_SERVICE_RECAP=1 " } else { "" }, mode=mode, id=id))
     }
     /// Fixed one-shot observation works even after the original Node exited.
     /// It starts no Node/Helper and never opens an enrollment/recovery lane.

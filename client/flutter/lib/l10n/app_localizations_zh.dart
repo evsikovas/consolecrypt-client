@@ -17643,13 +17643,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationServiceInstall => '安装后台 Runner';
 
   @override
-  String get automationServiceUnsupported => '当前后台服务包支持 x86_64 上的 Ubuntu 24.04。';
+  String get automationServiceUnsupported => '后台 Runner 支持在 x86_64 架构的 Debian 13 和 Ubuntu 24.04 上安装。';
 
   @override
   String get automationServiceInstallSubmitted => '可在任务中查看安装进度，完成后请查找已安装的 Runner。';
 
   @override
-  String get automationServicePackageMissing => '请选择包含 unified-agent.yml 和 bundle/bundle.json 的 install 文件夹。';
+  String get automationServicePackageMissing => '请选择适用于此服务器的 Runner 软件包中的 install 文件夹。';
 
   @override
   String get automationServiceConnectionHint =>

@@ -73,7 +73,54 @@ def software(raw):
  root=BUNDLES/selection['bundle']
  verifier['verify_installed'](root,selection['bundle'])
  return root
+
+def state_path(raw):
+ raw=identity(raw)
+ if os.environ.get('CC_RUNNER_MANAGED_STATE')!='1':return STATE/raw
+ name='cc-runner-'+raw
+ public=Path('/var/lib')/name
+ private=Path('/var/lib/private')/name
+ # systemd may bind the directory directly inside a RootDirectory.
+ if public.is_symlink() and public.resolve(strict=True)!=private:denied()
+ path=private if public.is_symlink() else public
+ fd=parent(path)
+ try:
+  info=os.fstat(fd)
+  if os.getuid()==0 or info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)!=0o700:denied()
+ finally:os.close(fd)
+ return path
+
+def check_managed(raw,digest,initialize):
+ import re,subprocess
+ if os.environ.get('CC_RUNNER_MANAGED_STATE')!='1' or not re.fullmatch('[a-f0-9]{64}',digest):denied()
+ state=state_path(raw)
+ selected=BUNDLES/digest
+ verifier=runpy.run_path(str(LIBRARY))
+ manifest=verifier['verify_installed'](selected,digest)
+ runtime=manifest['runtime']
+ sys.path.insert(0,str(selected/'runner'))
+ from consolecrypt_runner.probe import probe
+ actual=probe()
+ for observed,expected in [('helper_digest','helperDigest'),('dependency_files_digest','dependencyFilesDigest'),
+                           ('dependency_lock','dependencyLock'),('environment_digest','environmentDigest')]:
+  if actual[observed]!=runtime[expected]:denied()
+ if not(actual['non_root'] and actual['dependencies_ready'] and
+        all(actual['sandbox'][k] is True for k in ('filesystem','pid','network'))):denied()
+ if not initialize:return
+ if any(state.iterdir()):denied()
+ for name in ('runtime','identities'):(state/name).mkdir(mode=0o700)
+ request={'version':1,'request_id':raw,'operation':'service_close','body':{}}
+ result=subprocess.run([str(selected/'cc-service-node'),PYTHON,str(selected/'runner'),str(state/'runtime'),
+                        '--identity-create',str(state/'identities'),raw],input=json.dumps(request)+'\n',
+                       text=True,stdout=subprocess.PIPE,timeout=60,check=True)
+ response=json.loads(result.stdout)
+ if response.get('error') is not None or response.get('request_id')!=raw or response.get('result',{}).get('cancellation_requested') is not True:denied()
+ print(result.stdout,end='')
+
 def main():
+ if len(sys.argv)==4 and sys.argv[1] in ('--initialize-managed','--check-managed'):
+  check_managed(identity(sys.argv[2]),sys.argv[3],sys.argv[1]=='--initialize-managed')
+  return
  if len(sys.argv)!=2:denied()
  raw=identity(sys.argv[1]);os.umask(0o077)
  if any(name in os.environ for name in ('LISTEN_PID','LISTEN_FDS','LISTEN_FDNAMES')):denied()
@@ -84,7 +131,7 @@ def main():
  if fd!=3:os.dup2(fd,3,inheritable=True);os.close(fd)
  else:os.set_inheritable(3,True)
  env=dict(os.environ,LISTEN_PID=str(os.getpid()),LISTEN_FDS='1',LISTEN_FDNAMES='control')
- root=STATE/raw
+ root=state_path(raw)
  node=str(selected/'cc-service-node');helper=str(selected/'runner')
  os.execve(node,[node,PYTHON,helper,str(root/'runtime'),'--identity-existing',str(root/'identities'),raw,'--private-ipc'],env)
 if __name__=='__main__':

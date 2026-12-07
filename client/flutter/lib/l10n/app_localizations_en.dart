@@ -18389,15 +18389,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get automationServiceInstall => 'Install background Runner';
 
   @override
-  String get automationServiceUnsupported => 'The service package currently supports Ubuntu 24.04 on x86_64.';
+  String get automationServiceUnsupported =>
+      'Background Runner installation supports Debian 13 and Ubuntu 24.04 on x86_64.';
 
   @override
   String get automationServiceInstallSubmitted =>
       'Follow the installation in Jobs. When it finishes, search for the installed Runner.';
 
   @override
-  String get automationServicePackageMissing =>
-      'Choose the install folder containing unified-agent.yml and bundle/bundle.json.';
+  String get automationServicePackageMissing => 'Choose the install folder from the Runner package for this server.';
 
   @override
   String get automationServiceConnectionHint =>

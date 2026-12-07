@@ -37,7 +37,7 @@ windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Secu
 libc = "0.2"
 rustix = { version = "=1.1.6", features = ["fs", "process"] }
 
-[target.'cfg(target_os = "android")'.dependencies]
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
 rustix-linux-procfs = "=0.1.1"
 
 [build-dependencies]

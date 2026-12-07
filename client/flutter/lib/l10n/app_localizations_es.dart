@@ -18537,15 +18537,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get automationServiceInstall => 'Instalar el Runner en segundo plano';
 
   @override
-  String get automationServiceUnsupported => 'El paquete de servicio actual admite Ubuntu 24.04 en x86_64.';
+  String get automationServiceUnsupported =>
+      'El Runner en segundo plano se puede instalar en Debian 13 y Ubuntu 24.04 para x86_64.';
 
   @override
   String get automationServiceInstallSubmitted =>
       'Siga la instalación en Tareas. Cuando termine, busque el Runner instalado.';
 
   @override
-  String get automationServicePackageMissing =>
-      'Seleccione la carpeta install con unified-agent.yml y bundle/bundle.json.';
+  String get automationServicePackageMissing => 'Seleccione la carpeta install del paquete Runner para este servidor.';
 
   @override
   String get automationServiceConnectionHint =>

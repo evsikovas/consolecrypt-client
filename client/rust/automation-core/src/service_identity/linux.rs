@@ -152,20 +152,11 @@ fn sync(dir: &Dir) -> Result<()> {
     // cap_std's originally supplied directory can legitimately be O_PATH.
     // Reopen ONLY the held descriptor's fixed dot entry, never an ambient name
     // or weaker fallback; prove the readable descriptor is the same directory.
-    let fd = rustix::fs::openat2(
-        dir,
-        ".",
-        rustix::fs::OFlags::RDONLY
-            | rustix::fs::OFlags::DIRECTORY
-            | rustix::fs::OFlags::CLOEXEC
-            | rustix::fs::OFlags::NOFOLLOW,
-        rustix::fs::Mode::empty(),
-        rustix::fs::ResolveFlags::BENEATH
-            | rustix::fs::ResolveFlags::NO_SYMLINKS
-            | rustix::fs::ResolveFlags::NO_MAGICLINKS
-            | rustix::fs::ResolveFlags::NO_XDEV,
-    )
-    .map_err(std::io::Error::from)?;
+    // Looking up the literal dot on a held directory cannot follow a link
+    // or cross into a child mount. Verify the opened directory below.
+    let fd = rustix::fs::openat(dir, ".", rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::DIRECTORY
+        | rustix::fs::OFlags::CLOEXEC | rustix::fs::OFlags::NOFOLLOW, rustix::fs::Mode::empty())
+        .map_err(std::io::Error::from)?;
     let readable = Dir::from_std_file(std::fs::File::from(fd));
     same(&dir.dir_metadata()?, &readable.dir_metadata()?)?;
     rustix::fs::fsync(&readable).map_err(std::io::Error::from)?;
@@ -351,29 +342,7 @@ pub(super) fn faulted_store(identity:&mut ServiceIdentity,raw:&[u8],failed_sync:
     })
 }
 pub(super) fn runtime_dir(path: &Path) -> Result<Dir> {
-    use std::os::unix::ffi::OsStrExt;
-    let raw = path.as_os_str().as_bytes();
-    if raw.len() < 2
-        || raw.len() > 4096
-        || raw[0] != b'/'
-        || raw[1..]
-            .split(|b| *b == b'/')
-            .any(|v| v.is_empty() || v == b"." || v == b"..")
-    {
-        return Err(denied());
-    }
-    let fd = rustix::fs::openat2(
-        rustix::fs::CWD,
-        path,
-        rustix::fs::OFlags::RDONLY
-            | rustix::fs::OFlags::DIRECTORY
-            | rustix::fs::OFlags::CLOEXEC
-            | rustix::fs::OFlags::NOFOLLOW,
-        rustix::fs::Mode::empty(),
-        rustix::fs::ResolveFlags::NO_SYMLINKS | rustix::fs::ResolveFlags::NO_MAGICLINKS,
-    )
-    .map_err(std::io::Error::from)?;
-    let root = Dir::from_std_file(std::fs::File::from(fd));
+    let root = super::directories::absolute(path)?;
     private_dir(&root)?;
     Ok(root)
 }

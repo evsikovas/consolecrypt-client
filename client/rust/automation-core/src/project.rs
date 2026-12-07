@@ -896,16 +896,20 @@ pub(crate) mod publication;
 #[cfg(target_os = "linux")]
 pub(crate) mod service_identity_boundary {
     use super::*;
+    use crate::service_identity::directories;
     pub(crate) fn check(dir: &Dir) -> Result<()> {
         publication::check_local_directory(dir)
     }
     pub(crate) fn child(dir: &Dir, name: &str) -> Result<Dir> {
+        if directories::requires_component_lookup() { return directories::child(dir, name); }
         publication::open_boundary_directory(dir, name)
     }
     pub(crate) fn read(dir: &Dir, name: &Path) -> Result<cap_std::fs::File> {
+        if directories::requires_component_lookup() { return directories::read(dir, name); }
         publication::read_boundary_file(dir, name)
     }
     pub(crate) fn create(dir: &Dir, name: &Path, mode: u32) -> Result<cap_std::fs::File> {
+        if directories::requires_component_lookup() && mode == 0o600 { return directories::create(dir, name); }
         publication::create_boundary_file(dir, name, mode)
     }
 }

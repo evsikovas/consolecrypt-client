@@ -633,7 +633,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
       ref.invalidate(automationProjectsProvider);
       final files = (await projects.files(project.id)).entries;
       final manifest = files.where((e) => e.path == 'bundle/bundle.json').firstOrNull?.sha256;
-      const play = 'unified-agent.yml';
+      final play = serviceReport?['distribution'] == 'debian' ? 'service.yml' : 'unified-agent.yml';
       if (manifest == null || !RegExp(r'^[0-9a-f]{64}$').hasMatch(manifest) ||
           !files.any((e) => !e.directory && e.path == play)) {
         throw FormatException(l.automationServicePackageMissing);
@@ -641,7 +641,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
       if (!mounted || !current) return;
       final job = await showGlassDialog<String>(context, builder: (_) =>
           AutomationScopeGuard(scope: widget.scope, builder: (_) => AutomationRunDialog(
-            scope: widget.scope, service: jobs, project: project, playbooks: const [play],
+            scope: widget.scope, service: jobs, project: project, playbooks: [play],
             initialHostId: hostId, initialExtraVars: {
               'service_operation': 'install', 'service_start_after_install': true,
               'service_bundle_sha256': manifest, 'service_identity_id': generateUuidV4(),
@@ -1160,7 +1160,9 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                           GlassSelectItem(value: id, label: id)],
                         onChanged: busy ? null : (id) => setState(() => serviceIdentity.text = id),
                       ),
-                    if (report['distribution'] == 'ubuntu' && report['version'] == '24.04' && report['machine'] == 'x86_64') ...[
+                    if (report['machine'] == 'x86_64' &&
+                        ((report['distribution'] == 'ubuntu' && report['version'] == '24.04') ||
+                         (report['distribution'] == 'debian' && report['version'] == '13'))) ...[
                       Text(l.automationServicePackageHint),
                       GlassButton(label: l.automationServiceInstall, icon: Icons.download_outlined,
                           onPressed: busy ? null : reviewServiceInstall),

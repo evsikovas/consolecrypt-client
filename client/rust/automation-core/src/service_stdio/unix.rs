@@ -23,18 +23,7 @@ struct Pin {
     uid: u32,
 }
 fn parent(path: &Path) -> Result<Dir> {
-    let fd = rustix::fs::openat2(
-        rustix::fs::CWD,
-        path,
-        rustix::fs::OFlags::RDONLY
-            | rustix::fs::OFlags::DIRECTORY
-            | rustix::fs::OFlags::NOFOLLOW
-            | rustix::fs::OFlags::CLOEXEC,
-        rustix::fs::Mode::empty(),
-        rustix::fs::ResolveFlags::NO_SYMLINKS | rustix::fs::ResolveFlags::NO_MAGICLINKS,
-    )
-    .map_err(std::io::Error::from)?;
-    Ok(Dir::from_std_file(std::fs::File::from(fd)))
+    crate::service_identity::directories::absolute(path)
 }
 fn same(a: &Metadata, b: &Metadata) -> Result<()> {
     if a.ino() == 0 || a.ino() != b.ino() || a.dev() != b.dev() {

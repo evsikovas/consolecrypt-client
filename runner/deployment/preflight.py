@@ -276,12 +276,16 @@ def _maintenance_observe(request,tree,account):
   result.update(softwareParents={'results':parents},bootstrap={'results':bootstrap})
  return result
 
-def _maintenance_entrypoint():
+def _maintenance_entrypoint(managed=False):
  try:
   require(sys.platform=='linux' and os.getuid()==os.geteuid()==0)
-  request=_maintenance_request(sys.stdin.buffer.read(8193));account=_maintenance_account()
+  request=_maintenance_request(sys.stdin.buffer.read(8193))
+  if managed:
+   require(request['phase']=='software' and platform.freedesktop_os_release().get('ID')=='debian')
+   account={}
+  else:account=_maintenance_account()
   root=os.open('/',os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
-  try:tree=_MaintenanceTree(root,account['uid'])
+  try:tree=_MaintenanceTree(root,account.get('uid',-1))
   finally:os.close(root)
   try:result=_maintenance_observe(request,tree,account)
   finally:tree.close()
@@ -292,4 +296,5 @@ def _maintenance_entrypoint():
 
 
 if __name__=='__main__':
+ if sys.argv[1:]==['--managed-software']:sys.exit(_maintenance_entrypoint(managed=True))
  sys.exit(_maintenance_entrypoint() if sys.argv[1:]==['--maintenance-observe'] else entrypoint())

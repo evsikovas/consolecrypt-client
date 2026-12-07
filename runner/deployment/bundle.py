@@ -293,7 +293,10 @@ def build(output):
  target_identity={'system':'Linux','arch':machine,'libc':'glibc','minGlibc':minimum,'distribution':distribution,'distributionVersion':version,'minSystemd':257 if distribution=='debian' else 255}
  runtime_identity={'prefix':'/opt/cc-runtime','python':pin['python'],'environmentDigest':pin['environment_digest'],'helperDigest':pin['helper_digest'],'dependencyFilesDigest':pin['dependency_files_digest'],'dependencyLock':pin['dependency_lock']}
  install=output/'install';install.mkdir();bundle=install/'bundle';bundle.mkdir()
- for name in ('service_daemon.py','service_control.py','consolecrypt-service@.service','consolecrypt-service-retention@.service','consolecrypt-service-retention@.timer','bundle.py','pointer.py'):shutil.copy2(root/'runner/deployment'/name,bundle/name)
+ for name in ('service_daemon.py','service_control.py','consolecrypt-service@.service','consolecrypt-service-retention@.service','consolecrypt-service-retention@.timer','bundle.py','pointer.py'):
+  parent=root/'runner/deployment'
+  if distribution=='debian' and name.endswith('.service'):parent=parent/'debian'
+  shutil.copy2(parent/name,bundle/name)
  shutil.copy2(node,bundle/'cc-service-node');shutil.copy2(root/'LICENSE',bundle/'LICENSE')
  metadata=json.loads(subprocess.check_output(['cargo','metadata','--locked','--format-version','1','--filter-platform',machine+'-unknown-linux-gnu','--manifest-path',str(root/'client/rust/Cargo.toml')],cwd=root))
  packages={p['id']:p for p in metadata['packages']};nodes={p['id']:p for p in metadata['resolve']['nodes']}
@@ -328,6 +331,9 @@ def build(output):
    require(not p.is_symlink());dest=bundle/'runner'/p.relative_to(root/'runner/src');dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(p,dest)
  session_role(root,bundle/'session-role.pyz',machine)
  for name in ('bundle.py','preflight.py','service.yml','unified-agent.yml','README.md'):shutil.copy2(root/'runner/deployment'/name,install/name)
+ if distribution=='debian':
+  shutil.copy2(root/'runner/deployment/debian_runtime.py',install/'debian_runtime.py')
+  shutil.copy2(root/'runner/requirements-linux-x86_64-py313.lock',install/'requirements-linux-x86_64-py313.lock')
  files={p.relative_to(bundle).as_posix():{'sha256':sha(p),'bytes':p.stat().st_size} for p in bundle.rglob('*') if p.is_file()}
  data={'version':1,'kind':KIND,'nativeVersion':tomllib.loads((root/'client/rust/Cargo.toml').read_text())['workspace']['package']['version'],
   'sourceRevision':revision,'cargoLockSha256':sha(root/'client/rust/Cargo.lock'),'runtimePinSha256':sha(pin_path),'target':target_identity,'runtime':runtime_identity,'files':files}

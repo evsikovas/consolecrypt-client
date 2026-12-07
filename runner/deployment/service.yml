@@ -86,106 +86,142 @@
       become: true
       when: service_operation != 'status'
       block:
-        - name: Observe existing account and private state in one readonly process
+        - name: Identify the installation target
           ansible.builtin.command:
-            argv: [/opt/cc-runtime/bin/python, -I, -B, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/preflight.py') }}", --maintenance-observe]
-            stdin: "{{ {'version': 1, 'phase': 'accountState', 'operation': service_operation, 'identity': service_identity_id, 'bootstrap': {}} | to_json }}"
+            argv: [/usr/bin/python3, -I, -c, "import json,platform; r=platform.freedesktop_os_release(); print(json.dumps([r['ID'],r['VERSION_ID'],platform.machine()]))"]
+          register: service_platform
           changed_when: false
-          timeout: 45
-          register: account_observation
-        - name: Retain only actual bounded account and private-state observations
-          ansible.builtin.set_fact:
-            maintenance_metadata: '{{ account_observation.stdout | from_json }}'
-            private_directories: '{{ (account_observation.stdout | from_json).privateDirectories }}'
-        - name: Refuse root, foreign primary group or supplementary privileges
+        - name: Match the reviewed bundle to this host before making changes
           ansible.builtin.assert:
             that:
-              - maintenance_metadata.version == 1 and maintenance_metadata.phase == 'accountState'
-              - maintenance_metadata.identity == service_identity_id and maintenance_metadata.operation == service_operation
-              - maintenance_metadata.account.uid > 0
-              - maintenance_metadata.account.gid > 0
-              - maintenance_metadata.account.namedGroupGid == maintenance_metadata.account.gid
-              - maintenance_metadata.account.groups == [maintenance_metadata.account.gid]
-        - name: Refuse unsafe existing private state
-          ansible.builtin.assert:
-            that:
-              - private_directories.results[0].stat.isdir and not private_directories.results[0].stat.islnk
-              - private_directories.results[0].stat.uid == maintenance_metadata.account.uid
-              - private_directories.results[0].stat.mode == '0700'
-              - service_operation != 'install' or (not pointer.stat.exists and not private_directories.results[1].stat.exists)
-              - service_operation == 'install' or (private_directories.results[1].stat.isdir and not private_directories.results[1].stat.islnk and private_directories.results[1].stat.uid == maintenance_metadata.account.uid and private_directories.results[1].stat.mode == '0700')
-        - name: Check actual host and pinned private runtime before software changes
+              - (service_platform.stdout | from_json) == [package_target.distribution, package_target.distributionVersion, package_target.arch]
+          vars:
+            package_target: "{{ (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).target }}"
           when: service_operation in ['install', 'update', 'start']
-          become_user: consolecrypt-service
+        - name: Select runtime for this target
+          ansible.builtin.set_fact:
+            managed_debian: "{{ service_platform.stdout | from_json == ['debian', '13', 'x86_64'] }}"
+            maintenance_python: "{{ '/usr/bin/python3' if service_platform.stdout | from_json == ['debian', '13', 'x86_64'] else '/opt/cc-runtime/bin/python' }}"
+        - name: Prepare Debian for an approved background Runner installation
+          when: managed_debian and service_operation == 'install'
           block:
-            - name: Allocate this operation's public-source-only private preflight directory
-              ansible.builtin.tempfile:
-                state: directory
-                path: /tmp
-                prefix: cc-service-preflight-
-              register: preflight_directory
-            - name: Capture the original directory identity
-              ansible.builtin.stat:
-                path: '{{ preflight_directory.path }}'
-                follow: false
-              register: preflight_identity
-            - name: Package the same verified public sources into one bounded transfer
+            - name: Require a fresh service pointer
+              ansible.builtin.assert:
+                that: not pointer.stat.exists
+            - name: Install system dependencies
+              ansible.builtin.apt:
+                name: [bubblewrap, python3-venv, libnss-systemd, ca-certificates, openssh-client]
+                state: present
+                update_cache: true
+                cache_valid_time: 3600
+                install_recommends: false
+            - name: Prepare the locked Python runtime
               ansible.builtin.command:
-                argv: ['{{ ansible_playbook_python }}', '{{ playbook_dir }}/bundle.py', preflight-sources, --expected-manifest-sha256, '{{ service_bundle_sha256 }}']
-              delegate_to: localhost
-              become: false
-              changed_when: false
-              register: preflight_sources
-              no_log: true
-            - name: Copy one verified public-source envelope only
-              ansible.builtin.copy:
-                content: '{{ preflight_sources.stdout }}'
-                dest: '{{ preflight_directory.path }}/preflight-sources.json'
-                mode: '0444'
-              no_log: true
-            - name: Copy the fixed readonly observation program
-              ansible.builtin.copy:
-                src: '{{ playbook_dir }}/preflight.py'
-                dest: '{{ preflight_directory.path }}/preflight.py'
-                mode: '0444'
-            - name: Run actual nonroot no-new-privileges compatibility observation
+                argv: [/usr/bin/python3, -I, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/debian_runtime.py') }}"]
+                stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/requirements-linux-x86_64-py313.lock') }}"
+        - name: Check pre-existing service account and runtime
+          when: not managed_debian
+          block:
+            - name: Observe existing account and private state in one readonly process
               ansible.builtin.command:
-                argv: [/usr/bin/setpriv, --no-new-privs, /opt/cc-runtime/bin/python, -I, -B, '{{ preflight_directory.path }}/preflight.py']
-                stdin: "{{ {'target': (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).target, 'runtime': (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).runtime, 'sourceSha256': (preflight_sources.stdout | hash('sha256')), 'sourceManifestSha256': service_bundle_sha256} | to_json }}"
+                argv: [/opt/cc-runtime/bin/python, -I, -B, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/preflight.py') }}", --maintenance-observe]
+                stdin: "{{ {'version': 1, 'phase': 'accountState', 'operation': service_operation, 'identity': service_identity_id, 'bootstrap': {}} | to_json }}"
               changed_when: false
               timeout: 45
-          always:
-            - name: Recheck this operation's temporary directory before cleanup
-              ansible.builtin.stat:
-                path: '{{ preflight_directory.path }}'
-                follow: false
-              register: preflight_final
-              when: preflight_directory.path is defined
-            - name: Deny a changed temporary namespace before any persistent writes
+              register: account_observation
+            - name: Retain only actual bounded account and private-state observations
+              ansible.builtin.set_fact:
+                maintenance_metadata: '{{ account_observation.stdout | from_json }}'
+                private_directories: '{{ (account_observation.stdout | from_json).privateDirectories }}'
+            - name: Refuse root, foreign primary group or supplementary privileges
               ansible.builtin.assert:
                 that:
-                  - preflight_directory.path is match('^/tmp/cc-service-preflight-[A-Za-z0-9_-]+$')
-                  - preflight_final.stat.isdir and not preflight_final.stat.islnk
-                  - preflight_final.stat.uid == maintenance_metadata.account.uid
-                  - preflight_final.stat.mode == '0700'
-                  - preflight_final.stat.inode == preflight_identity.stat.inode
-              when: preflight_directory.path is defined
-            - name: Remove only the unchanged operation-owned public-source directory
-              ansible.builtin.file:
-                path: '{{ preflight_directory.path }}'
-                state: absent
-              when:
-                - preflight_directory.path is defined
-                - preflight_directory.path is match('^/tmp/cc-service-preflight-[A-Za-z0-9_-]+$')
-                - preflight_final.stat.isdir and not preflight_final.stat.islnk
-                - preflight_final.stat.uid == maintenance_metadata.account.uid
-                - preflight_final.stat.mode == '0700'
-                - preflight_final.stat.inode == preflight_identity.stat.inode
+                  - maintenance_metadata.version == 1 and maintenance_metadata.phase == 'accountState'
+                  - maintenance_metadata.identity == service_identity_id and maintenance_metadata.operation == service_operation
+                  - maintenance_metadata.account.uid > 0
+                  - maintenance_metadata.account.gid > 0
+                  - maintenance_metadata.account.namedGroupGid == maintenance_metadata.account.gid
+                  - maintenance_metadata.account.groups == [maintenance_metadata.account.gid]
+            - name: Refuse unsafe existing private state
+              ansible.builtin.assert:
+                that:
+                  - private_directories.results[0].stat.isdir and not private_directories.results[0].stat.islnk
+                  - private_directories.results[0].stat.uid == maintenance_metadata.account.uid
+                  - private_directories.results[0].stat.mode == '0700'
+                  - service_operation != 'install' or (not pointer.stat.exists and not private_directories.results[1].stat.exists)
+                  - service_operation == 'install' or (private_directories.results[1].stat.isdir and not private_directories.results[1].stat.islnk and private_directories.results[1].stat.uid == maintenance_metadata.account.uid and private_directories.results[1].stat.mode == '0700')
+            - name: Check actual host and pinned private runtime before software changes
+              when: service_operation in ['install', 'update', 'start']
+              become_user: consolecrypt-service
+              block:
+                - name: Allocate this operation's public-source-only private preflight directory
+                  ansible.builtin.tempfile:
+                    state: directory
+                    path: /tmp
+                    prefix: cc-service-preflight-
+                  register: preflight_directory
+                - name: Capture the original directory identity
+                  ansible.builtin.stat:
+                    path: '{{ preflight_directory.path }}'
+                    follow: false
+                  register: preflight_identity
+                - name: Package the same verified public sources into one bounded transfer
+                  ansible.builtin.command:
+                    argv: ['{{ ansible_playbook_python }}', '{{ playbook_dir }}/bundle.py', preflight-sources, --expected-manifest-sha256, '{{ service_bundle_sha256 }}']
+                  delegate_to: localhost
+                  become: false
+                  changed_when: false
+                  register: preflight_sources
+                  no_log: true
+                - name: Copy one verified public-source envelope only
+                  ansible.builtin.copy:
+                    content: '{{ preflight_sources.stdout }}'
+                    dest: '{{ preflight_directory.path }}/preflight-sources.json'
+                    mode: '0444'
+                  no_log: true
+                - name: Copy the fixed readonly observation program
+                  ansible.builtin.copy:
+                    src: '{{ playbook_dir }}/preflight.py'
+                    dest: '{{ preflight_directory.path }}/preflight.py'
+                    mode: '0444'
+                - name: Run actual nonroot no-new-privileges compatibility observation
+                  ansible.builtin.command:
+                    argv: [/usr/bin/setpriv, --no-new-privs, /opt/cc-runtime/bin/python, -I, -B, '{{ preflight_directory.path }}/preflight.py']
+                    stdin: "{{ {'target': (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).target, 'runtime': (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).runtime, 'sourceSha256': (preflight_sources.stdout | hash('sha256')), 'sourceManifestSha256': service_bundle_sha256} | to_json }}"
+                  changed_when: false
+                  timeout: 45
+              always:
+                - name: Recheck this operation's temporary directory before cleanup
+                  ansible.builtin.stat:
+                    path: '{{ preflight_directory.path }}'
+                    follow: false
+                  register: preflight_final
+                  when: preflight_directory.path is defined
+                - name: Deny a changed temporary namespace before any persistent writes
+                  ansible.builtin.assert:
+                    that:
+                      - preflight_directory.path is match('^/tmp/cc-service-preflight-[A-Za-z0-9_-]+$')
+                      - preflight_final.stat.isdir and not preflight_final.stat.islnk
+                      - preflight_final.stat.uid == maintenance_metadata.account.uid
+                      - preflight_final.stat.mode == '0700'
+                      - preflight_final.stat.inode == preflight_identity.stat.inode
+                  when: preflight_directory.path is defined
+                - name: Remove only the unchanged operation-owned public-source directory
+                  ansible.builtin.file:
+                    path: '{{ preflight_directory.path }}'
+                    state: absent
+                  when:
+                    - preflight_directory.path is defined
+                    - preflight_directory.path is match('^/tmp/cc-service-preflight-[A-Za-z0-9_-]+$')
+                    - preflight_final.stat.isdir and not preflight_final.stat.islnk
+                    - preflight_final.stat.uid == maintenance_metadata.account.uid
+                    - preflight_final.stat.mode == '0700'
+                    - preflight_final.stat.inode == preflight_identity.stat.inode
         - name: Observe fixed software parents and bootstrap in one readonly process
           vars:
             m: "{{ lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json }}"
           ansible.builtin.command:
-            argv: [/opt/cc-runtime/bin/python, -I, -B, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/preflight.py') }}", --maintenance-observe]
+            argv: ['{{ maintenance_python }}', -I, -B, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/preflight.py') }}", "{{ '--managed-software' if managed_debian else '--maintenance-observe' }}"]
             stdin: "{{ {'version': 1, 'phase': 'software', 'operation': service_operation, 'identity': service_identity_id, 'bootstrap': {'service_daemon.py': m.files['service_daemon.py'], 'service_control.py': m.files['service_control.py'], 'bundle.py': m.files['bundle.py'], 'pointer.py': m.files['pointer.py'], 'consolecrypt-service@.service': m.files['consolecrypt-service@.service'], 'consolecrypt-service-retention@.service': m.files['consolecrypt-service-retention@.service'], 'consolecrypt-service-retention@.timer': m.files['consolecrypt-service-retention@.timer']}} | to_json }}"
           changed_when: false
           timeout: 45
@@ -198,7 +234,7 @@
               - (software_observation.stdout | from_json).phase == 'software'
               - (software_observation.stdout | from_json).identity == service_identity_id
               - (software_observation.stdout | from_json).operation == service_operation
-              - (software_observation.stdout | from_json).account == maintenance_metadata.account
+              - managed_debian or (software_observation.stdout | from_json).account == maintenance_metadata.account
           when: service_operation in ['install', 'update', 'start']
         - name: Retain only actual fixed parent and bootstrap observations
           ansible.builtin.set_fact:
@@ -292,7 +328,7 @@
                 follow: false
             - name: Validate original complete bytes then create only absent immutable version
               ansible.builtin.command:
-                argv: [/opt/cc-runtime/bin/python, -I, -B, /opt/consolecrypt/deployment/bundle.py,
+                argv: ['{{ maintenance_python }}', -I, -B, /opt/consolecrypt/deployment/bundle.py,
                        stage-courier, --directory, '{{ target_courier.path }}',
                        --directory-device, '{{ target_courier_identity.stat.dev | string }}',
                        --directory-inode, '{{ target_courier_identity.stat.inode | string }}',
@@ -337,7 +373,7 @@
               when: controller_courier_final.stat.exists | default(false)
         - name: Verify complete root-owned immutable tree before selecting it
           ansible.builtin.command:
-            argv: [/opt/cc-runtime/bin/python, -I, -B, /opt/consolecrypt/deployment/bundle.py, verify-installed, --bundle-sha256, '{{ service_bundle_sha256 }}']
+            argv: ['{{ maintenance_python }}', -I, -B, /opt/consolecrypt/deployment/bundle.py, verify-installed, --bundle-sha256, '{{ service_bundle_sha256 }}']
           changed_when: false
           when: service_operation in ['install', 'update', 'start']
         - name: Pause only this instance raw maintenance before explicit update
@@ -384,7 +420,7 @@
             group: consolecrypt-service
             mode: '0700'
           loop: ['{{ service_state }}', '{{ service_state }}/identities', '{{ service_state }}/runtime']
-          when: service_operation == 'install'
+          when: service_operation == 'install' and not managed_debian
         - name: Create only this fresh separate identity, not an enrollment
           ansible.builtin.command:
             argv: ['{{ bundle_destination }}/cc-service-node', /opt/cc-runtime/bin/python, '{{ bundle_destination }}/runner', '{{ service_state }}/runtime', --identity-create, '{{ service_state }}/identities', '{{ service_identity_id }}']
@@ -393,7 +429,37 @@
             stdin: "{{ {'version': 1, 'request_id': service_identity_id, 'operation': 'service_close', 'body': {}} | to_json }}"
           become_user: consolecrypt-service
           timeout: 45
-          register: fresh_identity_close
+          register: classic_identity_close
+          when: service_operation == 'install' and not managed_debian
+        - name: Verify the runtime and initialize a private Debian Runner
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/systemd-run
+              - --quiet
+              - --collect
+              - --wait
+              - --pipe
+              - --service-type=exec
+              - --property=DynamicUser=yes
+              - --property=User=cc-bg-runner
+              - "--property=StateDirectory=cc-runner-{{ service_identity_id }}"
+              - --property=StateDirectoryMode=0700
+              - --property=UMask=0077
+              - --property=CapabilityBoundingSet=
+              - --setenv=CC_RUNNER_MANAGED_STATE=1
+              - --
+              - /opt/cc-runtime/bin/python
+              - -I
+              - -B
+              - /opt/consolecrypt/deployment/service_daemon.py
+              - "{{ '--initialize-managed' if service_operation == 'install' else '--check-managed' }}"
+              - "{{ service_identity_id }}"
+              - "{{ service_bundle_sha256 }}"
+          register: managed_identity_close
+          when: managed_debian and service_operation in ['install','start','update']
+        - name: Select the original identity receipt
+          ansible.builtin.set_fact:
+            fresh_identity_close: "{{ managed_identity_close if managed_debian else classic_identity_close }}"
           when: service_operation == 'install'
         - name: Require this identity process's exact successful close response
           ansible.builtin.assert:
@@ -406,7 +472,7 @@
           when: service_operation == 'install'
         - name: Select only this instance under held metadata lock and expected-hash CAS
           ansible.builtin.command:
-            argv: [/opt/cc-runtime/bin/python, -I, -B, /opt/consolecrypt/deployment/pointer.py, --identity, '{{ service_identity_id }}', --expected-pointer-sha256, '{{ "absent" if service_operation == "install" else expected_instance_pointer_sha256 }}', --bundle-sha256, '{{ service_bundle_sha256 }}']
+            argv: ['{{ maintenance_python }}', -I, -B, /opt/consolecrypt/deployment/pointer.py, --identity, '{{ service_identity_id }}', --expected-pointer-sha256, '{{ "absent" if service_operation == "install" else expected_instance_pointer_sha256 }}', --bundle-sha256, '{{ service_bundle_sha256 }}']
           register: selected_install
           when: service_operation in ['install', 'update']
         - name: Refuse start retargeting to a caller-chosen different bundle

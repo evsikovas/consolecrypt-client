@@ -23449,11 +23449,11 @@
   "@automationServiceInstall": {"description": "Background Runner setup. Install background Runner"},
   "automationServiceInstall": "Install background Runner",
   "@automationServiceUnsupported": {"description": "Background Runner setup. The service package currently supports Ubuntu 24.04 on x86_64."},
-  "automationServiceUnsupported": "The service package currently supports Ubuntu 24.04 on x86_64.",
+  "automationServiceUnsupported": "Background Runner installation supports Debian 13 and Ubuntu 24.04 on x86_64.",
   "@automationServiceInstallSubmitted": {"description": "Background Runner setup. Follow the installation in Jobs. When it finishes, search for the installed Runner."},
   "automationServiceInstallSubmitted": "Follow the installation in Jobs. When it finishes, search for the installed Runner.",
   "@automationServicePackageMissing": {"description": "Background Runner setup. Choose the install folder containing unified-agent.yml and bundle/bundle.json."},
-  "automationServicePackageMissing": "Choose the install folder containing unified-agent.yml and bundle/bundle.json.",
+  "automationServicePackageMissing": "Choose the install folder from the Runner package for this server.",
   "automationServiceConnectionHint": "Connect an installed ConsoleCrypt Runner service using its saved SSH host and service UUID. Once authorized, the service can run schedules while this application is closed.",
   "@automationServiceConnectionHint": {
     "description": "Persistent Linux service connection metadata form; never installation, activation or authority."

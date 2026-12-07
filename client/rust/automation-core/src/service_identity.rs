@@ -9,6 +9,8 @@ use zeroize::Zeroizing;
 mod fs_tests;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+pub(crate) mod directories;
 const MAGIC: &[u8; 8] = b"CCSI\0\0\0\x01";
 const PREFIX: usize = 8 + 16 + 8 + 69 + 64;
 const BYTES: usize = PREFIX + 32;
@@ -101,6 +103,11 @@ pub struct ServiceIdentity {
     guard: linux::Guard,
 }
 impl ServiceIdentity {
+    #[cfg(target_os = "linux")]
+    pub fn from_directory(path: &std::path::Path, id: Uuid, create: bool) -> Result<Self> {
+        let parent = directories::absolute(path)?;
+        if create { Self::create(parent, id) } else { Self::open_existing(parent, id) }
+    }
     pub fn create(parent: cap_std::fs::Dir, identity_id: Uuid) -> Result<Self> {
         #[cfg(target_os = "linux")]
         {

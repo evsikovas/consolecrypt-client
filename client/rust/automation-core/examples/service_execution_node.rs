@@ -58,25 +58,7 @@ fn identity(args: &[OsString]) -> cc_automation_core::Result<ServiceIdentity> {
     if id.is_nil() || id.to_string() != text {
         return Err(unavailable());
     }
-    let fd = rustix::fs::openat2(
-        rustix::fs::CWD,
-        std::path::Path::new(&args[1]),
-        rustix::fs::OFlags::RDONLY
-            | rustix::fs::OFlags::DIRECTORY
-            | rustix::fs::OFlags::CLOEXEC
-            | rustix::fs::OFlags::NOFOLLOW,
-        rustix::fs::Mode::empty(),
-        rustix::fs::ResolveFlags::NO_SYMLINKS | rustix::fs::ResolveFlags::NO_MAGICLINKS,
-    )
-    .map_err(|_| unavailable())?;
-    let parent = cap_std::fs::Dir::from_std_file(std::fs::File::from(fd));
-    // Existing holder enforces actual EXT, UID, private mode, named inode and
-    // exclusive lock. Loading never regenerates/adopts corrupt or missing state.
-    if mode == "--identity-create" {
-        ServiceIdentity::create(parent, id)
-    } else {
-        ServiceIdentity::open_existing(parent, id)
-    }
+    ServiceIdentity::from_directory(std::path::Path::new(&args[1]), id, mode == "--identity-create")
 }
 
 #[cfg(not(target_os = "linux"))]

@@ -32593,7 +32593,7 @@ abstract class AppLocalizations {
   /// Background Runner setup. The service package currently supports Ubuntu 24.04 on x86_64.
   ///
   /// In en, this message translates to:
-  /// **'The service package currently supports Ubuntu 24.04 on x86_64.'**
+  /// **'Background Runner installation supports Debian 13 and Ubuntu 24.04 on x86_64.'**
   String get automationServiceUnsupported;
 
   /// Background Runner setup. Follow the installation in Jobs. When it finishes, search for the installed Runner.
@@ -32605,7 +32605,7 @@ abstract class AppLocalizations {
   /// Background Runner setup. Choose the install folder containing unified-agent.yml and bundle/bundle.json.
   ///
   /// In en, this message translates to:
-  /// **'Choose the install folder containing unified-agent.yml and bundle/bundle.json.'**
+  /// **'Choose the install folder from the Runner package for this server.'**
   String get automationServicePackageMissing;
 
   /// Persistent Linux service connection metadata form; never installation, activation or authority.

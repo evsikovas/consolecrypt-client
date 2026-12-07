@@ -18732,15 +18732,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get automationServiceInstall => 'Установить фоновый Runner';
 
   @override
-  String get automationServiceUnsupported => 'Пакет фоновой службы рассчитан на Ubuntu 24.04 для x86_64.';
+  String get automationServiceUnsupported =>
+      'Установка фонового Runner доступна на Debian 13 и Ubuntu 24.04 для x86_64.';
 
   @override
   String get automationServiceInstallSubmitted =>
       'Ход установки виден в «Заданиях». Когда она завершится, нажмите «Найти установленный Runner».';
 
   @override
-  String get automationServicePackageMissing =>
-      'Выберите папку install с файлами unified-agent.yml и bundle/bundle.json.';
+  String get automationServicePackageMissing => 'Выберите папку install из пакета Runner для этого сервера.';
 
   @override
   String get automationServiceConnectionHint =>

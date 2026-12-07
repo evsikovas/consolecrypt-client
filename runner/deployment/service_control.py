@@ -325,7 +325,7 @@ def results(identity,*,retire_raw=False,inactive_only=False):
    finally:os.close(fd)
  held=[]
  def keep(value):held.append(value);return value
- root=keep(Directory(_RESULT_STATE/identity))
+ root=keep(Directory(daemon['state_path'](identity) if os.environ.get('CC_RUNNER_MANAGED_STATE')=='1' else _RESULT_STATE/identity))
  try:
   runtime=keep(root.child('runtime'));identities=keep(root.child('identities'));keydir=keep(identities.child('service-identity-'+identity))
   need(set(keydir.names(2))=={'identity.v1','enrollment.v1'})
