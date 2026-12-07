@@ -13,7 +13,7 @@ const HELPER: &[u8] = concat!(
     include_str!("session_agent_host.py")
 )
 .as_bytes();
-const BUNDLE: &[u8] = include_bytes!("../../../session-agent/bundle/linux-agent-f90893f2.tgz");
+const BUNDLE: &[u8] = include_bytes!("../../../session-agent/bundle/linux-agent-10bdc381d8c4.tgz");
 const MANIFEST: &str = include_str!("../../../session-agent/bundle/linux-agent-manifest.json");
 
 #[derive(Deserialize)]

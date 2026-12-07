@@ -54,6 +54,9 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
   bool running = true;
   int offlineAttempts = 0;
   Completer<void>? attachGate;
+  String? attachRefusal;
+  String terminalQuery = '';
+  final viewports = <TerminalSessionId, TerminalSize>{};
   TerminalSessionHandle handle({String snapshot = ''}) {
     final id = TerminalSessionId.generate();
     // The channel belongs to this viewer and closes in close(id).
@@ -62,7 +65,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
     events.add(const TerminalStateChanged(SessionConnectionState.connected));
     return TerminalSessionHandle(
       id: id,
-      output: Stream.value(Uint8List.fromList(snapshot.codeUnits)),
+      output: Stream.value(Uint8List.fromList((snapshot + terminalQuery).codeUnits)),
       events: events.stream,
     );
   }
@@ -86,7 +89,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
   @override
   Future<TerminalSessionHandle> open({required ObjectId hostId, required TerminalSize size}) async => handle();
   @override
-  Future<void> resize(TerminalSessionId id, TerminalSize size) async {}
+  Future<void> resize(TerminalSessionId id, TerminalSize size) async => viewports[id] = size;
   @override
   Future<void> write(TerminalSessionId id, Uint8List data) async => writes.add(List.of(data));
   @override
@@ -188,6 +191,14 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
     if (session != 'demo') throw StateError('Unexpected agent session: $session');
     offers.add(large);
     await attachGate?.future;
+    if (attachRefusal case final rule?) {
+      throw AppException(
+        AppErrorCode.validation,
+        rule,
+        reason: AppErrorReason.invalidField,
+        args: {'field': 'session_agent', 'rule': rule},
+      );
+    }
     return (handle: handle(snapshot: 'snapshot ${offers.length}'), wire: 'CCZ2');
   }
 }
@@ -534,6 +545,100 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('two SSH connections can open the same session and detach independently', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final service = _Agent()
+      ..installed = true
+      ..sessionName = 'Build job';
+    await pumpApp(tester, backend, overrides: [terminalServiceProvider.overrideWithValue(service)]);
+    final scope = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
+    final tabs = scope.read(terminalTabsProvider.notifier);
+    final host = backend.inventory.currentHosts.first;
+    scope.read(routerProvider).go(AppRoutes.terminal);
+    final firstParent = await tabs.open(host);
+    await settle(tester);
+    await tabs.attachAgent(firstParent, 'demo', label: 'Build job', large: false);
+    await settle(tester);
+    final first = scope.read(terminalTabsProvider).active!;
+    final secondParent = await tabs.open(host);
+    await settle(tester);
+    await tapKey(tester, 'nav-agent');
+    final card = find.byKey(const ValueKey('agent-card-demo'));
+    final open = find.descendant(of: card, matching: find.text('Open'));
+
+    service.attachRefusal = 'another viewer is attached';
+    await tap(tester, open);
+    expect(find.textContaining('one connection at a time'), findsOneWidget);
+    expect(scope.read(terminalTabsProvider).active, same(secondParent));
+    expect(service.channels, contains(first.sessionId));
+
+    service.attachRefusal = null;
+    await tap(tester, open);
+    final second = scope.read(terminalTabsProvider).active!;
+    expect(second.agentSession, first.agentSession);
+    expect(second.sessionId, isNot(first.sessionId));
+    expect(service.channels, contains(first.sessionId));
+    await tap(tester, find.descendant(of: card, matching: find.text('End session')));
+    expect(find.textContaining('close on all devices'), findsOneWidget);
+    await tapKey(tester, 'confirm-cancel');
+
+    service.attachRefusal = 'session viewer limit reached';
+    service.drop(second.sessionId);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(second.state, SessionConnectionState.reconnecting);
+    expect(find.textContaining('reached its connection limit'), findsOneWidget);
+    expect(service.channels, contains(first.sessionId));
+    service.attachRefusal = null;
+    await tester.pump(const Duration(seconds: 4));
+    await settle(tester);
+    expect(second.isConnected, isTrue);
+    expect(find.textContaining('reached its connection limit'), findsNothing);
+
+    await tabs.detachChildSession(second);
+    await settle(tester);
+    expect(scope.read(terminalTabsProvider).active, same(secondParent));
+    expect(scope.read(terminalTabsProvider).tabs, contains(first));
+    expect(service.channels.keys, unorderedEquals([first.sessionId, firstParent.sessionId, secondParent.sessionId]));
+    expect(service.operations, isNot(contains('close')));
+    expect(backend.services.settings.currentLocal.agentTabs, isNotEmpty);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
+  testWidgets('an attached viewer reports its own pane size and leaves device replies to the server', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final service = _Agent()
+      ..installed = true
+      ..sessionName = 'Build job'
+      ..terminalQuery = '\x1b[06n';
+    await pumpApp(tester, backend, overrides: [terminalServiceProvider.overrideWithValue(service)]);
+    final scope = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
+    final tabs = scope.read(terminalTabsProvider.notifier);
+    scope.read(routerProvider).go(AppRoutes.terminal);
+    final parent = await tabs.open(backend.inventory.currentHosts.first);
+    await settle(tester);
+    // A plain SSH terminal still answers the device status request.
+    expect(String.fromCharCodes(service.writes.single), matches(r'^\x1b\[\d+;\d+R$'));
+    service.writes.clear();
+    await tabs.attachAgent(parent, 'demo', label: 'Build job', large: false);
+    await settle(tester);
+    final viewer = scope.read(terminalTabsProvider).active!;
+    final initial = service.viewports[viewer.sessionId];
+    expect(initial, TerminalSize(viewer.terminal.viewWidth, viewer.terminal.viewHeight));
+    tester.view.physicalSize = const Size(1400, 900);
+    await settle(tester);
+    expect(service.viewports[viewer.sessionId], TerminalSize(viewer.terminal.viewWidth, viewer.terminal.viewHeight));
+    expect(service.viewports[viewer.sessionId], isNot(initial));
+    expect(service.writes, isEmpty);
+    viewer.terminal.textInput('pwd');
+    await settle(tester);
+    expect(String.fromCharCodes(service.writes.single), 'pwd');
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows}));
+
   testWidgets('closing a tab during reattachment disposes the late viewer and forgets the bookmark', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);
@@ -707,7 +812,7 @@ void main() {
     expect(remove.onPressed, isNull);
     await tapText('Leave running');
     expect(container.read(terminalTabsProvider).active, same(root));
-    expect(find.text('Running in background'), findsOneWidget);
+    expect(find.text('Running'), findsOneWidget);
     if (find.text('Large output').evaluate().isEmpty) await tapText('Agent settings');
     await tapText('Large output');
     expect(service.large, isTrue);

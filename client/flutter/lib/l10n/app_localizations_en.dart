@@ -380,7 +380,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get sessionAgentInUse => 'Another viewer is connected. Detach it before opening this session.';
+  String get sessionAgentInUse =>
+      'This agent supports one connection at a time. You can connect when the other device disconnects. Update the agent after your sessions end to connect from several devices.';
+
+  @override
+  String get sessionAgentViewerLimit =>
+      'This session has reached its connection limit. You can connect when a device disconnects.';
 
   @override
   String get sessionAgentFallback => 'The server uses standard output mode for this session.';
@@ -459,7 +464,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentEmpty => 'Use + to create your first session.';
 
   @override
-  String get sessionAgentRunning => 'Running in background';
+  String get sessionAgentRunning => 'Running';
 
   @override
   String get sessionAgentEnded => 'Finished';
@@ -468,7 +473,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentStop => 'End session';
 
   @override
-  String get sessionAgentStopHint => 'Stop the session and its process? Its history stays on the server.';
+  String get sessionAgentStopHint =>
+      'End the process on the server? The session will close on all devices. Its history will stay on the server.';
 
   @override
   String get sessionAgentLarge => 'Large output';

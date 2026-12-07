@@ -754,11 +754,17 @@ abstract class AppLocalizations {
   /// **'Saved session journals: {count}'**
   String sessionAgentHistoryCount(int count);
 
-  /// Another viewer is connected. Detach it before opening this session.
+  /// A single-viewer agent refused another attachment
   ///
   /// In en, this message translates to:
-  /// **'Another viewer is connected. Detach it before opening this session.'**
+  /// **'This agent supports one connection at a time. You can connect when the other device disconnects. Update the agent after your sessions end to connect from several devices.'**
   String get sessionAgentInUse;
+
+  /// All viewer connections on this session are in use
+  ///
+  /// In en, this message translates to:
+  /// **'This session has reached its connection limit. You can connect when a device disconnects.'**
+  String get sessionAgentViewerLimit;
 
   /// Only shown when the server declines large output mode
   ///
@@ -901,7 +907,7 @@ abstract class AppLocalizations {
   /// Live remote session with no open local tab
   ///
   /// In en, this message translates to:
-  /// **'Running in background'**
+  /// **'Running'**
   String get sessionAgentRunning;
 
   /// Session agent panel: Finished
@@ -916,10 +922,10 @@ abstract class AppLocalizations {
   /// **'End session'**
   String get sessionAgentStop;
 
-  /// Session agent panel: Stop the session and its process? Its history stays on the server.
+  /// Confirm ending the remote process for every device
   ///
   /// In en, this message translates to:
-  /// **'Stop the session and its process? Its history stays on the server.'**
+  /// **'End the process on the server? The session will close on all devices. Its history will stay on the server.'**
   String get sessionAgentStopHint;
 
   /// Session agent panel: Large output

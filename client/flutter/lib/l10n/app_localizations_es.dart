@@ -385,7 +385,12 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get sessionAgentInUse => 'La sesión está abierta en otro cliente. Desconéctalo para abrirla aquí.';
+  String get sessionAgentInUse =>
+      'Esta versión del agente admite una conexión a la vez. Podrás conectarte cuando el otro dispositivo se desconecte. Actualiza el agente al terminar las sesiones para conectarte desde varios dispositivos.';
+
+  @override
+  String get sessionAgentViewerLimit =>
+      'La sesión ha alcanzado su límite de conexiones. Podrás conectarte cuando se desconecte un dispositivo.';
 
   @override
   String get sessionAgentFallback => 'El servidor usa el modo de salida estándar para esta sesión.';
@@ -466,7 +471,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentEmpty => 'Pulsa + para crear una sesión.';
 
   @override
-  String get sessionAgentRunning => 'En segundo plano';
+  String get sessionAgentRunning => 'En ejecución';
 
   @override
   String get sessionAgentEnded => 'Finalizada';
@@ -475,7 +480,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentStop => 'Finalizar sesión';
 
   @override
-  String get sessionAgentStopHint => '¿Detener la sesión y su proceso? El historial se conservará en el servidor.';
+  String get sessionAgentStopHint =>
+      '¿Finalizar el proceso en el servidor? La sesión se cerrará en todos los dispositivos. Su historial se conservará en el servidor.';
 
   @override
   String get sessionAgentLarge => 'Salida de gran volumen';

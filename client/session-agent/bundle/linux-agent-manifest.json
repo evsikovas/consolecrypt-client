@@ -1,37 +1,37 @@
 {
   "format": 1,
-  "source_revision": "f90893f2",
-  "source_inputs_sha256": "2dbcbc0469b494da15b0166e65df779f8ae1582ce2755b75cef151bd64170e24",
+  "source_revision": "10bdc381d8c4",
+  "source_inputs_sha256": "8cd71794452689983d340ac94131d6e88b9956fc538cf17524befee81c243173",
   "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
-  "linker": "zig cc 0.13.0; GNU glibc 2.31",
+  "linker": "Zig 0.13.0 glibc 2.31; ARM64 final link with rust-lld and Cortex-A53 erratum 843419 fix",
   "profile": "release --offline --locked",
   "assets": [
     {
       "name": "cc-terminal-agent-pilot",
       "path": "linux-x86_64/cc-terminal-agent-pilot",
-      "sha256": "51f66ef9ea806afd3e77ed2872b0431fbd71fac7dce38388f8938911306785df",
-      "bytes": 959376,
+      "sha256": "4730ccc507d73056764d8d51611515a88b5d04ee9e96c73b5b42f809207decd6",
+      "bytes": 981496,
       "target": "x86_64-unknown-linux-gnu"
     },
     {
       "name": "cc-terminal-control",
       "path": "linux-x86_64/cc-terminal-control",
-      "sha256": "98fc8d611be50875329b3928973abc8938a8086f573b9102a59c19fd3b4a014a",
-      "bytes": 645008,
+      "sha256": "16369e9964a57f0861517c2e9ea8db7181b6cb1ed7d4ccc95d2f874dcc7719ee",
+      "bytes": 645248,
       "target": "x86_64-unknown-linux-gnu"
     },
     {
       "name": "cc-terminal-agent-pilot",
       "path": "linux-aarch64/cc-terminal-agent-pilot",
-      "sha256": "4364807815d5faaabe20705be368cbc534144b8621f2b9e3357160e7f9a06770",
-      "bytes": 872400,
+      "sha256": "18db833ceb413be1413728635006dc66bb97862a2c1bacb22a48ebb8205e750b",
+      "bytes": 887232,
       "target": "aarch64-unknown-linux-gnu"
     },
     {
       "name": "cc-terminal-control",
       "path": "linux-aarch64/cc-terminal-control",
-      "sha256": "12bed8e3efb99499d294c435cacb0fd59825adba454aee8c2fdf5781cd90e2e0",
-      "bytes": 571896,
+      "sha256": "e390c925beb126bee8b0216d898726fbe63bd3861b0838b47568e2ea41fd0910",
+      "bytes": 572208,
       "target": "aarch64-unknown-linux-gnu"
     }
   ]

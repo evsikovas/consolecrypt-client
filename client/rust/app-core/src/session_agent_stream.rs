@@ -43,15 +43,25 @@ pub(super) async fn attach(
                 ));
             }
         }
-        // The daemon acknowledges negotiation before checking single-viewer ownership.
+        // Both legacy ownership refusals and current capacity refusals follow negotiation.
         // Wait for the snapshot geometry before accepting input or creating a local tab.
         let mut header = [0; 13];
         stream.read_exact(&mut header).await?;
         if header[0] == 7 {
-            return Err(AppError::invalid(
-                "session_agent",
-                "another viewer is attached",
-            ));
+            // Match only the two known reasons. A remote peer must not control
+            // the text in the UI or the size of an allocation here.
+            let length = u32::from_le_bytes(header[9..].try_into().unwrap()) as usize;
+            let mut reason = [0; 64];
+            if length > reason.len() {
+                return Err(AppError::invalid("session_agent", "invalid attach refusal"));
+            }
+            stream.read_exact(&mut reason[..length]).await?;
+            let rule = match &reason[..length] {
+                b"session viewer limit reached" => "session viewer limit reached",
+                b"another client owns terminal input" => "another viewer is attached",
+                _ => "invalid attach refusal",
+            };
+            return Err(AppError::invalid("session_agent", rule));
         }
         if header[0] != 8 || header[9..] != 4u32.to_le_bytes() {
             return Err(AppError::invalid(
@@ -103,12 +113,8 @@ async fn input(
             }
             ShellInput::Resize { cols, rows, .. } => {
                 writer.write_all(&[17, 4, 0, 0, 0]).await?;
-                writer
-                    .write_u16_le(rows.clamp(1, u16::MAX as u32) as u16)
-                    .await?;
-                writer
-                    .write_u16_le(cols.clamp(1, u16::MAX as u32) as u16)
-                    .await?;
+                writer.write_u16_le(rows.clamp(1, 256) as u16).await?;
+                writer.write_u16_le(cols.clamp(2, 512) as u16).await?;
             }
             ShellInput::Eof | ShellInput::Close => break,
         }

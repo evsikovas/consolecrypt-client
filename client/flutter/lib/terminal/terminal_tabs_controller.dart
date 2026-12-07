@@ -507,12 +507,13 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
       final sessions = (host['sessions'] as List).whereType<Map<String, dynamic>>();
       if (!sessions.any((s) => s['session'] == id && s['running'] == true)) {
         tab.exited = true;
+        tab.agentError = null;
         tab.state = SessionConnectionState.disconnected;
         await _saveAgentBookmark(tab, remember: false);
         return;
       }
       if (tab._events != null) {
-        // Release the previous viewer before asking the daemon for its single input lease.
+        // Close this device’s stale channel before opening its replacement.
         unawaited(tab._events?.cancel());
         unawaited(tab._output?.cancel());
         tab._events = null;
@@ -541,12 +542,17 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
       }
       tab._focusAfterRestore = false;
     } on AppException catch (error) {
-      if (current() &&
-          parent.isConnected &&
-          error.args['rule'] != 'another viewer is attached' &&
-          !{AppErrorCode.offline, AppErrorCode.serverUnreachable, AppErrorCode.cancelled}.contains(error.code)) {
-        tab.agentError = error;
-        tab.state = SessionConnectionState.disconnected;
+      if (current() && parent.isConnected) {
+        final offline = {
+          AppErrorCode.offline,
+          AppErrorCode.serverUnreachable,
+          AppErrorCode.cancelled,
+        }.contains(error.code);
+        final waitingForViewerSlot =
+            error.args['field'] == 'session_agent' &&
+            const {'another viewer is attached', 'session viewer limit reached'}.contains(error.args['rule']);
+        tab.agentError = offline ? null : error;
+        if (!offline && !waitingForViewerSlot) tab.state = SessionConnectionState.disconnected;
       }
     } finally {
       tab._reattaching = false;
@@ -658,7 +664,8 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
     } else {
       final terminal = tab.terminal;
       final output = terminal.onOutput;
-      if (frame.replay && tab._images != null) terminal.onOutput = null;
+      // The session agent owns terminal query replies for all attached viewers.
+      if (tab.agentSession != null || (frame.replay && tab._images != null)) terminal.onOutput = null;
       try {
         terminal.write(frame.text);
       } finally {

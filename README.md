@@ -35,6 +35,8 @@ To verify a download, compare its SHA-256 checksum with the entry for that filen
 
 SSH, RDP and SFTP sessions run from your device to the target, directly or through the jump host you configure. The sync server handles accounts and encrypted vault records. It can see account metadata such as your email address.
 
+**Use one session on several devices.** On the second device, connect over SSH to the same server with the same Linux account. In **Session agent**, open the session by name. Both devices see the same output and can type into the shell. Closing a tab disconnects that device. Ending the session stops the process for everyone.
+
 ## What you can do
 
 - **Terminal and files.** Use split panes, local shells and SSH tabs. Terminal Only remembers its appearance on this device. While a built-in SSH session to Linux is open, monitoring keeps sampling even when its panel is closed. The CPU graph shows the last five minutes alongside memory, disk and network readings. Open SFTP from the same tab.

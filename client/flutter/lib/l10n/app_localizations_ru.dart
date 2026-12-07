@@ -381,7 +381,12 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get sessionAgentInUse => 'Сессия открыта в другом клиенте. Отсоедините его, чтобы подключиться здесь.';
+  String get sessionAgentInUse =>
+      'Эта версия агента поддерживает одно подключение. Вы сможете войти, когда другое устройство отсоединится. Для совместного доступа обновите агент после завершения сессий.';
+
+  @override
+  String get sessionAgentViewerLimit =>
+      'Достигнут лимит подключений к сессии. Вы сможете войти, когда одно из устройств отсоединится.';
 
   @override
   String get sessionAgentFallback => 'Для этой сессии сервер выбрал обычный режим вывода.';
@@ -461,7 +466,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentEmpty => 'Нажмите «+», чтобы создать сессию.';
 
   @override
-  String get sessionAgentRunning => 'Работает в фоне';
+  String get sessionAgentRunning => 'Работает';
 
   @override
   String get sessionAgentEnded => 'Завершена';
@@ -470,7 +475,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentStop => 'Завершить сессию';
 
   @override
-  String get sessionAgentStopHint => 'Завершить сессию и её процесс? История сохранится на сервере.';
+  String get sessionAgentStopHint =>
+      'Завершить процесс на сервере? Сессия закроется на всех устройствах. История сохранится на сервере.';
 
   @override
   String get sessionAgentLarge => 'Большой вывод';

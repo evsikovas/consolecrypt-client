@@ -370,7 +370,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get sessionAgentInUse => '此会话已在另一客户端打开。请先断开该客户端。';
+  String get sessionAgentInUse => '此版本的代理仅支持一个连接。另一台设备断开后即可连接。若要从多台设备同时连接，请在所有会话结束后更新代理。';
+
+  @override
+  String get sessionAgentViewerLimit => '此会话的连接数已达上限。有设备断开后即可连接。';
 
   @override
   String get sessionAgentFallback => '服务器在当前会话中使用标准输出模式。';
@@ -444,7 +447,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentEmpty => '按 + 创建会话。';
 
   @override
-  String get sessionAgentRunning => '后台运行';
+  String get sessionAgentRunning => '运行中';
 
   @override
   String get sessionAgentEnded => '已结束';
@@ -453,7 +456,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentStop => '结束会话';
 
   @override
-  String get sessionAgentStopHint => '要结束会话及其进程吗？历史记录将保留在服务器上。';
+  String get sessionAgentStopHint => '要结束服务器上的进程吗？会话将在所有设备上关闭，历史记录会保留在服务器上。';
 
   @override
   String get sessionAgentLarge => '大量输出';

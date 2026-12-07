@@ -1062,11 +1062,12 @@ class _SessionBanners extends ConsumerWidget {
               const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)),
               const SizedBox(width: GlassSpacing.s8),
               Expanded(
-                child: Text(switch ((reconnecting, route)) {
-                  (true, final r?) => l10n.terminalReconnectingRoute(r),
-                  (true, null) => l10n.terminalReconnecting,
-                  (false, final r?) => l10n.terminalConnectingRoute(r),
-                  (false, null) => l10n.terminalConnecting,
+                child: Text(switch ((reconnecting, tab.agentError, route)) {
+                  (true, final error?, _) => errorMessage(l10n, error),
+                  (true, _, final r?) => l10n.terminalReconnectingRoute(r),
+                  (true, _, null) => l10n.terminalReconnecting,
+                  (false, _, final r?) => l10n.terminalConnectingRoute(r),
+                  (false, _, null) => l10n.terminalConnecting,
                 }),
               ),
             ],

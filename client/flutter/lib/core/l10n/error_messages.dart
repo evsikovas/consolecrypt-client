@@ -228,6 +228,8 @@ String? _reasonMessage(AppLocalizations l, AppException e) {
 /// Localized text for a model [ValidationError] (`field` = snake_case
 /// cc-models field name, `rule` = its English reason).
 String validationMessage(AppLocalizations l, String field, String rule) {
+  if (field == 'session_agent' && rule == 'another viewer is attached') return l.sessionAgentInUse;
+  if (field == 'session_agent' && rule == 'session viewer limit reached') return l.sessionAgentViewerLimit;
   if (field == 'automation_run') {
     return switch (rule) {
       AutomationValidationRule.grantExpired ||

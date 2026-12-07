@@ -20,7 +20,7 @@ if "task_action" not in globals():
     exec(Path(__file__).with_name("session_agent_tasks.py").read_bytes(), globals())
 
 
-VERSION = "f90893f2"
+VERSION = "10bdc381d8c4"
 UNIT = "consolecrypt-session-agent.service"
 MARKER = "# Managed by ConsoleCrypt Session Agent\n"
 HOME = Path.home()

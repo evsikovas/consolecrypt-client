@@ -62,7 +62,7 @@ class AgentTaskTest(unittest.TestCase):
             binaries = home / ".local/share/consolecrypt/session-agent/current"
             binaries.mkdir(parents=True, mode=0o700)
             binaries.parent.chmod(0o700)
-            with tarfile.open(CLIENT / "session-agent/bundle/linux-agent-f90893f2.tgz") as archive:
+            with tarfile.open(CLIENT / "session-agent/bundle/linux-agent-10bdc381d8c4.tgz") as archive:
                 for name in ("cc-terminal-control", "cc-terminal-agent-pilot"):
                     file = binaries / name
                     file.write_bytes(archive.extractfile(f"linux-{platform.machine()}/{name}").read())

@@ -52,8 +52,6 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
           return l.sessionAgentRequirements;
         case 'sessions_running':
           return l.sessionAgentBusy;
-        case 'another viewer is attached':
-          return l.sessionAgentInUse;
       }
     }
     return errorMessage(l, error);

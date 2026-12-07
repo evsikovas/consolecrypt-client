@@ -7,8 +7,8 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parent
 BUNDLE = ROOT / "bundle"
-ARCHIVE = BUNDLE / "linux-agent-f90893f2.tgz"
-EXPECTED_SHA256 = "a82e874f5dd461ed8157e3ca015940bda3fd05aac3fdf2575e5c2c3e8852602c"
+ARCHIVE = BUNDLE / "linux-agent-10bdc381d8c4.tgz"
+EXPECTED_SHA256 = "eb61708301f91b10979b4d7b18636f990a844593f8e5b6c69386272304627715"
 
 
 def digest(data):

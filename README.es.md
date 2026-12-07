@@ -35,6 +35,8 @@ Para verificar la descarga, compara la suma SHA-256 del archivo con la que apare
 
 Las sesiones SSH, RDP y SFTP conectan tu dispositivo con el host de destino, directamente o a través del servidor de salto configurado. El servidor de sincronización gestiona las cuentas y las entradas cifradas de la bóveda. Puede ver metadatos de la cuenta, como la dirección de correo electrónico.
 
+**Usar una sesión desde varios dispositivos.** En el segundo dispositivo, conéctate por SSH al mismo servidor con la misma cuenta de Linux. Abre la sesión por su nombre en el panel del agente de sesiones. Ambos dispositivos ven la misma salida y pueden escribir comandos. Al cerrar una pestaña solo se desconecta ese dispositivo. Al finalizar la sesión se detiene el proceso para todos.
+
 ## Qué puedes hacer
 
 - **Terminal y archivos.** Divide la terminal en paneles y abre intérpretes locales o pestañas SSH. El modo «Solo terminal» recuerda la apariencia en cada dispositivo. Mientras la sesión SSH integrada con Linux siga abierta, las métricas se siguen recogiendo aunque cierres el panel de monitorización. El gráfico muestra los últimos cinco minutos de uso de CPU junto a las lecturas de memoria, disco y red. Desde la misma pestaña puedes abrir SFTP.
