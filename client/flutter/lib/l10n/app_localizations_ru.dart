@@ -10,6 +10,119 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String cliAccessMinutes(int count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString мин';
+  }
+
+  @override
+  String cliAccessHours(int count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString ч';
+  }
+
+  @override
+  String get cliDeployGetResult => 'Проверить результат';
+
+  @override
+  String get cliAccessAgentMissing =>
+      'Откройте хост в ConsoleCrypt и установите агент сессий для этого пользователя SSH.';
+
+  @override
+  String get cliAccessAgentOffline =>
+      'Откройте панель «Агент сессий» на хосте и запустите службу для этого пользователя SSH.';
+
+  @override
+  String get cliAccessHostOffline =>
+      'Не удалось подключиться к хосту по SSH. Проверьте адрес и параметры подключения, затем повторите попытку.';
+
+  @override
+  String get cliAccessVerifyKey =>
+      'Сначала подключитесь к хосту в ConsoleCrypt. Проверьте и сохраните ключ SSH хоста и каждого узла перехода, затем выдайте доступ.';
+
+  @override
+  String get cliDeployNoPorts => 'Без публикации портов';
+
+  @override
+  String get cliDeployPorts => 'Порт на хосте → порт в контейнере';
+
+  @override
+  String get cliAccessTitle => 'Доступ CLI';
+
+  @override
+  String get cliAccessLimited => 'Ограниченный доступ';
+
+  @override
+  String get cliAccessReadHint =>
+      'Чтение системных показателей и последних записей журналов служб и контейнеров. В журналах могут быть данные приложений.';
+
+  @override
+  String get cliAccessWriteHint => 'Чтение диагностики и журналов, сохранение заметок в личном каталоге задач агента.';
+
+  @override
+  String get cliAccessExecHint =>
+      'Чтение диагностики и журналов, запись заметок и развёртывание контейнеров Docker. Перед развёртыванием вы проверяете образ, хост и порты в этой панели.';
+
+  @override
+  String get cliAccessLimitedHint =>
+      'Для каждой задачи вы разрешаете конкретную команду с аргументами и выбираете, передавать ли её вывод. Команда выполняется с правами пользователя SSH.';
+
+  @override
+  String cliAccessSelected(int count) {
+    return 'Выбранные хосты ($count)';
+  }
+
+  @override
+  String cliAccessGroupHosts(int count) {
+    return 'Хостов в группе: $count';
+  }
+
+  @override
+  String get cliAccessSearch => 'Имя, адрес или группа';
+
+  @override
+  String get cliAccessNoHosts => 'Подходящих хостов нет';
+
+  @override
+  String get cliAccessLimit => 'Выберите меньше хостов (до 128).';
+
+  @override
+  String get cliAccessAllowOutput => 'Разрешить с выводом';
+
+  @override
+  String get cliAccessApproved => 'Задача разрешена';
+
+  @override
+  String get cliDeployTitle => 'Развёртывание Docker';
+
+  @override
+  String get cliDeployReview => 'Ожидает проверки';
+
+  @override
+  String get cliDeployApprove => 'Подтвердить и развернуть';
+
+  @override
+  String get cliDeployDeny => 'Отклонить';
+
+  @override
+  String get cliDeployApproved => 'Одобрено';
+
+  @override
+  String get cliDeployDenied => 'Отклонено';
+
+  @override
+  String get cliDeployStarted => 'Развёртывание запущено';
+
+  @override
+  String sessionAgentUserInstall(String user) {
+    return 'Агент и его сессии принадлежат пользователю Linux $user.';
+  }
+
+  @override
   String get cliProfileManage => 'Управление доступом CLI';
 
   @override
@@ -34,7 +147,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get cliProfileWrite => 'Чтение и запись';
 
   @override
-  String get cliProfileExecute => 'Чтение, запись и выполнение';
+  String get cliProfileExecute => 'Выполнение';
 
   @override
   String get cliProfileHostInfo => 'Сведения о системе';
@@ -92,7 +205,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Локальные инструменты вашей учётной записи смогут выполнять выбранные операции и читать их вывод до истечения срока или блокировки хранилища.';
 
   @override
-  String get cliProfileHostList => 'Выберите до 32 Linux-хостов с агентом сессий и проверенным ключом SSH.';
+  String get cliProfileHostList => 'Выберите хосты Linux с агентом сессий и проверенным ключом хоста SSH.';
 
   @override
   String get agentSessionList => 'Сессии';
@@ -125,10 +238,46 @@ class AppLocalizationsRu extends AppLocalizations {
   String get agentTaskNotFound => 'Задача на этом хосте не найдена';
 
   @override
-  String get cliSkillsInstall => 'Установить скиллы';
+  String get cliSkillsInstall => 'Установить скилл';
 
   @override
-  String get cliSkillsChoose => 'Выберите агента. КК установит cc-run и cc-result для вашей учётной записи.';
+  String get cliSkillsChoose => 'Выберите своего агента.';
+
+  @override
+  String get cliSkillManager => 'Скилл агента · cc-cli';
+
+  @override
+  String get cliUpdateAction => 'Обновить';
+
+  @override
+  String get cliReinstallAction => 'Переустановить';
+
+  @override
+  String cliInstalledVersion(String version) {
+    return 'Установлена версия $version';
+  }
+
+  @override
+  String cliBundledVersion(String version) {
+    return 'Доступна версия $version';
+  }
+
+  @override
+  String get cliSkillMissing => 'Не установлен';
+
+  @override
+  String get cliSkillLegacy => 'Установлены прежние скиллы';
+
+  @override
+  String get cliSkillCheckFailed => 'Не удалось проверить установку';
+
+  @override
+  String cliSkillLegacyKept(String names) {
+    return 'Сохранены изменённые копии: $names';
+  }
+
+  @override
+  String get cliUnknownVersion => 'Версию установленной команды определить не удалось';
 
   @override
   String get cliSkillsGuide => 'Инструкция по установке скиллов';
@@ -15768,7 +15917,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Перестраивает файл и возвращает свободные страницы диску; нужен монопольный доступ и свободное место размером с файл.';
 
   @override
-  String get cliTitle => 'Командная строка';
+  String get cliTitle => 'CLI-утилита';
 
   @override
   String get cliHelp =>

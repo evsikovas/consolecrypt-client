@@ -8,6 +8,7 @@ import 'package:consolecrypt/app/workspace_forwards.dart';
 import 'package:consolecrypt/app/workspace_tools_controller.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/providers.dart' show activeProfileProvider, vaultStatusProvider;
 import 'package:consolecrypt/docker/docker_providers.dart';
 import 'package:consolecrypt/docker/docker_service.dart';
 import 'package:consolecrypt/hosts/cron_panel.dart';
@@ -19,6 +20,7 @@ import 'package:consolecrypt/kubernetes/kube_providers.dart';
 import 'package:consolecrypt/notes/notes_panel.dart';
 import 'package:consolecrypt/notes/notes_providers.dart';
 import 'package:consolecrypt/snippets/snippets_screen.dart';
+import 'package:consolecrypt/terminal/cli_access_panel.dart';
 import 'package:consolecrypt/terminal/host_metrics_panel.dart';
 import 'package:consolecrypt/terminal/session_agent_panel.dart';
 import 'package:consolecrypt/terminal/session_tools.dart';
@@ -39,7 +41,8 @@ List<WorkspaceTool> get _generalTools => [
           WorkspaceTool.agent,
           WorkspaceTool.history,
         }.contains(tool) &&
-        (tool != WorkspaceTool.forwards || kubernetesEnabled || dockerEnabled))
+        (tool != WorkspaceTool.forwards || kubernetesEnabled || dockerEnabled) &&
+        (tool != WorkspaceTool.cliAccess || !AppPlatform.isMobile))
       tool,
 ];
 
@@ -55,6 +58,7 @@ String workspaceToolLabel(AppLocalizations l, WorkspaceTool tool) => switch (too
   WorkspaceTool.docker => l.dockerTitle,
   WorkspaceTool.tmux => l.tmuxTitle,
   WorkspaceTool.agent => l.sessionAgentTitle,
+  WorkspaceTool.cliAccess => l.cliAccessTitle,
 };
 
 List<WorkspaceTool> _sessionTools(WidgetRef ref) {
@@ -115,6 +119,7 @@ Widget _toolIcon(WorkspaceTool tool) => switch (tool) {
   WorkspaceTool.history => const Icon(Icons.history_rounded, size: 18),
   WorkspaceTool.tmux => const Icon(Icons.layers_outlined, size: 18),
   WorkspaceTool.agent => const Icon(Icons.terminal_rounded, size: 18),
+  WorkspaceTool.cliAccess => const Icon(Icons.vpn_key_outlined, size: 18),
   WorkspaceTool.docker => const Icon(ToolIcons.docker, size: 18),
   WorkspaceTool.server => const Icon(Icons.show_chart_rounded, size: GlassSizes.iconToolbar),
   WorkspaceTool.scheduler => const Icon(Icons.schedule_outlined, size: GlassSizes.iconToolbar),
@@ -319,6 +324,15 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
                                             WorkspaceTool.snippets => const SnippetsScreen(embedded: true),
                                             WorkspaceTool.notes => NotesPanel(branch: widget.branch),
                                             WorkspaceTool.forwards => const WorkspaceForwardsPanel(),
+                                            WorkspaceTool.cliAccess =>
+                                              selected == tool
+                                                  ? CliAccessPanel(
+                                                      key: ValueKey((
+                                                        ref.watch(activeProfileProvider.select((p) => p?.id)),
+                                                        ref.watch(vaultStatusProvider.select((s) => s.value?.vaultId)),
+                                                      )),
+                                                    )
+                                                  : const SizedBox.shrink(),
                                             WorkspaceTool.server ||
                                             WorkspaceTool.systemd ||
                                             WorkspaceTool.scheduler ||
@@ -351,10 +365,7 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
                                 hasOuterTitle: !widget.integrated,
                               ),
                             if (selected == WorkspaceTool.tmux && tab != null && tools.contains(selected))
-                              TmuxPanel(
-                                key: ValueKey((tab.sshParent ?? tab).sessionId),
-                                parent: tab.sshParent ?? tab,
-                              ),
+                              TmuxPanel(key: ValueKey((tab.sshParent ?? tab).sessionId), parent: tab.sshParent ?? tab),
                             if (selected == WorkspaceTool.docker && tab != null && tools.contains(selected))
                               SessionDockerPanel(key: ValueKey(tab.sessionId), tab: tab),
                           ],

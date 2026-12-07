@@ -10,6 +10,112 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String cliAccessMinutes(int count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString 分钟';
+  }
+
+  @override
+  String cliAccessHours(int count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString 小时';
+  }
+
+  @override
+  String get cliDeployGetResult => '查看结果';
+
+  @override
+  String get cliAccessAgentMissing => '在 ConsoleCrypt 中打开该主机，为当前 SSH 用户安装会话代理。';
+
+  @override
+  String get cliAccessAgentOffline => '打开主机的会话代理面板，启动该 SSH 用户的服务。';
+
+  @override
+  String get cliAccessHostOffline => '无法通过 SSH 访问主机。请检查地址和连接设置，然后重试。';
+
+  @override
+  String get cliAccessVerifyKey => '请先在 ConsoleCrypt 中连接主机，核对并保存主机及每个跳板机的 SSH 主机密钥，然后授予访问权限。';
+
+  @override
+  String get cliDeployNoPorts => '未映射端口';
+
+  @override
+  String get cliDeployPorts => '主机端口 → 容器端口';
+
+  @override
+  String get cliAccessTitle => 'CLI 访问权限';
+
+  @override
+  String get cliAccessLimited => '逐项审批';
+
+  @override
+  String get cliAccessReadHint => '读取系统诊断信息以及近期的服务和容器日志。日志可能包含应用数据。';
+
+  @override
+  String get cliAccessWriteHint => '读取诊断信息和日志，并在代理的私有任务目录中保存笔记。';
+
+  @override
+  String get cliAccessExecHint => '读取诊断信息和日志、保存笔记及部署 Docker 容器。每次部署前，在此核对镜像、主机和端口。';
+
+  @override
+  String get cliAccessLimitedHint => '逐项批准命令、参数及其输出访问权限。命令以 SSH 用户的权限运行。';
+
+  @override
+  String cliAccessSelected(int count) {
+    return '已选主机（$count）';
+  }
+
+  @override
+  String cliAccessGroupHosts(int count) {
+    return '组内主机数：$count';
+  }
+
+  @override
+  String get cliAccessSearch => '名称、地址或组';
+
+  @override
+  String get cliAccessNoHosts => '没有匹配的主机';
+
+  @override
+  String get cliAccessLimit => '请选择较少的主机（最多 128 台）。';
+
+  @override
+  String get cliAccessAllowOutput => '授权并允许读取输出';
+
+  @override
+  String get cliAccessApproved => '已授权任务';
+
+  @override
+  String get cliDeployTitle => 'Docker 部署';
+
+  @override
+  String get cliDeployReview => '待审核';
+
+  @override
+  String get cliDeployApprove => '确认并部署';
+
+  @override
+  String get cliDeployDeny => '拒绝';
+
+  @override
+  String get cliDeployApproved => '已批准';
+
+  @override
+  String get cliDeployDenied => '已拒绝';
+
+  @override
+  String get cliDeployStarted => '部署已提交';
+
+  @override
+  String sessionAgentUserInstall(String user) {
+    return '代理及其会话属于 Linux 用户 $user。';
+  }
+
+  @override
   String get cliProfileManage => '管理 CLI 访问';
 
   @override
@@ -34,7 +140,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cliProfileWrite => '读取和写入';
 
   @override
-  String get cliProfileExecute => '读取、写入和执行';
+  String get cliProfileExecute => '执行';
 
   @override
   String get cliProfileHostInfo => '系统信息';
@@ -91,7 +197,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cliProfileAnyLocal => '在授权到期或保险库锁定前，此账户下的本地工具可以执行所选操作并读取输出。';
 
   @override
-  String get cliProfileHostList => '最多选择 32 台已安装会话代理并已验证 SSH 密钥的 Linux 主机。';
+  String get cliProfileHostList => '请选择已安装会话代理并已验证 SSH 主机密钥的 Linux 主机。';
 
   @override
   String get agentSessionList => '会话';
@@ -127,7 +233,43 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cliSkillsInstall => '安装技能';
 
   @override
-  String get cliSkillsChoose => '选择一个智能体，为当前用户安装 cc-run 和 cc-result。';
+  String get cliSkillsChoose => '选择你的代理。';
+
+  @override
+  String get cliSkillManager => '代理技能 · cc-cli';
+
+  @override
+  String get cliUpdateAction => '更新';
+
+  @override
+  String get cliReinstallAction => '重新安装';
+
+  @override
+  String cliInstalledVersion(String version) {
+    return '已安装版本 $version';
+  }
+
+  @override
+  String cliBundledVersion(String version) {
+    return '可用版本 $version';
+  }
+
+  @override
+  String get cliSkillMissing => '未安装';
+
+  @override
+  String get cliSkillLegacy => '已安装旧版技能';
+
+  @override
+  String get cliSkillCheckFailed => '无法检查安装状态';
+
+  @override
+  String cliSkillLegacyKept(String names) {
+    return '已保留修改过的副本：$names';
+  }
+
+  @override
+  String get cliUnknownVersion => '无法确定已安装版本';
 
   @override
   String get cliSkillsGuide => '技能安装指南';
@@ -14870,7 +15012,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get snippetDbSqliteVacuumNote => '重建文件以返回磁盘的自由页面;需要独家访问和关于文件大小的自由空间.';
 
   @override
-  String get cliTitle => '命令行';
+  String get cliTitle => 'CLI 工具';
 
   @override
   String get cliHelp => '控制台crypt-cli命令管理配置文件,主机,密钥,隧道,SFTP,同步和终端备份,它的工作配置文件与应用程序相同;控制台crypt-cli--help列出命令.';

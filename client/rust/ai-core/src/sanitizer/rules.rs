@@ -234,6 +234,9 @@ fn header_values(text: &str, out: &mut Vec<Finding>) {
 
 static KNOWN_TOKENS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     [
+        // ConsoleCrypt loopback task and profile access tickets. Match even
+        // a clipped certificate at the end of a terminal output window.
+        r"\bcc[tp]1\.[0-9]{1,5}\.[a-f0-9]{32}\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*)?",
         // OpenAI / Anthropic / DeepSeek / OpenRouter style
         r"\bsk-[A-Za-z0-9][A-Za-z0-9_\-]{19,}",
         // Stripe

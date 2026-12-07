@@ -10,28 +10,51 @@ import 'package:material_ui/material_ui.dart';
 import '../helpers/test_app.dart';
 
 class _Installer extends CliInstaller {
-  _Installer({this.bundled = true});
+  _Installer({this.bundled = true, this.skillState = SkillInstallState.missing, this.stale = false});
+  final SkillInstallState skillState;
+  bool stale;
+  bool reinstalled = false;
   final bool bundled;
   bool installed = false;
   int installs = 0, removals = 0;
   final skillClients = <SkillClient>[];
 
   @override
-  Future<Map<String, SkillInstallState>> installSkills(SkillClient client) async {
+  Future<SkillInstallation> skillStatus(SkillClient client) async => SkillInstallation(
+    skillState,
+    installedVersion: skillState == SkillInstallState.outdated ? '1.5.0' : '1.5.1',
+    bundledVersion: '1.5.1',
+  );
+
+  @override
+  Future<SkillInstallation> installSkill(SkillClient client, {bool reinstall = false}) async {
     skillClients.add(client);
-    return {'cc-run': SkillInstallState.ready, 'cc-result': SkillInstallState.modified};
+    reinstalled = reinstall;
+    return const SkillInstallation(
+      SkillInstallState.current,
+      installedVersion: '1.5.1',
+      preservedLegacy: ['cc-result'],
+    );
   }
 
   @override
   Future<CliCommandState> state() async => CliCommandState(
     bundled: bundled ? '/Applications/ConsoleCrypt.app/Contents/Helpers/consolecrypt-cli' : null,
-    installed: installed,
+    installed: installed || stale,
+    installedVersion: stale
+        ? '1.5.0'
+        : installed
+        ? '1.5.1'
+        : null,
+    bundledVersion: '1.5.1',
+    needsUpdate: stale,
     location: '/usr/local/bin/consolecrypt-cli',
   );
 
   @override
   Future<void> install() async {
     installs++;
+    stale = false;
     installed = true;
   }
 
@@ -59,7 +82,7 @@ Future<void> _pump(WidgetTester tester, CliInstaller installer) async {
 
 void main() {
   for (final client in SkillClient.values) {
-    testWidgets('installs the pair of skills for ${client.label} from Settings', (tester) async {
+    testWidgets('installs the unified skill for ${client.label} from Settings', (tester) async {
       final installer = _Installer();
       await _pump(tester, installer);
       await tapKey(tester, 'cli-skills');
@@ -92,7 +115,7 @@ void main() {
       expect(installer.skillClients, isEmpty);
       await tapKey(tester, 'skill-install-confirm');
       expect(installer.skillClients, [client]);
-      expect(find.textContaining('cc-result — Сохранена ваша редакция'), findsOneWidget);
+      expect(find.textContaining('Сохранены изменённые копии: cc-result'), findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   }
   testWidgets('long skill results fit below the title and dismiss control on a narrow window', (tester) async {
@@ -106,7 +129,7 @@ void main() {
     await tapKey(tester, 'skill-choice-codex');
     await tapKey(tester, 'skill-install-confirm');
     final title = tester.getRect(find.text('Codex'));
-    final body = find.textContaining('cc-result —');
+    final body = find.textContaining('Сохранены изменённые копии');
     final result = tester.getRect(body);
     final close = find.byIcon(Icons.close_rounded);
     final button = tester.getRect(find.ancestor(of: close, matching: find.byType(GlassIconButton)).first);
@@ -125,7 +148,7 @@ void main() {
   testWidgets('installs and removes the bundled command from Settings', (tester) async {
     final installer = _Installer();
     await _pump(tester, installer);
-    expect(find.text('Командная строка'), findsOneWidget);
+    expect(find.text('CLI-утилита'), findsOneWidget);
     expect(find.text('Команда consolecrypt-cli ещё не установлена в систему.'), findsOneWidget);
     await tapKey(tester, 'cli-install');
     expect(installer.installs, 1);
@@ -135,6 +158,39 @@ void main() {
     expect(find.byKey(const ValueKey('cli-install')), findsOneWidget);
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('updates an older CLI and then offers to reinstall the current copy', (tester) async {
+    final installer = _Installer(stale: true);
+    await _pump(tester, installer);
+    expect(find.text('Установлена версия 1.5.0'), findsOneWidget);
+    expect(find.text('Доступна версия 1.5.1'), findsOneWidget);
+    await tapKey(tester, 'cli-update');
+    await tapKey(tester, 'cli-reinstall');
+    expect(installer.installs, 2);
+    expect(find.text('Установлена версия 1.5.1'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  for (final state in [SkillInstallState.current, SkillInstallState.outdated, SkillInstallState.modified]) {
+    testWidgets('shows the action for a ${state.name} skill', (tester) async {
+      final installer = _Installer(skillState: state);
+      await _pump(tester, installer);
+      await tapKey(tester, 'cli-skills');
+      await tapKey(tester, 'skill-choice-codex');
+      if (state == SkillInstallState.modified) {
+        expect(isEnabled(tester, 'skill-install-confirm'), isFalse);
+      } else {
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('skill-install-confirm')),
+            matching: find.text(state == SkillInstallState.current ? 'Переустановить' : 'Обновить'),
+          ),
+          findsOneWidget,
+        );
+        await tapKey(tester, 'skill-install-confirm');
+        expect(installer.reinstalled, state == SkillInstallState.current);
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
 
   testWidgets('a build without the command explains where to get it', (tester) async {
     await _pump(tester, _Installer(bundled: false));

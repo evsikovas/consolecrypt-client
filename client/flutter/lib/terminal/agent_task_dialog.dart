@@ -1,126 +1,118 @@
-import 'dart:convert';
-
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:material_ui/material_ui.dart';
 
+typedef AgentCommand = ({List<String> argv, String cwd});
 typedef AgentTaskApproval = ({List<String> argv, String cwd, bool output});
-typedef AgentTaskProposal = ({String id, List<String> argv, String cwd});
 
-// Show the exact argument boundaries, including empty arguments, control and
-// bidirectional characters. The original values go to the launcher unchanged.
-String literalArgument(String value) =>
-    jsonEncode(value).codeUnits
-        .map((unit) => unit >= 0x7f ? '\\u${unit.toRadixString(16).padLeft(4, '0')}' : String.fromCharCode(unit))
-        .join();
+class AgentCommandFields extends StatefulWidget {
+  const AgentCommandFields({super.key, required this.onChanged, this.autofocus = false});
+  final ValueChanged<AgentCommand?> onChanged;
+  final bool autofocus;
+  @override
+  State<AgentCommandFields> createState() => _AgentCommandFieldsState();
+}
+
+class _AgentCommandFieldsState extends State<AgentCommandFields> {
+  String program = '';
+  String arguments = '';
+  String directory = '';
+
+  void update() => widget.onChanged(
+    program.startsWith('/') && (directory.isEmpty || directory.startsWith('/'))
+        ? (argv: [program, if (arguments.isNotEmpty) ...arguments.replaceAll('\r\n', '\n').split('\n')], cwd: directory)
+        : null,
+  );
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TextField(
+        key: const ValueKey('agent-task-program'),
+        autofocus: widget.autofocus,
+        autocorrect: false,
+        onChanged: (v) {
+          program = v;
+          update();
+        },
+        decoration: InputDecoration(labelText: context.l10n.agentTaskProgram, hintText: '/usr/bin/uptime'),
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        minLines: 1,
+        maxLines: 4,
+        autocorrect: false,
+        onChanged: (v) {
+          arguments = v;
+          update();
+        },
+        decoration: InputDecoration(labelText: context.l10n.agentTaskArgs),
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        autocorrect: false,
+        onChanged: (v) {
+          directory = v;
+          update();
+        },
+        decoration: InputDecoration(labelText: context.l10n.agentTaskCwd),
+      ),
+    ],
+  );
+}
 
 class AgentTaskDialog extends StatefulWidget {
-  const AgentTaskDialog({required this.host, this.existingId, this.proposal, super.key});
+  const AgentTaskDialog({required this.host, this.existingId, super.key});
   final String host;
   final String? existingId;
-  final AgentTaskProposal? proposal;
   @override
   State<AgentTaskDialog> createState() => _AgentTaskDialogState();
 }
 
 class _AgentTaskDialogState extends State<AgentTaskDialog> {
-  final program = TextEditingController();
-  final arguments = TextEditingController();
-  final directory = TextEditingController();
-  @override
-  void dispose() {
-    program.dispose();
-    arguments.dispose();
-    directory.dispose();
-    super.dispose();
-  }
-
+  AgentCommand? command;
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final create = widget.existingId == null;
-    final proposal = widget.proposal;
-    final valid =
-        proposal != null ||
-        !create ||
-        (program.text.startsWith('/') && (directory.text.isEmpty || directory.text.startsWith('/')));
+    final valid = !create || command != null;
+    void finish(bool output) => closeDialog<AgentTaskApproval>(context, (
+      argv: command?.argv ?? const [],
+      cwd: command?.cwd ?? '',
+      output: output,
+    ));
     return GlassDialog(
-      title: proposal != null
-          ? l.agentTaskReview
-          : create
-          ? l.agentTaskNew
-          : l.agentTaskRead,
+      title: create ? l.agentTaskNew : l.agentTaskRead,
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(widget.host, style: GlassTokens.of(context).typography.bodyEmph),
-            if (proposal != null) ...[
-              const SizedBox(height: 12),
-              Text(l.agentTaskProgram),
-              SelectableText(literalArgument(proposal.argv.first), textDirection: TextDirection.ltr),
-              if (proposal.argv.length > 1) ...[
-                const SizedBox(height: 8),
-                Text(l.agentTaskArgs),
-                SelectableText(proposal.argv.skip(1).map(literalArgument).join('\n'), textDirection: TextDirection.ltr),
-              ],
-              const SizedBox(height: 8),
-              Text(l.agentTaskCwd),
-              SelectableText(proposal.cwd.isEmpty ? l.agentTaskHome : literalArgument(proposal.cwd)),
-            ] else if (create) ...[
-              const SizedBox(height: 12),
-              TextField(
-                key: const ValueKey('agent-task-program'),
-                controller: program,
-                autofocus: true,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(labelText: l.agentTaskProgram, hintText: '/usr/bin/uptime'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: arguments,
-                minLines: 1,
-                maxLines: 4,
-                decoration: InputDecoration(labelText: l.agentTaskArgs),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: directory,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(labelText: l.agentTaskCwd),
-              ),
-            ] else
+            const SizedBox(height: 12),
+            if (create)
+              AgentCommandFields(autofocus: true, onChanged: (v) => setState(() => command = v))
+            else ...[
               SelectableText(widget.existingId!),
-            const SizedBox(height: 8),
-            Text(l.agentTaskExpiry),
+              const SizedBox(height: 8),
+              Text(l.agentTaskExpiry),
+            ],
           ],
         ),
       ),
       secondaryActions: [
         GlassButton(label: l.commonCancel, onPressed: () => closeDialog<AgentTaskApproval>(context)),
-        if (!create)
-          GlassButton(
-            label: l.agentTaskShareOutput,
-            onPressed: () => closeDialog<AgentTaskApproval>(context, (argv: const [], cwd: '', output: true)),
-          ),
+        GlassButton(
+          label: create ? l.cliAccessAllowOutput : l.agentTaskShareOutput,
+          onPressed: valid ? () => finish(true) : null,
+        ),
       ],
       primaryAction: GlassButton.prominent(
-        label: !create
-            ? l.agentTaskStatusOnly
-            : proposal == null
-            ? l.agentTaskAllow
-            : l.agentTaskApproveRun,
-        onPressed: valid
-            ? () {
-                closeDialog(context, (
-                  argv: proposal?.argv ?? [program.text, if (arguments.text.isNotEmpty) ...arguments.text.split('\n')],
-                  cwd: proposal?.cwd ?? directory.text,
-                  output: false,
-                ));
-              }
-            : null,
+        label: l.agentTaskStatusOnly,
+        onPressed: valid ? () => finish(false) : null,
       ),
     );
   }

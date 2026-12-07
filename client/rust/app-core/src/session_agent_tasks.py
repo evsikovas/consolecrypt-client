@@ -29,7 +29,23 @@ try:
             sys.exit(0)
         time.sleep(0.15)
     publish("running")
-    with subprocess.Popen(spec["argv"], cwd=spec["cwd"], stdin=subprocess.DEVNULL,
+    if spec.get("operation") == "save_note" and "note" in spec:
+        # Keep the text off /proc/<pid>/cmdline on shared SSH hosts.
+        fd = os.open(task / "note.txt", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as saved:
+            saved.write(spec["note"].encode("utf-8"))
+        tail[:] = b"Note saved"
+        total = len(tail)
+        publish("finished", 0)
+        sys.exit(0)
+    env = os.environ.copy()
+    if spec.get("operation") in ("list_containers", "container_status", "container_logs", "deploy_container"):
+        for key in ("DOCKER_CONTEXT", "DOCKER_HOST", "DOCKER_TLS", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
+            env.pop(key, None)
+    if spec.get("operation") in ("failed_services", "service_status", "service_logs"):
+        for key in ("DBUS_SYSTEM_BUS_ADDRESS", "SYSTEMD_BUS_ADDRESS", "SYSTEMD_HOST"):
+            env.pop(key, None)
+    with subprocess.Popen(spec["argv"], cwd=spec["cwd"], env=env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
         last = time.monotonic()
         while True:
@@ -46,6 +62,12 @@ try:
                 last = time.monotonic()
         status = proc.wait()
         publish("finished", status if status >= 0 else 128 - status)
+except (FileNotFoundError, PermissionError) as error:
+    tail[:] = (b"Executable or working directory not found" if isinstance(error, FileNotFoundError)
+               else b"Permission denied for the SSH account")
+    total = len(tail)
+    publish("failed", 127 if isinstance(error, FileNotFoundError) else 126)
+    sys.exit(1)
 except Exception:
     publish("failed")
     sys.exit(1)
@@ -125,6 +147,8 @@ def task_prepare(run, spec, operation=None):
     definition = {"argv": argv, "cwd": cwd}
     if operation:
         definition["operation"] = operation
+    if operation == "save_note":
+        definition["note"] = spec["note"]
     task_write(path / "spec.json", definition)
     try:
         manager_call("session.create", {
@@ -141,36 +165,102 @@ def task_prepare(run, spec, operation=None):
     return {"id": run}
 
 
-# The group profile never accepts an executable, shell fragment, path or package name.
-def profile_submit(run, operation, note):
-    commands = {
-        "host_info": ["/usr/bin/uname", "-srm"],
+def profile_target(encoded, limit):
+    if encoded == "-":
+        return ""
+    if len(encoded) > limit * 2 or not re.fullmatch(r"(?:[a-f0-9]{2})+", encoded):
+        fail("invalid_diagnostic_target")
+    try:
+        return bytes.fromhex(encoded).decode("ascii")
+    except UnicodeError:
+        fail("invalid_diagnostic_target")
+
+
+def profile_docker():
+    # Ignore the SSH user's active Docker context, which may target another host.
+    rootless = Path("/run/user") / str(os.getuid()) / "docker.sock"
+    socket = rootless if rootless.is_socket() else Path("/var/run/docker.sock")
+    return ["/usr/bin/docker", "--host", "unix://" + socket.as_posix()]
+
+
+def profile_diagnostic_argv(operation, argument):
+    target = profile_target(argument, 255)
+    summary = {
+        "host_info": ["/usr/bin/uname", "-nsrm"],
         "uptime": ["/usr/bin/uptime", "-p"],
         "disk_usage": ["/usr/bin/df", "-h", "--", "/"],
-        "chrony_status": ["/usr/bin/systemctl", "is-active", "chrony.service"],
-        "install_chrony": ["/usr/bin/apt-get", "-y", "--no-install-recommends", "install", "chrony"],
-        "start_chrony": ["/usr/bin/systemctl", "start", "chrony.service"],
-        "nginx_status": ["/usr/bin/systemctl", "is-active", "nginx.service"],
-        "install_nginx": ["/usr/bin/apt-get", "-y", "--no-install-recommends", "install", "nginx"],
-        "start_nginx": ["/usr/bin/systemctl", "start", "nginx.service"],
+        "failed_services": ["/usr/bin/systemctl", "--failed", "--type=service", "--no-legend", "--no-pager", "--plain"],
+        "list_containers": profile_docker() + ["ps", "-a", "--format", "{{.Names}}  {{.Image}}  {{.Status}}"],
     }
+    if operation in summary and not target:
+        return summary[operation]
+    if operation in ("service_status", "service_logs") and target.endswith(".service") and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@:-]{0,254}", target):
+        if operation == "service_status":
+            return ["/usr/bin/systemctl", "show", "--no-pager", "--property=Id,ActiveState,SubState,Result,ExecMainStatus", "--", target]
+        return ["/usr/bin/journalctl", "--no-pager", "--lines=40", "--since=-15min", "--output=cat", "--unit=" + target]
+    if operation in ("container_status", "container_logs") and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", target):
+        if operation == "container_status":
+            return profile_docker() + ["inspect", "--type", "container", "--format", "{{.Name}} {{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}", "--", target]
+        return profile_docker() + ["logs", "--since", "15m", "--tail", "40", "--", target]
+    fail("invalid_diagnostic_target")
+
+
+def profile_deploy_argv(argument):
+    if len(argument) > 2048 or not re.fullmatch(r"(?:[a-f0-9]{2})+", argument):
+        fail("invalid_deployment_plan")
+    try:
+        plan = json.loads(bytes.fromhex(argument))
+    except (ValueError, UnicodeError):
+        fail("invalid_deployment_plan")
+    if not isinstance(plan, dict) or set(plan) != {"image", "name", "host_port", "container_port"}:
+        fail("invalid_deployment_plan")
+    image, name = plan["image"], plan["name"]
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", name):
+        fail("invalid_deployment_plan")
+    if not isinstance(image, str) or not re.fullmatch(r"[^@]{1,255}@sha256:[0-9a-f]{64}", image):
+        fail("invalid_deployment_plan")
+    registry, slash, path = image.split("@")[0].partition("/")
+    domain, colon, port = registry.partition(":")
+    if (not slash or (domain != "localhost" and "." not in domain and not colon)
+            or (colon and (not re.fullmatch(r"[0-9]+", port) or not 1 <= int(port) <= 65535))
+            or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in domain.split("."))
+            or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?", part) for part in path.split("/"))):
+        fail("invalid_deployment_plan")
+    ports = (plan["host_port"], plan["container_port"])
+    argv = profile_docker() + ["run", "--detach", "--name", name, "--cap-drop=ALL",
+            "--security-opt=no-new-privileges", "--pids-limit=256"]
+    if ports != (None, None):
+        if not all(type(p) is int and 1 <= p <= 65535 for p in ports):
+            fail("invalid_deployment_plan")
+        argv.extend(["--publish", "127.0.0.1:%d:%d" % ports])
+    return argv + ["--", image]
+
+
+def profile_submit(run, operation, argument, output):
+    cwd = str(HOME)
     if operation == "save_note":
-        text = bytes.fromhex(note).decode("utf-8") if note != "-" else ""
+        text = bytes.fromhex(argument).decode("utf-8") if argument != "-" else ""
         if not text or len(text.encode()) > 1024 or "\0" in text:
             fail("invalid_note")
-        # Save a fresh, private note with the run. The caller cannot select its path.
-        argv = [sys.executable, "-I", "-c",
-                "import os,sys; fd=os.open(sys.argv[1], os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW, 0o600); "
-                "os.write(fd, sys.argv[2].encode()); os.close(fd); print('Note saved')",
-                str(task_path(run) / "note.txt"), text]
+        # Executed internally by TASK_WORKER; no child process receives the note.
+        argv = [sys.executable]
+    elif operation == "run_command":
+        # These exact arguments came from the unlocked desktop. The external
+        # profile RPC only carries the public operation and an idempotency ID.
+        encoded = bytes.fromhex(argument)
+        if len(encoded) > 4096:
+            fail("invalid_task_command")
+        spec = json.loads(encoded)
+        argv = spec["argv"]
+        cwd = spec["cwd"] or cwd
+    elif operation == "deploy_container":
+        argv = profile_deploy_argv(argument)
     else:
-        if operation not in commands or note != "-":
-            fail("not_permitted")
-        argv = commands[operation]
-        if operation in ("install_nginx", "start_nginx", "install_chrony", "start_chrony") and os.geteuid() != 0:
-            argv = ["/usr/bin/sudo", "-n", "--", *argv]
+        argv = profile_diagnostic_argv(operation, argument)
     path = task_path(run)
-    spec = {"argv": argv, "cwd": str(HOME)}
+    spec = {"argv": argv, "cwd": cwd}
+    if operation == "save_note":
+        spec["note"] = text
     if (path / "profile_revoked").exists():
         fail("task_access_revoked")
     if path.exists():
@@ -181,7 +271,7 @@ def profile_submit(run, operation, note):
         task_prepare(run, spec, operation)
     if not (path / "cancel").exists() and task_state(path)["state"] == "waiting":
         (path / "launch").touch(mode=0o600, exist_ok=True)
-    return task_action("task_inspect", [run])
+    return task_action("task_inspect", [run] if output else [run, "status"])
 
 
 def task_action(op, args):
@@ -190,14 +280,16 @@ def task_action(op, args):
     if op == "task_prepare":
         return task_prepare(run, json.loads(bytes.fromhex(args[1])))
     if op == "profile_submit":
-        return profile_submit(run, args[1], args[2])
+        if len(args) not in (3, 4) or (len(args) == 4 and args[3] not in ("yes", "no")):
+            fail("invalid_profile_scope")
+        return profile_submit(run, args[1], args[2], len(args) == 3 or args[3] == "yes")
     if not (path / "spec.json").is_file():
         fail("task_not_found")
     leasefile = path / "access.json"
-    if op == "profile_result":
+    if op in ("profile_status", "profile_result"):
         if (path / "profile_revoked").exists() or not json.loads((path / "spec.json").read_text()).get("operation"):
             fail("task_access_revoked")
-        return task_action("task_inspect", [run])
+        return task_action("task_inspect", [run] if op == "profile_result" else [run, "status"])
     if op == "task_revoke":
         if json.loads((path / "spec.json").read_text()).get("operation"):
             (path / "profile_revoked").touch(mode=0o600, exist_ok=True)
@@ -226,6 +318,8 @@ def task_action(op, args):
             fail("task_output_denied")
     state = task_state(path)
     if state["state"] in ("waiting", "running"):
+        if not (STATE / "manager.sock").is_socket():
+            fail("agent_offline_for_user")
         sessions = manager_call("session.list")
         alive = any(row["session"] == run and row["running"] for row in sessions)
         if not alive or manager_call("session.get", {"session": run})["state"]["eof"]:
@@ -244,7 +338,7 @@ def task_action(op, args):
                 pass
             state["state"] = "queued"
     reply = {"id": run, "state": state["state"], "exit_code": state["exit_code"]}
-    if op in ("task_result", "task_inspect"):
+    if op == "task_result" or (op == "task_inspect" and len(args) == 1):
         tail = base64.b64decode(state.get("tail", ""))
         reply["output"] = tail.decode("utf-8", errors="replace")
         reply["truncated"] = state.get("bytes", 0) > len(tail)

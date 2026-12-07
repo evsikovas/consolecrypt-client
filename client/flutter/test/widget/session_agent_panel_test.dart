@@ -10,18 +10,34 @@ import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/services/session_agent_service.dart';
 import 'package:consolecrypt/core/services/terminal_service.dart';
+import 'package:consolecrypt/terminal/cli_access_form.dart';
 import 'package:consolecrypt/terminal/session_agent_panel.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/test_app.dart';
 
 class _Agent extends Fake implements TerminalService, SessionAgentService {
-  static const proposalId = 'c0ffee1234567890c0ffee1234567890';
-  static const proposedArgv = ['/usr/bin/printf', '%s', 'a b', '', 'line\nnext', '\u202e'];
+  static const profileId = 'test-profile';
+  static const approvedId = 'ddccee11234567890123456789012345';
+  static const host = <String, dynamic>{
+    'id': 'host-a',
+    'name': 'staging-web',
+    'user': 'test',
+    'address': 'staging.example.net',
+    'port': 22,
+  };
+  static const digest =
+      'registry.example.org/reports@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  String? level;
+  DateTime? expiresAt;
   Map<String, Object>? profileFields;
+  final plans = <Map<String, dynamic>>[];
+  final approvals = <Map<String, dynamic>>[];
+  final decisions = <Map<String, Object>>[];
   bool installed = false;
   final tasks = <Map<String, dynamic>>[];
   String? policyReason;
@@ -120,23 +136,38 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
         sessionName = fields['name']! as String;
         return {'session': 'demo'};
       case 'profile_info':
-        return {};
-      case 'profile_create':
-        profileFields = fields;
-      case 'task_prepare':
-        preparedTask = fields;
-        sessionName = 'uptime';
-        return {'session': fields['proposal'] ?? 'demo', 'access': 'mock-capability'};
-      case 'task_proposals':
+        expect(parent.value, 'workspace');
+        if (level == null) return {};
         return {
-          'proposals': [
-            <String, dynamic>{'id': proposalId, 'argv': proposedArgv, 'cwd': '/tmp'},
-          ],
+          'profile': profileId,
+          'level': level,
+          'hosts': [host],
+          'expires_at': (expiresAt ?? DateTime.now().add(const Duration(hours: 1))).millisecondsSinceEpoch ~/ 1000,
+          'deployment_plans': plans,
+          'approved_tasks': approvals,
         };
-      case 'task_launch':
-        expect(offers, isNotEmpty);
-        expect(fields, {'session': proposalId, 'access': 'mock-capability'});
-        return {'id': proposalId, 'state': 'queued'};
+      case 'profile_create':
+        expect(parent.value, 'workspace');
+        profileFields = fields;
+        level = fields['level'] as String;
+      case 'profile_revoke':
+        expect(parent.value, 'workspace');
+        expect(fields['profile'], profileId);
+        level = null;
+      case 'profile_deploy_result':
+        return {'run': fields['run'], 'state': 'finished', 'exit_code': 0};
+      case 'profile_approve_deploy':
+      case 'profile_deny_deploy':
+        expect(parent.value, 'workspace');
+        decisions.add(fields);
+        plans.singleWhere((p) => p['run'] == fields['run'])['state'] = action == 'profile_approve_deploy'
+            ? 'started'
+            : 'denied';
+      case 'task_prepare':
+        expect(parent.value, 'workspace');
+        preparedTask = fields;
+        approvals.add({'id': approvedId, 'session': 'remote', 'host': 'host-a'});
+        return {'run': approvedId, 'session': 'remote', 'host': 'host-a'};
       case 'task_inspect':
         return {'id': fields['session'], 'state': 'finished', 'exit_code': 7, 'output': 'job log', 'truncated': true};
       case 'task_access':
@@ -154,7 +185,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
     String session, {
     required bool large,
   }) async {
-    if (session != 'demo' && session != proposalId) throw StateError('Unexpected agent session: $session');
+    if (session != 'demo') throw StateError('Unexpected agent session: $session');
     offers.add(large);
     await attachGate?.future;
     return (handle: handle(snapshot: 'snapshot ${offers.length}'), wire: 'CCZ2');
@@ -162,152 +193,220 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
 }
 
 void main() {
-  testWidgets('temporary profile approves only selected hosts and removes actions above the chosen level', (
-    tester,
-  ) async {
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await settle(tester);
+  }
+
+  testWidgets('CLI access finds hosts without a terminal, grants a profile and revokes it', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);
     await backend.debugSignInDemoAndUnlock();
-    final agent = _Agent()
-      ..installed = true
-      ..sessionName = 'Interactive shell';
-    await pumpApp(
-      tester,
-      backend,
-      size: const Size(1600, 1000),
-      overrides: [terminalServiceProvider.overrideWithValue(agent)],
-    );
-    await enterKey(tester, 'hosts-search', 'staging-web');
-    await tapKey(tester, 'connect-staging-web');
-    await tapKey(tester, 'nav-agent');
-    await tapKey(tester, 'agent-tasks-view');
-    Future<void> tap(Finder item) async {
-      await tester.ensureVisible(item);
-      await tester.tap(item);
-      await settle(tester);
-    }
-
-    await tap(find.text('Temporary CLI access'));
-    final dialog = find.byType(GlassDialog);
-    Finder label(String text) => find.descendant(of: dialog, matching: find.text(text));
-    expect(tester.widget<GlassButton>(find.widgetWithText(GlassButton, 'Grant access')).onPressed, isNull);
-    await tap(label('staging-web'));
-    await tap(label('Read, write and execute'));
-    await tap(label('Start nginx'));
-    await tap(label('Read'));
-    expect(label('Start nginx'), findsNothing);
-    expect(tester.widget<GlassButton>(find.widgetWithText(GlassButton, 'Grant access')).onPressed, isNull);
-    await tap(label('Uptime'));
-    await tap(label('30 min'));
-    await tap(label('Grant access'));
-    expect(agent.profileFields?['operations'], ['uptime']);
-    expect(agent.profileFields?['level'], 'read');
-    expect(agent.profileFields?['minutes'], 30);
-    expect(agent.profileFields?['hosts'], hasLength(1));
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
-
-  testWidgets('reviewing a proposal shows literal arguments and starts once only after confirmation', (tester) async {
-    final backend = testBackend();
-    addTearDown(backend.dispose);
-    await backend.debugSignInDemoAndUnlock();
-    final agent = _Agent()
-      ..installed = true
-      ..sessionName = 'Interactive shell';
-    await pumpApp(
-      tester,
-      backend,
-      size: const Size(1600, 1000),
-      overrides: [terminalServiceProvider.overrideWithValue(agent)],
-    );
-    await enterKey(tester, 'hosts-search', 'staging-web');
-    await tapKey(tester, 'connect-staging-web');
-    await tapKey(tester, 'nav-agent');
-    Future<void> tap(String label) async {
-      final item = find.text(label).first;
-      await tester.ensureVisible(item);
-      await tester.tap(item);
-      await settle(tester);
-    }
-
-    await tapKey(tester, 'agent-tasks-view');
-    await tap('AI proposals');
-    await tap(_Agent.proposalId);
-    expect(find.text('"%s"\n"a b"\n""\n"line\\nnext"\n"\\u202e"'), findsOneWidget);
-    expect(find.text('staging-web · test@staging.example.net'), findsOneWidget);
-    expect(find.byType(CheckboxListTile), findsNothing);
-    await tap('Cancel');
-    expect(agent.preparedTask, isNull);
-    await tap('AI proposals');
-    await tap(_Agent.proposalId);
-    await tap('Approve and run');
-    expect(agent.preparedTask, {
-      'proposal': _Agent.proposalId,
-      'argv': _Agent.proposedArgv,
-      'cwd': '/tmp',
-      'output': false,
-    });
-    expect(agent.operations.where((a) => a == 'task_launch'), hasLength(1));
-    expect(find.text('CLI task access'), findsOneWidget);
-    await tap('Close');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
-  testWidgets('a CLI grant opens the approved task in its own tab with output private by default', (tester) async {
-    final backend = testBackend();
-    addTearDown(backend.dispose);
-    await backend.debugSignInDemoAndUnlock();
-    final agent = _Agent()
-      ..installed = true
-      ..sessionName = 'Interactive shell';
-    await pumpApp(
-      tester,
-      backend,
-      size: const Size(1600, 1000),
-      overrides: [terminalServiceProvider.overrideWithValue(agent)],
-    );
-    await enterKey(tester, 'hosts-search', 'staging-web');
-    await tapKey(tester, 'connect-staging-web');
-    await tapKey(tester, 'nav-agent');
+    final service = _Agent();
+    await pumpApp(tester, backend, overrides: [terminalServiceProvider.overrideWithValue(service)]);
     final scope = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
-    final parent = scope.read(terminalTabsProvider).active;
-    Future<void> tapText(String label) async {
-      final item = find.text(label).first;
-      await tester.ensureVisible(item);
-      await tester.tap(item);
-      await settle(tester);
+    await tapKey(tester, 'nav-cliAccess');
+    expect(tester.widget<GlassButton>(find.widgetWithText(GlassButton, 'Grant access')).onPressed, isNull);
+    await enterKey(tester, 'cli-access-host-search', 'staging.example.net');
+    await tap(tester, find.descendant(of: find.byType(CliAccessForm), matching: find.text('staging-web')));
+    expect(find.text('Selected hosts (1)'), findsOneWidget);
+    final duration = find.byKey(const ValueKey('cli-access-duration'));
+    expect(tester.widget<DropdownButtonFormField<int>>(duration).initialValue, 15);
+    await tap(tester, duration);
+    for (final label in ['15 min', '30 min', '1 h', '2 h', '4 h', '8 h', '12 h']) {
+      expect(find.text(label), findsWidgets);
     }
+    await tap(tester, find.text('12 h').last);
+    await tap(tester, find.text('Grant access'));
+    expect(service.profileFields, {
+      'level': 'read',
+      'hosts': [backend.inventory.currentHosts.singleWhere((h) => h.name == 'staging-web').id.value],
+      'minutes': 720,
+    });
+    expect(find.text('test@staging.example.net'), findsOneWidget);
+    expect(find.text('Authorize a CLI task'), findsNothing);
+    await tap(tester, find.text('Revoke profile'));
+    expect(find.byType(CliAccessForm), findsOneWidget);
+    expect(scope.read(terminalTabsProvider).tabs, isEmpty);
+    expect(service.operations, isNot(contains('probe')));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-    await tapKey(tester, 'agent-tasks-view');
-    await tapText('Authorize a CLI task');
-    await tapText('Cancel');
+  for (final (locale, label) in [
+    (AppLocale.ru, '12 ч'),
+    (AppLocale.en, '12 h'),
+    (AppLocale.es, '12 h'),
+    (AppLocale.zh, '12 小时'),
+  ]) {
+    testWidgets('profile duration fits the narrow panel in ${locale.name}', (tester) async {
+      final backend = testBackend();
+      addTearDown(backend.dispose);
+      await backend.debugSignInDemoAndUnlock();
+      final settings = backend.services.settings;
+      await settings.updateLocal(settings.currentLocal.copyWith(uiFontScale: 1.4));
+      await pumpApp(tester, backend, locale: locale);
+      final context = tester.element(find.byType(Navigator).last);
+      unawaited(
+        showDialog<void>(
+          context: context,
+          builder: (_) => Center(
+            child: SizedBox(
+              width: 240,
+              height: 600,
+              child: Material(
+                child: SingleChildScrollView(
+                  child: CliAccessForm(hosts: const [], groups: const [], grant: (_) {}),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      final duration = find.byKey(const ValueKey('cli-access-duration'));
+      await tap(tester, duration);
+      await tap(tester, find.text(label).last);
+      final control = tester.getRect(duration);
+      final text = tester.getRect(find.descendant(of: duration, matching: find.text(label)));
+      expect(text.left, greaterThanOrEqualTo(control.left));
+      expect(text.right, lessThanOrEqualTo(control.right));
+      expect(tester.takeException(), isNull);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  }
+
+  testWidgets('the expiry label includes the local date across midnight', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1, 0, 15);
+    final service = _Agent()
+      ..level = 'read'
+      ..expiresAt = tomorrow;
+    await pumpApp(
+      tester,
+      backend,
+      locale: AppLocale.ru,
+      size: const Size(1024, 720),
+      overrides: [terminalServiceProvider.overrideWithValue(service)],
+    );
+    await tapKey(tester, 'nav-cliAccess');
+    expect(find.text('Действует до ${DateFormat.yMMMd('ru').add_Hm().format(tomorrow)}'), findsOneWidget);
+    await tapKey(tester, 'workspace-tools-close');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('host search handles 130 hosts, adds nested groups and removes individual entries', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final root = Group.create('Rack A');
+    final rack = Group.create('West', parentId: root.id);
+    final nodes = [
+      for (var i = 1; i <= 130; i++)
+        Host.create(
+          name: 'node-${i.toString().padLeft(3, '0')}',
+          address: '10.0.0.$i',
+        ).withGroup(i < 4 ? rack.id : null),
+    ];
+    final service = _Agent();
+    await pumpApp(
+      tester,
+      backend,
+      overrides: [
+        terminalServiceProvider.overrideWithValue(service),
+        hostsProvider.overrideWith((ref) => Stream.value(nodes)),
+        groupsProvider.overrideWith((ref) => Stream.value([root, rack])),
+      ],
+    );
+    await tapKey(tester, 'nav-cliAccess');
+    final form = find.byType(CliAccessForm);
+    Finder label(String value) => find.descendant(of: form, matching: find.text(value));
+    await enterKey(tester, 'cli-access-host-search', 'rack');
+    await tap(tester, label('Rack A'));
+    expect(label('Selected hosts (3)'), findsOneWidget);
+    await tap(tester, find.byTooltip('Remove node-002'));
+    expect(label('Selected hosts (2)'), findsOneWidget);
+    await enterKey(tester, 'cli-access-host-search', '10.0.0.130');
+    expect(label('node-129'), findsNothing);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    await tap(tester, label('Grant access'));
+    expect(service.profileFields?['hosts'], [nodes[0].id, nodes[2].id, nodes.last.id]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Docker deployment review shows digest and bound ports before recording a decision', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final service = _Agent()..level = 'execute';
+    service.plans.addAll([
+      for (final name in ['report', 'metrics'])
+        {
+          'host': 'host-a',
+          'run': name,
+          'name': name,
+          'image': _Agent.digest,
+          'host_port': 9001,
+          'container_port': 8000,
+          'state': 'pending',
+        },
+    ]);
+    await pumpApp(tester, backend, overrides: [terminalServiceProvider.overrideWithValue(service)]);
+    await tapKey(tester, 'nav-cliAccess');
+    expect(find.text(_Agent.digest), findsWidgets);
+    expect(find.text('127.0.0.1:9001 → 8000/tcp'), findsWidgets);
+    expect(service.decisions, isEmpty);
+    await tap(tester, find.text('Confirm and deploy').first);
+    expect(find.text('Deployment submitted'), findsOneWidget);
+    await tap(tester, find.text('Check result').first);
+    expect(find.textContaining('Exit code 0'), findsOneWidget);
+    await tap(tester, find.text('Decline').first);
+    expect(find.text('Declined'), findsOneWidget);
+    expect(service.decisions, [
+      {'profile': _Agent.profileId, 'host': 'host-a', 'run': 'report'},
+      {'profile': _Agent.profileId, 'host': 'host-a', 'run': 'metrics'},
+    ]);
+    expect(service.offers, isEmpty);
+    await tapKey(tester, 'workspace-tools-close');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('limited approval keeps the SSH tab and uses a public run ID', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final agent = _Agent()
+      ..level = 'limited'
+      ..installed = true
+      ..sessionName = 'Interactive shell';
+    await pumpApp(tester, backend, overrides: [terminalServiceProvider.overrideWithValue(agent)]);
+    await enterKey(tester, 'hosts-search', 'staging-web');
+    await tapKey(tester, 'connect-staging-web');
+    final scope = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
+    final parent = scope.read(terminalTabsProvider).active!;
+    await tapKey(tester, 'nav-cliAccess');
+    await tap(tester, find.text('Authorize a CLI task'));
+    await tap(tester, find.text('Cancel').last);
     expect(agent.preparedTask, isNull);
-    await tapText('Authorize a CLI task');
+    await tap(tester, find.text('Authorize a CLI task'));
     await enterKey(tester, 'agent-task-program', '/usr/bin/uptime');
-    await tapText('Authorize');
+    await tap(tester, find.text('Allow status only'));
     expect(agent.preparedTask, {
+      'profile': _Agent.profileId,
+      'host': 'host-a',
       'argv': ['/usr/bin/uptime'],
       'cwd': '',
       'output': false,
     });
-    expect(scope.read(terminalTabsProvider).active!.sshParent, same(parent));
-    expect(scope.read(terminalTabsProvider).active!.agentSession, 'demo');
-    expect(find.text('CLI task access'), findsOneWidget);
-    expect(find.text('mock-capability'), findsNothing);
-    await tapText('Close');
-    const savedId = '1234567890abcdef1234567890abcdef';
+    expect(scope.read(terminalTabsProvider).active, same(parent));
+    expect(scope.read(terminalTabsProvider).tabs, [parent]);
+    expect(agent.offers, isEmpty);
+    expect(find.text(_Agent.approvedId), findsWidgets);
+    expect(agent.operations, isNot(contains('task_launch')));
+    await tapKey(tester, 'nav-agent');
     await tapKey(tester, 'agent-tasks-view');
-    await tapText('Find a task by ID');
-    await enterKey(tester, 'text-input-dialog-field', savedId);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await settle(tester);
-    expect(find.text('job log'), findsOneWidget);
-    expect(agent.readTask, isNull);
-    await tapText('CLI access');
-    expect(find.byType(CheckboxListTile), findsNothing);
-    await tapText('Allow CLI to read output');
-    expect(agent.readTask, {'session': savedId, 'output': true});
-    expect(agent.operations.where((action) => action == 'task_prepare'), hasLength(1));
-    expect(find.text('CLI task access'), findsOneWidget);
-    await tapText('Close');
-  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+    expect(find.text('Authorize a CLI task'), findsNothing);
+    expect(find.text('AI proposals'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('empty host guides session creation; history opens without issuing CLI access', (tester) async {
     final backend = testBackend();
@@ -513,9 +612,9 @@ void main() {
     expect(bounds.bottom, lessThan(tester.getRect(ended).top));
     expect(find.descendant(of: ended, matching: find.text('Remove from list')), findsOneWidget);
     await tapKey(tester, 'agent-tasks-view');
-    final proposals = tester.getRect(find.widgetWithText(OutlinedButton, 'AI proposals'));
-    final authorize = tester.getRect(find.widgetWithText(OutlinedButton, 'Authorize a CLI task'));
-    expect(authorize.top - proposals.bottom, greaterThanOrEqualTo(8));
+    expect(find.text('AI proposals'), findsNothing);
+    expect(find.text('Authorize a CLI task'), findsNothing);
+    expect(find.text('Find a task by ID'), findsOneWidget);
     expect(tester.takeException(), isNull);
     navigator.pop();
     await settle(tester);

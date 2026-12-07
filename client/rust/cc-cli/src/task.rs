@@ -9,13 +9,6 @@ use zeroize::Zeroizing;
 
 #[derive(Debug, Subcommand)]
 pub enum Task {
-    /// Send literal argv to the local desktop inbox for human review.
-    Propose {
-        #[arg(long, default_value = "")]
-        cwd: String,
-        #[arg(last = true, required = true, num_args = 1..)]
-        argv: Vec<String>,
-    },
     /// Start the single task approved in the desktop app. Repeating is safe.
     Start,
     /// Read the state and exit code of this run.
@@ -34,21 +27,7 @@ fn usage(message: &str) -> CliError {
     CliError::Usage(message.into())
 }
 
-pub async fn run(command: &Task, data_dir: Option<&str>) -> R<i32> {
-    if let Task::Propose { cwd, argv } = command {
-        if std::env::var_os("CC_TASK_ACCESS").is_some() {
-            return Err(usage(
-                "use a separate proposal invocation without an existing task grant",
-            ));
-        }
-        let proposal = cc_app_core::task_proposals::submit(data_dir, argv.clone(), cwd.clone())
-            .map_err(CliError::App)?;
-        println!(
-            "{}",
-            serde_json::json!({"id":proposal,"state":"pending_approval"})
-        );
-        return Ok(0);
-    }
+pub async fn run(command: &Task) -> R<i32> {
     let access = match std::env::var("CC_TASK_ACCESS") {
         Ok(value) => Zeroizing::new(value),
         Err(_) if !io::stdin().is_terminal() => {
@@ -70,7 +49,6 @@ pub async fn run(command: &Task, data_dir: Option<&str>) -> R<i32> {
     }
     let ticket = access.trim();
     let (id, op) = match command {
-        Task::Propose { .. } => unreachable!("handled before task access"),
         Task::Start => (
             ticket.split('.').nth(2).unwrap_or_default(),
             Operation::Start,

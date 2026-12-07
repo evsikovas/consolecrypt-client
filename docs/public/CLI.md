@@ -6,7 +6,7 @@ macOS, Windows и Linux (с версии 0.9.14) и работает с теми
 
 ## Установка
 
-**Настройки → Командная строка → «Установить команды CLI»**:
+**Настройки → CLI-утилита → «Установить команды CLI»**:
 
 - **macOS** — ссылка `/usr/local/bin/consolecrypt-cli` на файл внутри
   `ConsoleCrypt.app`. Если папка принадлежит системе, macOS спросит пароль
@@ -56,46 +56,36 @@ consolecrypt-cli ai search | ask | ...        # ИИ: поиск, вопросы
 Приложение и CLI могут работать одновременно с одним профилем. Синхронизация
 сводит их изменения, но одну и ту же запись лучше не править в двух местах сразу.
 
-## Временный доступ CLI
+## Доступ CLI к хостам
 
-Откройте SSH-хост с сессией и перейдите в **Агент сессий → Задачи → Временный доступ CLI**. Выберите хосты по одному или добавьте группу. Отметьте разрешённые операции и срок доступа — 15, 30 или 60 минут. КК запомнит конкретные хосты. Добавленные в группу позднее серверы потребуют нового разрешения.
+Откройте **Доступ CLI** на правой панели. Найдите хост по имени или адресу, либо добавьте группу. Проверьте выбранные хосты, уровень доступа и срок (15 или 30 минут, 1, 2, 4, 8 или 12 часов). Состав группы фиксируется при выдаче доступа. Для каждого хоста нужны проверенный SSH-ключ и агент сессий, установленный для выбранного Linux-пользователя. Выдача профиля доступна из рабочего пространства, даже когда вкладка терминала закрыта.
 
-`consolecrypt-cli access info` показывает ID профиля, хосты, операции и срок. Например, `access run uptime --scope PROFILE --all` проверяет время работы серверов группы. Для отдельных хостов передайте один или несколько `--host HOST`. Команда `access result RUN --scope PROFILE --all` возвращает состояние, код завершения и вывод по каждому хосту. Сохраните ID запуска и ID задач на хостах. После обрыва связи повторяйте отправку с теми же параметрами и `--id RUN`.
+| Уровень | Что может делать инструмент |
+| --- | --- |
+| Чтение | Получить имя хоста, время работы и свободное место. Найти сбойные службы systemd и контейнеры Docker, прочитать их состояние и недавний журнал. |
+| Чтение и запись | Дополнительно сохранить заметку в личном каталоге задачи на сервере. |
+| Чтение, запись и выполнение | Дополнительно подготовить развёртывание нового контейнера. Владелец проверяет образ, имя, хост и порты в правой панели и одобряет запуск. |
+| Ограниченный доступ | Владелец выбирает хост и одобряет отдельную задачу с точными аргументами и доступом к её выводу. |
 
-Права действуют для локальных инструментов вашей учётной записи. КК передаёт ключ через системное хранилище. Отзыв профиля, блокировка хранилища, выход из приложения и истечение срока прекращают доступ. Уже запущенные задачи могут завершиться на хосте. Их результаты доступны в истории задач.
+Профилем могут пользоваться инструменты, запущенные под вашей локальной учётной записью. КК маскирует распознаваемые пароли, ключи и токены в выводе для CLI. В журналах всё ещё могут встречаться конфиденциальные данные приложения. Отзыв, истечение срока, блокировка хранилища и закрытие КК прекращают доступ. Уже запущенный на сервере процесс может завершиться самостоятельно. Открытые SSH-вкладки работают независимо от профиля.
 
-Среди операций есть сведения о системе, место на диске, время работы хоста, сохранение заметки задачи, установка и запуск nginx и chrony. Для установки нужен APT и соответствующие права на сервере. Пакет может запустить службу во время установки.
+### Что написать ИИ
 
-## Задачи для ИИ-агента
+В **Настройки → CLI-утилита** установите CLI и скилл `cc-cli` для Claude Code, Codex, Antigravity или OpenCode. Здесь же можно проверить состояние установки, обновить или переустановить компоненты. В Codex можно обратиться к скиллу по имени:
 
-В **Настройки → Командная строка → Установить скиллы** выберите Claude Code, Codex, Antigravity или OpenCode и нажмите **Установить скиллы**. КК установит `cc-run` и `cc-result` для текущего пользователя. Значок рядом с названием агента открывает его инструкцию. Для установки только в одном проекте используйте CLI с флагом `--project`.
+- `$cc-cli На тестовом сервере упала программа. Выясни, что случилось.` Агент сам проверит службы и контейнеры и прочитает журнал подходящего процесса.
+- `$cc-cli Разверни redis:7 на тестовом сервере в Docker под именем cache.` Для публичного образа Docker Hub CLI сам определит digest. Проверьте план в разделе «Доступ CLI». Нажатие «Подтвердить и развернуть» отправит задачу на сервер. ИИ прочитает результат по тому же ID и проверит состояние контейнера. Если нужен порт, укажите его в задаче. Порт публикуется на loopback сервера. Для другого реестра нужен образ с проверенным digest.
+- `$cc-cli Чем завершилась задача RUN?` Агент прочитает результат по исходному ID и покажет код завершения. Повторный запуск для этого не требуется.
 
-Для [Codex](https://developers.openai.com/codex/skills/) и [OpenCode](https://opencode.ai/docs/skills/) КК использует общую папку `~/.agents/skills`. Для [Claude Code](https://code.claude.com/docs/en/skills) это `~/.claude/skills` с учётом `CLAUDE_CONFIG_DIR`, для [Antigravity](https://antigravity.google/docs/skills/) — `~/.gemini/config/skills`.
+Для интеграции с другим инструментом используйте `consolecrypt-cli access info`. Ответ содержит публичный ID профиля, срок, разрешённые операции и идентификаторы хостов. Пример диагностики:
 
-Чтобы предложить команду, ИИ вызывает, например, `consolecrypt-cli task propose -- /usr/bin/systemctl is-active nginx`. Для рабочей папки добавьте `--cwd /srv/app` перед `--`. CLI сохраняет программу и аргументы локально и возвращает ID. В течение 15 минут откройте нужный SSH-хост. Если у него ещё нет сессии, создайте её кнопкой «+» в панели агента. В разделе **Задачи** выберите **Предложения ИИ**. Проверьте пользователя, программу, аргументы и рабочую папку. **Подтвердить и запустить** открывает вкладку и запускает команду с этим ID. Для чтения результата ИИ понадобится выданный вами ключ.
+```sh
+consolecrypt-cli access run failed_services --scope PROFILE --host HOST
+consolecrypt-cli access result RUN --scope PROFILE --host HOST
+consolecrypt-cli access run service_logs --target example.service --scope PROFILE --host HOST
+```
 
-В настольном КК откройте нужное SSH-подключение к Linux и выберите **Агент сессий → Задачи → Разрешить задачу CLI**. Укажите программу (например, `/usr/bin/uptime`), аргументы по одному на строку и рабочую папку. После подтверждения КК откроет отдельную вкладку. Программа запустится, когда локальный CLI получит команду `task start`.
-
-Скопируйте ключ доступа в защищённый ввод инструмента или передайте через переменную окружения `CC_TASK_ACCESS` только этому процессу. В контексте ИИ достаточно сохранить ID задачи. Ключ действует 15 минут. Блокировка хранилища и выход из приложения закрывают доступ. Уже запущенная программа продолжает работу на сервере.
-
-Чтобы самому проверить запуск сразу после копирования ключа, выполните в PowerShell `Get-Clipboard | consolecrypt-cli task start` или на macOS `pbpaste | consolecrypt-cli task start`. Так в истории команд останется только команда. В ответе CLI будет ID задачи.
-
-| Команда | Что возвращает |
-|---|---|
-| `consolecrypt-cli task start` | ID и состояние согласованного запуска. Повтор безопасен. |
-| `consolecrypt-cli task status ID` | Состояние и код завершения программы. |
-| `consolecrypt-cli task wait ID --seconds 30` | Состояние после ожидания. Код CLI 3 означает, что время ожидания вышло. |
-| `consolecrypt-cli task result ID` | При разрешении на вывод — последние 4 КиБ общего потока stdout и stderr. Поле `truncated` указывает на усечение. |
-
-После перезапуска откройте тот же SSH-хост под той же учётной записью, откройте задачу в списке **Задачи** или найдите её по ID. В карточке видны состояние, код завершения и конец вывода. Чтобы поделиться результатом, выберите **Доступ для CLI** и разрешите только статус или чтение вывода. Новый ключ заменяет старый. Результат и параметры запуска хранятся на сервере в закрытой папке пользователя. Администратор сервера имеет к ним доступ.
-
-Команда `consolecrypt-cli skill setup --agent codex --project` установит скилл в текущий проект. Доступны также `claude`, `antigravity`, `opencode` и `pi`. Команды `skill show`, `skill status` и `skill remove` позволяют прочитать инструкции, проверить и удалить установку. Для проверки и удаления укажите те же `--agent` и `--project`.
-
-В чате Codex напишите `$cc-run Запусти разрешённую задачу и верни её ID`.
-
-Для проверки существующей задачи установите второй скилл командой `consolecrypt-cli skill setup --kind results --agent codex --project`, выдайте доступ на чтение и напишите `$cc-result Покажи результат задачи <ID>`. Подставьте ID, который вернул первый запуск.
-
-Для внешнего ИИ выделите инструменту только команды `task` и ключ конкретной задачи. Обычная оболочка с доступом к SSH-ключам, паролю хранилища или профилю пользователя имеет собственные права независимо от этого механизма. Выбирайте программу и аргументы с учётом прав SSH-пользователя. Секреты в аргументах будут видны в параметрах процесса.
+Ответ для каждого хоста содержит состояние и доступную часть вывода. При потере связи используйте тот же `--id RUN` и исходные параметры. Сохраните также ID задачи на хосте, чтобы найти её в истории агента после окончания профиля. При ошибке `profile_host_changed` CLI сообщает категорию изменения. Проверьте учётную запись, маршрут или ключ указанного хоста перед выдачей нового профиля.
 
 ## English
 
@@ -103,7 +93,7 @@ consolecrypt-cli ai search | ask | ...        # ИИ: поиск, вопросы
 with the macOS, Windows and Linux installers and works with the same profiles as
 the app; the vault, keys and credentials are not copied.
 
-**Settings → Command line → Install CLI commands** links it into
+**Settings → CLI utility → Install CLI commands** links it into
 `/usr/local/bin` on macOS (asking for the administrator password when needed),
 adds the installation's `bin` folder to the user PATH on Windows, and links it
 into `~/.local/bin` on Linux (the section tells you when that folder is not on
@@ -124,32 +114,25 @@ macOS the CLI finds the profiles where the app keeps them (including the folder 
 earlier builds inside `~/Library/Containers`); `--data-dir` or
 `CONSOLECRYPT_DATA_DIR` chooses another folder.
 
-### Temporary CLI access
+### CLI access to SSH hosts
 
-Open an SSH host with a session and choose **Session agent → Tasks → Temporary CLI access**. Select individual hosts or add a group, select the operations, and set a lifetime of 15, 30 or 60 minutes. Group membership is captured at approval. Local tools under the same OS account can use this profile and read its task output. The desktop uses the OS credential store to deliver access. Locking the vault, closing ConsoleCrypt, expiration or revocation ends new access. A job already started on a host can finish.
+Open **CLI access** in the right sidebar. Search for a host by name or address, or add a group. Review the selected hosts, access level and duration (15 or 30 minutes, or 1, 2, 4, 8 or 12 hours). Group membership is captured when the profile is granted. Each host needs a verified SSH key and a session agent installed for the selected Linux account. You can grant access with the terminal tab closed.
 
-`consolecrypt-cli access info` lists the public profile ID and selected host IDs. Use `access run uptime --scope PROFILE --all` for the entire approved set or repeat `--host HOST` for particular hosts. Use `access result RUN --scope PROFILE --all` to see per-host state, exit code and bounded output. Each response identifies the host's task in the desktop history. Reuse `--id RUN` with the same arguments when retrying a submission.
+| Access level | Available actions |
+| --- | --- |
+| Read | Read hostname, uptime and disk usage. Find failed systemd services and Docker containers, inspect their status and read recent logs. |
+| Read and write | Also save a note in the task’s private directory on the host. |
+| Read, write and execute | Also prepare a new container deployment. The owner reviews the image, name, host and ports in the sidebar and approves the deployment. |
+| Limited | The owner authorizes an individual task on one host, including its exact arguments and whether to share output. |
 
-Read operations show system information, uptime, disk usage or the status of nginx and chrony. Write access can save an individual task note. Execute access can install the nginx or chrony package through APT and start the selected service. Each operation requires its own selection. The target needs a verified native SSH route and the ConsoleCrypt session agent. Package and service operations require existing OS permissions. APT may start the installed service during installation.
+Local tools running under your OS account can use the profile. ConsoleCrypt masks recognized passwords, keys and tokens in CLI output. Application logs can still contain sensitive data. Revocation, expiry, vault lock and desktop exit end access. A job that has already started can finish on the host. Existing SSH tabs continue independently.
 
-### Agent tasks
+### Ask an AI agent
 
-Under **Settings → Command line → Install skills**, choose Claude Code, Codex, Antigravity or OpenCode, then select **Install skills** to install both `cc-run` and `cc-result` for your user account. The link next to each agent opens its instructions. For a project-only installation, use the CLI with `--project`.
+Under **Settings → CLI utility**, install the CLI and the `cc-cli` skill for Claude Code, Codex, Antigravity or OpenCode. Check installation status, update or reinstall from the same screen. For example, in Codex:
 
-ConsoleCrypt uses the shared `~/.agents/skills` directory for [Codex](https://developers.openai.com/codex/skills/) and [OpenCode](https://opencode.ai/docs/skills/). For [Claude Code](https://code.claude.com/docs/en/skills) it uses `~/.claude/skills`, respecting `CLAUDE_CONFIG_DIR`. For [Antigravity](https://antigravity.google/docs/skills/) it uses `~/.gemini/config/skills`.
+- `$cc-cli An application crashed on the test host. Find out what happened.` The agent checks services and containers and reads the relevant recent logs.
+- `$cc-cli Deploy redis:7 on the test host in Docker as cache.` For public Docker Hub tags the CLI resolves the digest. Review the plan in **CLI access**. Approving the plan in ConsoleCrypt starts the deployment. The AI reads the result using the same run ID and checks that the container is running. Specify a port if needed. Ports are published on the host loopback interface. Other registries require a verified digest.
+- `$cc-cli What happened to run RUN?` The agent reads the existing result and exit code.
 
-An agent can suggest a command with `consolecrypt-cli task propose -- /usr/bin/systemctl is-active nginx`. Add `--cwd /srv/app` before `--` to specify a working directory. The CLI stores the arguments locally and returns a public ID. Within 15 minutes open the intended SSH host. If it has no sessions yet, use **+** in the session agent panel to create one. Choose **Tasks → AI proposals**. Review the account, executable, arguments and directory. **Approve and run** opens a tab and launches the command with that ID. Reading the result requires a separate access key from you.
-
-On a desktop SSH connection to the chosen Linux account, open **Session agent → Tasks → Authorize a CLI task**. Choose an absolute executable such as `/usr/bin/uptime`, one literal argument per line, and an optional working directory. Approval opens a dedicated tab. The local tool starts the approved program with `consolecrypt-cli task start` and keeps the returned task ID.
-
-Pass the access key through protected stdin or a process-scoped `CC_TASK_ACCESS` environment variable. Keep it out of chat and shell history. Access lasts 15 minutes and closes when the vault locks or the desktop exits. A running process continues on the host. Use `task status ID` for the state and exit code or `task wait ID --seconds 30` to wait. CLI exit code 3 means the wait timed out. With explicit output permission, `task result ID` includes the last 4 KiB of combined stdout and stderr plus a truncation flag.
-
-After restarting the desktop, reconnect to the same SSH account, select a task under **Tasks** or find it by ID. Its details show the status, exit code and latest output. To share the result, choose **CLI access**, then **Allow status only** or **Allow CLI to read output**. A new grant replaces the previous one. The host stores arguments and results in a private account directory accessible to its administrator. Scope the external tool to the task commands and its own key. A general-purpose shell with access to SSH keys or vault credentials retains its ordinary account privileges. Keep secrets out of process arguments.
-
-For a manual check immediately after copying the key, use `Get-Clipboard | consolecrypt-cli task start` in PowerShell or `pbpaste | consolecrypt-cli task start` on macOS. The returned JSON contains the task ID.
-
-Use `consolecrypt-cli skill setup --agent codex --project` to install the guide into the current project. Supported selectors are `codex`, `claude`, `antigravity`, `opencode` and `pi`. Use `skill show` to read the shipped guide, or `skill status` and `skill remove` with the original location flags.
-
-In Codex, write `$cc-run Start the approved task and return its ID`.
-
-To check an existing run, install the second skill with `consolecrypt-cli skill setup --kind results --agent codex --project`, grant read access, and write `$cc-result Show the result of task <ID>`. Use the ID returned by the original launch.
+For integrations, call `consolecrypt-cli access info` for the public profile ID, expiry, hosts and operations. Use `access run failed_services --scope PROFILE --host HOST` for discovery, then `access result RUN --scope PROFILE --host HOST` to read the result. Inspect a service using `access run service_logs --target example.service --scope PROFILE --host HOST`. Reuse the same arguments and `--id RUN` after a lost reply. Keep the per-host task ID for the session agent history after the profile ends. If a security-sensitive SSH property changes, the CLI reports its category in `profile_host_changed`. Check the account, route or host key before granting fresh access.

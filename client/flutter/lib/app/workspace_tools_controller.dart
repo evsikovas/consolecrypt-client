@@ -6,7 +6,20 @@ import 'package:consolecrypt/core/services/session_agent_service.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum WorkspaceTool { snippets, notes, ai, forwards, server, systemd, scheduler, docker, tmux, agent, history }
+enum WorkspaceTool {
+  snippets,
+  notes,
+  ai,
+  forwards,
+  cliAccess,
+  server,
+  systemd,
+  scheduler,
+  docker,
+  tmux,
+  agent,
+  history,
+}
 
 final activeSshTerminalProvider = Provider<TerminalTab?>(
   (ref) => ref.watch(

@@ -10,6 +10,117 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String cliAccessMinutes(int count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString min';
+  }
+
+  @override
+  String cliAccessHours(int count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString h';
+  }
+
+  @override
+  String get cliDeployGetResult => 'Check result';
+
+  @override
+  String get cliAccessAgentMissing => 'Open this host in ConsoleCrypt and install the session agent for this SSH user.';
+
+  @override
+  String get cliAccessAgentOffline => 'Open the host’s Session agent panel and start the service for this SSH user.';
+
+  @override
+  String get cliAccessHostOffline =>
+      'Could not reach the host over SSH. Check its address and connection settings, then retry.';
+
+  @override
+  String get cliAccessVerifyKey =>
+      'Connect to the host in ConsoleCrypt first. Verify and save its SSH host key and the key of each jump host, then grant access.';
+
+  @override
+  String get cliDeployNoPorts => 'No published ports';
+
+  @override
+  String get cliDeployPorts => 'Port on host → port in container';
+
+  @override
+  String get cliAccessTitle => 'CLI access';
+
+  @override
+  String get cliAccessLimited => 'Per-task approval';
+
+  @override
+  String get cliAccessReadHint =>
+      'Read system diagnostics and recent service and container logs. Logs may contain application data.';
+
+  @override
+  String get cliAccessWriteHint => 'Read diagnostics and logs, and save notes in the agent’s private task directory.';
+
+  @override
+  String get cliAccessExecHint =>
+      'Read diagnostics and logs, save notes, and deploy Docker containers. Review the image, host and ports here before each deployment.';
+
+  @override
+  String get cliAccessLimitedHint =>
+      'Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH user’s permissions.';
+
+  @override
+  String cliAccessSelected(int count) {
+    return 'Selected hosts ($count)';
+  }
+
+  @override
+  String cliAccessGroupHosts(int count) {
+    return 'Hosts in group: $count';
+  }
+
+  @override
+  String get cliAccessSearch => 'Name, address or group';
+
+  @override
+  String get cliAccessNoHosts => 'No matching hosts';
+
+  @override
+  String get cliAccessLimit => 'Select a smaller set of hosts (up to 128).';
+
+  @override
+  String get cliAccessAllowOutput => 'Authorize with output';
+
+  @override
+  String get cliAccessApproved => 'Task authorized';
+
+  @override
+  String get cliDeployTitle => 'Docker deployment';
+
+  @override
+  String get cliDeployReview => 'Awaiting review';
+
+  @override
+  String get cliDeployApprove => 'Confirm and deploy';
+
+  @override
+  String get cliDeployDeny => 'Decline';
+
+  @override
+  String get cliDeployApproved => 'Approved';
+
+  @override
+  String get cliDeployDenied => 'Declined';
+
+  @override
+  String get cliDeployStarted => 'Deployment submitted';
+
+  @override
+  String sessionAgentUserInstall(String user) {
+    return 'The agent and its sessions belong to the Linux user $user.';
+  }
+
+  @override
   String get cliProfileManage => 'Manage CLI access';
 
   @override
@@ -34,7 +145,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cliProfileWrite => 'Read and write';
 
   @override
-  String get cliProfileExecute => 'Read, write and execute';
+  String get cliProfileExecute => 'Execution';
 
   @override
   String get cliProfileHostInfo => 'System information';
@@ -93,7 +204,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Local tools under your account can perform the selected operations and read their output until expiry or vault lock.';
 
   @override
-  String get cliProfileHostList => 'Select up to 32 Linux hosts with the session agent and a verified SSH key.';
+  String get cliProfileHostList => 'Select Linux hosts with the session agent and a verified SSH host key.';
 
   @override
   String get agentSessionList => 'Sessions';
@@ -126,10 +237,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTaskNotFound => 'Task not found on this host';
 
   @override
-  String get cliSkillsInstall => 'Install skills';
+  String get cliSkillsInstall => 'Install skill';
 
   @override
-  String get cliSkillsChoose => 'Choose an agent to install cc-run and cc-result for your user account.';
+  String get cliSkillsChoose => 'Choose your agent.';
+
+  @override
+  String get cliSkillManager => 'Agent skill · cc-cli';
+
+  @override
+  String get cliUpdateAction => 'Update';
+
+  @override
+  String get cliReinstallAction => 'Reinstall';
+
+  @override
+  String cliInstalledVersion(String version) {
+    return 'Installed version $version';
+  }
+
+  @override
+  String cliBundledVersion(String version) {
+    return 'Available version $version';
+  }
+
+  @override
+  String get cliSkillMissing => 'Not installed';
+
+  @override
+  String get cliSkillLegacy => 'Previous skills installed';
+
+  @override
+  String get cliSkillCheckFailed => 'Could not check installation';
+
+  @override
+  String cliSkillLegacyKept(String names) {
+    return 'Edited copies kept: $names';
+  }
+
+  @override
+  String get cliUnknownVersion => 'Installed version unknown';
 
   @override
   String get cliSkillsGuide => 'Skill installation guide';
@@ -15432,7 +15579,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Rebuilds the file to return free pages to the disk; needs exclusive access and free space about the file\'s size.';
 
   @override
-  String get cliTitle => 'Command line';
+  String get cliTitle => 'CLI utility';
 
   @override
   String get cliHelp =>

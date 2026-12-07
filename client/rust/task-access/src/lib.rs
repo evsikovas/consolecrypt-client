@@ -1,9 +1,9 @@
 //! One short-lived local endpoint per approved task. TLS pins the issuing GUI's
 //! ephemeral certificate. The independent random bearer authorizes one task.
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD as B64, Engine};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use rustls::{
-    pki_types::{CertificateDer, PrivatePkcs8KeyDer, ServerName},
     ClientConfig, RootCertStore, ServerConfig,
+    pki_types::{CertificateDer, PrivatePkcs8KeyDer, ServerName},
 };
 use serde_json::Value;
 use std::{future::Future, io, net::Ipv4Addr, sync::Arc, time::Duration};
@@ -19,6 +19,16 @@ use zeroize::Zeroizing;
 const SERVER_NAME: &str = "localhost";
 const MAX_REPLY: usize = 32768;
 const MAX_PROFILE_REQUEST: usize = 4096;
+// Discovery includes bounded metadata for every selected host and approved task.
+const MAX_PROFILE_INFO: usize = 512 * 1024;
+
+fn reply_limit(request: &Value) -> usize {
+    if request["action"] == "info" {
+        MAX_PROFILE_INFO
+    } else {
+        MAX_REPLY
+    }
+}
 pub const GRANT_LIFETIME: Duration = Duration::from_secs(900);
 
 fn invalid() -> io::Error {
@@ -178,13 +188,17 @@ impl Endpoint {
                     };
                     Frame::Task(op)
                 };
+                let limit = match &frame {
+                    Frame::Profile(request) => reply_limit(request),
+                    Frame::Task(_) => MAX_REPLY,
+                };
                 let Ok(value) = timeout(Duration::from_secs(20), call(frame)).await else {
                     continue;
                 };
                 let Ok(bytes) = serde_json::to_vec(&value) else {
                     continue;
                 };
-                if bytes.len() <= MAX_REPLY {
+                if bytes.len() <= limit {
                     let _ = timeout(Duration::from_secs(2), async {
                         conn.write_u32(bytes.len() as u32).await?;
                         conn.write_all(&bytes).await?;
@@ -199,7 +213,7 @@ impl Endpoint {
 }
 
 pub async fn request(ticket: &str, id: &str, operation: Operation) -> io::Result<Value> {
-    exchange(ticket, id, operation as u8, None).await
+    exchange(ticket, id, operation as u8, None, MAX_REPLY).await
 }
 
 pub async fn profile_request(ticket: &str, id: &str, request: &Value) -> io::Result<Value> {
@@ -207,10 +221,16 @@ pub async fn profile_request(ticket: &str, id: &str, request: &Value) -> io::Res
     if payload.len() > MAX_PROFILE_REQUEST {
         return Err(invalid());
     }
-    exchange(ticket, id, 4, Some(&payload)).await
+    exchange(ticket, id, 4, Some(&payload), reply_limit(request)).await
 }
 
-async fn exchange(ticket: &str, id: &str, op: u8, payload: Option<&[u8]>) -> io::Result<Value> {
+async fn exchange(
+    ticket: &str,
+    id: &str,
+    op: u8,
+    payload: Option<&[u8]>,
+    limit: usize,
+) -> io::Result<Value> {
     if ticket.len() > 4096 || !valid_id(id) {
         return Err(invalid());
     }
@@ -264,7 +284,7 @@ async fn exchange(ticket: &str, id: &str, op: u8, payload: Option<&[u8]>) -> io:
             conn.write_all(payload).await?;
         }
         let len = conn.read_u32().await? as usize;
-        if len > MAX_REPLY {
+        if len > limit {
             return Err(invalid());
         }
         let mut bytes = vec![0; len];
@@ -301,6 +321,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn large_inventories_fit_discovery_but_not_result_frames() {
+        let id = "11".repeat(16);
+        let (endpoint, ticket) = Endpoint::new_profile(&id).await.unwrap();
+        let data = serde_json::json!({"hosts": (0..128).map(|i| serde_json::json!({
+            "name": format!("{i}-{}", "x".repeat(250)), "user": "team", "address": "fixture.local"
+        })).collect::<Vec<_>>()});
+        assert!(serde_json::to_vec(&data).unwrap().len() > MAX_REPLY);
+        let server = tokio::spawn(endpoint.serve_profile(Duration::from_secs(5), move |_| {
+            let response = data.clone();
+            async move { response }
+        }));
+        let info = profile_request(&ticket, &id, &serde_json::json!({"action":"info"}))
+            .await
+            .unwrap();
+        assert_eq!(info["hosts"].as_array().unwrap().len(), 128);
+        assert!(
+            profile_request(&ticket, &id, &serde_json::json!({"action":"result"}))
+                .await
+                .is_err()
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn pin_token_and_id_are_independently_required() {
         let id = "11111111111111111111111111111111";
         let (server, grant) = Endpoint::new(id).await.unwrap();
@@ -315,14 +359,18 @@ mod tests {
         let mut parts: Vec<_> = grant.split('.').collect();
         let foreign: Vec<_> = other.split('.').collect();
         parts[3] = foreign[3];
-        assert!(request(&parts.join("."), id, Operation::Result)
-            .await
-            .is_err());
+        assert!(
+            request(&parts.join("."), id, Operation::Result)
+                .await
+                .is_err()
+        );
         parts[3] = grant.split('.').nth(3).unwrap();
         parts[4] = foreign[4];
-        assert!(request(&parts.join("."), id, Operation::Start)
-            .await
-            .is_err());
+        assert!(
+            request(&parts.join("."), id, Operation::Start)
+                .await
+                .is_err()
+        );
         assert!(
             request(&grant, "22222222222222222222222222222222", Operation::Start)
                 .await

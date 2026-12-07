@@ -14,65 +14,113 @@ fn scoped_requests_parse_separately_from_the_global_vault_selector() {
 }
 
 #[test]
-fn each_agent_can_install_and_remove_either_guide_without_overwriting_edits() {
+fn each_agent_installs_one_guide_and_preserves_edits() {
     let tmp = tempfile::tempdir().unwrap();
     for agent in ["codex", "claude", "antigravity", "opencode", "pi"] {
-        for (kind, name) in [("tasks", "cc-run"), ("results", "cc-result")] {
-            let skill = |op: &str, extra: &[&str]| {
-                std::process::Command::new(env!("CARGO_BIN_EXE_consolecrypt-cli"))
-                    .current_dir(tmp.path())
-                    .env_remove("CC_TASK_ACCESS")
-                    .args(["skill", op, "--project", "--agent", agent, "--kind", kind])
-                    .args(extra)
-                    .output()
-                    .unwrap()
-            };
-            let state = |args: std::process::Output| {
-                assert!(
-                    args.status.success(),
-                    "{}",
-                    String::from_utf8_lossy(&args.stderr)
-                );
-                serde_json::from_slice::<Value>(&args.stdout).unwrap()
-            };
-            let preview = state(skill("setup", &["--dry-run"]));
-            let path = Path::new(preview["path"].as_str().unwrap());
-            let config = if agent == "claude" {
-                ".claude"
-            } else {
-                ".agents"
-            };
-            assert_eq!(
-                path,
-                tmp.path()
-                    .join(config)
-                    .join("skills")
-                    .join(name)
-                    .join("SKILL.md")
+        let name = "cc-cli";
+        let skill = |op: &str, extra: &[&str]| {
+            std::process::Command::new(env!("CARGO_BIN_EXE_consolecrypt-cli"))
+                .current_dir(tmp.path())
+                .env_remove("CC_TASK_ACCESS")
+                .args(["skill", op, "--project", "--agent", agent])
+                .args(extra)
+                .output()
+                .unwrap()
+        };
+        let state = |args: std::process::Output| {
+            assert!(
+                args.status.success(),
+                "{}",
+                String::from_utf8_lossy(&args.stderr)
             );
-            assert!(!path.exists());
-            assert_eq!(state(skill("setup", &[]))["state"], "installed");
-            let original = std::fs::read(path).unwrap();
-            let guide = std::str::from_utf8(&original).unwrap();
-            let expected_name = format!("name: {name}");
-            assert!(guide
-                .lines()
-                .skip(1)
-                .take_while(|line| *line != "---")
-                .any(|line| line == expected_name));
-            assert_eq!(state(skill("status", &[]))["state"], "current");
-            std::fs::write(path, "custom instructions").unwrap();
-            assert!(!skill("setup", &[]).status.success());
-            assert!(!skill("remove", &[]).status.success());
-            assert_eq!(
-                std::fs::read_to_string(path).unwrap(),
-                "custom instructions"
-            );
-            std::fs::write(path, original).unwrap();
-            assert_eq!(state(skill("remove", &[]))["state"], "removed");
-            assert!(!path.exists());
-        }
+            serde_json::from_slice::<Value>(&args.stdout).unwrap()
+        };
+        let preview = state(skill("setup", &["--dry-run"]));
+        let path = Path::new(preview["path"].as_str().unwrap());
+        let config = if agent == "claude" {
+            ".claude"
+        } else {
+            ".agents"
+        };
+        assert_eq!(
+            path,
+            tmp.path()
+                .join(config)
+                .join("skills")
+                .join(name)
+                .join("SKILL.md")
+        );
+        assert!(!path.exists());
+        assert_eq!(state(skill("setup", &[]))["state"], "installed");
+        let original = std::fs::read(path).unwrap();
+        let guide = std::str::from_utf8(&original).unwrap();
+        let expected_name = format!("name: {name}");
+        assert!(guide
+            .lines()
+            .skip(1)
+            .take_while(|line| *line != "---")
+            .any(|line| line == expected_name));
+        assert_eq!(state(skill("status", &[]))["state"], "current");
+        assert_eq!(state(skill("status", &[]))["installed_version"], "1.5.1");
+        assert_eq!(
+            state(skill("setup", &["--reinstall"]))["state"],
+            "installed"
+        );
+        std::fs::write(path, "custom instructions").unwrap();
+        assert!(!skill("setup", &[]).status.success());
+        assert!(!skill("remove", &[]).status.success());
+        assert_eq!(
+            std::fs::read_to_string(path).unwrap(),
+            "custom instructions"
+        );
+        std::fs::write(path, original).unwrap();
+        assert_eq!(state(skill("remove", &[]))["state"], "removed");
+        assert!(!path.exists());
     }
+}
+
+#[test]
+fn setup_migrates_managed_legacy_guides_and_preserves_local_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let skills = dir.path().join(".agents/skills");
+    for name in ["cc-result", "cc-run"] {
+        std::fs::create_dir_all(skills.join(name)).unwrap();
+    }
+    let old = skills.join("cc-result/SKILL.md");
+    let edited = skills.join("cc-run/SKILL.md");
+    std::fs::write(&old, include_bytes!("fixtures/cc-result-legacy.md")).unwrap();
+    std::fs::write(&edited, "my custom workflow").unwrap();
+    let cli = |action| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_consolecrypt-cli"))
+            .current_dir(dir.path())
+            .env_remove("CC_TASK_ACCESS")
+            .args(["skill", action, "--project"])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    assert_eq!(cli("status")["state"], "legacy");
+    assert_eq!(cli("setup")["preserved_legacy"], json!(["cc-run"]));
+    assert!(!old.exists());
+    assert_eq!(
+        std::fs::read_to_string(&edited).unwrap(),
+        "my custom workflow"
+    );
+    let path = skills.join("cc-cli/SKILL.md");
+    let previous =
+        "---\nname: cc-cli\nmetadata:\n  version: \"1.5.0\"\n---\nprevious managed guide\n";
+    use sha2::{Digest, Sha256};
+    std::fs::write(&path, previous).unwrap();
+    std::fs::write(
+        path.with_file_name(".consolecrypt-skill.sha256"),
+        hex::encode(Sha256::digest(previous.as_bytes())),
+    )
+    .unwrap();
+    assert_eq!(cli("status")["state"], "outdated");
+    assert_eq!(cli("status")["installed_version"], "1.5.0");
+    assert_eq!(cli("setup")["installed_version"], "1.5.1");
+    assert_eq!(cli("status")["state"], "current");
 }
 
 #[test]
@@ -100,42 +148,20 @@ fn global_skill_paths_match_the_agent_and_preview_writes_nothing() {
         assert!(out.status.success());
         let preview: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert!(Path::new(preview["path"].as_str().unwrap())
-            .ends_with(Path::new(folder).join("skills/cc-result/SKILL.md")));
+            .ends_with(Path::new(folder).join("skills/cc-cli/SKILL.md")));
     }
 }
 
 #[test]
-fn proposal_is_local_and_cannot_specify_host_or_access() {
-    let tmp = tempfile::tempdir().unwrap();
-    let propose = |args: &[&str]| {
-        std::process::Command::new(env!("CARGO_BIN_EXE_consolecrypt-cli"))
-            .env_remove("CC_TASK_ACCESS")
-            .arg("--data-dir")
-            .arg(tmp.path())
-            .args(["task", "propose"])
-            .args(args)
-            .output()
-            .unwrap()
-    };
-    for invalid in [
-        &["--host", "demo", "--", "/bin/date"][..],
-        &["--output", "--", "/bin/date"],
-        &["--", "relative"],
-    ] {
-        assert!(!propose(invalid).status.success());
-    }
-    let out = propose(&["--cwd", "/tmp", "--", "/usr/bin/printf", "%s", "a b", ""]);
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert!(cc_task_access::valid_id(reply["id"].as_str().unwrap()));
-    assert_eq!(reply["state"], "pending_approval");
-    assert_eq!(reply.as_object().unwrap().len(), 2);
-    assert!(tmp.path().join("task-proposals/inbox.sqlite").exists());
-    assert_eq!(tmp.path().read_dir().unwrap().count(), 1);
+fn retired_proposals_never_create_a_local_inbox() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_consolecrypt-cli"))
+        .env_remove("CC_TASK_ACCESS")
+        .arg("--data-dir").arg(dir.path())
+        .args(["task", "propose", "--", "/usr/bin/uptime"])
+        .output().unwrap();
+    assert!(!result.status.success());
+    assert_eq!(dir.path().read_dir().unwrap().count(), 0);
 }
 
 async fn query(profile: &Path, args: &[&str], key: &str) -> (i32, Value) {

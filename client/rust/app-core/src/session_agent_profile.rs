@@ -1,19 +1,24 @@
-use super::agent::{helper, task_reply};
+use super::agent::{external_task_reply, helper};
 use crate::{
-    dto::parse_id, inventory::host_of, session::Unlocked, task_profiles, AppError, AppResult,
+    profile_operations::{diagnostic_argument, DeployPlan},
+    session::Unlocked,
+    task_command::CommandSpec,
+    task_profiles, AppError, AppResult,
 };
-use cc_models::host::{HostKeyPolicy, SshBackend};
-use cc_ssh_core::ConnectionPlan;
+#[path = "session_agent_profile_binding.rs"]
+mod binding;
+use binding::HostBinding;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
     time::Duration,
 };
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
+use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 fn invalid(rule: &str) -> AppError {
@@ -21,11 +26,20 @@ fn invalid(rule: &str) -> AppError {
 }
 
 pub(crate) struct Active {
-    id: String,
-    expires_at: i64,
-    metadata: Value,
+    scope: Weak<Scope>,
     stop: oneshot::Sender<()>,
     worker: tokio::task::JoinHandle<()>,
+}
+
+impl Active {
+    fn live(&self) -> Option<Arc<Scope>> {
+        let scope = self.scope.upgrade()?;
+        (!*scope.revoked.borrow()
+            && check_expiry(scope.expires_at).is_ok()
+            && !self.worker.is_finished()
+            && !self.stop.is_closed())
+        .then_some(scope)
+    }
 }
 
 #[derive(Deserialize)]
@@ -38,202 +52,650 @@ enum Request {
         operation: String,
         #[serde(default)]
         note: String,
+        #[serde(default)]
+        target: String,
     },
     Result {
         host: String,
         run: String,
     },
+    PlanDeploy {
+        host: String,
+        run: String,
+        image: String,
+        name: String,
+        host_port: Option<u16>,
+        container_port: Option<u16>,
+    },
 }
 
-fn level_of(op: &str) -> Option<u8> {
-    match op {
-        "host_info" | "uptime" | "disk_usage" | "nginx_status" | "chrony_status" => Some(1),
-        "save_note" => Some(2),
-        "install_nginx" | "start_nginx" | "install_chrony" | "start_chrony" => Some(3),
-        _ => None,
-    }
-}
+const DIAGNOSTICS: &[&str] = &[
+    "host_info",
+    "uptime",
+    "disk_usage",
+    "failed_services",
+    "service_status",
+    "service_logs",
+    "list_containers",
+    "container_status",
+    "container_logs",
+];
 
-fn approved(level: &str, ops: Vec<String>) -> AppResult<BTreeSet<String>> {
-    let ceiling = match level {
-        "read" => 1,
-        "write" => 2,
-        "execute" => 3,
-        _ => 0,
-    };
-    if ops.is_empty()
-        || ops.len() > 10
-        || ops
-            .iter()
-            .any(|op| !level_of(op).is_some_and(|minimum| minimum <= ceiling))
-    {
-        return Err(invalid("invalid_profile_scope"));
-    }
-    Ok(ops.into_iter().collect())
-}
-
-async fn private_plan(u: &Unlocked, id: &str) -> AppResult<ConnectionPlan> {
-    let mut plan = u.ssh.plan(parse_id("host_id", id)?).await?;
-    if plan.backend != SshBackend::Native {
-        return Err(invalid("profile_private_ssh"));
-    }
-    for hop in plan.all_hops() {
-        if crate::sharing_bindings::host_sharing_binding(&host_of(u, hop.host_id)?)?.is_some() {
-            return Err(invalid("profile_private_ssh"));
+fn approved(level: &str, requested: Vec<String>) -> AppResult<BTreeSet<String>> {
+    let mut ops = BTreeSet::new();
+    if level == "limited" {
+        ops.insert("run_command".to_owned());
+    } else {
+        if !matches!(level, "read" | "write" | "execute") {
+            return Err(invalid("invalid_profile_scope"));
+        }
+        ops.extend(DIAGNOSTICS.iter().map(|s| s.to_string()));
+        if level != "read" {
+            ops.insert("save_note".into());
+        }
+        if level == "execute" {
+            ops.insert("deploy_container".into());
         }
     }
-    plan.host_key_policy = HostKeyPolicy::Strict;
-    for hop in &mut plan.route {
-        hop.host_key_policy = HostKeyPolicy::Strict;
+    if requested.is_empty() {
+        return Ok(ops);
     }
-    plan.agent_forwarding = false;
-    plan.forwards.clear();
-    Ok(plan)
+    let subset: BTreeSet<_> = requested.into_iter().collect();
+    if !subset.is_subset(&ops) {
+        return Err(invalid("invalid_profile_scope"));
+    }
+    Ok(subset)
 }
 
-struct Scope {
-    id: String,
-    expires_at: i64,
-    metadata: Value,
-    hosts: BTreeMap<String, ConnectionPlan>,
-    operations: BTreeSet<String>,
-    // Bind retries to the original operation and arguments. Only the digest is retained.
-    jobs: Mutex<BTreeMap<(String, String), Vec<u8>>>,
+fn profile_lifetime(minutes: u32) -> AppResult<Duration> {
+    match minutes {
+        15 | 30 | 60 | 120 | 240 | 480 | 720 => Ok(Duration::from_secs(u64::from(minutes) * 60)),
+        _ => Err(invalid("invalid_profile_scope")),
+    }
+}
+
+// Re-read wall time even when idle. On systems where the monotonic timer
+// pauses during sleep this releases expired grants after the machine wakes;
+// each incoming request also checks the absolute deadline immediately.
+async fn wait_for_expiry(expires_at: i64) {
+    loop {
+        let remaining = expires_at.saturating_sub(chrono::Utc::now().timestamp());
+        if remaining <= 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_secs(remaining.min(30) as u64)).await;
+    }
 }
 
 fn check_expiry(expires_at: i64) -> AppResult<()> {
-    // The monotonic listener deadline may pause during system sleep on macOS.
     if chrono::Utc::now().timestamp() >= expires_at {
         return Err(invalid("profile_expired"));
     }
     Ok(())
 }
 
-impl Active {
-    fn available(&self) -> bool {
-        check_expiry(self.expires_at).is_ok()
-            && !self.worker.is_finished()
-            && !self.stop.is_closed()
+type TaskKey = (String, String);
+struct ExactTask {
+    cancellation: CancellationToken,
+    program: String,
+    encoded: Zeroizing<String>,
+    output: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Review {
+    Pending,
+    Approved,
+    Started,
+    Denied,
+}
+impl Review {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Approved => "approved",
+            Self::Started => "started",
+            Self::Denied => "denied",
+        }
     }
+}
+struct Deployment {
+    plan: DeployPlan,
+    state: Review,
+}
+struct Job {
+    digest: [u8; 32],
+    output: bool,
+}
+#[derive(Default)]
+struct Ledger {
+    jobs: BTreeMap<TaskKey, Job>,
+    exact: BTreeMap<TaskKey, ExactTask>,
+    deployments: BTreeMap<TaskKey, Deployment>,
+}
+struct Scope {
+    id: String,
+    level: String,
+    expires_at: i64,
+    hosts: BTreeMap<String, HostBinding>,
+    operations: BTreeSet<String>,
+    ledger: Mutex<Ledger>,
+    revoked: watch::Sender<bool>,
+    dispatch_gate: tokio::sync::Mutex<()>,
 }
 
 impl Scope {
-    fn authorize(
-        &self,
-        host: &str,
-        run: &str,
-        start: Option<&(String, String)>,
-    ) -> AppResult<&ConnectionPlan> {
-        if let Some((operation, note)) = start {
-            if !self.operations.contains(operation)
-                || (operation == "save_note" && note.is_empty())
-                || (operation != "save_note" && !note.is_empty())
-                || note.len() > 1024
-                || note.contains('\0')
-            {
-                return Err(invalid("not_permitted"));
-            }
+    fn ledger(&self) -> AppResult<std::sync::MutexGuard<'_, Ledger>> {
+        self.ledger
+            .lock()
+            .map_err(|_| invalid("profile_unavailable"))
+    }
+    fn check(&self, u: &Unlocked) -> AppResult<()> {
+        if *self.revoked.borrow() || *u.sharing_shutdown.borrow() {
+            return Err(invalid("profile_unavailable"));
         }
-        let plan = self
+        check_expiry(self.expires_at)
+    }
+    fn remote_id(&self, host: &str, run: &str) -> String {
+        let digest = Sha256::digest(format!("{}:{host}:{run}", self.id).as_bytes());
+        hex::encode(&digest[..16])
+    }
+    fn host(&self, host: &str) -> AppResult<&HostBinding> {
+        self.hosts.get(host).ok_or_else(|| invalid("not_permitted"))
+    }
+    fn info(&self, owner: bool) -> AppResult<Value> {
+        let ledger = self.ledger()?;
+        let hosts = self
             .hosts
-            .get(host)
-            .ok_or_else(|| invalid("not_permitted"))?;
-        if !cc_task_access::valid_id(run) {
-            return Err(invalid("invalid_task_id"));
-        }
-        {
-            let mut jobs = self
-                .jobs
-                .lock()
-                .map_err(|_| invalid("profile_unavailable"))?;
-            let key = (host.to_owned(), run.to_owned());
-            if let Some((op, note)) = start {
-                let digest = Sha256::digest(format!("{op}\0{note}").as_bytes()).to_vec();
-                if let Some(old) = jobs.get(&key) {
-                    if *old != digest {
-                        return Err(invalid("task_conflict"));
-                    }
-                } else {
-                    if jobs.len() >= 256 {
-                        return Err(invalid("profile_task_limit"));
-                    }
-                    jobs.insert(key, digest);
+            .iter()
+            .map(|(id, binding)| {
+                let plan = &binding.plan;
+                json!({
+                    "id": id, "name": label(&plan.name), "user": label(&plan.username),
+                    "address": label(&plan.target.host), "port": plan.target.port
+                })
+            })
+            .collect::<Vec<_>>();
+        let tasks = ledger
+            .exact
+            .iter()
+            .map(|((host, run), task)| {
+                let mut row = json!({"host":host,"id":run});
+                if owner {
+                    row["session"] = self.remote_id(host, run).into();
+                    row["program"] = json!(task.program);
                 }
-            } else if !jobs.contains_key(&key) {
-                return Err(invalid("not_permitted"));
-            }
+                row
+            })
+            .collect::<Vec<_>>();
+        let plans = ledger
+            .deployments
+            .iter()
+            .map(|((host, run), d)| {
+                let mut row = if owner { json!(&d.plan) } else { json!({}) };
+                row["host"] = json!(host);
+                row["run"] = json!(run);
+                row["state"] = json!(d.state.label());
+                row
+            })
+            .collect::<Vec<_>>();
+        Ok(
+            json!({"profile":self.id,"level":self.level,"expires_at":self.expires_at,"operations":self.operations,"hosts":hosts,"approved_tasks":tasks,"deployment_plans":plans}),
+        )
+    }
+    fn plan(&self, key: &TaskKey, plan: DeployPlan) -> AppResult<Value> {
+        if self.level != "execute" || !self.operations.contains("deploy_container") {
+            return Err(invalid("not_permitted"));
         }
-        Ok(plan)
+        plan.validate()?;
+        let mut ledger = self.ledger()?;
+        let state = if let Some(d) = ledger.deployments.get(key) {
+            if d.plan != plan {
+                return Err(invalid("task_conflict"));
+            }
+            d.state
+        } else {
+            if ledger.jobs.contains_key(key) {
+                return Err(invalid("task_conflict"));
+            }
+            if ledger.deployments.len() >= 32 {
+                return Err(invalid("profile_task_limit"));
+            }
+            ledger.deployments.insert(
+                key.clone(),
+                Deployment {
+                    plan,
+                    state: Review::Pending,
+                },
+            );
+            Review::Pending
+        };
+        Ok(
+            json!({"run":key.1,"host":key.0,"id":self.remote_id(&key.0,&key.1),"state":state.label()}),
+        )
+    }
+
+    fn reserve(
+        &self,
+        key: &TaskKey,
+        op: &str,
+        note: &str,
+        target: &str,
+    ) -> AppResult<Zeroizing<String>> {
+        if !self.operations.contains(op)
+            || (op != "save_note" && !note.is_empty())
+            || (!DIAGNOSTICS.contains(&op) && !target.is_empty())
+        {
+            return Err(invalid("not_permitted"));
+        }
+        let mut ledger = self.ledger()?;
+        if op != "deploy_container" && ledger.deployments.contains_key(key) {
+            return Err(invalid("task_conflict"));
+        }
+        let (arg, output) = match op {
+            "save_note" => {
+                if note.is_empty() || note.len() > 1024 || note.contains('\0') {
+                    return Err(invalid("not_permitted"));
+                }
+                (hex::encode(note), true)
+            }
+            "run_command" => {
+                let task = ledger
+                    .exact
+                    .get(key)
+                    .ok_or_else(|| invalid("not_permitted"))?;
+                (hex::encode(task.encoded.as_bytes()), task.output)
+            }
+            "deploy_container" => {
+                let d = ledger
+                    .deployments
+                    .get(key)
+                    .ok_or_else(|| invalid("not_permitted"))?;
+                if !matches!(d.state, Review::Approved | Review::Started) {
+                    return Err(invalid("not_permitted"));
+                }
+                (
+                    hex::encode(
+                        serde_json::to_vec(&d.plan).map_err(|_| invalid("invalid_deployment"))?,
+                    ),
+                    true,
+                )
+            }
+            _ => {
+                diagnostic_argument(op, target)?;
+                (
+                    if target.is_empty() {
+                        "-".into()
+                    } else {
+                        hex::encode(target)
+                    },
+                    true,
+                )
+            }
+        };
+        let arg = Zeroizing::new(arg);
+        let mut h = Sha256::new();
+        h.update(op.as_bytes());
+        h.update([0]);
+        h.update(arg.as_bytes());
+        let digest = h.finalize().into();
+        if let Some(job) = ledger.jobs.get(key) {
+            if job.digest != digest {
+                return Err(invalid("task_conflict"));
+            }
+        } else {
+            if ledger.jobs.len() >= 256 {
+                return Err(invalid("profile_task_limit"));
+            }
+            ledger.jobs.insert(key.clone(), Job { digest, output });
+        }
+        Ok(arg)
+    }
+    fn result_permission(&self, key: &TaskKey) -> AppResult<bool> {
+        self.ledger()?
+            .jobs
+            .get(key)
+            .map(|job| job.output)
+            .ok_or_else(|| invalid("not_permitted"))
     }
 
     async fn dispatch(&self, u: &Unlocked, payload: Value) -> AppResult<Value> {
-        check_expiry(self.expires_at)?;
+        self.check(u)?;
         let request: Request =
             serde_json::from_value(payload).map_err(|_| invalid("invalid_request"))?;
-        let (host, run, start) = match request {
-            Request::Info => return Ok(self.metadata.clone()),
-            Request::Result { host, run } => (host, run, None),
+        let (key, start) = match request {
+            Request::Info => return self.info(false),
+            Request::PlanDeploy {
+                host,
+                run,
+                image,
+                name,
+                host_port,
+                container_port,
+            } => {
+                self.host(&host)?;
+                if !cc_task_access::valid_id(&run) {
+                    return Err(invalid("invalid_task_id"));
+                }
+                return self.plan(
+                    &(host, run),
+                    DeployPlan {
+                        image,
+                        name,
+                        host_port,
+                        container_port,
+                    },
+                );
+            }
             Request::Run {
                 host,
                 run,
                 operation,
                 note,
-            } => (host, run, Some((operation, note))),
+                target,
+            } => ((host, run), Some((operation, note, target))),
+            Request::Result { host, run } => ((host, run), None),
         };
-        let plan = self.authorize(&host, &run, start.as_ref())?;
-        // Re-evaluate the host and every jump before each use. Never follow an edited route.
-        if private_plan(u, &host).await? != *plan {
-            return Err(invalid("profile_host_changed"));
+        let (host, run) = &key;
+        let bound = self.host(host)?;
+        if !cc_task_access::valid_id(run) {
+            return Err(invalid("invalid_task_id"));
         }
-        let ssh = u
-            .ssh
-            .shared_session_plan(plan)
-            .await
-            .map_err(|_| invalid("profile_host_unavailable"))?;
-        let digest = Sha256::digest(format!("{}:{host}:{run}", self.id).as_bytes());
-        let remote_id = hex::encode(&digest[..16]);
-        check_expiry(self.expires_at)?;
-        let remote = if let Some((op, note)) = &start {
-            let encoded = if note.is_empty() {
-                "-".into()
-            } else {
-                hex::encode(note)
-            };
-            helper(&ssh, &["profile_submit", &remote_id, op, &encoded]).await
+        if start.is_none() {
+            let ledger = self.ledger()?;
+            if let Some(deployment) = ledger.deployments.get(&key) {
+                if deployment.state != Review::Started && !ledger.jobs.contains_key(&key) {
+                    return Ok(json!({"host":host,"run":run,"state":deployment.state.label()}));
+                }
+            }
+            if ledger.exact.contains_key(&key) && !ledger.jobs.contains_key(&key) {
+                return Ok(json!({"host":host,"run":run,"state":"approved"}));
+            }
+        }
+        let exact_cancel = if self.level == "limited" {
+            let ledger = self.ledger()?;
+            Some(
+                ledger
+                    .exact
+                    .get(&key)
+                    .ok_or_else(|| invalid("not_permitted"))?
+                    .cancellation
+                    .clone(),
+            )
         } else {
-            helper(&ssh, &["profile_result", &remote_id]).await
+            None
         };
+        let dispatch = self.dispatch_host(u, bound, key, start);
+        if let Some(cancel) = exact_cancel {
+            tokio::select! {biased;
+                _=cancel.cancelled()=>Err(invalid("task_access_revoked")),
+                result=dispatch=>result
+            }
+        } else {
+            dispatch.await
+        }
+    }
+
+    async fn dispatch_host(
+        &self,
+        u: &Unlocked,
+        bound: &HostBinding,
+        key: TaskKey,
+        start: Option<(String, String, String)>,
+    ) -> AppResult<Value> {
+        let (host, run) = &key;
+        let _turn = self.dispatch_gate.lock().await;
+        self.check(u)?;
+        let argument = if let Some((op, note, target)) = &start {
+            Some(self.reserve(&key, op, note, target)?)
+        } else {
+            self.result_permission(&key)?;
+            None
+        };
+        let identity_error =
+            |field| json!({"error":"profile_host_changed","changed":field,"run":run});
+        if let Some(reason) = bound.difference(u, host).await {
+            return Ok(identity_error(reason));
+        }
+        use cc_ssh_core::SshError;
+        let ssh = match bound.ssh(u).await {
+            Ok(session) => session,
+            Err(
+                SshError::HostKeyUnknown { .. }
+                | SshError::HostKeyChanged { .. }
+                | SshError::HostKeyRejected { .. }
+                | SshError::HostKeyRevoked { .. },
+            ) => return Ok(identity_error("host_key")),
+            Err(_) => return Err(invalid("profile_host_unavailable")),
+        };
+        if let Some(reason) = bound.difference(u, host).await {
+            return Ok(identity_error(reason));
+        }
+        self.check(u)?;
+        let output = self.result_permission(&key)?;
+        let remote_id = self.remote_id(host, run);
+        let remote = if let (Some((op, _, _)), Some(arg)) = (&start, argument) {
+            helper(
+                &ssh,
+                &[
+                    "profile_submit",
+                    &remote_id,
+                    op,
+                    &arg,
+                    if output { "yes" } else { "no" },
+                ],
+            )
+            .await
+        } else {
+            helper(
+                &ssh,
+                &[
+                    if output {
+                        "profile_result"
+                    } else {
+                        "profile_status"
+                    },
+                    &remote_id,
+                ],
+            )
+            .await
+        };
+        self.check(u)?;
+        let output = self.result_permission(&key)?;
         let remote = match remote {
-            Ok(value) => value,
-            Err(AppError::InvalidInput { reason, .. }) if reason == "task_access_revoked" => {
-                return Ok(json!({"error":"task_access_revoked","id":remote_id,"run":run}))
+            Ok(v) => v,
+            Err(AppError::InvalidInput { reason, .. })
+                if matches!(
+                    reason.as_str(),
+                    "task_access_revoked"
+                        | "agent_not_installed_for_user"
+                        | "agent_offline_for_user"
+                        | "python_required"
+                        | "task_conflict"
+                ) =>
+            {
+                return Ok(json!({"error":reason,"id":remote_id,"run":run}))
             }
             Err(_) => {
                 return Ok(json!({"error":"profile_agent_unavailable","id":remote_id,"run":run}))
             }
         };
-        check_expiry(self.expires_at)?;
-        let mut reply = task_reply(&remote_id, &remote, true);
-        reply["run"] = run.into();
+        let mut reply = external_task_reply(&remote_id, &remote, output);
+        if reply.get("error").is_none() {
+            if let Some(deployment) = self.ledger()?.deployments.get_mut(&key) {
+                deployment.state = Review::Started;
+            }
+        }
+        reply["run"] = json!(run);
         Ok(reply)
     }
 }
 
+// Bound discovery data before serializing it for a local CLI client.
+fn label(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).take(128).collect()
+}
+
 pub(super) async fn info(u: &Unlocked) -> Value {
-    match u.task_profile.lock().await.as_ref() {
-        Some(active) if active.available() => active.metadata.clone(),
-        _ => json!({}),
+    let active = u.task_profile.lock().await;
+    active
+        .as_ref()
+        .and_then(Active::live)
+        .and_then(|s| s.info(true).ok())
+        .unwrap_or_else(|| json!({}))
+}
+
+async fn owner_scope(u: &Unlocked, id: &str) -> AppResult<Arc<Scope>> {
+    let guard = u.task_profile.lock().await;
+    let active = guard
+        .as_ref()
+        .and_then(Active::live)
+        .filter(|s| s.id == id)
+        .ok_or_else(|| invalid("profile_unavailable"))?;
+    active.check(u)?;
+    Ok(active)
+}
+
+pub(super) async fn approve_task(
+    u: &Unlocked,
+    id: &str,
+    host: &str,
+    spec: CommandSpec,
+    output: bool,
+) -> AppResult<Value> {
+    let s = owner_scope(u, id).await?;
+    if s.level != "limited" || !s.operations.contains("run_command") {
+        return Err(invalid("not_permitted"));
     }
+    s.host(host)?;
+    let encoded = Zeroizing::new(spec.encode()?);
+    let program = label(&spec.argv[0]);
+    let mut ledger = s.ledger()?;
+    if ledger.exact.len() >= 32 {
+        return Err(invalid("profile_task_limit"));
+    }
+    let run = task_profiles::new_run_id();
+    ledger.exact.insert(
+        (host.into(), run.clone()),
+        ExactTask {
+            cancellation: CancellationToken::new(),
+            encoded,
+            output,
+            program,
+        },
+    );
+    Ok(json!({"run":run,"host":host,"session":s.remote_id(host,&run)}))
+}
+
+pub(super) async fn revoke_task(
+    u: &Unlocked,
+    id: &str,
+    host: &str,
+    session: &str,
+) -> AppResult<Value> {
+    let s = owner_scope(u, id).await?;
+    s.host(host)?;
+    let mut ledger = s.ledger()?;
+    let key = ledger
+        .exact
+        .keys()
+        .find(|(h, r)| h == host && s.remote_id(h, r) == session)
+        .cloned()
+        .ok_or_else(|| invalid("not_permitted"))?;
+    if let Some(task) = ledger.exact.remove(&key) {
+        task.cancellation.cancel();
+    }
+    ledger.jobs.remove(&key);
+    Ok(json!({}))
+}
+
+pub(super) async fn review_deploy(
+    u: &Unlocked,
+    id: &str,
+    host: &str,
+    run: &str,
+    approve: bool,
+) -> AppResult<Value> {
+    let s = owner_scope(u, id).await?;
+    {
+        let mut ledger = s.ledger()?;
+        let key = (host.to_owned(), run.to_owned());
+        let deploy = ledger
+            .deployments
+            .get_mut(&key)
+            .ok_or_else(|| invalid("not_permitted"))?;
+        if !approve {
+            if !matches!(deploy.state, Review::Pending | Review::Denied) {
+                return Err(invalid("task_conflict"));
+            }
+            deploy.state = Review::Denied;
+            return Ok(json!({"host":host,"run":run,"state":"denied"}));
+        }
+        if deploy.state == Review::Denied {
+            return Err(invalid("task_conflict"));
+        }
+        if deploy.state == Review::Pending {
+            deploy.state = Review::Approved;
+        }
+    }
+    // A click in the desktop runs the original, immutable deployment. Both
+    // the owner and any later CLI retry go through the same idempotent dispatch.
+    owner_dispatch(
+        &s,
+        u,
+        json!({"action":"run","host":host,"run":run,"operation":"deploy_container"}),
+    )
+    .await
+}
+
+pub(super) async fn deploy_result(
+    u: &Unlocked,
+    id: &str,
+    host: &str,
+    run: &str,
+) -> AppResult<Value> {
+    let scope = owner_scope(u, id).await?;
+    if !scope
+        .ledger()?
+        .deployments
+        .get(&(host.to_owned(), run.to_owned()))
+        .is_some_and(|p| p.state == Review::Started)
+    {
+        return Err(invalid("not_permitted"));
+    }
+    let reply = owner_dispatch(&scope, u, json!({"action":"result","host":host,"run":run})).await?;
+    Ok(json!({"id":reply["id"],"run":run,"state":reply["state"],"exit_code":reply["exit_code"]}))
+}
+
+async fn owner_dispatch(s: &Scope, u: &Unlocked, request: Value) -> AppResult<Value> {
+    let mut revoked = s.revoked.subscribe();
+    let mut locked = u.sharing_shutdown.subscribe();
+    let reply = tokio::select! {biased;
+        _=revoked.wait_for(|v|*v)=>return Err(invalid("profile_unavailable")),
+        _=locked.wait_for(|v|*v)=>return Err(AppError::VaultLocked),
+        _=wait_for_expiry(s.expires_at)=>return Err(invalid("profile_expired")),
+        reply=tokio::time::timeout(Duration::from_secs(60),s.dispatch(u,request))=>reply.map_err(|_|invalid("profile_host_unavailable"))??,
+    };
+    if let Some(error) = reply["error"].as_str() {
+        return Err(invalid(error));
+    }
+    Ok(reply)
 }
 
 pub(super) async fn revoke(u: &Unlocked, id: &str) -> AppResult<Value> {
     let mut guard = u.task_profile.lock().await;
-    if guard.as_ref().is_some_and(|a| a.id == id) {
-        let active = guard.take().unwrap();
+    if !guard
+        .as_ref()
+        .and_then(|a| a.scope.upgrade())
+        .is_some_and(|s| s.id == id)
+    {
+        return Err(invalid("profile_unavailable"));
+    }
+    if let Some(active) = guard.take() {
+        if let Some(scope) = active.scope.upgrade() {
+            scope.revoked.send_replace(true);
+        }
         let _ = active.stop.send(());
         let _ = active.worker.await;
-    } else {
-        return Err(invalid("profile_unavailable"));
     }
     Ok(json!({}))
 }
@@ -242,44 +704,52 @@ pub(super) async fn create(
     u: &Arc<Unlocked>,
     root: PathBuf,
     hosts: Vec<String>,
-    operations: Vec<String>,
+    requested: Vec<String>,
     level: String,
     minutes: u32,
 ) -> AppResult<Value> {
-    if !matches!(minutes, 15 | 30 | 60) || hosts.is_empty() || hosts.len() > 32 {
+    if hosts.len() > 128 {
+        return Err(invalid("profile_scope_too_large"));
+    }
+    let lifetime = profile_lifetime(minutes)?;
+    if hosts.is_empty() {
         return Err(invalid("invalid_profile_scope"));
     }
-    let operations = approved(&level, operations)?;
+    let operations = approved(&level, requested)?;
     let mut plans = BTreeMap::new();
     for host in hosts {
-        let plan = private_plan(u, &host).await?;
-        plans.insert(plan.host_id.to_string(), plan);
+        let binding = HostBinding::capture(u, &host).await?;
+        plans.insert(binding.plan.host_id.to_string(), binding);
     }
     let mut guard = u.task_profile.lock().await;
-    if guard.as_ref().is_some_and(Active::available) {
+    if guard.as_ref().and_then(Active::live).is_some() {
         return Err(invalid("profile_already_active"));
+    }
+    if let Some(old) = guard.take() {
+        let _ = old.stop.send(());
+        let _ = old.worker.await;
     }
     let id = task_profiles::new_run_id();
     let (endpoint, ticket) = cc_task_access::Endpoint::new_profile(&id).await?;
+    let scope = Arc::new(Scope {
+        id: id.clone(),
+        level,
+        expires_at: chrono::Utc::now().timestamp() + lifetime.as_secs() as i64,
+        hosts: plans,
+        operations,
+        ledger: Mutex::default(),
+        revoked: watch::channel(false).0,
+        dispatch_gate: Default::default(),
+    });
+    let metadata = scope.info(true)?;
+    let mut locked = u.sharing_shutdown.subscribe();
+    scope.check(u)?;
     let ticket = Zeroizing::new(ticket);
     let public_id = id.clone();
     crate::secrets::blocking(move || task_profiles::publish(&root, &public_id, &ticket)).await?;
-    let lifetime = Duration::from_secs(u64::from(minutes) * 60);
-    let expiry = chrono::Utc::now().timestamp() + lifetime.as_secs() as i64;
-    let metadata = json!({"profile":id,"level":level,"expires_at":expiry,"operations":operations,
-        "hosts": plans.iter().map(|(id,p)| json!({"id":id,"name":p.name,"user":p.username,"address":p.target.host,"port":p.target.port})).collect::<Vec<_>>()});
-    let scope = Scope {
-        expires_at: expiry,
-        id: id.clone(),
-        metadata: metadata.clone(),
-        hosts: plans,
-        operations,
-        jobs: Mutex::default(),
-    };
+    let active_scope = Arc::downgrade(&scope);
     let weak = Arc::downgrade(u);
-    let mut locked = u.sharing_shutdown.subscribe();
     let (stop, mut stop_rx) = oneshot::channel();
-    let cleanup = id.clone();
     let worker = tokio::spawn(async move {
         let server = endpoint.serve_profile(lifetime, |payload| {
             let scope = &scope;
@@ -289,7 +759,7 @@ pub(super) async fn create(
                     return json!({"error":"profile_unavailable"});
                 };
                 match scope.dispatch(&u, payload).await {
-                    Ok(value) => value,
+                    Ok(v) => v,
                     Err(AppError::InvalidInput { field, reason }) if field == "session_agent" => {
                         json!({"error":reason})
                     }
@@ -297,94 +767,27 @@ pub(super) async fn create(
                 }
             }
         });
-        tokio::select! { biased;
+        tokio::select! {biased;
             _=&mut stop_rx=>{},
             _=locked.wait_for(|v|*v)=>{},
+            _=wait_for_expiry(scope.expires_at)=>{},
             _=server=>{},
         }
+        scope.revoked.send_replace(true);
         drop(stop_rx);
-        let _ = tokio::task::spawn_blocking(move || task_profiles::forget(&cleanup)).await;
+        let _ = tokio::task::spawn_blocking(move || task_profiles::forget(&id)).await;
     });
     *guard = Some(Active {
-        expires_at: expiry,
-        id,
-        metadata: metadata.clone(),
+        scope: active_scope,
         stop,
         worker,
     });
+    if *u.sharing_shutdown.borrow() {
+        return Err(AppError::VaultLocked);
+    }
     Ok(metadata)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn host_subset_operation_and_run_are_checked_before_ssh() {
-        let host_id = cc_models::ObjectId::new();
-        let host = host_id.to_string();
-        let plan = ConnectionPlan {
-            host_id,
-            name: "test".into(),
-            target: cc_ssh_core::Endpoint::new("localhost", 22),
-            username: "demo".into(),
-            credential: None,
-            host_key_policy: HostKeyPolicy::Strict,
-            route: vec![],
-            proxy: None,
-            forwards: vec![],
-            backend: SshBackend::Native,
-            keepalive_secs: None,
-            agent_forwarding: false,
-            warnings: vec![],
-        };
-        let scope = Scope {
-            expires_at: i64::MAX,
-            id: "profile".into(),
-            metadata: Value::Null,
-            hosts: BTreeMap::from([(host.clone(), plan)]),
-            operations: approved("read", vec!["uptime".into(), "host_info".into()]).unwrap(),
-            jobs: Mutex::default(),
-        };
-        let id = "11111111111111111111111111111111";
-        let uptime = ("uptime".into(), String::new());
-        assert!(scope.authorize(&host, id, None).is_err());
-        assert!(scope.authorize("different", id, Some(&uptime)).is_err());
-        assert!(scope
-            .authorize(&host, id, Some(&("start_nginx".into(), String::new())))
-            .is_err());
-        assert!(scope
-            .authorize(&host, id, Some(&("uptime".into(), "--flag".into())))
-            .is_err());
-        assert!(scope.authorize(&host, id, Some(&uptime)).is_ok());
-        assert!(scope.authorize(&host, id, Some(&uptime)).is_ok());
-        assert!(scope
-            .authorize(&host, id, Some(&("host_info".into(), String::new())))
-            .is_err());
-        assert!(scope.authorize(&host, id, None).is_ok());
-    }
-
-    #[test]
-    fn wall_clock_expiry_is_checked_even_after_suspension() {
-        assert!(check_expiry(chrono::Utc::now().timestamp()).is_err());
-        assert!(check_expiry(chrono::Utc::now().timestamp() + 60).is_ok());
-    }
-
-    #[test]
-    fn roles_only_authorize_selected_catalog_operations() {
-        for (role, denied) in [
-            ("read", "save_note"),
-            ("write", "start_nginx"),
-            ("execute", "shell"),
-        ] {
-            assert!(approved(role, vec![denied.into()]).is_err());
-        }
-        assert!(approved("execute", vec!["start_nginx".into()])
-            .unwrap()
-            .contains("start_nginx"));
-        assert!(approved("execute", vec![]).is_err());
-        assert!(serde_json::from_value::<Request>(
-            json!({"action":"run","host":"a","run":"b","operation":"uptime","argv":["whoami"]})
-        )
-        .is_err());
-    }
-}
+#[path = "session_agent_profile_tests.rs"]
+mod tests;

@@ -15,6 +15,43 @@ SOURCE = CLIENT / "rust/app-core/src"
 HELPER = (SOURCE / "session_agent_tasks.py").read_bytes() + b"\n" + (SOURCE / "session_agent_host.py").read_bytes()
 
 
+class ProfileOperationTests(unittest.TestCase):
+    def setUp(self):
+        import re
+        def fail(reason):
+            raise ValueError(reason)
+        from types import SimpleNamespace
+        self.helpers = {"re": re, "json": json, "fail": fail, "Path": Path, "os": SimpleNamespace(getuid=lambda: 1000)}
+        exec((SOURCE / "session_agent_tasks.py").read_text(), self.helpers)
+
+    def test_select_diagnostic_from_service_or_container_name(self):
+        argv = self.helpers["profile_diagnostic_argv"]
+        self.assertIn("--failed", argv("failed_services", "-"))
+        self.assertIn("--unit=worker@a.service", argv("service_logs", b"worker@a.service".hex()))
+        self.assertEqual(argv("container_logs", b"web-2".hex())[-2:], ["--", "web-2"])
+        for target in ["--all", "*.service", "../db.service", "x.service ; echo"]:
+            with self.assertRaises(ValueError):
+                argv("service_status", target.encode().hex())
+
+    def test_docker_plan_only_starts_a_new_restricted_container(self):
+        argv = self.helpers["profile_deploy_argv"]
+        image = "registry.example:5000/org/demo@sha256:" + "d" * 64
+        plan = dict(name="demo-1", image=image, host_port=8080, container_port=80)
+        encode = lambda spec: json.dumps(spec).encode().hex()
+        flags = argv(encode(plan))
+        self.assertEqual(flags[:2], ["/usr/bin/docker", "--host"])
+        self.assertIn(flags[2], ("unix:///var/run/docker.sock", "unix:///run/user/1000/docker.sock"))
+        self.assertEqual(flags[3:7], ["run", "--detach", "--name", "demo-1"])
+        self.assertIn("--cap-drop=ALL", flags)
+        self.assertIn("--security-opt=no-new-privileges", flags)
+        self.assertEqual(flags[-4:], ["--publish", "127.0.0.1:8080:80", "--", image])
+        self.assertNotIn("--publish", argv(encode(dict(plan, host_port=None, container_port=None))))
+        for change in [dict(image="demo:latest"), dict(name="-v"), dict(host_port=True), dict(host_port=0),
+                       dict(container_port=None), dict(mount="/"), dict(entrypoint="sh"), dict(cap_add="ALL")]:
+            with self.assertRaises(ValueError):
+                argv(encode(dict(plan, **change)))
+
+
 @unittest.skipUnless(sys.platform == "linux", "the remote session agent runs on Linux")
 class AgentTaskTest(unittest.TestCase):
     def test_disconnect_resume_scopes_and_idempotent_start(self):
@@ -110,8 +147,8 @@ class AgentTaskTest(unittest.TestCase):
                 lease_path.write_text(json.dumps(lease))
                 call("task_status", run, second, expected_error="task_access_expired")
                 profiled = "e" * 32
-                call("profile_submit", profiled, "unknown", "-", expected_error="not_permitted")
-                call("profile_submit", profiled, "uptime", "ff", expected_error="not_permitted")
+                call("profile_submit", profiled, "unknown", "-", expected_error="invalid_diagnostic_target")
+                call("profile_submit", profiled, "uptime", "ff", expected_error="invalid_diagnostic_target")
                 note = "deploy check — $(not-a-command)"
                 call("profile_submit", profiled, "save_note", note.encode().hex())
                 call("profile_submit", profiled, "save_note", note.encode().hex())
@@ -122,7 +159,10 @@ class AgentTaskTest(unittest.TestCase):
                         break
                     time.sleep(.1)
                 self.assertEqual(profile_result["exit_code"], 0)
-                self.assertEqual((state / "tasks" / profiled / "note.txt").read_text(), note)
+                note_path = state / "tasks" / profiled / "note.txt"
+                self.assertEqual(note_path.read_text(), note)
+                self.assertEqual(note_path.stat().st_mode & 0o777, 0o600)
+                self.assertNotIn(note, json.loads((note_path.parent / "spec.json").read_text())["argv"])
                 row = next(t for t in call("probe")["tasks"] if t["id"] == profiled)
                 self.assertEqual(row["label"], "save_note")
                 self.assertEqual(call("profile_result", profiled)["exit_code"], 0)
@@ -130,6 +170,32 @@ class AgentTaskTest(unittest.TestCase):
                 call("profile_result", profiled, expected_error="task_access_revoked")
                 call("profile_submit", profiled, "save_note", note.encode().hex(), expected_error="task_access_revoked")
                 self.assertEqual(call("task_inspect", profiled)["exit_code"], 0)
+                exact = "f" * 32
+                approved = {"cwd": directory, "argv": ["/usr/bin/printf", "%s", "$(literal)"]}
+                arg = json.dumps(approved).encode().hex()
+                call("profile_submit", exact, "run_command", arg)
+                call("profile_submit", exact, "run_command", arg)
+                changed = dict(approved, argv=["/usr/bin/printf", "%s", "different"])
+                call("profile_submit", exact, "run_command", json.dumps(changed).encode().hex(), expected_error="task_conflict")
+                for _ in range(40):
+                    receipt = call("profile_result", exact)
+                    if receipt["state"] == "finished":
+                        break
+                    time.sleep(.1)
+                self.assertEqual(receipt["exit_code"], 0)
+                self.assertEqual(receipt["output"], "$(literal)")
+                self.assertNotIn("output", call("profile_status", exact))
+                self.assertNotIn("output", call("profile_submit", exact, "run_command", arg, "no"))
+                manager.terminate()
+                manager.wait(timeout=10)
+                # Read and retry a completed run after the supervisor is gone.
+                self.assertEqual(call("profile_result", exact)["output"], "$(literal)")
+                self.assertEqual(call("profile_submit", exact, "run_command", arg)["exit_code"], 0)
+                (state / "manager.sock").unlink(missing_ok=True)
+                call("profile_submit", "0" * 32, "uptime", "-", expected_error="agent_offline_for_user")
+                (binaries / "cc-terminal-control").unlink()
+                call("profile_submit", "0" * 32, "uptime", "-", expected_error="agent_not_installed_for_user")
+                self.assertEqual(call("profile_status", exact)["exit_code"], 0)
             finally:
                 manager.terminate()
                 manager.wait(timeout=10)

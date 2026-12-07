@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:consolecrypt/settings/cli_installer.dart';
@@ -24,7 +25,7 @@ void main() {
     ..createSync(recursive: true)
     ..writeAsStringSync('cli');
 
-  test('installs both skills through the bundled executable and preserves an edited first skill', () async {
+  test('inspects and reinstalls the unified skill with the bundled executable', () async {
     final bundled = touch('${root.path}/$cliCommand');
     final calls = <List<String>>[];
     final installer = CliInstaller(
@@ -34,17 +35,22 @@ void main() {
         expect(File(executable).absolute.path, bundled.absolute.path);
         calls.add(args);
         if (args[1] == 'status') return ProcessResult(0, 0, '{"state":"modified"}', '');
-        return args.last == 'tasks' ? ProcessResult(0, 2, '', '') : ProcessResult(0, 0, '{"state":"installed"}', '');
+        return ProcessResult(
+          0,
+          0,
+          '{"state":"installed","installed_version":"1.5.1","preserved_legacy":["cc-result"]}',
+          '',
+        );
       },
     );
-    expect(await installer.installSkills(SkillClient.opencode), {
-      'cc-run': SkillInstallState.modified,
-      'cc-result': SkillInstallState.ready,
-    });
+    expect((await installer.skillStatus(SkillClient.opencode)).state, SkillInstallState.modified);
+    final answer = await installer.installSkill(SkillClient.opencode, reinstall: true);
+    expect(answer.state, SkillInstallState.current);
+    expect(answer.installedVersion, '1.5.1');
+    expect(answer.preservedLegacy, ['cc-result']);
     expect(calls, [
-      ['skill', 'setup', '--agent', 'opencode', '--kind', 'tasks'],
-      ['skill', 'status', '--agent', 'opencode', '--kind', 'tasks'],
-      ['skill', 'setup', '--agent', 'opencode', '--kind', 'results'],
+      ['skill', 'status', '--agent', 'opencode'],
+      ['skill', 'setup', '--reinstall', '--agent', 'opencode'],
     ]);
   });
 
@@ -55,7 +61,11 @@ void main() {
       home: home,
       environment: {'PATH': path},
       platform: TargetPlatform.linux,
-      run: (_, _, {environment}) => throw StateError('no process on Linux'),
+      run: (file, args, {environment}) async {
+        expect(file, bundled);
+        expect(args, ['--version']);
+        return ProcessResult(0, 0, 'consolecrypt-cli 1.5.1', '');
+      },
     );
     setUp(() {
       bundled = touch('${root.path}/opt/consolecrypt/consolecrypt-cli').path;
@@ -147,36 +157,94 @@ void main() {
   group('Windows', () {
     late String folder;
     final calls = <_Call>[];
+    var machinePath = '';
+    var installedRelease = '1.5.0';
     var userPath = r'C:\Tools;%USERPROFILE%\bin';
     CliInstaller installer() => CliInstaller(
       executable: '${root.path}/ConsoleCrypt.exe',
       platform: TargetPlatform.windows,
       run: (executable, arguments, {environment}) async {
         calls.add((executable: executable, arguments: arguments, environment: environment));
-        return ProcessResult(0, 0, environment == null ? userPath : '', '');
+        if (arguments.length == 1 && arguments.first == '--version') {
+          expect(executable, endsWith('bin\\consolecrypt-cli.exe'));
+          return ProcessResult(0, 0, 'consolecrypt-cli ${File(executable).readAsStringSync()}', '');
+        }
+        expect(executable, endsWith(r'\System32\WindowsPowerShell\v1.0\powershell.exe'));
+        if (environment?.containsKey('CC_CLI_FILE') == true) return ProcessResult(0, 0, installedRelease, '');
+        return ProcessResult(
+          0,
+          0,
+          environment == null ? jsonEncode({'machine': machinePath, 'user': userPath}) : '',
+          '',
+        );
       },
     );
     setUp(() {
       folder = '${root.path}\\bin';
-      touch('$folder\\consolecrypt-cli.exe');
+      touch('$folder\\consolecrypt-cli.exe').writeAsStringSync('1.5.1');
       calls.clear();
+      machinePath = '';
+      installedRelease = '1.5.0';
       userPath = r'C:\Tools;%USERPROFILE%\bin';
+    });
+
+    test('a shadowing PowerShell script is reported without running it', () async {
+      final external = '${root.path}\\other';
+      final script = touch('$external\\consolecrypt-cli.ps1').path;
+      userPath = '$external;$folder';
+      final state = await installer().state();
+      expect(state.conflict, script);
+      expect(state.installedVersion, isNull);
+      expect(calls.map((c) => c.executable), isNot(contains(script)));
+    });
+
+    test('an in-place application upgrade reads the new CLI version from the existing PATH entry', () async {
+      userPath = folder;
+      final cli = installer();
+      final binary = File('$folder\\consolecrypt-cli.exe');
+      binary.writeAsStringSync('1.5.0+101033');
+      expect((await cli.state()).installedVersion, '1.5.0+101033');
+      binary.writeAsStringSync('1.5.1+101034');
+      final state = await cli.state();
+      expect(state.installedVersion, '1.5.1+101034');
+      expect(state.bundledVersion, state.installedVersion);
+      expect(state.installed, isTrue);
+      expect(state.needsUpdate, isFalse);
+      expect(calls.where((c) => c.environment?.containsKey('CC_CLI_DIR') == true), isEmpty);
+    });
+
+    test('an older user PATH entry offers an update; a machine entry reports a conflict', () async {
+      final legacy = '${root.path}\\previous';
+      touch('$legacy\\consolecrypt-cli.exe');
+      userPath = legacy;
+      final old = await installer().state();
+      expect(old.installedVersion, '1.5.0');
+      expect(old.needsUpdate, isTrue);
+      expect(old.canRemove, isFalse);
+      expect(old.conflict, isNull);
+      installedRelease = '1.5.2';
+      expect((await installer().state()).needsUpdate, isFalse);
+      machinePath = legacy;
+      final managed = await installer().state();
+      expect(managed.needsUpdate, isFalse);
+      expect(managed.conflict, endsWith('consolecrypt-cli.exe'));
     });
 
     test('adds and removes the bin folder in the user PATH, passing it outside the script', () async {
       expect((await installer().state()).installed, isFalse);
       await installer().install();
       final write = calls.last;
-      expect(write.executable, 'powershell.exe');
+      expect(write.executable, endsWith(r'\System32\WindowsPowerShell\v1.0\powershell.exe'));
       expect(write.environment, {'CC_CLI_DIR': folder});
       final script = write.arguments.last;
-      expect(script, contains(r'$parts += $d'));
+      expect(script, contains(r'$parts = @($d) + $parts'));
       expect(script, isNot(contains(root.path)), reason: 'the folder is not spliced into the script');
       expect(script, contains("SetEnvironmentVariable('Path'"));
-      userPath = '$userPath;${folder.toUpperCase()}\\';
+      final entry = Platform.isWindows ? '"${folder.toUpperCase()}\\"' : '"$folder"';
+      userPath = '$userPath;$entry';
       expect((await installer().state()).installed, isTrue, reason: 'case and a trailing slash do not matter');
       await installer().uninstall();
-      expect(calls.last.arguments.last, isNot(contains(r'$parts += $d')));
+      expect(calls.last.arguments.last, isNot(contains(r'$parts = @($d) + $parts')));
     });
   });
 }

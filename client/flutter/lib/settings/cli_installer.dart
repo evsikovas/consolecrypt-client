@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:consolecrypt/updates/update_service.dart' show UpdateException, newerVersion;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,23 +19,36 @@ enum SkillClient {
   final String label, guide;
 }
 
-enum SkillInstallState { ready, modified, failed }
+enum SkillInstallState { missing, current, outdated, legacy, modified, failed }
 
-/// Where the bundled command is and whether the user's shell finds it.
+@immutable
+final class SkillInstallation {
+  const SkillInstallation(this.state, {this.installedVersion, this.bundledVersion, this.preservedLegacy = const []});
+
+  final SkillInstallState state;
+  final String? installedVersion, bundledVersion;
+  final List<String> preservedLegacy;
+}
+
 @immutable
 final class CliCommandState {
-  const CliCommandState({required this.bundled, required this.installed, this.location, this.onPath = true});
+  const CliCommandState({
+    required this.bundled,
+    required this.installed,
+    this.location,
+    this.onPath = true,
+    this.installedVersion,
+    this.bundledVersion,
+    this.needsUpdate = false,
+    this.conflict,
+    this.canRemove = true,
+  });
 
-  /// Path of the binary inside this installation; null when this build has
-  /// none (development builds, phones).
-  final String? bundled;
-  final bool installed;
+  final String? bundled, location, installedVersion, bundledVersion;
+  final bool installed, onPath, needsUpdate, canRemove;
 
-  /// The link (macOS, Linux) or the PATH folder (Windows).
-  final String? location;
-
-  /// Linux: whether `~/.local/bin` is on PATH (new shells find the command).
-  final bool onPath;
+  /// Another executable takes precedence or occupies the installation path.
+  final String? conflict;
 }
 
 final class CliInstallException implements Exception {
@@ -99,52 +113,212 @@ class CliInstaller {
 
   String get _windowsFolder => '$_appFolder\\bin';
 
-  Future<Map<String, SkillInstallState>> installSkills(SkillClient client) async {
-    final bundled = _bundled ?? (throw const CliInstallException('failed', 'not_bundled'));
-    final states = <String, SkillInstallState>{};
-    for (final (kind, name) in [('tasks', 'cc-run'), ('results', 'cc-result')]) {
-      try {
-        final options = ['--agent', client.name, '--kind', kind];
-        final result = await _runProcess(bundled, ['skill', 'setup', ...options]);
-        if (result.exitCode == 0) {
-          final data = jsonDecode(result.stdout as String);
-          states[name] = data is Map && const {'installed', 'current'}.contains(data['state'])
-              ? SkillInstallState.ready
-              : SkillInstallState.failed;
-        } else {
-          final status = await _runProcess(bundled, ['skill', 'status', ...options]);
-          final data = status.exitCode == 0 ? jsonDecode(status.stdout as String) : null;
-          states[name] = data is Map && data['state'] == 'modified'
-              ? SkillInstallState.modified
-              : SkillInstallState.failed;
-        }
-      } on FormatException {
-        states[name] = SkillInstallState.failed;
-      } on ProcessException {
-        states[name] = SkillInstallState.failed;
+  Future<SkillInstallation> skillStatus(SkillClient client) => _skill(client, ['status']);
+
+  Future<SkillInstallation> installSkill(SkillClient client, {bool reinstall = false}) =>
+      _skill(client, ['setup', if (reinstall) '--reinstall']);
+
+  Future<SkillInstallation> _skill(SkillClient client, List<String> action) async {
+    final bundled = _bundled;
+    if (bundled == null) return const SkillInstallation(SkillInstallState.failed);
+    try {
+      final result = await _runProcess(bundled, ['skill', ...action, '--agent', client.name]);
+      if (result.exitCode != 0) return const SkillInstallation(SkillInstallState.failed);
+      final data = jsonDecode(result.stdout as String);
+      if (data is! Map ||
+          (data['installed_version'] != null && data['installed_version'] is! String) ||
+          (data['bundled_version'] != null && data['bundled_version'] is! String) ||
+          (data['preserved_legacy'] != null && data['preserved_legacy'] is! List)) {
+        return const SkillInstallation(SkillInstallState.failed);
       }
+      final state = switch (data['state']) {
+        'installed' || 'current' => SkillInstallState.current,
+        'outdated' => SkillInstallState.outdated,
+        'legacy' => SkillInstallState.legacy,
+        'modified' => SkillInstallState.modified,
+        'missing' => SkillInstallState.missing,
+        _ => SkillInstallState.failed,
+      };
+      return SkillInstallation(
+        state,
+        installedVersion: data['installed_version'] as String?,
+        bundledVersion: data['bundled_version'] as String?,
+        preservedLegacy: (data['preserved_legacy'] as List?)?.whereType<String>().toList() ?? const [],
+      );
+    } on FormatException {
+      return const SkillInstallation(SkillInstallState.failed);
+    } on ProcessException {
+      return const SkillInstallation(SkillInstallState.failed);
     }
-    return states;
   }
 
   String get _link => _platform == TargetPlatform.macOS ? '$_systemBin/$cliCommand' : '$_home/.local/bin/$cliCommand';
 
+  static final _versionFormat = RegExp(r'^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$');
+  String? _parseVersion(String output) {
+    final version = output.trim().split(RegExp(r'\s+')).last;
+    return _versionFormat.hasMatch(version) ? version : null;
+  }
+
+  bool _isUpgrade(String? bundled, String? installed) {
+    if (bundled == null || installed == null) return false;
+    final a = bundled.split('+'), b = installed.split('+');
+    try {
+      return newerVersion(
+        a.first,
+        b.first,
+        candidateBuild: a.length == 2 && b.length == 2 ? int.tryParse(a.last) ?? 0 : 0,
+        currentBuild: b.length == 2 ? int.tryParse(b.last) ?? 0 : 0,
+      );
+    } on UpdateException {
+      return false;
+    }
+  }
+
+  Future<String?> _bundledVersion(String bundled) async {
+    try {
+      // Only execute the binary shipped next to this desktop application.
+      final answer = await _runProcess(bundled, ['--version']);
+      return answer.exitCode == 0 ? _parseVersion(answer.stdout as String) : null;
+    } on ProcessException {
+      return null;
+    }
+  }
+
+  Future<String?> _packageVersion(String file) async {
+    try {
+      final target = File(file).resolveSymbolicLinksSync();
+      if (_platform == TargetPlatform.windows) {
+        final app = File(File(target).parent.parent.path + r'\ConsoleCrypt.exe');
+        final binary = app.existsSync() && File(target).parent.path.toLowerCase().endsWith(r'\bin') ? app.path : target;
+        final result = await _runProcess(
+          _powershell,
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            r'[System.Diagnostics.FileVersionInfo]::GetVersionInfo($env:CC_CLI_FILE).ProductVersion',
+          ],
+          environment: {'CC_CLI_FILE': binary},
+        );
+        if (result.exitCode == 0) return _parseVersion(result.stdout as String);
+      } else if (_platform == TargetPlatform.macOS && target.contains('.app/Contents/Helpers/')) {
+        final info = '${File(target).parent.parent.path}/Info.plist';
+        final result = await _runProcess('/usr/bin/plutil', [
+          '-extract',
+          'CFBundleShortVersionString',
+          'raw',
+          '-o',
+          '-',
+          info,
+        ]);
+        if (result.exitCode == 0) return _parseVersion(result.stdout as String);
+      } else {
+        final manifest = File('${File(target).parent.path}/data/flutter_assets/version.json');
+        if (manifest.existsSync() && manifest.lengthSync() < 4096) {
+          final data = jsonDecode(await manifest.readAsString());
+          if (data is Map && data['version'] is String) return _parseVersion(data['version'] as String);
+        }
+      }
+    } on FileSystemException {
+      return null;
+    } on FormatException {
+      return null;
+    } on ProcessException {
+      return null;
+    }
+    return null;
+  }
+
+  bool _isBundled(String candidate, String bundled) {
+    try {
+      return FileSystemEntity.identicalSync(candidate, bundled) ||
+          File(candidate).resolveSymbolicLinksSync() == File(bundled).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return false;
+    }
+  }
+
   Future<CliCommandState> state() async {
     final bundled = _bundled;
     if (!supported || bundled == null) return const CliCommandState(bundled: null, installed: false);
+    final version = await _bundledVersion(bundled);
     if (_platform == TargetPlatform.windows) {
-      final folders = await _userPath();
+      final paths = await _windowsPaths();
+      final user = paths.user;
+      final oursOnPath = user.any((f) => _sameFolder(f, _windowsFolder));
+      String? picked;
+      bool systemFirst = false;
+      final extensions = {
+        '.ps1',
+        ...(_environment['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD')
+            .split(';')
+            .map((ext) => ext.toLowerCase().trim())
+            .where((ext) => RegExp(r'^\.[a-z0-9]+$').hasMatch(ext)),
+      };
+      for (final entry in [...paths.machine, ...user]) {
+        final folder = entry.replaceAllMapped(RegExp(r'%([^%]+)%'), (m) => _environment[m.group(1)!] ?? m[0]!);
+        final pathsByExtension = extensions.map((ext) => File('$folder\\$cliCommand$ext'));
+        final matches = await Future.wait(
+          // PATH can contain slow network shares. Keep probes off the UI thread.
+          // ignore: avoid_slow_async_io
+          pathsByExtension.map((file) async => (await file.stat()).type == FileSystemEntityType.file ? file : null),
+        );
+        final resolved = matches.nonNulls.firstOrNull;
+        if (resolved != null) {
+          picked = resolved.path;
+          systemFirst = paths.machine.contains(entry);
+          break;
+        }
+      }
+      final current = picked != null && _isBundled(picked, bundled);
+      final foreignScript = picked != null && !picked.toLowerCase().endsWith('.exe');
+      final installedVersion = current
+          ? version
+          : picked == null || foreignScript
+          ? null
+          : await _packageVersion(picked);
       return CliCommandState(
         bundled: bundled,
-        installed: folders.any((f) => _sameFolder(f, _windowsFolder)),
-        location: _windowsFolder,
+        bundledVersion: version,
+        installed: current || picked != null,
+        location: picked ?? _windowsFolder,
+        installedVersion: installedVersion,
+        needsUpdate: !systemFirst && _isUpgrade(version, installedVersion),
+        conflict: !current && (systemFirst || foreignScript) ? picked : null,
+        canRemove: oursOnPath,
       );
     }
-    final link = Link(_link);
-    final installed = link.existsSync() && _linkTarget(link) == bundled;
-    final linkFolder = File(_link).parent.path;
-    final onPath = (_environment['PATH'] ?? '').split(':').any((p) => p == linkFolder || p == '$linkFolder/');
-    return CliCommandState(bundled: bundled, installed: installed, location: _link, onPath: onPath);
+    final link = Link(_link), linkTarget = _linkTarget(link);
+    final pathFolders = (_environment['PATH'] ?? '').split(':').where((p) => p.startsWith('/'));
+    final candidates = pathFolders.map((p) => '$p/$cliCommand').where((p) => File(p).existsSync());
+    final fromPath = candidates.firstOrNull;
+    final active = fromPath ?? (File(_link).existsSync() ? _link : null);
+    final current = active != null && _isBundled(active, bundled);
+    final managedLink = _ours(linkTarget);
+    final conflict = active != null && !current && (active != _link || !managedLink);
+    final occupied =
+        FileSystemEntity.typeSync(_link, followLinks: false) != FileSystemEntityType.notFound && !managedLink;
+    final installedVersion = current
+        ? version
+        : active == null
+        ? null
+        : await _packageVersion(active);
+    return CliCommandState(
+      bundled: bundled,
+      bundledVersion: version,
+      installed: active != null,
+      location: active ?? _link,
+      onPath: fromPath != null,
+      canRemove: managedLink,
+      installedVersion: installedVersion,
+      needsUpdate: managedLink && !conflict && _isUpgrade(version, installedVersion),
+      conflict: conflict
+          ? active
+          : occupied
+          ? _link
+          : null,
+    );
   }
 
   Future<void> install() async {
@@ -252,21 +426,32 @@ class CliInstaller {
   // The folder travels in an environment variable, never inside the script.
   static const _readPath = r"(Get-Item 'HKCU:\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')"; // l10n-ignore: AppleScript / PowerShell source
 
-  Future<List<String>> _userPath() async {
-    final result = await _runProcess('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', _readPath]);
-    if (result.exitCode != 0) return const [];
-    return '${result.stdout}'.trim().split(';').where((p) => p.trim().isNotEmpty).toList();
+  String get _powershell =>
+      '${_environment['SystemRoot'] ?? Platform.environment['SystemRoot'] ?? r'C:\Windows'}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+
+  Future<({List<String> machine, List<String> user})> _windowsPaths() async {
+    const script =
+        r"@{machine=[Environment]::GetEnvironmentVariable('Path','Machine');user=[Environment]::GetEnvironmentVariable('Path','User')} | ConvertTo-Json -Compress";
+    final result = await _runProcess(_powershell, ['-NoProfile', '-NonInteractive', '-Command', script]);
+    if (result.exitCode != 0) throw const CliInstallException('failed');
+    final paths = jsonDecode(result.stdout as String) as Map;
+    List<String> split(String key) => ((paths[key] as String?) ?? '')
+        .split(';')
+        .map((p) => p.trim().replaceAll('"', ''))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    return (machine: split('machine'), user: split('user'));
   }
 
   Future<void> _windowsPath({required bool add}) async {
     final script =
         '\$d = \$env:CC_CLI_DIR; \$p = $_readPath; '
-        r"$parts = @($p -split ';' | Where-Object { $_ -and ($_.TrimEnd('\') -ine $d.TrimEnd('\')) }); "
-        '${add ? r'$parts += $d; ' : ''}'
+        r"$parts = @($p -split ';' | Where-Object { $_ -and ($_.Trim().Trim([char]34).TrimEnd('\') -ine $d.TrimEnd('\')) }); "
+        '${add ? r'$parts = @($d) + $parts; ' : ''}'
         // SetEnvironmentVariable notifies running programs (new terminals see it).
         r"[Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')";
     final result = await _runProcess(
-      'powershell.exe',
+      _powershell,
       ['-NoProfile', '-NonInteractive', '-Command', script],
       environment: {'CC_CLI_DIR': _windowsFolder},
     );

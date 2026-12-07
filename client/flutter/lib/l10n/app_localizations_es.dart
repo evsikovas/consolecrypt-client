@@ -10,6 +10,120 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String cliAccessMinutes(int count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString min';
+  }
+
+  @override
+  String cliAccessHours(int count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString h';
+  }
+
+  @override
+  String get cliDeployGetResult => 'Consultar resultado';
+
+  @override
+  String get cliAccessAgentMissing =>
+      'Abre este host en ConsoleCrypt e instala el agente de sesiones para este usuario SSH.';
+
+  @override
+  String get cliAccessAgentOffline =>
+      'Abre el panel Agente de sesiones del host e inicia el servicio para este usuario SSH.';
+
+  @override
+  String get cliAccessHostOffline =>
+      'No se pudo acceder al host por SSH. Comprueba la dirección y los ajustes de conexión y vuelve a intentarlo.';
+
+  @override
+  String get cliAccessVerifyKey =>
+      'Primero conéctate al host en ConsoleCrypt. Verifica y guarda su clave SSH y la de cada host intermedio. Después concede el acceso.';
+
+  @override
+  String get cliDeployNoPorts => 'Sin puertos publicados';
+
+  @override
+  String get cliDeployPorts => 'Puerto del host → puerto del contenedor';
+
+  @override
+  String get cliAccessTitle => 'Acceso CLI';
+
+  @override
+  String get cliAccessLimited => 'Aprobación por tarea';
+
+  @override
+  String get cliAccessReadHint =>
+      'Permite leer diagnósticos del sistema y registros recientes de servicios y contenedores. Los registros pueden incluir datos de las aplicaciones.';
+
+  @override
+  String get cliAccessWriteHint =>
+      'Permite leer diagnósticos y registros, y guardar notas en el directorio privado de tareas del agente.';
+
+  @override
+  String get cliAccessExecHint =>
+      'Permite leer diagnósticos y registros, guardar notas y desplegar contenedores Docker. Revisa aquí la imagen, el host y los puertos antes de cada despliegue.';
+
+  @override
+  String get cliAccessLimitedHint =>
+      'Autoriza el comando exacto, sus argumentos y el acceso a la salida para cada tarea. El comando usa los permisos del usuario SSH.';
+
+  @override
+  String cliAccessSelected(int count) {
+    return 'Hosts seleccionados ($count)';
+  }
+
+  @override
+  String cliAccessGroupHosts(int count) {
+    return 'Hosts del grupo: $count';
+  }
+
+  @override
+  String get cliAccessSearch => 'Nombre, dirección o grupo';
+
+  @override
+  String get cliAccessNoHosts => 'No hay hosts coincidentes';
+
+  @override
+  String get cliAccessLimit => 'Selecciona menos hosts (hasta 128).';
+
+  @override
+  String get cliAccessAllowOutput => 'Autorizar con salida';
+
+  @override
+  String get cliAccessApproved => 'Tarea autorizada';
+
+  @override
+  String get cliDeployTitle => 'Despliegue de Docker';
+
+  @override
+  String get cliDeployReview => 'Pendiente de revisión';
+
+  @override
+  String get cliDeployApprove => 'Confirmar y desplegar';
+
+  @override
+  String get cliDeployDeny => 'Rechazar';
+
+  @override
+  String get cliDeployApproved => 'Aprobado';
+
+  @override
+  String get cliDeployDenied => 'Rechazado';
+
+  @override
+  String get cliDeployStarted => 'Despliegue enviado';
+
+  @override
+  String sessionAgentUserInstall(String user) {
+    return 'El agente y sus sesiones pertenecen al usuario de Linux $user.';
+  }
+
+  @override
   String get cliProfileManage => 'Gestionar acceso de CLI';
 
   @override
@@ -34,7 +148,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cliProfileWrite => 'Lectura y escritura';
 
   @override
-  String get cliProfileExecute => 'Lectura, escritura y ejecución';
+  String get cliProfileExecute => 'Ejecución';
 
   @override
   String get cliProfileHostInfo => 'Información del sistema';
@@ -94,7 +208,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cliProfileHostList =>
-      'Selecciona hasta 32 hosts Linux con el agente de sesiones y una clave SSH verificada.';
+      'Selecciona hosts Linux con el agente de sesiones y una clave de host SSH verificada.';
 
   @override
   String get agentSessionList => 'Sesiones';
@@ -127,10 +241,46 @@ class AppLocalizationsEs extends AppLocalizations {
   String get agentTaskNotFound => 'No se encontró la tarea en este host';
 
   @override
-  String get cliSkillsInstall => 'Instalar habilidades';
+  String get cliSkillsInstall => 'Instalar habilidad';
 
   @override
-  String get cliSkillsChoose => 'Elige un agente para instalar cc-run y cc-result en tu cuenta de usuario.';
+  String get cliSkillsChoose => 'Elige tu agente.';
+
+  @override
+  String get cliSkillManager => 'Habilidad del agente · cc-cli';
+
+  @override
+  String get cliUpdateAction => 'Actualizar';
+
+  @override
+  String get cliReinstallAction => 'Reinstalar';
+
+  @override
+  String cliInstalledVersion(String version) {
+    return 'Versión instalada $version';
+  }
+
+  @override
+  String cliBundledVersion(String version) {
+    return 'Versión disponible $version';
+  }
+
+  @override
+  String get cliSkillMissing => 'Sin instalar';
+
+  @override
+  String get cliSkillLegacy => 'Habilidades anteriores instaladas';
+
+  @override
+  String get cliSkillCheckFailed => 'No se pudo comprobar la instalación';
+
+  @override
+  String cliSkillLegacyKept(String names) {
+    return 'Copias modificadas conservadas: $names';
+  }
+
+  @override
+  String get cliUnknownVersion => 'Versión instalada desconocida';
 
   @override
   String get cliSkillsGuide => 'Guía de instalación de habilidades';
@@ -15562,7 +15712,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Recopila el archivo para devolver páginas gratuitas al disco; necesita acceso exclusivo y espacio libre sobre el tamaño del archivo.';
 
   @override
-  String get cliTitle => 'Línea de mando';
+  String get cliTitle => 'Utilidad CLI';
 
   @override
   String get cliHelp =>

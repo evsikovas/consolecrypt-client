@@ -94,6 +94,186 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('es'), Locale('ru'), Locale('zh')];
 
+  /// CLI profile duration in minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} min'**
+  String cliAccessMinutes(int count);
+
+  /// CLI profile duration in hours.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} h'**
+  String cliAccessHours(int count);
+
+  /// Check result
+  ///
+  /// In en, this message translates to:
+  /// **'Check result'**
+  String get cliDeployGetResult;
+
+  /// Open this host in ConsoleCrypt and install the session agent for this SSH user.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this host in ConsoleCrypt and install the session agent for this SSH user.'**
+  String get cliAccessAgentMissing;
+
+  /// Open the host’s Session agent panel and start the service for this SSH user.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the host’s Session agent panel and start the service for this SSH user.'**
+  String get cliAccessAgentOffline;
+
+  /// Could not reach the host over SSH. Check its address and connection settings, then retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the host over SSH. Check its address and connection settings, then retry.'**
+  String get cliAccessHostOffline;
+
+  /// Connect to the host in ConsoleCrypt first. Verify and save its SSH host key and the key of each jump host, then grant access.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the host in ConsoleCrypt first. Verify and save its SSH host key and the key of each jump host, then grant access.'**
+  String get cliAccessVerifyKey;
+
+  /// No published ports
+  ///
+  /// In en, this message translates to:
+  /// **'No published ports'**
+  String get cliDeployNoPorts;
+
+  /// Port on host → port in container
+  ///
+  /// In en, this message translates to:
+  /// **'Port on host → port in container'**
+  String get cliDeployPorts;
+
+  /// CLI access
+  ///
+  /// In en, this message translates to:
+  /// **'CLI access'**
+  String get cliAccessTitle;
+
+  /// Per-task approval
+  ///
+  /// In en, this message translates to:
+  /// **'Per-task approval'**
+  String get cliAccessLimited;
+
+  /// Read system diagnostics and recent service and container logs. Logs may contain application data.
+  ///
+  /// In en, this message translates to:
+  /// **'Read system diagnostics and recent service and container logs. Logs may contain application data.'**
+  String get cliAccessReadHint;
+
+  /// Read diagnostics and logs, and save notes in the agent’s private task directory.
+  ///
+  /// In en, this message translates to:
+  /// **'Read diagnostics and logs, and save notes in the agent’s private task directory.'**
+  String get cliAccessWriteHint;
+
+  /// Read diagnostics and logs, save notes, and deploy Docker containers. Review the image, host and ports here before each deployment.
+  ///
+  /// In en, this message translates to:
+  /// **'Read diagnostics and logs, save notes, and deploy Docker containers. Review the image, host and ports here before each deployment.'**
+  String get cliAccessExecHint;
+
+  /// Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH user’s permissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH user’s permissions.'**
+  String get cliAccessLimitedHint;
+
+  /// Selected hosts ({count})
+  ///
+  /// In en, this message translates to:
+  /// **'Selected hosts ({count})'**
+  String cliAccessSelected(int count);
+
+  /// Hosts in group: {count}
+  ///
+  /// In en, this message translates to:
+  /// **'Hosts in group: {count}'**
+  String cliAccessGroupHosts(int count);
+
+  /// Name, address or group
+  ///
+  /// In en, this message translates to:
+  /// **'Name, address or group'**
+  String get cliAccessSearch;
+
+  /// No matching hosts
+  ///
+  /// In en, this message translates to:
+  /// **'No matching hosts'**
+  String get cliAccessNoHosts;
+
+  /// Select a smaller set of hosts (up to 128).
+  ///
+  /// In en, this message translates to:
+  /// **'Select a smaller set of hosts (up to 128).'**
+  String get cliAccessLimit;
+
+  /// Authorize with output
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize with output'**
+  String get cliAccessAllowOutput;
+
+  /// Task authorized
+  ///
+  /// In en, this message translates to:
+  /// **'Task authorized'**
+  String get cliAccessApproved;
+
+  /// Docker deployment
+  ///
+  /// In en, this message translates to:
+  /// **'Docker deployment'**
+  String get cliDeployTitle;
+
+  /// Awaiting review
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting review'**
+  String get cliDeployReview;
+
+  /// Approve deployment
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm and deploy'**
+  String get cliDeployApprove;
+
+  /// Decline
+  ///
+  /// In en, this message translates to:
+  /// **'Decline'**
+  String get cliDeployDeny;
+
+  /// Approved
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get cliDeployApproved;
+
+  /// Declined
+  ///
+  /// In en, this message translates to:
+  /// **'Declined'**
+  String get cliDeployDenied;
+
+  /// Started
+  ///
+  /// In en, this message translates to:
+  /// **'Deployment submitted'**
+  String get cliDeployStarted;
+
+  /// The agent and its sessions belong to the Linux user {user}.
+  ///
+  /// In en, this message translates to:
+  /// **'The agent and its sessions belong to the Linux user {user}.'**
+  String sessionAgentUserInstall(String user);
+
   /// Open or revoke an active temporary CLI profile.
   ///
   /// In en, this message translates to:
@@ -145,7 +325,7 @@ abstract class AppLocalizations {
   /// Temporary CLI access profile: execute.
   ///
   /// In en, this message translates to:
-  /// **'Read, write and execute'**
+  /// **'Execution'**
   String get cliProfileExecute;
 
   /// Temporary CLI access profile: host info.
@@ -247,7 +427,7 @@ abstract class AppLocalizations {
   /// Temporary CLI access profile: host list.
   ///
   /// In en, this message translates to:
-  /// **'Select up to 32 Linux hosts with the session agent and a verified SSH key.'**
+  /// **'Select Linux hosts with the session agent and a verified SSH host key.'**
   String get cliProfileHostList;
 
   /// SSH session agent panel: Sessions
@@ -313,14 +493,74 @@ abstract class AppLocalizations {
   /// Desktop skill installer: Install skills
   ///
   /// In en, this message translates to:
-  /// **'Install skills'**
+  /// **'Install skill'**
   String get cliSkillsInstall;
 
-  /// Desktop skill installer: Choose an agent to install cc-run and cc-result for your user account.
+  /// Prompt to choose the agent for the cc-cli user skill.
   ///
   /// In en, this message translates to:
-  /// **'Choose an agent to install cc-run and cc-result for your user account.'**
+  /// **'Choose your agent.'**
   String get cliSkillsChoose;
+
+  /// CLI settings. Agent skill · cc-cli
+  ///
+  /// In en, this message translates to:
+  /// **'Agent skill · cc-cli'**
+  String get cliSkillManager;
+
+  /// CLI settings. Update
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get cliUpdateAction;
+
+  /// CLI settings. Reinstall
+  ///
+  /// In en, this message translates to:
+  /// **'Reinstall'**
+  String get cliReinstallAction;
+
+  /// CLI settings. Installed version {version}
+  ///
+  /// In en, this message translates to:
+  /// **'Installed version {version}'**
+  String cliInstalledVersion(String version);
+
+  /// CLI settings. Available version {version}
+  ///
+  /// In en, this message translates to:
+  /// **'Available version {version}'**
+  String cliBundledVersion(String version);
+
+  /// CLI settings. Not installed
+  ///
+  /// In en, this message translates to:
+  /// **'Not installed'**
+  String get cliSkillMissing;
+
+  /// CLI settings. Previous skills installed
+  ///
+  /// In en, this message translates to:
+  /// **'Previous skills installed'**
+  String get cliSkillLegacy;
+
+  /// CLI settings. Could not check installation
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check installation'**
+  String get cliSkillCheckFailed;
+
+  /// CLI settings. Edited copies kept: {names}
+  ///
+  /// In en, this message translates to:
+  /// **'Edited copies kept: {names}'**
+  String cliSkillLegacyKept(String names);
+
+  /// CLI settings. Installed version unknown
+  ///
+  /// In en, this message translates to:
+  /// **'Installed version unknown'**
+  String get cliUnknownVersion;
 
   /// Desktop skill installer: Skill installation guide
   ///
@@ -27265,7 +27505,7 @@ abstract class AppLocalizations {
   /// Settings: install the bundled consolecrypt-cli command.
   ///
   /// In en, this message translates to:
-  /// **'Command line'**
+  /// **'CLI utility'**
   String get cliTitle;
 
   /// Settings: install the bundled consolecrypt-cli command.

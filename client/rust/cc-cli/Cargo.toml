@@ -19,6 +19,9 @@ default = ["os-keychain"]
 os-keychain = ["cc-app-core/os-keychain"]
 
 [dependencies]
+reqwest.workspace = true
+sha2 = "0.11"
+hex.workspace = true
 cc-task-access = { path = "../task-access" }
 zeroize.workspace = true
 tempfile.workspace = true

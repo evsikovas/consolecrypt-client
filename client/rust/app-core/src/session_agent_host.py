@@ -254,11 +254,23 @@ def dispatch(op, args):
             if reason not in ("user_manager_unavailable", "linger_disabled") or time.monotonic() >= deadline:
                 fail(reason)
             time.sleep(0.25)
+    if op in ("profile_submit", "profile_result", "profile_status"):
+        if not args or not re.fullmatch(r"[a-f0-9]{32}", args[0]):
+            fail("invalid_task_id")
+        # A completed result belongs to this user and outlives the supervisor.
+        # Only a new task needs the installed and running agent.
+        if not (STATE / "tasks" / args[0] / "spec.json").is_file():
+            if not (ROOT / "current/cc-terminal-control").is_file():
+                fail("agent_not_installed_for_user")
+            if op != "profile_submit":
+                fail("task_not_found")
+            if not (STATE / "manager.sock").is_socket():
+                fail("agent_offline_for_user")
     private_dir(ROOT)
     lock = os.open(ROOT / "lifecycle.lock", os.O_NOFOLLOW | os.O_CREAT | os.O_RDWR, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if op in ("profile_submit", "profile_result", "task_prepare", "task_grant", "task_revoke", "task_start", "task_status", "task_result", "task_inspect"):
+        if op in ("profile_submit", "profile_result", "profile_status", "task_prepare", "task_grant", "task_revoke", "task_start", "task_status", "task_result", "task_inspect"):
             private_dir(STATE)
             return task_action(op, args)
         env = environment()

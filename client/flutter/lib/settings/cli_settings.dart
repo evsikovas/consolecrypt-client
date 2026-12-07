@@ -22,20 +22,50 @@ class CliSettingsSection extends ConsumerStatefulWidget {
 class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
   bool _busy = false;
 
+  String _skillStatus(AppLocalizations l, SkillInstallation status) {
+    final installed = status.installedVersion == null
+        ? l.cliSkillsReady
+        : l.cliInstalledVersion(status.installedVersion!);
+    return switch (status.state) {
+      SkillInstallState.missing => l.cliSkillMissing,
+      SkillInstallState.current => installed,
+      SkillInstallState.outdated => [
+        installed,
+        if (status.bundledVersion != null) l.cliBundledVersion(status.bundledVersion!),
+      ].join(' · '),
+      SkillInstallState.legacy => l.cliSkillLegacy,
+      SkillInstallState.modified => l.cliSkillsModified,
+      SkillInstallState.failed => l.cliSkillCheckFailed,
+    };
+  }
+
+  String _skillAction(AppLocalizations l, SkillInstallState? state) => switch (state) {
+    SkillInstallState.current => l.cliReinstallAction,
+    SkillInstallState.outdated || SkillInstallState.legacy => l.cliUpdateAction,
+    _ => l.cliSkillsInstall,
+  };
+
   Future<void> _skills() async {
     final l = context.l10n;
+    setState(() => _busy = true);
+    final installer = ref.read(cliInstallerProvider);
+    final states = Map.fromEntries(
+      await Future.wait(
+        SkillClient.values.map((client) async => MapEntry(client, await installer.skillStatus(client))),
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
     SkillClient? selected;
     final client = await showAppDialog<SkillClient>(
       context,
       builder: (dialog) => StatefulBuilder(
         builder: (dialog, select) => GlassDialog(
-          title: l.cliSkillsInstall,
+          title: l.cliSkillManager,
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(l.cliSkillsChoose),
-                const SizedBox(height: GlassSpacing.s12),
                 for (final client in SkillClient.values)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
@@ -45,6 +75,7 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
                           child: ActionListRow(
                             key: ValueKey('skill-choice-${client.name}'),
                             title: client.label,
+                            subtitle: _skillStatus(l, states[client]!),
                             selected: selected == client,
                             onPressed: () => select(() => selected = client),
                           ),
@@ -74,8 +105,11 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
           secondaryActions: [GlassButton(label: l.commonCancel, onPressed: () => closeDialog<SkillClient>(dialog))],
           primaryAction: GlassButton.prominent(
             key: const ValueKey('skill-install-confirm'),
-            label: l.cliSkillsInstall,
-            onPressed: selected == null ? null : () => closeDialog(dialog, selected),
+            label: _skillAction(l, states[selected]?.state),
+            onPressed: switch (states[selected]?.state) {
+              null || SkillInstallState.modified || SkillInstallState.failed => null,
+              _ => () => closeDialog(dialog, selected),
+            },
           ),
         ),
       ),
@@ -83,19 +117,16 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
     if (!mounted || client == null) return;
     setState(() => _busy = true);
     try {
-      final states = await ref.read(cliInstallerProvider).installSkills(client);
+      final status = await installer.installSkill(
+        client,
+        reinstall: states[client]?.state == SkillInstallState.current,
+      );
       if (!mounted) return;
-      final results = states.entries
-          .map((s) {
-            final status = switch (s.value) {
-              SkillInstallState.ready => l.cliSkillsReady,
-              SkillInstallState.modified => l.cliSkillsModified,
-              SkillInstallState.failed => l.cliSkillsFailed,
-            };
-            return '${s.key} — $status';
-          })
-          .join('\n');
-      showSnack(context, results, title: client.label, error: states.containsValue(SkillInstallState.failed));
+      final results = [
+        'cc-cli · ${_skillStatus(l, status)}',
+        if (status.preservedLegacy.isNotEmpty) l.cliSkillLegacyKept(status.preservedLegacy.join(', ')),
+      ].join('\n');
+      showSnack(context, results, title: client.label, error: status.state == SkillInstallState.failed);
     } on CliInstallException {
       if (mounted) showSnack(context, l.cliFailed, error: true);
     } finally {
@@ -123,27 +154,35 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
   Widget build(BuildContext context) {
     if (AppPlatform.isMobile) return const SizedBox.shrink();
     final l = context.l10n;
-    final state = ref.watch(cliCommandStateProvider).value;
+    final response = ref.watch(cliCommandStateProvider);
+    final state = response.value;
     final bundled = state?.bundled != null;
     final installed = state?.installed ?? false;
     final status = state == null
-        ? null
+        ? (response.hasError ? l.cliSkillCheckFailed : null)
         : !bundled
         ? l.cliNotBundled
         : installed
         ? l.cliInstalled(state.location ?? cliCommand)
         : l.cliNotInstalled;
+    final action = installed ? (state!.needsUpdate ? 'update' : 'reinstall') : 'install';
     return Padding(
       padding: const EdgeInsets.only(bottom: GlassSpacing.s16),
       child: SectionCard(
         key: const ValueKey('settings-cli'),
         title: l.cliTitle,
         icon: Icons.terminal_rounded,
-        subtitle: l.cliHelp,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (status != null) Text(status, key: const ValueKey('cli-status')),
+            if (installed)
+              Text(
+                state!.installedVersion == null ? l.cliUnknownVersion : l.cliInstalledVersion(state.installedVersion!),
+              ),
+            if (state?.bundledVersion != null && state!.installedVersion != state.bundledVersion)
+              Text(l.cliBundledVersion(state.bundledVersion!)),
+            if (state?.conflict != null) Text(l.cliConflict(state!.conflict!)),
             if (installed && !state!.onPath) ...[
               const SizedBox(height: GlassSpacing.s4),
               Text(
@@ -158,24 +197,27 @@ class _CliSettingsSectionState extends ConsumerState<CliSettingsSection> {
                 spacing: GlassSpacing.s8,
                 runSpacing: GlassSpacing.s8,
                 children: [
-                  installed
-                      ? GlassButton(
-                          key: const ValueKey('cli-uninstall'),
-                          label: l.cliUninstall,
-                          icon: Icons.remove_circle_outline_rounded,
-                          busy: _busy,
-                          onPressed: _busy ? null : () => _change(install: false),
-                        )
-                      : GlassButton.prominent(
-                          key: const ValueKey('cli-install'),
-                          label: l.cliInstall,
-                          icon: Icons.download_rounded,
-                          busy: _busy,
-                          onPressed: _busy ? null : () => _change(install: true),
-                        ),
+                  if (state!.conflict == null)
+                    GlassButton.prominent(
+                      key: ValueKey('cli-$action'),
+                      label: switch (action) {
+                        'update' => l.cliUpdateAction,
+                        'reinstall' => l.cliReinstallAction,
+                        _ => l.cliInstall,
+                      },
+                      icon: installed ? Icons.refresh_rounded : Icons.download_rounded,
+                      onPressed: _busy ? null : () => _change(install: true),
+                    ),
+                  if (installed && state.canRemove)
+                    GlassButton(
+                      key: const ValueKey('cli-uninstall'),
+                      label: l.cliUninstall,
+                      icon: Icons.remove_circle_outline_rounded,
+                      onPressed: _busy ? null : () => _change(install: false),
+                    ),
                   GlassButton(
                     key: const ValueKey('cli-skills'),
-                    label: l.cliSkillsInstall,
+                    label: l.cliSkillManager,
                     icon: Icons.extension_outlined,
                     onPressed: _busy ? null : _skills,
                   ),

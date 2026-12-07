@@ -1,8 +1,5 @@
 use super::{agent_control, agent_stream, parse_terminal_id, AppCore, AppError, AppResult};
-use crate::{
-    secrets::blocking,
-    task_proposals::{self, CommandSpec},
-};
+use crate::task_command::CommandSpec;
 use cc_ssh_core::SshSession;
 use cc_terminal_core::{OpenedShell, TerminalSize, TerminalTarget};
 use serde::Deserialize;
@@ -44,23 +41,34 @@ enum Action {
         argv: Vec<String>,
         cwd: String,
         output: bool,
-        proposal: Option<String>,
+        profile: String,
+        host: String,
     },
-    TaskProposals,
     ProfileInfo,
     ProfileCreate {
         hosts: Vec<String>,
+        #[serde(default)]
         operations: Vec<String>,
         level: String,
         minutes: u32,
     },
-    ProfileRevoke { profile: String },
-    TaskDismiss {
-        proposal: String,
+    ProfileRevoke {
+        profile: String,
     },
-    TaskLaunch {
-        session: String,
-        access: String,
+    ProfileApproveDeploy {
+        profile: String,
+        host: String,
+        run: String,
+    },
+    ProfileDeployResult {
+        profile: String,
+        host: String,
+        run: String,
+    },
+    ProfileDenyDeploy {
+        profile: String,
+        host: String,
+        run: String,
     },
     TaskAccess {
         session: String,
@@ -71,6 +79,8 @@ enum Action {
     },
     TaskRevoke {
         session: String,
+        profile: Option<String>,
+        host: Option<String>,
     },
 }
 
@@ -89,8 +99,8 @@ pub(super) async fn helper(ssh: &SshSession, args: &[&str]) -> AppResult<Value> 
     }
     // Keep leases and task specifications off the remote command line. Each
     // argument above is an ASCII word; JSON quotes the list as Python literals.
-    let mut input = b"import sys\nsys.argv[1:] = ".to_vec();
-    serde_json::to_writer(&mut input, args).map_err(|_| invalid("invalid lifecycle argument"))?;
+    let mut input = zeroize::Zeroizing::new(b"import sys\nsys.argv[1:] = ".to_vec());
+    serde_json::to_writer(&mut *input, args).map_err(|_| invalid("invalid lifecycle argument"))?;
     input.push(b'\n');
     input.extend_from_slice(HELPER);
     let response = ssh
@@ -153,6 +163,17 @@ pub(super) fn task_reply(run: &str, value: &Value, with_output: bool) -> Value {
             .collect::<String>()
             .into();
         reply["truncated"] = (value["truncated"] == true).into();
+    }
+    reply
+}
+
+// The operator's own task inspector shows the original result. Replies
+// crossing into local tools use the same secret detector as CC's AI features.
+pub(super) fn external_task_reply(run: &str, value: &Value, with_output: bool) -> Value {
+    let mut reply = task_reply(run, value, with_output);
+    if let Some(output) = reply["output"].as_str() {
+        let text = cc_ai_core::sanitizer::sanitize(cc_ai_core::PrivacyProfile::Standard, output);
+        reply["output"] = text.into_string().into();
     }
     reply
 }
@@ -238,6 +259,60 @@ impl AppCore {
         let action: Action =
             serde_json::from_str(&request).map_err(|_| invalid("invalid operation"))?;
         let (_, unlocked) = self.unlocked().await?;
+        let shutdown = unlocked.sharing_shutdown.subscribe();
+        if *shutdown.borrow() {
+            return Err(AppError::VaultLocked);
+        }
+        use super::agent_profile;
+        match action {
+            Action::ProfileInfo => return Ok(agent_profile::info(&unlocked).await),
+            Action::ProfileCreate {
+                hosts,
+                operations,
+                level,
+                minutes,
+            } => {
+                let root = self.inner.dirs.root().to_path_buf();
+                return agent_profile::create(&unlocked, root, hosts, operations, level, minutes)
+                    .await;
+            }
+            Action::ProfileRevoke { profile } => {
+                return agent_profile::revoke(&unlocked, &profile).await
+            }
+            Action::TaskPrepare {
+                profile,
+                host,
+                argv,
+                cwd,
+                output,
+            } => {
+                return agent_profile::approve_task(
+                    &unlocked,
+                    &profile,
+                    &host,
+                    CommandSpec { argv, cwd },
+                    output,
+                )
+                .await;
+            }
+            Action::TaskRevoke {
+                profile: Some(ref profile),
+                host: Some(ref host),
+                ref session,
+            } => {
+                return agent_profile::revoke_task(&unlocked, profile, host, session).await;
+            }
+            Action::ProfileApproveDeploy { profile, host, run } => {
+                return agent_profile::review_deploy(&unlocked, &profile, &host, &run, true).await;
+            }
+            Action::ProfileDeployResult { profile, host, run } => {
+                return agent_profile::deploy_result(&unlocked, &profile, &host, &run).await
+            }
+            Action::ProfileDenyDeploy { profile, host, run } => {
+                return agent_profile::review_deploy(&unlocked, &profile, &host, &run, false).await;
+            }
+            _ => {}
+        }
         let terminals = &unlocked.ssh.terminals;
         let parent = parse_terminal_id(&terminal)?;
         let TerminalTarget::Ssh { host_id } = terminals.info(parent)?.target else {
@@ -246,42 +321,9 @@ impl AppCore {
         let ssh = terminals
             .connected_ssh(parent, host_id)
             .ok_or(AppError::Cancelled)?;
-        let shutdown = unlocked.sharing_shutdown.subscribe();
-        if *shutdown.borrow() {
-            return Err(AppError::VaultLocked);
-        }
         let operation = async {
             if matches!(action, Action::EnableLinger) {
                 return helper(&ssh, &["enable_linger"]).await;
-            }
-            let root = self.inner.dirs.root().to_path_buf();
-            match action {
-                Action::ProfileInfo => return Ok(super::agent_profile::info(&unlocked).await),
-                Action::ProfileCreate { hosts, operations, level, minutes } => {
-                    return super::agent_profile::create(&unlocked, root, hosts, operations, level, minutes).await;
-                }
-                Action::ProfileRevoke { profile } => return super::agent_profile::revoke(&unlocked, &profile).await,
-                Action::TaskProposals => {
-                    let proposals = blocking(move || task_proposals::list(&root)).await?;
-                    return Ok(json!({"proposals":proposals}));
-                }
-                Action::TaskDismiss { proposal } => {
-                    blocking(move || task_proposals::take(&root, &proposal, None)).await?;
-                    return Ok(json!({}));
-                }
-                Action::TaskLaunch { session, access } => {
-                    let reply = cc_task_access::request(
-                        &access,
-                        &session,
-                        cc_task_access::Operation::Start,
-                    )
-                    .await?;
-                    if reply["id"] != session || reply.get("error").is_some() {
-                        return Err(invalid("task_start_unconfirmed"));
-                    }
-                    return Ok(reply);
-                }
-                _ => {}
             }
             let probe: &[&str] = if matches!(action, Action::Probe | Action::Install) {
                 &["probe"]
@@ -306,49 +348,20 @@ impl AppCore {
             }
             let socket = field(&env, "socket")?.to_owned();
             match action {
-                Action::TaskPrepare { .. } | Action::TaskAccess { .. } => {
+                Action::TaskAccess {
+                    session: id,
+                    output,
+                } => {
                     use cc_task_access::{Endpoint, Operation};
+                    if !cc_task_access::valid_id(&id) {
+                        return Err(invalid("invalid_task_id"));
+                    }
                     static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(32);
                     let slot = SLOTS
                         .try_acquire()
                         .map_err(|_| invalid("too many active task grants"))?;
-                    let (id, output, spec, proposed) = match action {
-                        Action::TaskPrepare {
-                            argv,
-                            cwd,
-                            output,
-                            proposal,
-                        } => {
-                            let spec = CommandSpec { argv, cwd }.encode()?;
-                            let proposed = proposal.is_some();
-                            let id = proposal
-                                .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
-                            if !cc_task_access::valid_id(&id) {
-                                return Err(invalid("invalid_task_id"));
-                            }
-                            (id, output, Some(spec), proposed)
-                        }
-                        Action::TaskAccess { session, output }
-                            if cc_task_access::valid_id(&session) =>
-                        {
-                            (session, output, None, false)
-                        }
-                        _ => return Err(invalid("invalid_task_id")),
-                    };
                     let (endpoint, ticket) = Endpoint::new(&id).await?;
-                    if let Some(argv) = &spec {
-                        if proposed {
-                            let reviewed = argv.clone();
-                            let pending = id.clone();
-                            blocking(move || {
-                                task_proposals::take(&root, &pending, Some(&reviewed))
-                            })
-                            .await?;
-                        }
-                        helper(&ssh, &["task_prepare", &id, &hex::encode(argv)]).await?;
-                    }
                     let lease = uuid::Uuid::new_v4().simple().to_string();
-                    let launch = spec.is_some();
                     helper(
                         &ssh,
                         &[
@@ -356,7 +369,7 @@ impl AppCore {
                             &id,
                             &lease,
                             if output { "yes" } else { "no" },
-                            if launch { "yes" } else { "no" },
+                            "no",
                         ],
                     )
                     .await?;
@@ -372,15 +385,16 @@ impl AppCore {
                             let lease = lease.clone();
                             async move {
                                 let action = match op {
-                                    Operation::Start if launch => "task_start",
                                     Operation::Status => "task_status",
                                     Operation::Result if output => "task_result",
                                     _ => return json!({"error":"not_permitted"}),
                                 };
                                 match helper(&ssh, &[action, &run, &lease]).await {
-                                    Ok(value) => {
-                                        task_reply(&run, &value, matches!(op, Operation::Result))
-                                    }
+                                    Ok(value) => external_task_reply(
+                                        &run,
+                                        &value,
+                                        matches!(op, Operation::Result),
+                                    ),
                                     // Never expose SSH diagnostics, host details or shell arguments to the external client.
                                     Err(_) => json!({"error":"task_unavailable"}),
                                 }
@@ -401,14 +415,28 @@ impl AppCore {
                     let data = helper(&ssh, &["task_inspect", &session]).await?;
                     Ok(task_reply(&session, &data, true))
                 }
-                Action::TaskRevoke { session } => {
+                Action::TaskRevoke {
+                    session,
+                    profile,
+                    host,
+                } => {
+                    if profile.is_some() || host.is_some() {
+                        return Err(invalid("invalid_profile_scope"));
+                    }
                     if !cc_task_access::valid_id(&session) {
                         return Err(invalid("invalid_task_id"));
                     }
                     helper(&ssh, &["task_revoke", &session]).await
                 }
                 Action::Probe | Action::Install => {
-                    env["profile_active"] = super::agent_profile::info(&unlocked).await.get("profile").is_some().into();
+                    let profile = agent_profile::info(&unlocked).await;
+                    env["profile_active"] = profile.get("profile").is_some().into();
+                    env["profile_level"] = profile["level"].clone();
+                    let host = host_id.to_string();
+                    env["profile_host_allowed"] = profile["hosts"]
+                        .as_array()
+                        .is_some_and(|hosts| hosts.iter().any(|entry| entry["id"] == host))
+                        .into();
                     if env["active"] != true {
                         env["ready"] = false.into();
                         return Ok(env);
@@ -465,11 +493,14 @@ impl AppCore {
                     Ok(env)
                 }
                 Action::EnableLinger
-                | Action::ProfileInfo | Action::ProfileCreate { .. } | Action::ProfileRevoke { .. }
+                | Action::ProfileInfo
+                | Action::ProfileCreate { .. }
+                | Action::ProfileRevoke { .. }
                 | Action::Remove
-                | Action::TaskProposals
-                | Action::TaskDismiss { .. }
-                | Action::TaskLaunch { .. } => unreachable!(),
+                | Action::TaskPrepare { .. }
+                | Action::ProfileApproveDeploy { .. }
+                | Action::ProfileDenyDeploy { .. }
+                | Action::ProfileDeployResult { .. } => unreachable!(),
                 Action::Start => helper(&ssh, &["start"]).await,
                 Action::Preference { large } => {
                     helper(

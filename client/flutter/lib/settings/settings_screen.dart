@@ -47,7 +47,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final List<GlobalKey> _anchors = List.generate(8, (_) => GlobalKey());
+  final List<GlobalKey> _anchors = List.generate(9, (_) => GlobalKey());
   final _settingsRoot = GlobalKey();
   int _selected = 0;
 
@@ -79,6 +79,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       (l.settingsTerminalTitle, Icons.terminal_rounded),
       (l.editorTitle, Icons.code_rounded),
       (l.settingsShortcutsTitle, Icons.keyboard_outlined),
+      if (!AppPlatform.isMobile) (l.cliTitle, Icons.terminal_rounded),
       (l.settingsAboutTitle, Icons.info_outline_rounded),
     ];
     Widget target(int index, Widget child) => KeyedSubtree(key: _anchors[index], child: child);
@@ -112,11 +113,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           target(6, const ShortcutSettingsSection()),
           const RdpMobileSettingsSection(),
           gap,
-          const CliSettingsSection(),
-          gap,
+          if (!AppPlatform.isMobile) ...[target(7, const CliSettingsSection()), gap],
           const UpdateSettingsSection(),
           gap,
-          target(7, const _AboutSection()),
+          target(AppPlatform.isMobile ? 7 : 8, const _AboutSection()),
         ],
       ),
     );
