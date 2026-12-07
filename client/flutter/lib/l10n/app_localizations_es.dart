@@ -18496,7 +18496,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Cierre esta guía, refresque la lista de distribución, seleccione explícitamente su distribución y elija Encontrar entorno. Los paquetes perdidos se muestran por separado. Use Run in environment to install requirements, then repeat detection and explicitly install or select Runner.';
 
   @override
-  String get automationServiceConnectionMode => 'Linux servicio (corrientes programadas)';
+  String get automationServiceConnectionMode => 'Servicio Linux (trabajos en segundo plano y programados)';
 
   @override
   String get automationServiceConnectionIdentity => 'Identidad de servicio instalada UUID )';
@@ -18508,6 +18508,21 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get automationServiceConnectionManageHint =>
       'Prepare a delegation scheduled to connect, inspect status or revoke access.';
+
+  @override
+  String get automationBackgroundInstance =>
+      'Esta autorización utiliza una instancia de Runner para una ejecución. Una nueva autorización independiente requiere otra instancia.';
+
+  @override
+  String get automationAgentRoleInstall =>
+      'Para ejecutar Ansible en segundo plano, instala el rol de Runner con unified-agent.yml del paquete verificado del servicio Linux.';
+
+  @override
+  String get automationBackgroundRun => 'Ejecutar en segundo plano';
+
+  @override
+  String get automationBackgroundHint =>
+      'El agente ejecutará el playbook una vez a la hora UTC indicada. Tras confirmar, puedes cerrar ConsoleCrypt y volver a consultar el resultado.';
 
   @override
   String get automationServiceDelegate => 'Delegar un horario';
@@ -18795,10 +18810,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get automationServiceResultsRecorded =>
-      'Resultados de terminal registrados del servicio seleccionado. Esto no prueba el estado objetivo actual o que todos los cambios completados.';
+      'El Runner muestra el último estado registrado del trabajo. El estado actual del destino puede haber cambiado.';
 
   @override
-  String get automationServiceResultsEmpty => 'No se registraron trabajos terminales coincidentes.';
+  String get automationServiceResultsEmpty => 'Todavía no hay trabajos registrados.';
 
   @override
   String get automationServiceResultsPartial =>

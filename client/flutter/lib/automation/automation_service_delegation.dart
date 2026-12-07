@@ -134,6 +134,23 @@ final class ServiceDelegationIntent {
   final String runnerId, identityId;
   final int runnerRevision, projectRevision;
   final AutomationJson run;
+
+  /// Uses the existing signed scheduler with one eligible UTC slot and one job.
+  static DateTime nextSingleRunSlot(DateTime now) {
+    final utc = now.toUtc();
+    return DateTime.utc(utc.year, utc.month, utc.day, utc.hour, utc.minute + 2);
+  }
+
+  AutomationJson prepareSingleRun(DateTime slot) => prepare(
+    zone: 'UTC',
+    hour: slot.hour,
+    minute: slot.minute,
+    weekdays: [slot.weekday - DateTime.monday],
+    validitySeconds: ((run['timeout_seconds'] as int) + 300).clamp(600, 86400),
+    maxJobs: 1,
+    maxPerUtcDay: 1,
+  );
+
   AutomationJson prepare({
     required String zone,
     required int hour,

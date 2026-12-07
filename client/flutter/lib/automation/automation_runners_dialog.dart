@@ -26,7 +26,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AutomationRunnersDialog extends ConsumerStatefulWidget {
-  const AutomationRunnersDialog({super.key, required this.scope, required this.service, this.initialRunner});
+  const AutomationRunnersDialog({super.key, required this.scope, required this.service, this.initialRunner, this.agentInstance, this.agentHost});
+  final String? agentInstance;
+  final Host? agentHost;
   final AutomationScope scope;
   final AutomationRunnerService service;
   final AutomationRunnerProfile? initialRunner;
@@ -47,6 +49,7 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
   @override
   void initState() {
     super.initState();
+    creating = widget.agentInstance != null;
     final initial = widget.initialRunner;
     if (initial != null &&
         !initial.readOnly &&
@@ -118,6 +121,8 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
                 scope: widget.scope,
                 service: widget.service,
                 initial: editing,
+                agentInstance: widget.agentInstance,
+                agentHost: widget.agentHost,
                 scanOnOpen: scanOnOpen,
                 onCreated: () {
                   if (current) {
@@ -444,6 +449,8 @@ class _RunnerForm extends ConsumerStatefulWidget {
     required this.onCreated,
     required this.actions,
     this.initial,
+    this.agentInstance,
+    this.agentHost,
     this.scanOnOpen = false,
   });
   final AutomationScope scope;
@@ -452,6 +459,8 @@ class _RunnerForm extends ConsumerStatefulWidget {
   final ValueNotifier<({bool busy, bool canSave})> actions;
   final AutomationRunnerProfile? initial;
   final bool scanOnOpen;
+  final String? agentInstance;
+  final Host? agentHost;
   @override
   ConsumerState<_RunnerForm> createState() => _RunnerFormState();
 }
@@ -519,7 +528,18 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
       }
     });
     final initial = widget.initial, configuration = widget.initial?.configuration;
-    if (initial == null || configuration == null) return;
+    if (initial == null || configuration == null) {
+      if (widget.agentInstance case final instance?) {
+        mode = 'service_remote';
+        serviceIdentity.text = instance;
+        final agentHost = widget.agentHost;
+        if (agentHost != null) {
+          name.text = agentHost.name;
+          if (agentHost.username == 'consolecrypt-service') host = agentHost;
+        }
+      }
+      return;
+    }
     name.text = initial.name ?? '';
     mode = const {'remote', 'service_remote'}.contains(configuration['kind'])
         ? configuration['kind'] as String : (configuration['launch'] as AutomationJson)['kind'] as String;

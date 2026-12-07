@@ -1,7 +1,9 @@
+import 'package:consolecrypt/app/critical_notice_providers.dart';
 import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/automation/automation_service.dart';
 import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/core/services/runtime_notice_events.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final automationServiceProvider = Provider<AutomationService?>((ref) => ref.watch(appServicesProvider).automation);
@@ -26,6 +28,10 @@ final automationRunnersProvider = FutureProvider.autoDispose<AutomationRunnerCat
     readOnly: catalog.readOnly,
     runners: catalog.runners.where((runner) => runner.configuration?['kind'] != 'local').toList(),
   );
+});
+
+final automationRuntimeFramesProvider = StreamProvider.autoDispose<RuntimeNoticeFrame>((ref) {
+  return ref.watch(criticalRuntimeEventsProvider)?.watchRuntimeNotices() ?? const Stream<RuntimeNoticeFrame>.empty();
 });
 
 final class AutomationScope {

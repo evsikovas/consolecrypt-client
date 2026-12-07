@@ -1,4 +1,7 @@
 import 'package:consolecrypt/app/platform.dart';
+import 'package:consolecrypt/automation/automation_providers.dart';
+import 'package:consolecrypt/automation/automation_runners_dialog.dart';
+import 'package:consolecrypt/automation/automation_scope_guard.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/error_messages.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
@@ -100,6 +103,30 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
       if (!current(tab)) return;
     }
     await service.sessionAgentAction(widget.parent.sessionId, action);
+  });
+
+  Future<void> configureAnsible(String instance) => run((tab) async {
+    final parent = widget.parent;
+    final runners = ref.read(automationRunnerServiceProvider);
+    final scope = ref.read(automationScopeProvider);
+    if (runners == null || !scope.unlocked) return;
+    final catalog = await ref.read(automationRunnersProvider.future);
+    if (!mounted || !current(tab) || !identical(widget.parent, parent) ||
+        !identical(ref.read(automationScopeProvider), scope) || catalog == null || catalog.readOnly) {
+      return;
+    }
+    final existing = catalog.runners.where((r) =>
+      r.configuration?['kind'] == 'service_remote' && r.configuration?['identity_id'] == instance &&
+      r.configuration?['host_id'] == parent.host?.id.value).firstOrNull;
+    if (existing?.readOnly == true) return;
+    final alreadyRegistered = catalog.runners.any((r) =>
+      r.configuration?['kind'] == 'service_remote' && r.configuration?['identity_id'] == instance);
+    await showGlassDialog<void>(
+      context,
+      builder: (_) => AutomationScopeGuard(scope: scope, builder: (_) =>
+        AutomationRunnersDialog(scope: scope, service: runners, initialRunner: existing,
+          agentHost: parent.host, agentInstance: alreadyRegistered ? null : instance)),
+    );
   });
 
   Future<void> attach(TerminalTab tab, String id, String label, bool large) async {
@@ -340,6 +367,10 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
             loading: () => [const LinearProgressIndicator()],
             error: (e, _) => [Text(l.sessionAgentUnavailable), const SizedBox(height: 8), SelectableText(message(e))],
             data: (host) {
+              final instances = (host['ansibleInstances'] as List? ?? const [])
+                  .whereType<String>()
+                  .where((id) => RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$').hasMatch(id))
+                  .toList();
               final installed = host['installed'] == true;
               final ready = installed && host['ready'] == true;
               final large = host['large'] == true;
@@ -382,6 +413,14 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
               };
               return [
                 if (!widget.hasOuterTitle) Text(account),
+                for (final instance in instances)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: ActionListRow(
+                      title: instances.length == 1 ? 'Ansible Runner' : 'Ansible Runner · ${instance.substring(0, 8)}',
+                      onPressed: () => configureAnsible(instance),
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 if (failure case final AppException e when e.args['rule'] == 'linger_denied')
                   if (host['uid'] case final int uid)
@@ -534,6 +573,11 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                     title: Text(l.sessionAgentSettings),
                     children: [
                       if (host['user'] case final String user) Text(l.sessionAgentUserInstall(user)),
+                      if (instances.isEmpty && host['linux'] == true)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(l.automationAgentRoleInstall),
+                        ),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(l.sessionAgentLarge),

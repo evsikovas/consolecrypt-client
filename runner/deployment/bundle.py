@@ -15,7 +15,7 @@ def unique(pairs):
 def relative(name):
  require(type(name)is str and 0<len(name)<=240 and name.isascii() and not name.startswith('/') and '\\' not in name)
  require(all(p not in ('','.','..') and re.fullmatch('[A-Za-z0-9_.@+-]+',p) for p in name.split('/')))
- require(name in FIXED or name.startswith('runner/consolecrypt_runner/') and Path(name).suffix in ('.py','.json') or name.startswith('notices/'))
+ require(name in FIXED or name=='session-role.pyz' or name.startswith('runner/consolecrypt_runner/') and Path(name).suffix in ('.py','.json') or name.startswith('notices/'))
  return name
 def read_metadata(raw):
  require(type(raw)is bytes and len(raw)<=256*1024)
@@ -235,6 +235,29 @@ def elf_identity(path):
  glibc=set(re.findall(r'Name: GLIBC_([0-9]+\.[0-9]+(?:\.[0-9]+)?)\b',versions));require(glibc)
  minimum=max(glibc,key=lambda v:tuple(map(int,v.split('.')))+(0,)*(3-len(v.split('.'))))
  return {'arch':{62:'x86_64',183:'aarch64'}[machine],'minGlibc':minimum}
+def session_role(root, destination, machine):
+ # Use precisely the programs and lifecycle code shipped in the desktop app.
+ import runpy
+ import tarfile
+ session = root/'client/session-agent'
+ verified = runpy.run_path(str(session/'verify_bundle.py'))
+ verified['verify']()
+ manifest = json.loads((session/'bundle/linux-agent-manifest.json').read_bytes())
+ assets = {a['name']: a for a in manifest['assets'] if a['target'] == machine+'-unknown-linux-gnu'}
+ require(set(assets) == {'cc-terminal-control','cc-terminal-agent-pilot'})
+ helpers = root/'client/rust/app-core/src'
+ with destination.open('xb') as script:
+  script.write(b'#!/usr/bin/python3 -I\n')
+ with tarfile.open(verified['ARCHIVE']) as source, zipfile.ZipFile(destination,'a',zipfile.ZIP_DEFLATED) as package:
+  package.write(root/'runner/deployment/session_role.py','__main__.py')
+  package.writestr('lifecycle.py', b'\n'.join((helpers/name).read_bytes() for name in
+      ('session_agent_rebind.py','session_agent_tasks.py','session_agent_host.py')))
+  package.writestr('manifest.json',json.dumps({'arch':machine,'assets':{name:a['sha256'] for name,a in assets.items()}}))
+  for name,asset in assets.items():
+   data=source.extractfile(asset['path']).read()
+   require(hashlib.sha256(data).hexdigest()==asset['sha256'])
+   package.writestr(name,data)
+
 def build(output):
  require(not any(os.environ.get(k) for k in ('RUSTFLAGS','CARGO_ENCODED_RUSTFLAGS','RUSTC_WRAPPER','RUSTC_WORKSPACE_WRAPPER')))
  machine=platform.machine()
@@ -299,7 +322,8 @@ def build(output):
  for p in (root/'runner/src/consolecrypt_runner').rglob('*'):
   if p.is_file() and p.suffix in ('.py','.json'):
    require(not p.is_symlink());dest=bundle/'runner'/p.relative_to(root/'runner/src');dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(p,dest)
- for name in ('bundle.py','preflight.py','service.yml','README.md'):shutil.copy2(root/'runner/deployment'/name,install/name)
+ session_role(root,bundle/'session-role.pyz',machine)
+ for name in ('bundle.py','preflight.py','service.yml','unified-agent.yml','README.md'):shutil.copy2(root/'runner/deployment'/name,install/name)
  files={p.relative_to(bundle).as_posix():{'sha256':sha(p),'bytes':p.stat().st_size} for p in bundle.rglob('*') if p.is_file()}
  data={'version':1,'kind':KIND,'nativeVersion':tomllib.loads((root/'client/rust/Cargo.toml').read_text())['workspace']['package']['version'],
   'sourceRevision':revision,'cargoLockSha256':sha(root/'client/rust/Cargo.lock'),'runtimePinSha256':sha(root/'client/rust/automation-core/src/vault_validation/runtime-pin-v1.json'),'target':target_identity,'runtime':runtime_identity,'files':files}

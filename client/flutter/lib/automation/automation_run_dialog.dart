@@ -802,6 +802,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
           builder: (_) => AutomationScopeGuard(
             scope: scope,
             builder: (_) => AutomationServiceDelegationDialog(
+              singleRun: !widget.scheduleOnly,
               service: owner,
               scope: originalNative,
               uiScope: scope,
@@ -1358,7 +1359,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                           InfoBanner(
                             tone: BannerTone.info,
                             message: widget.service is AutomationServiceDelegationService
-                                ? l.automationServiceUseDelegation
+                                ? (widget.scheduleOnly ? l.automationServiceUseDelegation : l.automationBackgroundHint)
                                 : l.automationServiceUnavailable,
                           ),
                         const SizedBox(height: 12),
@@ -1760,9 +1761,9 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
               onPressed: busy || !serviceSelected || widget.service is! AutomationServiceDelegationService
                   ? null
                   : openServiceDelegation,
-              child: Text(widget.scheduleOnly ? l.automationSchedulesConfigure : l.automationServiceDelegate),
+              child: Text(widget.scheduleOnly ? l.automationSchedulesConfigure : l.automationBackgroundRun),
             ),
-          if (checked == null && !widget.scheduleOnly)
+          if (checked == null && !widget.scheduleOnly && !serviceSelected)
             FilledButton(
               key: const ValueKey('automation-validate-run'),
               onPressed:
@@ -1772,8 +1773,6 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                       inventoryError != null ||
                       needsVaultPassword ||
                       mobileRunnerMissing
-                  ? null
-                  : serviceSelected
                   ? null
                   : validate,
               child: Text(l.automationValidate),

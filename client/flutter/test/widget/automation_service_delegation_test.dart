@@ -78,6 +78,7 @@ Widget host(
   bool Function()? current,
   ServiceDelegationIntent? intent,
   Locale locale = const Locale('en'),
+  bool singleRun = false,
   double scale = 1,
   double keyboard = 0,
 }) {
@@ -99,6 +100,7 @@ Widget host(
     home: Scaffold(
       body: AutomationServiceDelegationDialog(
         key: const ValueKey('owned-service-dialog'),
+        singleRun: singleRun,
         service: service,
         scope: selected.scope,
         uiScope: const AutomationScope(serviceProfile, true),
@@ -121,6 +123,33 @@ Future<void> tap(WidgetTester tester, String id) async {
 }
 
 void main() {
+  testWidgets('a background run needs one explicit confirmation and no calendar setup', (tester) async {
+    final service = FakeDelegation(serviceIntent());
+    service.pendingPrepare = Completer();
+    await tester.pumpWidget(host(service, singleRun: true));
+    expect(find.byKey(const ValueKey('service-zone')), findsNothing);
+    final prepare = find.byKey(const ValueKey('service-prepare'));
+    await tester.ensureVisible(prepare);
+    await tester.tap(prepare);
+    await tester.pump();
+    final selected = service.prepares.single;
+    final response = servicePreview(service.intent);
+    final issued = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+    final expires = issued + (selected['validitySeconds'] as int);
+    (response['schedule'] as Map).addAll(selected['schedule'] as Map);
+    final policy = response['policy'] as Map;
+    policy['issued_at'] = issued;
+    policy['expires_at'] = expires;
+    (policy['access_policy'] as Map)['offline_not_after'] = expires;
+    response['expiresUtc'] = DateTime.fromMillisecondsSinceEpoch(expires * 1000, isUtc: true).toIso8601String();
+    service.pendingPrepare!.complete(response);
+    await tester.pumpAndSettle();
+    expect(service.confirms, isEmpty);
+    await tap(tester, 'service-confirm');
+    expect(service.confirms, hasLength(1));
+    expect(find.byKey(const ValueKey('service-confirm')), findsNothing);
+  });
+
   testWidgets(
     'opening sends nothing; exact Native review stays secret-free and explicit confirm is one-use',
     (tester) async {

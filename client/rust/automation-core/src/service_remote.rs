@@ -92,7 +92,7 @@ impl ServiceRemoteConfig {
         }
         input.push(b'\n');
         let command = format!(
-            "exec '/opt/cc-runtime/bin/python' -I -B '/opt/consolecrypt/deployment/service_control.py' --results '{identity}'"
+            "CC_SERVICE_RECAP=1 exec '/opt/cc-runtime/bin/python' -I -B '/opt/consolecrypt/deployment/service_control.py' --results '{identity}'"
         );
         let output = tokio::time::timeout(
             Duration::from_secs(30),

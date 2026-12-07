@@ -53,7 +53,9 @@ DateTime _utc(Object? value, {bool slot = false}) {
 /// Native verified terminal metadata only. No raw output, event or task payload.
 final class ServiceRecordedJob {
   ServiceRecordedJob._(Map<String, dynamic> raw)
-    : jobId = _id(raw['jobId']),
+    : events = _events(raw['events']),
+      recap = _recap(raw['recap']),
+      jobId = _id(raw['jobId']),
       manifestDigest = _sha(raw['manifestDigest']),
       scheduleId = _id(raw['scheduleId']),
       localSlot = raw['localSlot'] as String,
@@ -75,6 +77,8 @@ final class ServiceRecordedJob {
       acceptedUtc = _utc(raw['acceptedUtc']),
       updatedUtc = _utc(raw['updatedUtc']);
   static const _states = {
+    'running',
+    'cancelling',
     'succeeded',
     'failed',
     'cancelled',
@@ -92,8 +96,59 @@ final class ServiceRecordedJob {
   final bool partial;
   final bool? cancelRequested, timedOut;
   final int? exitCode;
+  final Map<String, int>? recap;
+  final List<({int sequence, String kind})> events;
+  static List<({int sequence, String kind})> _events(Object? value) {
+    if (value == null) return const [];
+    if (value is! List || value.length > 12) _bad();
+    var previous = 0;
+    return List.unmodifiable(
+      value.map((item) {
+        final event = _closed(item, const {'sequence', 'kind'});
+        final n = event['sequence'];
+        if (n is! int || n <= previous || n > 0xffffffff) _bad();
+        previous = n;
+        return (
+          sequence: n,
+          kind: _choice(event['kind'], const {
+            'playbook_on_play_start',
+            'playbook_on_task_start',
+            'runner_on_ok',
+            'runner_on_failed',
+            'runner_on_unreachable',
+            'runner_on_skipped',
+            'playbook_on_stats',
+            'runner_summary',
+            'worker_error',
+          }),
+        );
+      }),
+    );
+  }
+
+  static Map<String, int>? _recap(Object? value) {
+    if (value == null) return null;
+    final counters = _closed(value, const {
+      'ok',
+      'changed',
+      'failures',
+      'dark',
+      'skipped',
+      'rescued',
+      'ignored',
+    });
+    return Map.unmodifiable(
+      counters.map((key, count) {
+        if (count is! int || count < 0 || count > 9007199254740991) _bad();
+        return MapEntry(key, count);
+      }),
+    );
+  }
+
   static ServiceRecordedJob parse(Object? value) {
-    final v = _closed(value, const {
+    final v = _closed(value, {
+      if (value is Map && value.containsKey('recap')) 'recap',
+      if (value is Map && value.containsKey('events')) 'events',
       'jobId',
       'manifestDigest',
       'scheduleId',
@@ -121,6 +176,17 @@ final class ServiceRecordedJob {
       _bad();
     }
     final result = ServiceRecordedJob._(v);
+    if (result.runnerState == 'running' || result.runnerState == 'cancelling') {
+      if (result.state != result.runnerState ||
+          !result.partial ||
+          result.exitCode != null ||
+          result.timedOut != null ||
+          result.cancelRequested != null ||
+          result.recap != null) {
+        _bad();
+      }
+      return result;
+    }
     final uncertain =
         result.partial ||
         result.targetOutcome != 'known' ||

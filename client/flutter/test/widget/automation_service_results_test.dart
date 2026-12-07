@@ -162,7 +162,7 @@ void main() {
     s.fail = false;
     s.reply = recordedServiceResults()..['jobs'] = <Object>[];
     await tap(t, 'service-results-read');
-    expect(find.text('No matching terminal jobs were recorded.'), findsOneWidget);
+    expect(find.text('No matching jobs have been recorded yet.'), findsOneWidget);
     expect(s.reads, hasLength(2));
   });
   testWidgets('late original-scope loss or service replacement never publishes old results', (t) async {

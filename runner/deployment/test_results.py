@@ -89,6 +89,34 @@ class ResultsTests(unittest.TestCase):
   self.assertEqual(job['state'],'unknown');self.assertTrue(job['cancelRequested']);self.assertFalse(job['timedOut'])
   self.assertTrue(job['remoteChangesMayBePartial']);self.assertEqual(job['targetOutcome'],'pending')
   self.assertNotIn(CANARY.encode(),raw);self.assertNotIn(b'credential_refs',raw)
+ def test_recent_events_and_recap_use_only_signed_target_counters(self):
+  state=json.loads((self.job/'state.json').read_bytes())
+  state['sequence']=1
+  state['result']['summary']={'stats':{'ok':{'owned':3}},'stdout':CANARY}
+  atomic_json(self.job/'state.json',state)
+  event={'version':1,'job_id':state['job_id'],'type':'runner_on_ok','sequence':1,'payload':{'stdout':CANARY}}
+  path=self.job/'events.jsonl';path.write_bytes(encode(event)+b'\n');path.chmod(0o600)
+  with patch.dict(os.environ,{'CC_SERVICE_RECAP':'1'}):
+   raw=self.read()
+  self.assertNotIn(CANARY.encode(),raw)
+  job=decode(raw)['result']['jobs'][0]
+  self.assertEqual(job['events'],[{'sequence':1,'kind':'runner_on_ok'}])
+  self.assertEqual(job['recap']['ok'],3)
+  self.assertEqual(job['recap']['failures'],0)
+  self.assertIsNone(control.recorded_recap({'summary':{'stats':{'ok':{'other':7}}}},[{'alias':'owned'}]))
+  self.assertNotIn('events',decode(self.read())['result']['jobs'][0])
+
+ def test_in_progress_observation_is_separate_from_a_completed_verdict(self):
+  state=json.loads((self.job/'state.json').read_bytes())
+  state.update(state='running',result=None)
+  atomic_json(self.job/'state.json',state)
+  self.assertEqual(decode(self.read())['result']['jobs'],[])
+  with patch.dict(os.environ,{'CC_SERVICE_RECAP':'1'}):
+   observed=decode(self.read())['result']['jobs'][0]
+  self.assertEqual(observed['state'],'running')
+  self.assertIsNone(observed['exitCode'])
+  self.assertTrue(observed['remoteChangesMayBePartial'])
+
  def test_actual_pipe_reply_and_process_exit_do_not_wait_for_stdin_eof(self):
   incoming,writer=os.pipe();reader,outgoing=os.pipe();before=self.snapshot()
   frame={'version':1,'request_id':str(uuid.uuid4()),'operation':'service_results','body':self.expected}

@@ -32521,7 +32521,7 @@ abstract class AppLocalizations {
   /// Persistent Linux service connection metadata form; never installation, activation or authority.
   ///
   /// In en, this message translates to:
-  /// **'Linux service (scheduled runs)'**
+  /// **'Linux service (background jobs and schedules)'**
   String get automationServiceConnectionMode;
 
   /// Persistent Linux service connection metadata form; never installation, activation or authority.
@@ -32541,6 +32541,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Prepare a scheduled delegation to connect, inspect status or revoke access.'**
   String get automationServiceConnectionManageHint;
+
+  /// Explains the current enrollment limit before a one-time approval.
+  ///
+  /// In en, this message translates to:
+  /// **'This approval uses one Runner instance for one run. Another independent approval needs a fresh instance.'**
+  String get automationBackgroundInstance;
+
+  /// Deployment instructions when the Ansible role is absent on a Linux session host.
+  ///
+  /// In en, this message translates to:
+  /// **'For background Ansible jobs, install the Runner role with unified-agent.yml from the reviewed Linux service bundle.'**
+  String get automationAgentRoleInstall;
+
+  /// One approved Ansible playbook run on the remote service.
+  ///
+  /// In en, this message translates to:
+  /// **'Run in background'**
+  String get automationBackgroundRun;
+
+  /// Explains when the one-time remote run starts and how long it continues.
+  ///
+  /// In en, this message translates to:
+  /// **'The agent will run this playbook once at the UTC time shown. After confirmation you can close ConsoleCrypt and return to the result.'**
+  String get automationBackgroundHint;
 
   /// Explicit service delegation workflow: Delegate.
   ///
@@ -33031,13 +33055,13 @@ abstract class AppLocalizations {
   /// Read-only recorded service job results; no live state or execution authority.
   ///
   /// In en, this message translates to:
-  /// **'Recorded terminal results from the selected service. This does not prove current target state or that all changes completed.'**
+  /// **'Recorded job states from this Runner. This does not prove current target state or that all changes completed.'**
   String get automationServiceResultsRecorded;
 
   /// Read-only recorded service job results; no live state or execution authority.
   ///
   /// In en, this message translates to:
-  /// **'No matching terminal jobs were recorded.'**
+  /// **'No matching jobs have been recorded yet.'**
   String get automationServiceResultsEmpty;
 
   /// Read-only recorded service job results; no live state or execution authority.

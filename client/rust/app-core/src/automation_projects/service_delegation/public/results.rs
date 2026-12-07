@@ -15,6 +15,8 @@ struct ReadReply {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 enum State {
+    Running,
+    Cancelling,
     Succeeded,
     Failed,
     Cancelled,
@@ -45,8 +47,53 @@ struct Job {
     exit_code: Option<i32>,
     accepted_utc: String,
     updated_utc: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recap: Option<Recap>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    events: Vec<RecordedEvent>,
 }
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Recap {
+    ok: u64,
+    changed: u64,
+    failures: u64,
+    dark: u64,
+    skipped: u64,
+    rescued: u64,
+    ignored: u64,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RecordedEvent {
+    sequence: u32,
+    kind: EventKind,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum EventKind {
+    PlaybookOnPlayStart,
+    PlaybookOnTaskStart,
+    RunnerOnOk,
+    RunnerOnFailed,
+    RunnerOnUnreachable,
+    RunnerOnSkipped,
+    PlaybookOnStats,
+    RunnerSummary,
+    WorkerError,
+}
+
 fn check_job(job: &Job, policy: &SignedServiceDelegation) -> AppResult<()> {
+    if job.events.len() > 12
+        || job.events.first().is_some_and(|event| event.sequence == 0)
+        || job
+            .events
+            .windows(2)
+            .any(|pair| pair[0].sequence >= pair[1].sequence)
+    {
+        return Err(unavailable());
+    }
     canonical_review(&job.job_id)?;
     canonical_review(&job.schedule_id)?;
     let body = policy.body();
@@ -70,6 +117,19 @@ fn check_job(job: &Job, policy: &SignedServiceDelegation) -> AppResult<()> {
         {
             return Err(unavailable());
         }
+    }
+    if matches!(job.runner_state, State::Running | State::Cancelling) {
+        return if job.runner_state == job.state
+            && job.remote_changes_may_be_partial
+            && job.exit_code.is_none()
+            && job.timed_out.is_none()
+            && job.cancel_requested.is_none()
+            && job.recap.is_none()
+        {
+            Ok(())
+        } else {
+            Err(unavailable())
+        };
     }
     let uncertain = job.remote_changes_may_be_partial
         || job.target_outcome != Target::Known

@@ -3,14 +3,9 @@ import 'package:consolecrypt/automation/automation_providers.dart';
 import 'package:consolecrypt/automation/automation_service.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
-import 'package:consolecrypt/core/services/runtime_notice_events.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-
-final _runtimeFrames = StreamProvider.autoDispose<RuntimeNoticeFrame>((ref) {
-  return ref.watch(criticalRuntimeEventsProvider)?.watchRuntimeNotices() ?? const Stream<RuntimeNoticeFrame>.empty();
-});
 
 typedef _CatalogRequest = ({AutomationScheduleCatalogService service, String profile, String scope, int epoch});
 
@@ -125,7 +120,7 @@ class _AutomationSchedulesViewState extends ConsumerState<AutomationSchedulesVie
     final l = context.l10n;
     final profile = ref.watch(criticalNoticeScopeProvider);
     final events = ref.watch(criticalRuntimeEventsProvider);
-    ref.watch(_runtimeFrames);
+    ref.watch(automationRuntimeFramesProvider);
     final frame = events?.currentScope;
     final scope = frame?.scope;
     final service = widget.service;

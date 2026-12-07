@@ -4,6 +4,7 @@ import 'package:consolecrypt/automation/automation_dependency_dialog.dart'
     show DependencyOriginalGuard;
 import 'package:consolecrypt/automation/automation_diff_dialog.dart';
 import 'package:consolecrypt/automation/automation_providers.dart';
+import 'package:consolecrypt/automation/automation_recorded_jobs.dart';
 import 'package:consolecrypt/automation/automation_review_cards.dart';
 import 'package:consolecrypt/automation/automation_scope_guard.dart';
 import 'package:consolecrypt/automation/automation_service.dart';
@@ -27,6 +28,7 @@ class AutomationServiceDelegationDialog extends StatefulWidget {
     required this.runnerRevision,
     required this.runnerName,
     required this.original,
+    this.singleRun = false,
     this.originalLive,
     this.intent,
   });
@@ -37,6 +39,7 @@ class AutomationServiceDelegationDialog extends StatefulWidget {
   final String runnerId, runnerName;
   final int runnerRevision;
   final ServiceDelegationIntent? intent;
+  final bool singleRun;
   final bool Function() original;
   @override
   State<AutomationServiceDelegationDialog> createState() =>
@@ -64,6 +67,7 @@ class _AutomationServiceDelegationDialogState
   ServiceRecordedResults? results;
   bool resultsUnavailable = false;
   String? cancelledReview;
+  DateTime? singleRunSlot;
   Stopwatch? consentClock;
   String? diffReviewedDigest;
   bool get current => mounted && !retired && widget.original();
@@ -172,15 +176,20 @@ class _AutomationServiceDelegationDialogState
       setState(() => error = FormatException(context.l10n.automationRunFields));
       return;
     }
-    final selected = intent.prepare(
-      zone: zone.text,
-      hour: chosenHour,
-      minute: chosenMinute,
-      weekdays: weekdays.toList()..sort(),
-      validitySeconds: validity,
-      maxJobs: jobs,
-      maxPerUtcDay: daily,
-    );
+    singleRunSlot = widget.singleRun
+        ? ServiceDelegationIntent.nextSingleRunSlot(DateTime.now())
+        : null;
+    final selected = widget.singleRun
+        ? intent.prepareSingleRun(singleRunSlot!)
+        : intent.prepare(
+            zone: zone.text,
+            hour: chosenHour,
+            minute: chosenMinute,
+            weekdays: weekdays.toList()..sort(),
+            validitySeconds: validity,
+            maxJobs: jobs,
+            maxPerUtcDay: daily,
+          );
     setState(() {
       busy = true;
       error = null;
@@ -197,6 +206,22 @@ class _AutomationServiceDelegationDialogState
           attempt != generation) {
         await discard(accepted, owner);
         return;
+      }
+      if (singleRunSlot case final slot?) {
+        final due = slot.millisecondsSinceEpoch ~/ 1000;
+        if (due <= (accepted.policy['issued_at'] as int) ||
+            !slot.isBefore(accepted.expiresUtc) ||
+            !DateTime.now().toUtc().isBefore(slot)) {
+          await discard(accepted, owner);
+          if (current) {
+            setState(
+              () => error = FormatException(
+                context.l10n.automationServiceReviewExpired,
+              ),
+            );
+          }
+          return;
+        }
       }
       setState(() {
         preview = accepted;
@@ -224,8 +249,9 @@ class _AutomationServiceDelegationDialogState
                 (accepted.review['revision'] as Map)['digest']) {
       return;
     }
-    if ((consentClock?.elapsedMilliseconds ?? 60001) >=
-        accepted.consentRemainingMs) {
+    if (widget.singleRun && !DateTime.now().toUtc().isBefore(singleRunSlot!) ||
+        (consentClock?.elapsedMilliseconds ?? 60001) >=
+            accepted.consentRemainingMs) {
       setState(
         () => error = FormatException(
           context.l10n.automationServiceReviewExpired,
@@ -425,18 +451,6 @@ class _AutomationServiceDelegationDialogState
       decoration: InputDecoration(labelText: label, counterText: ''),
     ),
   );
-  String resultFlag(bool? value) => value == null
-      ? context.l10n.commonUnknown
-      : value
-      ? context.l10n.automationConfigYes
-      : context.l10n.automationConfigNo;
-  String resultState(String value) => switch (value) {
-    'succeeded' => context.l10n.automationStateSucceeded,
-    'failed' => context.l10n.automationStateFailed,
-    'cancelled' => context.l10n.automationStateCancelled,
-    'interrupted' => context.l10n.automationStateInterrupted,
-    _ => context.l10n.automationStateUnknown,
-  };
   Widget fact(String label, String value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: Column(
@@ -452,7 +466,11 @@ class _AutomationServiceDelegationDialogState
         observed != null &&
         (observed.localState != 'absent' || observed.remoteState != 'unbound');
     return AlertDialog(
-      title: Text(l.automationServiceScheduleTitle),
+      title: Text(
+        widget.singleRun
+            ? l.automationBackgroundRun
+            : l.automationServiceScheduleTitle,
+      ),
       content: SizedBox(
         width: 760,
         height:
@@ -471,6 +489,7 @@ class _AutomationServiceDelegationDialogState
                 tone: BannerTone.warning,
                 message: l.automationServiceContinuationDisclosure,
               ),
+              if (widget.singleRun) Text(l.automationBackgroundInstance),
               if (widget.intent == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -564,56 +583,8 @@ class _AutomationServiceDelegationDialogState
                   tone: BannerTone.warning,
                   message: l.automationServiceResultsUnavailable,
                 ),
-              if (results case final recorded?) ...[
-                InfoBanner(
-                  tone: BannerTone.info,
-                  message: l.automationServiceResultsRecorded,
-                ),
-                if (recorded.jobs.isEmpty)
-                  Text(l.automationServiceResultsEmpty),
-                for (final job in recorded.jobs)
-                  ExpansionTile(
-                    key: ValueKey('service-result-${job.jobId}'),
-                    title: Text('${job.jobId} · ${resultState(job.state)}'),
-                    children: [
-                      if (job.partial)
-                        InfoBanner(
-                          tone: BannerTone.warning,
-                          message: l.automationServiceResultsPartial,
-                        ),
-                      fact(
-                        l.automationServiceResultsRunner,
-                        resultState(job.runnerState),
-                      ),
-                      fact(
-                        l.automationServiceResultsTarget,
-                        job.targetOutcome == 'known'
-                            ? l.automationServiceResultsKnown
-                            : l.commonUnknown,
-                      ),
-                      fact(
-                        l.automationServiceResultsDue,
-                        job.dueUtc.toIso8601String(),
-                      ),
-                      fact(
-                        l.automationServiceResultsUpdated,
-                        job.updatedUtc.toIso8601String(),
-                      ),
-                      fact(
-                        l.automationResultExitCode,
-                        job.exitCode?.toString() ?? l.commonUnknown,
-                      ),
-                      fact(
-                        l.automationServiceResultsCancelled,
-                        resultFlag(job.cancelRequested),
-                      ),
-                      fact(
-                        l.automationServiceResultsTimedOut,
-                        resultFlag(job.timedOut),
-                      ),
-                    ],
-                  ),
-              ],
+              if (results case final recorded?)
+                AutomationRecordedJobs(recorded: recorded),
               if (revokeReviewed) ...[
                 InfoBanner(
                   tone: BannerTone.warning,
@@ -632,6 +603,7 @@ class _AutomationServiceDelegationDialogState
                   !attempted &&
                   !uncertain &&
                   !existing &&
+                  !widget.singleRun &&
                   widget.intent != null) ...[
                 const SizedBox(height: 16),
                 input(
@@ -721,6 +693,8 @@ class _AutomationServiceDelegationDialogState
                   l.automationServiceExpiry,
                   accepted.expiresUtc.toIso8601String(),
                 ),
+                if (widget.singleRun && singleRunSlot != null)
+                  fact('UTC', singleRunSlot!.toIso8601String()),
                 Text(
                   l.automationServiceConsentWindow(
                     (accepted.consentRemainingMs ~/ 1000).toString(),
@@ -749,7 +723,8 @@ class _AutomationServiceDelegationDialogState
                   (accepted.policy['quotas'] as Map)['max_per_utc_day']
                       .toString(),
                 ),
-                Text(l.automationServiceScheduleSemantics),
+                if (!widget.singleRun)
+                  Text(l.automationServiceScheduleSemantics),
                 fact(
                   l.automationServiceCredentials,
                   (accepted.policy['credentials'] as List).length.toString(),

@@ -23420,7 +23420,7 @@
   "@automationWslPreparationRunner": {
     "description": "Explicit Windows WSL preparation instructions; no automatic system changes."
   },
-  "automationServiceConnectionMode": "Linux service (scheduled runs)",
+  "automationServiceConnectionMode": "Linux service (background jobs and schedules)",
   "@automationServiceConnectionMode": {
     "description": "Persistent Linux service connection metadata form; never installation, activation or authority."
   },
@@ -23436,6 +23436,14 @@
   "@automationServiceConnectionManageHint": {
     "description": "Persistent Linux service connection metadata form; never installation, activation or authority."
   },
+  "@automationBackgroundRun": {"description": "One approved Ansible playbook run on the remote service."},
+  "@automationBackgroundInstance": {"description": "Explains the current enrollment limit before a one-time approval."},
+  "automationBackgroundInstance": "This approval uses one Runner instance for one run. Another independent approval needs a fresh instance.",
+  "@automationAgentRoleInstall": {"description": "Deployment instructions when the Ansible role is absent on a Linux session host."},
+  "automationAgentRoleInstall": "For background Ansible jobs, install the Runner role with unified-agent.yml from the reviewed Linux service bundle.",
+  "automationBackgroundRun": "Run in background",
+  "@automationBackgroundHint": {"description": "Explains when the one-time remote run starts and how long it continues."},
+  "automationBackgroundHint": "The agent will run this playbook once at the UTC time shown. After confirmation you can close ConsoleCrypt and return to the result.",
   "automationServiceDelegate": "Delegate a schedule",
   "@automationServiceDelegate": {
     "description": "Explicit service delegation workflow: Delegate."
@@ -23789,8 +23797,8 @@
   },
   "automationServiceResultsRead": "Read recorded service results",
   "automationServiceResultsUnavailable": "Recorded service results are unavailable or their context changed. No new results were loaded. Read again explicitly to retry.",
-  "automationServiceResultsRecorded": "Recorded terminal results from the selected service. This does not prove current target state or that all changes completed.",
-  "automationServiceResultsEmpty": "No matching terminal jobs were recorded.",
+  "automationServiceResultsRecorded": "Recorded job states from this Runner. This does not prove current target state or that all changes completed.",
+  "automationServiceResultsEmpty": "No matching jobs have been recorded yet.",
   "automationServiceResultsPartial": "The target outcome is unknown; changes may be partial. The Runner result below does not prove task success.",
   "automationServiceResultsRunner": "Recorded Runner result",
   "automationServiceResultsTarget": "Target outcome",

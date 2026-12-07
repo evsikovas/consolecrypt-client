@@ -197,6 +197,58 @@ def _expected_fields(expected):
   or str(uuid.UUID(expected['tenant']['id']))!=expected['tenant']['id']):raise ValueError('private service results unavailable')
  return expected
 
+EVENT_TYPES = frozenset(('playbook_on_play_start', 'playbook_on_task_start',
+    'runner_on_ok', 'runner_on_failed', 'runner_on_unreachable', 'runner_on_skipped',
+    'playbook_on_stats', 'runner_summary', 'worker_error'))
+
+def recorded_events(directory, job_id, last_sequence, decode):
+ """Read the bounded tail under the store lock. Never return event payloads."""
+ if not last_sequence:
+  return []
+ try:
+  fd = os.open('events.jsonl', os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=directory.fd)
+ except FileNotFoundError:
+  return []
+ with os.fdopen(fd, 'rb') as stream:
+  info = os.fstat(fd)
+  if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+      or stat.S_IMODE(info.st_mode) != 0o600):
+   raise ValueError('private service results unavailable')
+  offset = max(0, info.st_size - 65536)
+  stream.seek(offset)
+  raw = stream.read(65536)
+  if offset:
+   raw = raw.partition(b'\n')[2]
+  lines = raw.splitlines()[-12:]
+  events = []
+  for sequence, line in enumerate(lines, start=last_sequence-len(lines)+1):
+   event = decode(line, max_bytes=65536)
+   if (event.get('job_id') != job_id or type(event.get('sequence')) is not int
+       or event['sequence'] != sequence or sequence < 1 or event.get('version') != 1):
+    raise ValueError('private service results unavailable')
+   if event.get('type') in EVENT_TYPES:
+    events.append({'sequence': sequence, 'kind': event['type']})
+  return events
+
+
+def recorded_recap(result, targets):
+ """Project only structural counters belonging to the signed target list."""
+ summary = result.get('summary')
+ stats = summary.get('stats') if isinstance(summary, dict) else None
+ fields = ('ok', 'changed', 'failures', 'dark', 'skipped', 'rescued', 'ignored')
+ if not isinstance(stats, dict) or not any(field in stats for field in fields):
+  return None
+ aliases = {target['alias'] for target in targets}
+ recap = {}
+ for field in fields:
+  values = stats.get(field, {})
+  if not isinstance(values, dict) or any(
+      host not in aliases or type(count) is not int or not 0 <= count <= 1000000000
+      for host, count in values.items()):
+   return None
+  recap[field] = sum(values.values())
+ return recap
+
 def results(identity,*,retire_raw=False,inactive_only=False):
  # Observation-only mode. NEVER construct JobStore/Helper/Node: their normal
  # constructors recover/retire records. No key file is opened by this reader.
@@ -340,7 +392,9 @@ def results(identity,*,retire_raw=False,inactive_only=False):
      history.validate_state(value)
      need(type(value)is dict and type(value.get('version'))is int and value['version']==1 and value['job_id']==name
        and value['manifest_digest']==binding['manifestDigest'] and value['state'] in STATES)
-     if value['state'] in ('queued','running','cancelling'):continue
+     observing_run = value['state'] in ('running', 'cancelling')
+     if value['state'] == 'queued' or (observing_run and os.environ.get('CC_SERVICE_RECAP') != '1'):
+      continue
      manifest=job.read('manifest.json',262144)
      need(type(manifest)is dict and set(manifest)==MANIFEST_FIELDS and type(manifest['version'])is int and manifest['version']==1
        and manifest['job_id']==name and manifest['tenant_id']==policy['tenant']['id'] and manifest['runner_id']==policy['service_id']
@@ -362,11 +416,20 @@ def results(identity,*,retire_raw=False,inactive_only=False):
      code=result_value.get('exit_code');need(code is None or type(code)is int and -2147483648<=code<=2147483647)
      for key in ('accepted_at','updated_at'):need(type(value[key])is str and len(value[key])<=64 and not any(ord(c)<32 for c in value[key]))
      uncertain=partial is not False or start['targetOutcome']!='known' or value['state']=='unknown'
-     observed='unknown' if uncertain else value['state']
+     if observing_run:
+      need(value['result'] is None)
+     observed = value['state'] if observing_run or not uncertain else 'unknown'
      result.append({'jobId':name,'manifestDigest':binding['manifestDigest'],'scheduleId':binding['scheduleId'],
        'localSlot':binding['localSlot'],'dueUtc':binding['dueUtc'],'state':observed,'runnerState':value['state'],
        'targetOutcome':start['targetOutcome'],'remoteChangesMayBePartial':uncertain,
        'cancelRequested':cancel,'timedOut':timeout,'exitCode':code,'acceptedUtc':value['accepted_at'],'updatedUtc':value['updated_at']})
+     if os.environ.get('CC_SERVICE_RECAP') == '1':
+      events = recorded_events(job, name, value['sequence'], decode)
+      if events:
+       result[-1]['events'] = events
+      recap = recorded_recap(result_value, manifest['targets'])
+      if recap is not None:
+       result[-1]['recap'] = recap
      need(job.read('state.json',1048576,True)==raw_state)
     finally:job.close()
    result.sort(key=lambda v:(v['updatedUtc'],v['jobId']),reverse=True)

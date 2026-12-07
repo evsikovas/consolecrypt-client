@@ -18691,7 +18691,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Закройте инструкцию, обновите список дистрибутивов, явно выберите нужный и нажмите «Найти окружение». Отсутствующие пакеты показаны отдельно. Установите их через «Выполнить в окружении», повторите поиск и явно установите или выберите Runner.';
 
   @override
-  String get automationServiceConnectionMode => 'Служба Linux (запуск по расписанию)';
+  String get automationServiceConnectionMode => 'Служба Linux (фоновые задания и расписания)';
 
   @override
   String get automationServiceConnectionIdentity => 'Идентификатор установленной службы (UUID)';
@@ -18703,6 +18703,21 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get automationServiceConnectionManageHint =>
       'Подготовьте расписание, чтобы подключиться, проверить состояние или отозвать доступ.';
+
+  @override
+  String get automationBackgroundInstance =>
+      'Это разрешение использует один экземпляр Runner для одного запуска. Для следующего независимого запуска потребуется новый экземпляр.';
+
+  @override
+  String get automationAgentRoleInstall =>
+      'Для фоновых заданий Ansible установите роль Runner с помощью unified-agent.yml из проверенного пакета службы Linux.';
+
+  @override
+  String get automationBackgroundRun => 'Запустить в фоне';
+
+  @override
+  String get automationBackgroundHint =>
+      'Агент один раз запустит плейбук в указанное время UTC. После подтверждения можно закрыть ConsoleCrypt и позже вернуться к результату.';
 
   @override
   String get automationServiceDelegate => 'Передать расписание сервису';
@@ -18987,10 +19002,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationServiceResultsRecorded =>
-      'Сохранённые итоги выбранной службы. Они не подтверждают текущее состояние целей или завершение всех изменений.';
+      'Runner показывает последнее записанное состояние задания. Состояние целевого хоста могло измениться.';
 
   @override
-  String get automationServiceResultsEmpty => 'Подходящих завершённых заданий не записано.';
+  String get automationServiceResultsEmpty => 'Записей об этих заданиях пока нет.';
 
   @override
   String get automationServiceResultsPartial =>

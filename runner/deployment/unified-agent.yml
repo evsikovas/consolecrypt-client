@@ -1,0 +1,31 @@
+---
+- name: Check both ConsoleCrypt agent roles
+  hosts: all
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require an explicit deployment operation and reviewed bundle
+      ansible.builtin.assert:
+        that:
+          - service_operation in ['install', 'start', 'update']
+          - service_bundle_sha256 is match('^[a-f0-9]{64}$')
+    - name: Verify the controller package before sending the session role
+      ansible.builtin.command:
+        argv: ['{{ ansible_playbook_python }}', '{{ playbook_dir }}/bundle.py', verify, --expected-manifest-sha256, '{{ service_bundle_sha256 }}']
+      delegate_to: localhost
+      changed_when: false
+    - name: Check the session login and existing installation
+      ansible.builtin.script: bundle/session-role.pyz check
+      changed_when: false
+
+- import_playbook: service.yml
+
+- name: Activate the session role for the selected login
+  hosts: all
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Install or reuse the verified session agent
+      ansible.builtin.script: bundle/session-role.pyz install
+      register: session_install
+      changed_when: (session_install.stdout | trim | from_json).changed

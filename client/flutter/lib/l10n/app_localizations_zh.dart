@@ -17607,7 +17607,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '关闭此指南, 刷新分发列表, 明确选择您的分发和查找环境。丢失的软件包会单独显示。在环境中使用运行来安装先决条件, 然后重复检测并明确安装或选择 Runner。';
 
   @override
-  String get automationServiceConnectionMode => 'Linux次)服务(排定运行)';
+  String get automationServiceConnectionMode => 'Linux 服务（后台作业和计划任务）';
 
   @override
   String get automationServiceConnectionIdentity => '安装服务身份UUID';
@@ -17618,6 +17618,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get automationServiceConnectionManageHint => '准备一个预定的代表团,以便连接、检查或取消访问。';
+
+  @override
+  String get automationBackgroundInstance => '此授权将一个 Runner 实例绑定到一次运行。下次独立授权需要新的实例。';
+
+  @override
+  String get automationAgentRoleInstall => '如需后台运行 Ansible，请使用已验证的 Linux 服务包中的 unified-agent.yml 安装 Runner 角色。';
+
+  @override
+  String get automationBackgroundRun => '在后台运行';
+
+  @override
+  String get automationBackgroundHint => '代理将在所示的 UTC 时间运行一次剧本。确认后可关闭 ConsoleCrypt，稍后再查看结果。';
 
   @override
   String get automationServiceDelegate => '指定一个时间表';
@@ -17879,10 +17891,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationServiceResultsUnavailable => '无法获取记录的服务结果, 或更改其上下文。没有装入新结果。重新明确读取以重试。';
 
   @override
-  String get automationServiceResultsRecorded => '已录制的终端结果来自选中的服务。这不能证明当前的目标状态, 也不能证明所有更改都已完成。';
+  String get automationServiceResultsRecorded => 'Runner 显示作业的最后记录状态。目标主机的当前状态可能已经改变。';
 
   @override
-  String get automationServiceResultsEmpty => '没有记录匹配的终端任务。';
+  String get automationServiceResultsEmpty => '尚无匹配的作业记录。';
 
   @override
   String get automationServiceResultsPartial => '目标结果未知; 变化可能是局部的。下面的运行器结果无法证明任务成功。';

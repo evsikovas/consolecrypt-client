@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:consolecrypt/automation/automation_background_history.dart';
+
 import 'package:consolecrypt/automation/automation_event_view.dart';
 import 'package:consolecrypt/automation/automation_job_admission_audit.dart';
 import 'package:consolecrypt/automation/automation_job_result.dart';
@@ -291,6 +293,7 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
         key: const ValueKey('automation-jobs-scroll'),
         controller: historyScroll,
         children: [
+          if (widget.active) AutomationBackgroundHistory(scope: widget.scope),
           Text(l.automationHistoryHint),
           const SizedBox(height: 12),
           if (jobs.isEmpty && error == null) Text(l.automationNoJobs),

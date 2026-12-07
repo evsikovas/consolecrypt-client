@@ -4,6 +4,24 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/service_delegation_fixture.dart';
 
 void main() {
+  test('one approved slot crosses Sunday midnight without repeating', () {
+    final intent = serviceIntent();
+    final slot = ServiceDelegationIntent.nextSingleRunSlot(
+      DateTime.utc(2026, 12, 6, 23, 59, 51),
+    );
+    expect(slot, DateTime.utc(2026, 12, 7, 0, 1));
+    final request = intent.prepareSingleRun(slot);
+    expect(request['schedule'], {
+      'zone': 'UTC',
+      'hour': 0,
+      'minute': 1,
+      'weekdays': [0],
+    });
+    expect(request['maxJobs'], 1);
+    expect(request['maxPerUtcDay'], 1);
+    expect(request['validitySeconds'], 600);
+    expect(request['run'], equals(intent.run));
+  });
   test('opaque original nonce is retained; controls and excessive UTF8 are refused', () {
     final frame = ServiceDelegationScope(
       serviceProfile,
@@ -91,7 +109,8 @@ void main() {
       final raw = servicePreview(intent);
       switch (field) {
         case 'host':
-          (((raw['review'] as Map)['targets'] as List).first as Map)['host_id'] =
+          (((raw['review'] as Map)['targets'] as List).first
+                  as Map)['host_id'] =
               serviceOwner;
         case 'variables':
           (raw['review'] as Map)['parameters'] = {

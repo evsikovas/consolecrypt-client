@@ -14,6 +14,35 @@ ServiceRecordedResults parse(AutomationJson value) =>
     ServiceRecordedResults.parse(value, serviceIntent().scope, serviceRunner);
 Map<String, dynamic> job(AutomationJson value) => (value['jobs'] as List).single as Map<String, dynamic>;
 void main() {
+  test('live result has ordered structural output and no terminal verdict', () {
+    final raw = recordedServiceResults();
+    job(raw).addAll({
+      'state': 'running',
+      'runnerState': 'running',
+      'exitCode': null,
+      'timedOut': null,
+      'cancelRequested': null,
+      'events': [
+        {'sequence': 3, 'kind': 'runner_on_ok'},
+      ],
+    });
+    expect(parse(raw).jobs.single.events.single.kind, 'runner_on_ok');
+    job(raw)['exitCode'] = 0;
+    expect(() => parse(raw), throwsFormatException);
+    job(raw)['exitCode'] = null;
+    job(raw)['events'] = [
+      {'sequence': 3, 'kind': 'runner_on_ok', 'stdout': 'private'},
+    ];
+    expect(() => parse(raw), throwsFormatException);
+  });
+  test('recap preserves zero counts and rejects foreign fields', () {
+    final raw = recordedServiceResults();
+    final counts = {'ok': 3, 'changed': 1, 'failures': 0, 'dark': 0, 'skipped': 2, 'rescued': 0, 'ignored': 0};
+    job(raw)['recap'] = counts;
+    expect(parse(raw).jobs.single.recap, counts);
+    counts['other'] = 42;
+    expect(() => parse(raw), throwsFormatException);
+  });
   test('genuine post-exit public Native results preserve exact UNKNOWN partial outcome and original frame', () {
     final bytes = File('test/fixtures/service_results_native.json').readAsBytesSync();
     expect(bytes, hasLength(820));

@@ -1736,7 +1736,7 @@ void main() {
       },
     );
     await settle(tester);
-    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('automation-validate-run'))).onPressed, isNull);
+    expect(find.byKey(const ValueKey('automation-validate-run')), findsNothing);
     await tapKey(tester, 'automation-service-open');
     expect(find.byType(AutomationServiceDelegationDialog), findsOneWidget);
     expect(service.legacyConnects, 0);

@@ -222,11 +222,41 @@ def remove_version(name):
     directory.rmdir()
 
 
+def ansible_instances():
+    # These are public installation hints. The Runner verifies identity over
+    # its original SSH route before it accepts a job or returns a result.
+    try:
+        fd = os.open("/etc/consolecrypt-service", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return []
+    try:
+        directory = os.fstat(fd)
+        if directory.st_uid != 0 or directory.st_mode & 0o022:
+            return []
+        instances = []
+        with os.scandir(fd) as entries:
+            for index, entry in enumerate(entries):
+                if index >= 256:
+                    break
+                if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json", entry.name):
+                    continue
+                metadata = entry.stat(follow_symlinks=False)
+                if (stat.S_ISREG(metadata.st_mode) and metadata.st_uid == 0
+                        and stat.S_IMODE(metadata.st_mode) == 0o444 and metadata.st_nlink == 1):
+                    instances.append(entry.name[:-5])
+        return sorted(instances)
+    except OSError:
+        return []
+    finally:
+        os.close(fd)
+
+
 def dispatch(op, args):
     if op == "probe":
         env = environment()
         if not args:
             env["tasks"] = task_list()
+            env["ansibleInstances"] = ansible_instances()
         # Old labels stay with the histories. Only current sockets need a UI label.
         env["labels"] = {key: label for key, label in env["labels"].items()
                          if re.fullmatch(r"[a-z0-9]{32}", key) and isinstance(label, str)

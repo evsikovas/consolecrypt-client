@@ -95,6 +95,34 @@ report it as rolled back, purge it, or automatically rerun installation. There
 is no default private-state purge or shared-bundle deletion. Reinstalling the
 same keys does not undo an owner revocation.
 
+## Session and Ansible roles on one host
+
+The generated `install/unified-agent.yml` deploys both roles. Use the same reviewed bundle digest,
+instance UUID and maintenance parameters as `service.yml`. Connect with the terminal user's
+SSH login. The session role uses that user's existing systemd user manager and linger setting.
+The Ansible role runs under the dedicated service account and retains its own private keys.
+The combined installer checks the session prerequisites before changing the service. Existing
+active terminal sessions survive a repeated install of the same session binary. For a changed
+binary the existing session installer checks for live sessions before replacing anything.
+Use `status` and `start` from the maintenance table to start the enrolled instance.
+A partial install can be inspected with `status`; use `unified-agent.yml` with the reviewed
+`start` parameters to finish the session role after a completed Runner installation.
+
+In the SSH session agent panel, choose the discovered Ansible identity and select the saved
+SSH credential for its dedicated account. In Automation select the service Runner, project,
+targets and check or apply mode. **Run in background** prepares one signed UTC slot with a
+quota of one. Review and confirm before that slot. Once acknowledged, execution belongs to
+the service even if the desktop closes. The current enrollment protocol binds an instance
+to one delegation. Use an unbound instance for another independent approval.
+The existing restrictions on production targets, vault inputs and credential lifetimes apply.
+
+After reopening the original unlocked ConsoleCrypt profile, open **Automation → Jobs** and
+select the Runner to refresh. The read uses the saved SSH route, the original owner binding and
+the signed manifest. New services return the recorded state, up to 12 recent structural events
+from the journal tail and aggregate Ansible counters when available. The read never exports
+raw module stdout, module arguments, or variables. Older service bundles return completion
+metadata. An interrupted or uncertain result is displayed as such.
+
 ## Raw artifact lifetime
 
 Every explicitly installed UUID has its own systemd retention timer and bounded

@@ -18348,7 +18348,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Close this guide, refresh the distribution list, explicitly select your distribution and choose Find environment. Missing packages are shown separately. Use Run in environment to install prerequisites, then repeat detection and explicitly install or select Runner.';
 
   @override
-  String get automationServiceConnectionMode => 'Linux service (scheduled runs)';
+  String get automationServiceConnectionMode => 'Linux service (background jobs and schedules)';
 
   @override
   String get automationServiceConnectionIdentity => 'Installed service identity (UUID)';
@@ -18360,6 +18360,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get automationServiceConnectionManageHint =>
       'Prepare a scheduled delegation to connect, inspect status or revoke access.';
+
+  @override
+  String get automationBackgroundInstance =>
+      'This approval uses one Runner instance for one run. Another independent approval needs a fresh instance.';
+
+  @override
+  String get automationAgentRoleInstall =>
+      'For background Ansible jobs, install the Runner role with unified-agent.yml from the reviewed Linux service bundle.';
+
+  @override
+  String get automationBackgroundRun => 'Run in background';
+
+  @override
+  String get automationBackgroundHint =>
+      'The agent will run this playbook once at the UTC time shown. After confirmation you can close ConsoleCrypt and return to the result.';
 
   @override
   String get automationServiceDelegate => 'Delegate a schedule';
@@ -18641,10 +18656,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationServiceResultsRecorded =>
-      'Recorded terminal results from the selected service. This does not prove current target state or that all changes completed.';
+      'Recorded job states from this Runner. This does not prove current target state or that all changes completed.';
 
   @override
-  String get automationServiceResultsEmpty => 'No matching terminal jobs were recorded.';
+  String get automationServiceResultsEmpty => 'No matching jobs have been recorded yet.';
 
   @override
   String get automationServiceResultsPartial =>
