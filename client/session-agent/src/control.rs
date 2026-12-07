@@ -1,7 +1,8 @@
 //! Bounded control RPC, kept off the PTY byte stream. One request per connection.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::io::{self, Read, Write};
+use std::collections::BTreeMap;
+use std::io::{self, ErrorKind, Read, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -93,13 +94,16 @@ pub fn call_timeout(socket: &Path, method: &str, params: Value, timeout: Duratio
 #[derive(Default)]
 struct State {
     next: u64,
-    current: Option<(u64, UnixStream)>,
+    viewers: BTreeMap<u64, UnixStream>,
     accepted: u64,
     forced_detaches: u64,
     last_end: Value,
 }
 
-/// A separate control connection can detach a data viewer without ending its PTY.
+/// Leave room for short-lived control requests even during a shared session.
+pub const MAX_VIEWERS: usize = 16;
+
+/// Each data connection has its own output cursor and socket lifetime.
 #[derive(Clone, Default)]
 pub struct Connections(Arc<Mutex<State>>, Arc<Traffic>);
 #[derive(Default)]
@@ -111,22 +115,32 @@ struct Traffic {
     packed_frames: AtomicU64,
 }
 pub struct Attachment(Connections, u64);
+impl Attachment {
+    pub fn id(&self) -> u64 {
+        self.1
+    }
+}
 impl Connections {
     pub fn register(&self, stream: &UnixStream) -> io::Result<Attachment> {
         let mut state = self.0.lock().unwrap();
-        if state.current.is_some() {
-            return Err(io::Error::other("another viewer is registered"));
+        if state.viewers.len() >= MAX_VIEWERS {
+            return Err(io::Error::new(ErrorKind::WouldBlock, "session viewer limit reached"));
         }
         let stream = stream.try_clone()?;
         state.next += 1;
         let id = state.next;
         state.accepted += 1;
-        state.current = Some((id, stream));
+        state.viewers.insert(id, stream);
         Ok(Attachment(self.clone(), id))
     }
     pub fn detach(&self) -> io::Result<bool> {
         let mut state = self.0.lock().unwrap();
-        if let Some((_, stream)) = &state.current {
+        // Old control clients cannot identify which viewer issued the request.
+        // A data client can always detach by closing only its own stream.
+        if state.viewers.len() > 1 {
+            return Err(io::Error::other("multiple viewers attached; close the intended data channel"));
+        }
+        if let Some(stream) = state.viewers.values().next() {
             stream.shutdown(Shutdown::Both)?;
             state.forced_detaches += 1;
             Ok(true)
@@ -136,7 +150,7 @@ impl Connections {
     }
     pub fn snapshot(&self) -> Value {
         let state = self.0.lock().unwrap();
-        json!({"attached":state.current.is_some(), "accepted":state.accepted,
+        json!({"attached":!state.viewers.is_empty(), "viewers":state.viewers.len(), "accepted":state.accepted,
             "forced_detaches":state.forced_detaches,"last_connection_end":state.last_end,
             "input_bytes":self.1.input_bytes.load(Ordering::Relaxed),
             "source_bytes":self.1.source_bytes.load(Ordering::Relaxed),
@@ -166,9 +180,7 @@ impl Connections {
 impl Drop for Attachment {
     fn drop(&mut self) {
         let mut state = self.0.0.lock().unwrap();
-        if state.current.as_ref().map(|(id, _)| *id) == Some(self.1) {
-            state.current = None;
-        }
+        state.viewers.remove(&self.1);
     }
 }
 
@@ -188,11 +200,17 @@ mod tests {
         let registry = Connections::default();
         let (viewer, mut peer) = UnixStream::pair().unwrap();
         let guard = registry.register(&viewer).unwrap();
-        assert!(registry.register(&viewer).is_err());
+        let (other, _other_peer) = UnixStream::pair().unwrap();
+        let other_guard = registry.register(&other).unwrap();
+        assert_ne!(guard.id(), other_guard.id());
+        assert_eq!(registry.snapshot()["viewers"], 2);
+        assert!(registry.detach().is_err());
+        drop(other_guard);
+        assert_eq!(registry.snapshot()["viewers"], 1);
         assert!(registry.detach().unwrap());
         assert_eq!(peer.read(&mut [0]).unwrap(), 0);
         drop(guard);
         assert!(!registry.detach().unwrap());
-        assert_eq!(registry.snapshot()["accepted"], 1);
+        assert_eq!(registry.snapshot()["accepted"], 2);
     }
 }

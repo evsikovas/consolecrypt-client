@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Real-process acceptance: control RPC and independent native PTY sessions."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import socket
 import struct
 import subprocess
 import tempfile
+from threading import Barrier
 import time
 
 from benchmark import AgentStream, exact
@@ -39,6 +41,70 @@ def until(stream, token):
         assert time.monotonic()<deadline,token
         output.extend(stream.recv(deadline-time.monotonic()))
     return output
+
+
+def shared_session(endpoint, first, path, pid):
+    def state():
+        return rpc(endpoint, 'session.get', {'session': 'one'})['state']
+
+    def wait_viewers(count):
+        deadline = time.monotonic() + 5
+        while state()['connections']['viewers'] != count:
+            assert time.monotonic() < deadline, count
+            time.sleep(.02)
+
+    def geometry(viewer, rows, cols):
+        viewer.send(struct.pack('<HH', rows, cols), kind=17)
+
+    geometry(first, 42, 91)
+    first.send(b'S\n')
+    until(first, b'SIZE 42 91')
+    second = AgentStream(path, 2**64 - 1, snapshots=True, large=True)
+    try:
+        until(second, b'ACK api-one')  # Late join gets the current screen.
+        wait_viewers(2)
+        assert first.wire == 'CCZ2' and second.wire == 'CCZ3'
+        rejects(lambda: rpc(endpoint, 'session.detach', {'session': 'one'}))
+        geometry(second, 30, 120)
+        second.send(b'S\n')
+        for stream in (first, second):
+            until(stream, b'SIZE 30 91')
+        for origin, message in ((first, b'first-writes'), (second, b'second-writes')):
+            origin.send(b'E ' + message + b'\n')
+            for stream in (first, second):
+                until(stream, b'ACK ' + message)
+        # Exercise simultaneous PTY writes larger than a single kernel write.
+        # Padding is ignored by the worker, so neither short ACK can be confused
+        # with data echoed by the terminal or restored from an old snapshot.
+        ready = Barrier(2)
+        def type_frame(stream, token):
+            ready.wait(timeout=5)
+            stream.send(b'E' + b' ' * 32768 + token + b'\n')
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            writes = [pool.submit(type_frame, first, b'parallel-a'),
+                      pool.submit(type_frame, second, b'parallel-b')]
+            for write in writes:
+                write.result(timeout=5)
+        for stream in (first, second):
+            received = bytearray()
+            deadline = time.monotonic() + 5
+            while b'ACK parallel-a' not in received or b'ACK parallel-b' not in received:
+                assert time.monotonic() < deadline, bytes(received)
+                received.extend(stream.recv(deadline-time.monotonic()))
+        # Reverse the relative widths at runtime. Both see the same PTY size.
+        geometry(first, 50, 140)
+        first.send(b'S\n')
+        for stream in (first, second):
+            until(stream, b'SIZE 30 120')
+    finally:
+        second.close()
+    wait_viewers(1)
+    first.send(b'S\n')
+    until(first, b'SIZE 50 140')
+    first.send(b'E surviving-client\n')
+    until(first, b'ACK surviving-client')
+    assert state()['worker_pid'] == pid
 
 
 def main():
@@ -72,6 +138,7 @@ def main():
             info=rpc(endpoint,'session.get',{'session':'one'})['state'];pid=info['worker_pid']
             assert info['connections']['attached'] and info['connections']['input_bytes']>=len(b'E api-one\n')
             assert info['connections']['source_bytes']>0
+            shared_session(endpoint,viewer,attached['socket'],pid)
             snapshot=rpc(endpoint,'session.snapshot',{'session':'one'})['state']
             assert 'ACK api-one' in snapshot['content'] and snapshot['encoding']=='ansi-utf8'
             assert rpc(endpoint,'session.checkpoint',{'session':'one'})['state']['durable']

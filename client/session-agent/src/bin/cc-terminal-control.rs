@@ -125,7 +125,7 @@ mod manager {
         }
         fn handle(&mut self, request:&control::Request) -> io::Result<Value> {
             match request.method.as_str() {
-                "protocol.info"=>Ok(json!({"control":"CCC2/1","data_bypasses_manager":true,
+                "protocol.info"=>Ok(json!({"control":"CCC2/1","data_bypasses_manager":true,"multi_viewer":true,
                     "methods":["session.create","session.list","session.get","session.attach",
                         "session.detach","session.close","session.snapshot","session.checkpoint","diagnostics.get"]})),
                 "session.create"=>self.create(&request.params),
@@ -146,7 +146,7 @@ mod manager {
                     if method=="session.attach" {
                         if session.child.try_wait()?.is_some() { return Err(error("session daemon exited")); }
                         return Ok(json!({"socket":session.socket,"data_protocol":"CCP2","fresh_offset":u64::MAX,
-                            "ownership":"claimed by data handshake, not this control request"}));
+                            "ownership":"shared by data connections under the session owner"}));
                     }
                     let state=control::call(&session.socket,method,Value::Null)?;
                     Ok(json!({"session":name,"state":state}))

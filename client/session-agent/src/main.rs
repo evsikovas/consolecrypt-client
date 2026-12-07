@@ -9,7 +9,7 @@ use cc_terminal_agent_pilot::wire::{
     OutputEncoder, LARGE_DATA, LARGE_HELLO, MAX_DATA, PACKED_DATA, PACKED_HELLO, PACKED_READY,
 };
 use cc_terminal_agent_pilot::{store::Store, Vt};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs::{self, File, Permissions};
 use std::io::{self, BufRead, IoSlice, Read, Write};
 use std::net::Shutdown;
@@ -51,6 +51,7 @@ struct Ring {
     error: Option<String>,
     restored_bytes: u64,
     revision: u64,
+    viewports: BTreeMap<u64, (u16, u16)>,
     batching: Arc<batching::Counters>,
 }
 
@@ -68,6 +69,7 @@ impl Ring {
             error: None,
             restored_bytes: 0,
             revision: 0,
+            viewports: BTreeMap::new(),
             batching: Arc::new(batching::Counters::default()),
         }
     }
@@ -415,8 +417,50 @@ fn write_pty(writer: &mut File, payload: &[u8], no_progress_limit: Duration) -> 
     }
     Ok(())
 }
+
+/// The one PTY must fit each attached display. Only an effective size change
+/// resizes the terminal, journals a resize, and triggers a new screen snapshot.
+fn set_viewport(
+    viewer: u64,
+    dimensions: Option<(u16, u16)>,
+    ring: &(Mutex<Ring>, Condvar),
+    writer: &Mutex<File>,
+    ordering: &Mutex<()>,
+) -> io::Result<()> {
+    if let Some((rows, cols)) = dimensions {
+        if !(1..=256).contains(&rows) || !(2..=512).contains(&cols) {
+            return Err(io::Error::other("invalid terminal dimensions"));
+        }
+    }
+    let _ordered = ordering.lock().unwrap();
+    let mut state = ring.0.lock().unwrap();
+    let effective = |views: &BTreeMap<u64, (u16, u16)>| {
+        views.values().copied().reduce(|(rows, cols), (other_rows, other_cols)| {
+            (rows.min(other_rows), cols.min(other_cols))
+        })
+    };
+    let before = effective(&state.viewports);
+    if let Some(size) = dimensions {
+        state.viewports.insert(viewer, size);
+    } else {
+        state.viewports.remove(&viewer);
+    }
+    let after = effective(&state.viewports);
+    if let Some((rows, cols)) = after.filter(|size| Some(*size) != before) {
+        let size = libc::winsize { ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 };
+        state.resize(rows, cols, false)?;
+        drop(state);
+        if unsafe { libc::ioctl(writer.lock().unwrap().as_raw_fd(), libc::TIOCSWINSZ as _, &size) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        ring.1.notify_all();
+    }
+    Ok(())
+}
+
 fn receive(
     mut stream: UnixStream,
+    viewer: u64,
     writer: Arc<Mutex<File>>,
     ring: Arc<(Mutex<Ring>, Condvar)>,
     connections: Connections,
@@ -445,27 +489,9 @@ fn receive(
             RESIZE if len == 4 => {
                 priority.notify();
                 ring.1.notify_all();
-                let _ordered = ordering.lock().unwrap();
-                let size = libc::winsize {
-                    ws_row: u16::from_le_bytes(payload[..2].try_into().unwrap()),
-                    ws_col: u16::from_le_bytes(payload[2..].try_into().unwrap()),
-                    ws_xpixel: 0,
-                    ws_ypixel: 0,
-                };
-                ring.0
-                    .lock()
-                    .unwrap()
-                    .resize(size.ws_row, size.ws_col, false)?;
-                if unsafe {
-                    libc::ioctl(
-                        writer.lock().unwrap().as_raw_fd(),
-                        libc::TIOCSWINSZ as _,
-                        &size,
-                    )
-                } < 0
-                {
-                    return Err(io::Error::last_os_error());
-                }
+                let rows = u16::from_le_bytes(payload[..2].try_into().unwrap());
+                let cols = u16::from_le_bytes(payload[2..].try_into().unwrap());
+                set_viewport(viewer, Some((rows, cols)), &ring, &writer, &ordering)?;
             }
             _ => {
                 return Err(io::Error::new(
@@ -482,7 +508,6 @@ fn attached(
     ring: Arc<(Mutex<Ring>, Condvar)>,
     writer: Arc<Mutex<File>>,
     pid: u32,
-    active: Arc<AtomicBool>,
     connections: Connections,
     priority: Arc<batching::Priority>,
     ordering: Arc<Mutex<()>>,
@@ -530,20 +555,14 @@ fn attached(
             "unknown pilot protocol",
         ));
     }
-    if active
-        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-        .is_err()
-    {
-        return frame(&mut stream, 7, 0, b"another client owns terminal input");
-    }
-    struct Active(Arc<AtomicBool>);
-    impl Drop for Active {
-        fn drop(&mut self) {
-            self.0.store(false, Ordering::Release);
+    let attachment = match connections.register(&stream) {
+        Ok(attachment) => attachment,
+        Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+            return frame(&mut stream, 7, 0, b"session viewer limit reached");
         }
-    }
-    let _active = Active(active);
-    let _attachment = connections.register(&stream)?;
+        Err(error) => return Err(error),
+    };
+    let viewer = attachment.id();
     let mut sequence = u64::from_le_bytes(hello[4..].try_into().unwrap());
     let mut revision = ring.0.lock().unwrap().revision;
     stream.set_read_timeout(None)?;
@@ -556,14 +575,17 @@ fn attached(
     let connected = Instant::now();
     let input_connections = connections.clone();
     let sender_priority = priority.clone();
+    let input_writer = writer.clone();
+    let input_ordering = ordering.clone();
     let input_thread = thread::spawn(move || {
         let result = receive(
             input,
-            writer,
+            viewer,
+            input_writer,
             receive_ring,
             input_connections.clone(),
             priority,
-            ordering,
+            input_ordering,
         );
         if receive_alive.swap(false, Ordering::AcqRel) {
             input_connections.ended("input", &result);
@@ -671,8 +693,10 @@ fn attached(
     }
     let _ = stream.shutdown(Shutdown::Both);
     let _ = input_thread.join();
+    let removed = set_viewport(viewer, None, &ring, &writer, &ordering);
+    drop(attachment);
     eprintln!("event=attachment_summary worker_pid={pid} packed={packed} encoded_frames={encoded_frames} data_bytes={source_bytes} payload_bytes={payload_bytes} seq={sequence}");
-    result
+    result.and(removed)
 }
 
 fn serve(args: &[String]) -> io::Result<()> {
@@ -764,7 +788,6 @@ fn serve(args: &[String]) -> io::Result<()> {
     );
     println!("READY {}", session.child.id());
     io::stdout().flush()?;
-    let active = Arc::new(AtomicBool::new(false));
     let connections = Connections::default();
     let mut clients: Vec<thread::JoinHandle<()>> = Vec::new();
     let sync_file = session
@@ -800,13 +823,12 @@ fn serve(args: &[String]) -> io::Result<()> {
         }
         match listener.accept() {
             Ok((stream, _)) => {
-                if clients.len() >= 4 {
+                if clients.len() >= control::MAX_VIEWERS + 4 {
                     drop(stream);
                     continue;
                 }
                 let ring = session.ring.clone();
                 let writer = session.writer.clone();
-                let active = active.clone();
                 let connections = connections.clone();
                 let priority = session.priority.clone();
                 let ordering = session.ordering.clone();
@@ -817,7 +839,6 @@ fn serve(args: &[String]) -> io::Result<()> {
                         ring,
                         writer,
                         pid,
-                        active,
                         connections,
                         priority,
                         ordering,

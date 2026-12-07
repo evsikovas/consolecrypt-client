@@ -13,7 +13,7 @@ pub fn handle(
     ordering: &Mutex<()>,
 ) -> io::Result<Value> {
     match request.method.as_str() {
-        "protocol.info" => Ok(json!({"control":"CCC2/1", "data":"CCP2",
+        "protocol.info" => Ok(json!({"control":"CCC2/1", "data":"CCP2", "multi_viewer":true,
             "methods":["protocol.info","session.get","session.snapshot","session.checkpoint",
                        "session.detach","diagnostics.get"]})),
         "session.detach" => Ok(json!({"requested":connections.detach()?})),
