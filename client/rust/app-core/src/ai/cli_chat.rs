@@ -451,6 +451,33 @@ impl Turn {
                 return Err(invalid("cli_chat_invalid_response"));
             }
             if let Step::Answer { text } | Step::Clarify { text } = &step {
+                if !polls.is_empty() {
+                    // A small model can try to answer before its diagnostic
+                    // completes. Follow only the run already issued on this host.
+                    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+                    for (index, run) in polls.values() {
+                        let host = hosts[index - 1]["id"].as_str().ok_or_else(|| invalid("cli_chat_unknown_host"))?;
+                        loop {
+                            let update = tokio::time::timeout_at(deadline, async {
+                                tokio::time::sleep(Duration::from_millis(300)).await;
+                                self.dispatch(json!({"action":"result","host":host,"run":run})).await
+                            }).await;
+                            let Ok(update) = update else { break };
+                            let update = update?;
+                            check_hosts()?;
+                            let state = update["state"].as_str().or_else(|| update["error"].as_str()).unwrap_or("unknown");
+                            let mut receipt = format!("CLI · {state} · {run}");
+                            if let Some(output) = update["output"].as_str().filter(|s| !s.trim().is_empty()) {
+                                let excerpt = super::context::clamp_text(output.trim().into(), 1600);
+                                receipt.push('\n');
+                                receipt.push_str(sanitizer.sanitize(&excerpt).as_str());
+                            }
+                            update_receipt(&mut receipts, run, receipt);
+                            if !matches!(state, "waiting" | "running" | "queued") { break; }
+                        }
+                    }
+                    return Ok(receipts.join("\n\n"));
+                }
                 if text.trim().is_empty() || text.trim_start().starts_with("CLI ·") {
                     return Err(invalid("cli_chat_invalid_response"));
                 }
@@ -531,9 +558,7 @@ impl Turn {
                 if state == "pending" || single_run {
                     return Ok(receipt);
                 }
-                if !receipts.contains(&receipt) {
-                    receipts.push(receipt);
-                }
+                update_receipt(&mut receipts, run, receipt);
             }
             let observation = model_observation(&reply, poll);
             if let Some(output) = observation["output"].as_str() {
@@ -574,6 +599,15 @@ fn model_observation(reply: &Value, poll: Option<String>) -> Value {
         observation["poll"] = json!(handle);
     }
     observation
+}
+
+fn update_receipt(receipts: &mut Vec<String>, run: &str, receipt: String) {
+    let suffix = format!(" · {run}");
+    if let Some(previous) = receipts.iter_mut().find(|r| r.lines().next().is_some_and(|s| s.ends_with(&suffix))) {
+        *previous = receipt;
+    } else {
+        receipts.push(receipt);
+    }
 }
 
 fn unverified_identifier(answer: &str, observed_output: &[String]) -> bool {
@@ -816,6 +850,11 @@ mod tests {
                    json!({"state":"finished","output":stdout,"exit_code":0}));
         let waiting = model_observation(&json!({"state":"running","run":run}), Some("poll_1".into()));
         assert_eq!(waiting, json!({"state":"running","poll":"poll_1"}));
+        let mut receipts = vec![format!("CLI · queued · {run}")];
+        update_receipt(&mut receipts, run, format!("CLI · running · {run}"));
+        assert_eq!(receipts, [format!("CLI · running · {run}")]);
+        update_receipt(&mut receipts, run, format!("CLI · finished · {run}\n{stdout}"));
+        assert_eq!(receipts, [format!("CLI · finished · {run}\n{stdout}")]);
         let output = vec![stdout.to_owned()];
         assert!(unverified_identifier(&format!("Container ID: {run}"), &output));
         assert!(unverified_identifier("Container ID: poll_1", &output));
