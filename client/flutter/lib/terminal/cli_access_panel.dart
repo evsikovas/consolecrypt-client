@@ -29,7 +29,10 @@ final _profile = FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
     final remaining = DateTime.fromMillisecondsSinceEpoch(timestamp * 1000).difference(DateTime.now());
     if (remaining <= Duration.zero) return {};
     const poll = Duration(seconds: 5);
-    final timer = Timer(data['level'] == 'execute' && remaining > poll ? poll : remaining, ref.invalidateSelf);
+    final canReviewPlans =
+        data['level'] == 'execute' ||
+        (data['hosts'] as List? ?? []).whereType<Map>().any((host) => host['level'] == 'execute');
+    final timer = Timer(canReviewPlans && remaining > poll ? poll : remaining, ref.invalidateSelf);
     ref.onDispose(timer.cancel);
   }
   return data;

@@ -288,6 +288,10 @@ void main() {
     expect(find.text('test@staging.example.net'), findsOneWidget);
     expect(service.additionalHosts.single['level'], 'read');
     expect(service.level, 'execute');
+    final previousReads = service.operations.where((op) => op == 'profile_info').length;
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    expect(service.operations.where((op) => op == 'profile_info').length, greaterThan(previousReads));
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('CLI profile errors stop loading and only one read survives rebuilds and a user retry', (tester) async {
