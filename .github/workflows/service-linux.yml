@@ -3,7 +3,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
   package:
     runs-on: ubuntu-24.04-arm
@@ -11,18 +10,28 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 8f9db528dacf67d856a69ccada3b791c024b467b
+          ref: 2566519a3e7a3b72597a33a99f4651573bf8119c
           fetch-depth: 0
           persist-credentials: false
-      - name: Fetch and verify the previously audited package
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - run: python3 client/scripts/dependency-audit.py install "$RUNNER_TEMP/audit-tools" cargo-deny osv-scanner
+      - name: Build native service and audited source
+        run: PATH="$RUNNER_TEMP/audit-tools:$PATH" python3 runner/deployment/build_service.py --output "$RUNNER_TEMP/arm-service"
+      - name: Pack the install kit and source
         run: |
-          gh run download 48022878941 -n noble-arm64-kit -D "$RUNNER_TEMP"
-          echo "be4cb2df340d5ee27dc95c9be2bc832770ca7dc38b1331ace929b9939eca211b  $RUNNER_TEMP/ubuntu24-aarch64.tgz" | sha256sum --check
-          mkdir "$RUNNER_TEMP/arm-service"
-          tar -xf "$RUNNER_TEMP/ubuntu24-aarch64.tgz" -C "$RUNNER_TEMP/arm-service"
-          stat -c '%U %G %a %n' /opt /var/tmp /var
+          tar -czf "$RUNNER_TEMP/ubuntu24-aarch64.tgz" -C "$RUNNER_TEMP/arm-service" install
+          tar -czf "$RUNNER_TEMP/corresponding-source.tgz" -C "$RUNNER_TEMP/arm-service" corresponding-source
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: noble-arm64-kit
+          path: ${{ runner.temp }}/ubuntu24-aarch64.tgz
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: noble-arm64-source
+          path: ${{ runner.temp }}/corresponding-source.tgz
+          compression-level: 0
+          if-no-files-found: error
       - name: Install as root on the native host
         run: |
           set -euo pipefail
