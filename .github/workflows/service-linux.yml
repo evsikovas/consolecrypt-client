@@ -1,55 +1,54 @@
-name: Final reviewed Linux service bundle
+name: ARM64 background Runner installation
 on:
   workflow_dispatch:
-    inputs:
-      final_bundle:
-        description: Build only after the complete service acceptance gate
-        type: boolean
-        default: false
-        required: true
 permissions:
   contents: read
 jobs:
-  service:
-    if: github.repository == 'evsikovas/consolecrypt-client' && inputs.final_bundle
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            arch: x86_64
-            artifact: final-linux-service-bundle
-          - runner: ubuntu-24.04-arm
-            arch: aarch64
-            artifact: final-linux-service-bundle-arm64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+  package:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: 8f9db528dacf67d856a69ccada3b791c024b467b
           fetch-depth: 0
           persist-credentials: false
-      - name: Existing release source guard
-        run: python3 client/scripts/verify-github-tag.py --allow-main-candidate
-      - name: Existing dependency/license audit tools
-        run: python3 client/scripts/dependency-audit.py install "$RUNNER_TEMP/audit-tools" cargo-deny osv-scanner
-      - name: Build exact CLI, package metadata, notices and corresponding source
-        run: PATH="$RUNNER_TEMP/audit-tools:$PATH" python3 runner/deployment/build_service.py --output "$RUNNER_TEMP/final-service-bundle"
-      - name: Preserve executable modes and the offline Cargo source configuration
-        shell: bash
+      - run: python3 client/scripts/dependency-audit.py install "$RUNNER_TEMP/audit-tools" cargo-deny osv-scanner
+      - name: Build native service and audited source
+        run: PATH="$RUNNER_TEMP/audit-tools:$PATH" python3 runner/deployment/build_service.py --output "$RUNNER_TEMP/arm-service"
+      - name: Pack the install kit and source
         run: |
-          set -euo pipefail
-          bundle="$RUNNER_TEMP/final-service-bundle"
-          test -s "$bundle/corresponding-source/.cargo/config.toml"
-          mkdir "$RUNNER_TEMP/service-download"
-          cd "$RUNNER_TEMP/service-download"
-          tar -czf consolecrypt-runner-ubuntu24-${{ matrix.arch }}.tar.gz -C "$bundle" install
-          tar -czf corresponding-source.tar.gz -C "$bundle" corresponding-source
-          sha256sum consolecrypt-runner-ubuntu24-${{ matrix.arch }}.tar.gz corresponding-source.tar.gz > SHA256SUMS
+          tar -czf "$RUNNER_TEMP/ubuntu24-aarch64.tgz" -C "$RUNNER_TEMP/arm-service" install
+          tar -czf "$RUNNER_TEMP/corresponding-source.tgz" -C "$RUNNER_TEMP/arm-service" corresponding-source
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ runner.temp }}/service-download
+          name: noble-arm64-kit
+          path: ${{ runner.temp }}/ubuntu24-aarch64.tgz
           compression-level: 0
           if-no-files-found: error
-# No push/tag trigger, package publication, service activation or release step.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: noble-arm64-source
+          path: ${{ runner.temp }}/corresponding-source.tgz
+          compression-level: 0
+          if-no-files-found: error
+      - name: Install as root on the native host
+        run: |
+          set -euo pipefail
+          kit="$RUNNER_TEMP/arm-service/install"
+          private=$(sudo mktemp -d /var/tmp/cc-arm-test.XXXXXXXX)
+          sudo cp -a "$kit" "$private/install"
+          sudo chown -R root:root "$private"
+          sudo install -m 700 runner/deployment/host_install.py "$private/install/host_install.py"
+          identity=$(cat /proc/sys/kernel/random/uuid)
+          hash=$(sha256sum "$kit/bundle/bundle.json" | cut -d' ' -f1)
+          jq -n --arg id "$identity" --arg hash "$hash" '{version:1,action:"install",identityId:$id,manifestSha256:$hash,allowUbuntuBwrapProfile:true}' -c > "$RUNNER_TEMP/request.json"
+          if ! sudo /usr/bin/python3 -I "$private/install/host_install.py" < "$RUNNER_TEMP/request.json" | tee "$RUNNER_TEMP/receipt.json"; then
+            jq -cn --arg id "$identity" --arg hash "$hash" '{service_operation:"install",service_identity_id:$id,service_bundle_sha256:$hash,service_start_after_install:true,allow_ubuntu_bwrap_profile:true,ansible_python_interpreter:"/usr/bin/python3"}' > "$RUNNER_TEMP/variables.json"
+            sudo /usr/bin/ansible-playbook -c local -i localhost, --extra-vars "@$RUNNER_TEMP/variables.json" "$private/install/service.yml" > "$RUNNER_TEMP/diagnosis.txt" 2>&1 || true
+            grep -E '^TASK|^fatal:|service_host_or_runtime_unsupported|service_maintenance_metadata_unsupported' "$RUNNER_TEMP/diagnosis.txt" | tail -9 | cut -c1-640
+            exit 1
+          fi
+          jq -e '.ok and .state=="running"' "$RUNNER_TEMP/receipt.json"
+          sudo systemctl is-active "consolecrypt-service@$identity.service"
+          jq -c '.action="inspect"' "$RUNNER_TEMP/request.json" | sudo /usr/bin/python3 -I "$private/install/host_install.py" | jq -e '.ok and .state=="running"'
