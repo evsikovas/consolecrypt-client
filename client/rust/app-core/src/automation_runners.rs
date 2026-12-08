@@ -1,6 +1,8 @@
 //! Device-local Runner profiles and explicitly opened private control channels.
 //! No automatic installation, registration, target authentication or job start.
 pub(crate) const AUTOMATION_IO_CAPACITY: u32 = 4;
+#[path = "bundled_runner.rs"]
+mod bundled_runner;
 
 use crate::automation_projects::automation_error;
 use crate::{AppCore, AppError, AppResult};
@@ -657,8 +659,7 @@ impl AppCore {
         use cc_automation_core::SetupTarget;
         let host_id = match target {
             SetupTarget::Remote { host_id, .. } => host_id,
-            SetupTarget::ServiceRemote { host_id } if !install => host_id,
-            SetupTarget::ServiceRemote { .. } => return Err(AppError::invalid("automation_runner", "service_install_project_required")),
+            SetupTarget::ServiceRemote { host_id, .. } => host_id,
             _ => return cc_automation_core::setup_environment(target, install).await.map_err(runner_error),
         };
         crate::dto::parse_id("host_id", host_id)?;
@@ -690,8 +691,10 @@ impl AppCore {
                         .await?,
                 )));
                 let session = remote.0.as_ref().unwrap();
-                if matches!(target, SetupTarget::ServiceRemote { .. }) {
-                    return crate::ssh_api::discover_runner_services(session).await;
+                if let SetupTarget::ServiceRemote { allow_ubuntu_bwrap_profile, allow_session_linger, .. } = target {
+                    return if install {
+                        bundled_runner::install(session, *allow_ubuntu_bwrap_profile, *allow_session_linger).await
+                    } else { bundled_runner::discover(session).await };
                 }
                 let allow_profile = matches!(target, SetupTarget::Remote { allow_ubuntu_bwrap_profile: true, .. });
                 cc_automation_core::setup_remote_environment(session, install, allow_profile)

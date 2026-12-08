@@ -25,6 +25,7 @@ import 'package:consolecrypt/automation/automation_service_delegation.dart';
 import 'package:consolecrypt/automation/automation_service_delegation_dialog.dart';
 import 'package:consolecrypt/automation/automation_vault_selection.dart';
 import 'package:consolecrypt/automation/automation_workspace_panel.dart';
+import 'package:consolecrypt/core/bridge/effective_config.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/error_messages.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
@@ -103,6 +104,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
   bool get hasLaunchPasswords => hasManualVaultPassword || launchPasswords?.hasAny == true;
   ProjectCredentialsContext? deploymentContext;
   String? deploymentEnvironmentId;
+  final hostCardTargets = <String>{};
   bool deploymentReady = false;
   bool Function()? deploymentCurrent;
   bool get deploymentAvailable =>
@@ -160,6 +162,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       if (policy?['forks'] case final int count) forks.text = count.toString();
       cancelOnLock = policy?['cancel_on_lock'] != false;
       if (widget.checkedParameters case final parameters?) {
+        deploymentEnvironmentId = parameters['deploymentEnvironmentId'] as String?;
         variables.text = const JsonEncoder.withIndent('  ').convert(parameters['extra_vars'] ?? {});
         tags.text = (parameters['tags'] as List? ?? []).join(', ');
         skipTags.text = (parameters['skip_tags'] as List? ?? []).join(', ');
@@ -363,7 +366,9 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     if (!original() || updated == null) return;
     setState(() {
       currentProject = updated;
+      deploymentEnvironmentId = null;
       selectedHosts.clear();
+      hostCardTargets.clear();
       targetLimit = 48;
       inventoryLoading = true;
       inventoryError = null;
@@ -530,12 +535,13 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
       final environmentContext = deploymentContext, environmentId = deploymentEnvironmentId;
       final environmentSelection = environmentContext?.policy == null
           ? null
-          : environmentContext!.selection(environmentId!);
+          : environmentContext!.selection(environmentId);
+      final targetIds = Set.of(selectedHosts);
       final request = <String, dynamic>{
         'project_id': widget.project.id,
         'runner_id': runner,
         'playbook': playbook,
-        'host_ids': selectedHosts.toList()..sort(),
+        'host_ids': targetIds.toList()..sort(),
         'mode': mode,
         'timeout_seconds': seconds,
         'forks': parallel,
@@ -622,6 +628,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
           environmentContext,
           environmentId,
           (result['policy'] is Map ? (result['policy'] as Map)['production'] : null),
+          targets: targetIds,
         );
       } catch (_) {
         if (result['review_id'] case final String id) await widget.service.discardReview(id);
@@ -709,7 +716,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
               'playbook': playbook, 'host_ids': selectedHosts.toList()..sort(), 'mode': mode,
               'timeout_seconds': seconds, 'forks': parallel,
               if (deploymentContext?.policy != null)
-                'deployment_environment': deploymentContext!.selection(deploymentEnvironmentId!),
+                'deployment_environment': deploymentContext!.selection(deploymentEnvironmentId),
               // This is a separate service purpose, explicitly disclosed in its
               // own preview. The ordinary Run checkbox is not silently changed.
               'cancel_on_lock': false,
@@ -942,6 +949,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
         if (review?['parameters'] case final AutomationJson parameters when review?['mode'] == 'check') {
           widget.onCheckSubmitted?.call(job['job_id'] as String, {
             for (final name in ['extra_vars', 'tags', 'skip_tags', 'diff']) name: parameters[name],
+            if (preparedEnvironment case final environment?) 'deploymentEnvironmentId': environment.id,
             'needsCredentials':
                 vaultEnabled ||
                 parameters['vault'] != null ||
@@ -1184,6 +1192,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     final runners = ref.watch(automationRunnersProvider);
     final hosts = ref.watch(hostsProvider);
     final folders = ref.watch(groupsProvider);
+    final jumpProfiles = ref.watch(jumpProfilesProvider);
     final serviceRunner = runners.value?.runners.where((item) => item.id == runner).firstOrNull;
     final serviceSelected = serviceRunner?.configuration?['kind'] == 'service_remote';
     final visibleRunners = (runners.value?.runners ?? <AutomationRunnerProfile>[]).where(
@@ -1199,7 +1208,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     };
     final externalOnly = inventoryConfiguration?['mode'] == 'external_only';
     final allowedTargets = (sourceJob?['host_ids'] as List?)?.toSet();
-    final eligible = [
+    final inventoryHosts = [
       for (final host in hosts.value ?? <Host>[])
         if (host.protocol == HostProtocol.ssh &&
             !inventoryLoading &&
@@ -1209,6 +1218,13 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
             (allowedTargets == null || allowedTargets.contains(host.id.value)))
           host,
     ];
+    final profileHosts = deploymentContext?.policy?.environments
+        .where((env) => env.id == deploymentEnvironmentId)
+        .firstOrNull
+        ?.references.map((ref) => ref.hostId).toSet();
+    final eligible = profileHosts == null
+        ? inventoryHosts
+        : inventoryHosts.where((host) => profileHosts.contains(host.id.value)).toList();
     if (prepareCheckedOnOpen &&
         deploymentAvailable &&
         !inventoryLoading &&
@@ -1368,14 +1384,41 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                         const SizedBox(height: 12),
                         if (widget.service case final AutomationProjectCredentialsService credentials)
                           AutomationDeploymentEnvironmentSelection(
+                            key: ValueKey((currentProject.id, currentProject.revision)),
                             scope: widget.scope,
                             project: currentProject,
                             service: credentials,
-                            busy: busy,
+                            initialEnvironmentId: deploymentEnvironmentId,
+                            busy: busy || inventoryLoading || !hosts.hasValue || !folders.hasValue || !jumpProfiles.hasValue,
                             onChanged: (ready, context, id, original) => setState(() {
+                              if (ready && id != deploymentEnvironmentId) {
+                                targetQuery = '';
+                                targetLimit = 48;
+                                final allowed = inventoryHosts.map((host) => host.id.value).toSet();
+                                if (deploymentEnvironmentId == null) {
+                                  hostCardTargets
+                                    ..clear()
+                                    ..addAll(selectedHosts);
+                                }
+                                final environment = context?.policy?.environments.where((env) => env.id == id).firstOrNull;
+                                Iterable<String> targets = hostCardTargets;
+                                if (environment != null) {
+                                  targets = sourceJob != null
+                                      ? environment.references.map((ref) => ref.hostId)
+                                      : environment.initialTargets(EffectiveConfigResolver(
+                                          hosts: hosts.requireValue,
+                                          groups: folders.requireValue,
+                                          credentials: const [],
+                                          jumpProfiles: jumpProfiles.requireValue,
+                                        ));
+                                }
+                                selectedHosts
+                                  ..clear()
+                                  ..addAll(targets.where(allowed.contains));
+                              }
                               deploymentReady = ready;
                               deploymentContext = context;
-                              deploymentEnvironmentId = id;
+                              if (ready) deploymentEnvironmentId = id;
                               deploymentCurrent = original;
                               _draftGeneration++;
                             }),
@@ -1487,7 +1530,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
                                                 Text(
-                                                  l.automationTargets,
+                                                  '${l.automationTargets} (${selectedHosts.length})',
                                                   style: Theme.of(context).textTheme.titleSmall,
                                                 ),
                                                 if (description.isNotEmpty)
@@ -1521,6 +1564,9 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                                         ),
                                       if (hosts.isLoading) const LinearProgressIndicator(),
                                       if (hosts.hasError) Text(errorMessage(l, hosts.error!)),
+                                      if (profileHosts != null && hosts.hasValue && !inventoryLoading && inventoryError == null && eligible.isEmpty)
+                                        Text(l.automationProfileNoTarget),
+                                      if (selectedHosts.length > 32) Text(l.automationRunLimits),
                                       const SizedBox(height: 6),
                                       Wrap(
                                         key: const ValueKey('automation-run-targets'),

@@ -203,11 +203,19 @@ final class AiDelta extends AiStreamEvent {
 }
 
 final class AiCompleted extends AiStreamEvent {
-  const AiCompleted({required this.fullText, required this.report, this.command});
+  const AiCompleted({
+    required this.fullText,
+    required this.report,
+    this.command,
+    this.cliClarificationId,
+    this.dismissCliClarification,
+  });
 
   final String fullText;
   final SanitizationReport report;
   final GeneratedCommand? command;
+  final String? cliClarificationId;
+  final Future<void> Function()? dismissCliClarification;
 }
 
 final class AiFailed extends AiStreamEvent {
@@ -226,10 +234,12 @@ final class AiContextSelection {
     this.shellTarget,
     this.editor = false,
     this.confirmedCliEndpoint,
+    this.cliClarificationId,
   });
 
   final bool editor;
   final String? confirmedCliEndpoint;
+  final String? cliClarificationId;
 
   static const none = AiContextSelection();
 

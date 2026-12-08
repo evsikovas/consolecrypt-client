@@ -12,5 +12,8 @@
 /client/flutter/test/fixtures/retention_native_page.json -text
 /client/flutter/test/fixtures/windows_prerequisites_native.json -text
 /client/session-agent/bundle/*.tgz binary
+/client/session-agent/bundle/services/*.tgz binary
+/runner/vendor/bubblewrap-debian13-x86_64.gz binary
+/runner/deployment/bootstrap/bundle_v1.py text eol=lf
 /client/session-agent/bundle/*.json -text
 /client/session-agent/bundle/*.sha256 -text

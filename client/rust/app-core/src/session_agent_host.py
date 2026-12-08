@@ -222,18 +222,18 @@ def remove_version(name):
     directory.rmdir()
 
 
-def ansible_instances():
+def ansible_pointers(read_digests=False):
     # These are public installation hints. The Runner verifies identity over
     # its original SSH route before it accepts a job or returns a result.
     try:
         fd = os.open("/etc/consolecrypt-service", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
-        return []
+        return {}
     try:
         directory = os.fstat(fd)
         if directory.st_uid != 0 or directory.st_mode & 0o022:
-            return []
-        instances = []
+            return {}
+        instances = {}
         with os.scandir(fd) as entries:
             for index, entry in enumerate(entries):
                 if index >= 256:
@@ -243,10 +243,23 @@ def ansible_instances():
                 metadata = entry.stat(follow_symlinks=False)
                 if (stat.S_ISREG(metadata.st_mode) and metadata.st_uid == 0
                         and stat.S_IMODE(metadata.st_mode) == 0o444 and metadata.st_nlink == 1):
-                    instances.append(entry.name[:-5])
-        return sorted(instances)
+                    identity = entry.name[:-5]
+                    instances[identity] = None
+                    if read_digests and 0 < metadata.st_size <= 4096:
+                        try:
+                            pointer = os.open(entry.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=fd)
+                            with os.fdopen(pointer, "rb") as stream:
+                                current = os.fstat(stream.fileno())
+                                if (current.st_dev, current.st_ino) != (metadata.st_dev, metadata.st_ino):
+                                    continue
+                                digest = json.loads(stream.read(4097)).get("bundle")
+                            if isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest):
+                                instances[identity] = digest
+                        except (OSError, ValueError, AttributeError):
+                            continue
+        return instances
     except OSError:
-        return []
+        return {}
     finally:
         os.close(fd)
 
@@ -257,14 +270,42 @@ def dispatch(op, args):
             release = platform.freedesktop_os_release()
         except (AttributeError, OSError):
             release = {}
-        return {"instances": ansible_instances(), "system": platform.system(),
+        try:
+            libc = os.confstr("CS_GNU_LIBC_VERSION") or ""
+        except (ValueError, OSError):
+            libc = ""
+        try:
+            manager = subprocess.run(["/usr/bin/systemctl", "--version"], capture_output=True, text=True, timeout=5)
+            version = int(manager.stdout.splitlines()[0].split()[1]) if Path("/run/systemd/system").is_dir() else 0
+        except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+            version = 0
+        session = environment()
+        pointers = ansible_pointers(read_digests=True)
+        stopped = {}
+        if pointers:
+            units = {"consolecrypt-service@" + key + ".service": key for key in pointers}
+            try:
+                status = subprocess.run(["/usr/bin/systemctl", "show", "-p", "Id", "-p", "ActiveState", *units],
+                                        check=True, capture_output=True, text=True, timeout=5)
+                for block in status.stdout.strip().split("\n\n"):
+                    fields = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+                    key = units.get(fields.get("Id"))
+                    if key and fields.get("ActiveState") in {"inactive", "failed"} and pointers[key]:
+                        stopped[key] = pointers[key]
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return {"instances": sorted(pointers), "stopped_packages": stopped,
+                "system": platform.system(), "libc": libc,
+                "systemd": version, "login_uid": os.getuid(),
+                "session_installed": session["installed"], "session_active": session["active"],
+                "session_policy": session["policy_reason"],
                 "distribution": release.get("ID", ""), "version": release.get("VERSION_ID", ""),
                 "machine": platform.machine()}
     if op == "probe":
         env = environment()
         if not args:
             env["tasks"] = task_list()
-            env["ansibleInstances"] = ansible_instances()
+            env["ansibleInstances"] = sorted(ansible_pointers())
         # Old labels stay with the histories. Only current sockets need a UI label.
         env["labels"] = {key: label for key, label in env["labels"].items()
                          if re.fullmatch(r"[a-z0-9]{32}", key) and isinstance(label, str)

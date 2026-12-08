@@ -226,7 +226,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get cliProfileWrite => 'Чтение и запись';
 
   @override
-  String get cliProfileExecute => 'Выполнение';
+  String get cliProfileExecute => 'Чтение, запись и выполнение';
 
   @override
   String get cliProfileHostInfo => 'Сведения о системе';
@@ -18759,8 +18759,54 @@ class AppLocalizationsRu extends AppLocalizations {
   String get automationServiceInstall => 'Установить фоновый Runner';
 
   @override
+  String get automationBundledAgentInstall => 'Установить агент ConsoleCrypt';
+
+  @override
+  String get automationBundledAgentPlan =>
+      'ConsoleCrypt установит фоновый Runner Ansible и включит SSH-сессии для выбранной учётной записи. Установщику нужен root или sudo без пароля. Могут потребоваться загрузки системных пакетов и пакетов Python.';
+
+  @override
+  String get automationBundledSessionsOnly => 'Установить только SSH-сессии';
+
+  @override
+  String automationBundledServiceReady(String id) {
+    return 'Фоновый Runner · $id';
+  }
+
+  @override
+  String get automationBundledSessionReady => 'SSH-сессии доступны';
+
+  @override
+  String get automationBundledSessionIncomplete =>
+      'Фоновый Runner установлен. Откройте «Агент сессий» и проверьте установку SSH-сессий для этой учётной записи.';
+
+  @override
+  String get automationServiceAdminNeeded =>
+      'Для установки службы нужны права root. Выберите SSH-подключение от root или учётную запись с sudo без пароля для установщика.';
+
+  @override
+  String get automationServiceInstallBusy =>
+      'На этом хосте уже идёт установка. Когда она завершится, снова проверьте хост.';
+
+  @override
+  String get automationServiceInstallIncomplete =>
+      'Снова проверьте хост, чтобы узнать, какие роли установились. Если служба не запустилась, откройте её журнал systemd на хосте.';
+
+  @override
+  String get automationServicePythonRequired =>
+      'Установите Python 3 на хосте и проверьте его снова. Установщик по SSH использует /usr/bin/python3.';
+
+  @override
+  String get automationServiceSystemdRequired =>
+      'Для фонового Runner нужен запущенный на хосте системный менеджер systemd.';
+
+  @override
+  String get automationRunnerSandboxBinaryConflict =>
+      'Не удалось проверить файл изоляции Runner. Системные файлы сохранены.';
+
+  @override
   String get automationServiceUnsupported =>
-      'Установка фонового Runner доступна на Debian 13 и Ubuntu 24.04 для x86_64.';
+      'В этой сборке нет пакета фонового Runner, совместимого с архитектурой, библиотекой C и системой управления службами этого хоста.';
 
   @override
   String get automationServiceInstallSubmitted =>
@@ -18787,7 +18833,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationAgentRoleInstall =>
-      'Чтобы запускать Ansible при закрытом ConsoleCrypt, нажмите «Установить фоновый Runner» и выберите папку install из пакета службы Linux.';
+      'Установите агент ConsoleCrypt, чтобы задания Ansible на этом хосте выполнялись и при закрытом приложении.';
 
   @override
   String get automationBackgroundRun => 'Запустить в фоне';
@@ -19179,7 +19225,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationDeploymentHint =>
-      'Профиль нужен, когда проекту требуются другие данные для входа по SSH. По умолчанию используются данные из карточек хостов.';
+      'Профиль выбирает хосты и данные для входа по SSH. Перед запуском можно снять лишние цели.';
 
   @override
   String get automationDeploymentUnavailable =>
@@ -19190,6 +19236,13 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationDeploymentChoose => 'Выберите профиль доступа';
+
+  @override
+  String get automationDeploymentHostCards => 'Без профиля · данные из карточек хостов';
+
+  @override
+  String get automationProfileNoTarget =>
+      'В текущем инвентаре нет хостов из этого SSH-профиля. Выберите другой профиль или данные из карточек хостов.';
 
   @override
   String get automationDeploymentNew => 'Новый профиль';
@@ -22303,6 +22356,16 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get cliChatHost => 'Укажите в запросе имя или адрес хоста из профиля CLI.';
+
+  @override
+  String get cliChatClarificationHint => 'Ответьте на вопрос \$cc-cli';
+
+  @override
+  String get cliChatClarificationExpired => 'Это уточнение завершено. Начните новый запрос с \$cc-cli.';
+
+  @override
+  String get cliChatDemoImage =>
+      'Какой Docker-образ использовать для тестовой страницы? Назовите образ или напишите «любой образ» и укажите порт.';
 
   @override
   String get cliChatImage => 'Укажите в запросе имя и тег Docker-образа или полный адрес образа с дайджестом.';

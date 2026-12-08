@@ -137,4 +137,36 @@ void main() {
     expect(container.read(aiChatControllerProvider).messages, isEmpty);
     expect(container.read(aiChatControllerProvider).streaming, isNull);
   });
+
+  test('only a native clarification marks the next reply and clearing the chat dismisses it', () async {
+    const report = SanitizationReport(profile: PrivacyProfile.local, redactions: 0, remote: false);
+    var dismissals = 0;
+    await controller.send(r'$cc-cli prepare a web server');
+    final waiting = AiCompleted(
+      fullText: 'Which image?',
+      report: report,
+      cliClarificationId: 'native-token',
+      dismissCliClarification: () async {
+        dismissals++;
+      },
+    );
+    ai.streams.last.add(waiting);
+    await pumpEventQueue();
+    expect(container.read(aiChatControllerProvider).cliClarificationId, 'native-token');
+    ai.finishCancellation();
+    await controller.send('any image port 1275', context: const AiContextSelection(cliClarificationId: 'native-token'));
+    expect(dismissals, 0);
+    expect(container.read(aiChatControllerProvider).cliFollowups, {2});
+    ai.streams.last.add(const AiCompleted(fullText: 'CLI · pending · abc', report: report));
+    await pumpEventQueue();
+    expect(container.read(aiChatControllerProvider).cliClarificationId, isNull);
+    ai.finishCancellation();
+    await controller.send(r'$cc-cli another task');
+    ai.streams.last.add(waiting);
+    await pumpEventQueue();
+    controller.clear();
+    expect(dismissals, 1);
+    expect(container.read(aiChatControllerProvider).cliFollowups, isEmpty);
+    expect(container.read(aiChatControllerProvider).cliClarificationId, isNull);
+  });
 }

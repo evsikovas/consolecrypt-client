@@ -161,6 +161,11 @@ async fn actual_project_environment_override_executes_signed_normal_job()
             .contains("project_environment_selection_required")
     );
     request.deployment_environment = Some(serde_json::from_value(
+        json!({"version":1,"frame":saved["frame"],"environment_id":HOST_CARDS}),
+    )?);
+    let cards = app.automation_prepare_run(request.clone()).await.unwrap_err();
+    assert_eq!(cards.code(), baseline.code());
+    request.deployment_environment = Some(serde_json::from_value(
         json!({"version":1,"frame":saved["frame"],"environment_id":environment}),
     )?);
     let mut outside = request.clone();

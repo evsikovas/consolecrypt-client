@@ -469,7 +469,7 @@ abstract class AppLocalizations {
   /// Temporary CLI access profile: execute.
   ///
   /// In en, this message translates to:
-  /// **'Execution'**
+  /// **'Read, write and execute'**
   String get cliProfileExecute;
 
   /// Temporary CLI access profile: host info.
@@ -32632,10 +32632,82 @@ abstract class AppLocalizations {
   /// **'Install background Runner'**
   String get automationServiceInstall;
 
+  /// Install ConsoleCrypt agent
+  ///
+  /// In en, this message translates to:
+  /// **'Install ConsoleCrypt agent'**
+  String get automationBundledAgentInstall;
+
+  /// ConsoleCrypt will install the background Ansible Runner and enable SSH sessions for the selected login. Setup uses root or passwordless sudo and may download system and Python packages.
+  ///
+  /// In en, this message translates to:
+  /// **'ConsoleCrypt will install the background Ansible Runner and enable SSH sessions for the selected login. Setup uses root or passwordless sudo and may download system and Python packages.'**
+  String get automationBundledAgentPlan;
+
+  /// Install SSH sessions only
+  ///
+  /// In en, this message translates to:
+  /// **'Install SSH sessions only'**
+  String get automationBundledSessionsOnly;
+
+  /// Background Runner · {id}
+  ///
+  /// In en, this message translates to:
+  /// **'Background Runner · {id}'**
+  String automationBundledServiceReady(String id);
+
+  /// SSH sessions are active
+  ///
+  /// In en, this message translates to:
+  /// **'SSH sessions are active'**
+  String get automationBundledSessionReady;
+
+  /// The background Runner is installed. Open Session agent to check SSH session setup for this login.
+  ///
+  /// In en, this message translates to:
+  /// **'The background Runner is installed. Open Session agent to check SSH session setup for this login.'**
+  String get automationBundledSessionIncomplete;
+
+  /// Service installation requires root privileges. Choose a root SSH connection or an account with passwordless sudo for the installer.
+  ///
+  /// In en, this message translates to:
+  /// **'Service installation requires root privileges. Choose a root SSH connection or an account with passwordless sudo for the installer.'**
+  String get automationServiceAdminNeeded;
+
+  /// Another installation is running on this host. Check the host again when it finishes.
+  ///
+  /// In en, this message translates to:
+  /// **'Another installation is running on this host. Check the host again when it finishes.'**
+  String get automationServiceInstallBusy;
+
+  /// Check this host again to see which roles are installed. For a service that failed to start, check its systemd journal on the host.
+  ///
+  /// In en, this message translates to:
+  /// **'Check this host again to see which roles are installed. For a service that failed to start, check its systemd journal on the host.'**
+  String get automationServiceInstallIncomplete;
+
+  /// Install Python 3 on this host and check it again. The SSH installer uses /usr/bin/python3.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Python 3 on this host and check it again. The SSH installer uses /usr/bin/python3.'**
+  String get automationServicePythonRequired;
+
+  /// The background Runner needs systemd running as the service manager on this host.
+  ///
+  /// In en, this message translates to:
+  /// **'The background Runner needs systemd running as the service manager on this host.'**
+  String get automationServiceSystemdRequired;
+
+  /// Runner could not verify its sandbox executable. The existing system files were preserved.
+  ///
+  /// In en, this message translates to:
+  /// **'Runner could not verify its sandbox executable. The existing system files were preserved.'**
+  String get automationRunnerSandboxBinaryConflict;
+
   /// Background Runner setup. The service package currently supports Ubuntu 24.04 on x86_64.
   ///
   /// In en, this message translates to:
-  /// **'Background Runner installation supports Debian 13 and Ubuntu 24.04 on x86_64.'**
+  /// **'This build has no background Runner package compatible with the host architecture, C library and service manager.'**
   String get automationServiceUnsupported;
 
   /// Background Runner setup. Follow the installation in Jobs. When it finishes, search for the installed Runner.
@@ -32677,7 +32749,7 @@ abstract class AppLocalizations {
   /// Deployment instructions when the Ansible role is absent on a Linux session host.
   ///
   /// In en, this message translates to:
-  /// **'To run Ansible after closing ConsoleCrypt, choose Install background Runner and select the install folder from the Linux service package.'**
+  /// **'Install the ConsoleCrypt agent to run Ansible jobs on this host after closing the app.'**
   String get automationAgentRoleInstall;
 
   /// One approved Ansible playbook run on the remote service.
@@ -33367,7 +33439,7 @@ abstract class AppLocalizations {
   /// Explicit project/environment SSH credential reference settings and frozen run review; no secret values or authority from UI.
   ///
   /// In en, this message translates to:
-  /// **'Use a profile when this project needs different SSH credentials. Otherwise it uses the credentials saved on each host.'**
+  /// **'A profile selects hosts and their SSH credentials. You can uncheck targets before running.'**
   String get automationDeploymentHint;
 
   /// Explicit project/environment SSH credential reference settings and frozen run review; no secret values or authority from UI.
@@ -33387,6 +33459,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose an access profile'**
   String get automationDeploymentChoose;
+
+  /// Run using the credentials saved on each target host.
+  ///
+  /// In en, this message translates to:
+  /// **'No profile · use host credentials'**
+  String get automationDeploymentHostCards;
+
+  /// Empty target list after choosing an SSH profile in the run form.
+  ///
+  /// In en, this message translates to:
+  /// **'This SSH profile has no hosts in the current inventory. Choose another profile or use host credentials.'**
+  String get automationProfileNoTarget;
 
   /// Explicit project/environment SSH credential reference settings and frozen run review; no secret values or authority from UI.
   ///
@@ -38898,6 +38982,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Include the name or address of a host in your CLI profile.'**
   String get cliChatHost;
+
+  /// Composer for the pending CLI clarification.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply to the \$cc-cli question'**
+  String get cliChatClarificationHint;
+
+  /// Grant, conversation or provider changed.
+  ///
+  /// In en, this message translates to:
+  /// **'This clarification has ended. Start a new \$cc-cli request.'**
+  String get cliChatClarificationExpired;
+
+  /// Clarification for a test HTTP deployment.
+  ///
+  /// In en, this message translates to:
+  /// **'Which Docker image should serve the test page? Give an image name, or say “any image” and specify a port.'**
+  String get cliChatDemoImage;
 
   /// Built-in cc-cli skill in the AI chat.
   ///

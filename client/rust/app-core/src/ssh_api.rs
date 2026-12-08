@@ -24,6 +24,21 @@ mod agent;
 pub(crate) async fn discover_runner_services(ssh: &cc_ssh_core::SshSession) -> AppResult<serde_json::Value> {
     agent::helper(ssh, &["runner_services"]).await
 }
+
+pub(crate) async fn ensure_runner_sessions(ssh: &cc_ssh_core::SshSession, allow_linger: bool) -> AppResult<()> {
+    let mut host = agent::helper(ssh, &["probe", "connection"]).await?;
+    if allow_linger && host["policy_reason"] == "linger_disabled" {
+        agent::helper(ssh, &["enable_linger"]).await?;
+        host = agent::helper(ssh, &["probe", "connection"]).await?;
+    }
+    if host["active"] == true { return Ok(()); }
+    if host["installed"] == true {
+        agent::helper(ssh, &["start"]).await?;
+    } else {
+        agent::install(ssh, &host).await?;
+    }
+    Ok(())
+}
 #[path = "session_agent_profile.rs"]
 pub(crate) mod agent_profile;
 #[path = "ssh_tmux.rs"]

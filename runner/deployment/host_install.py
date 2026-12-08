@@ -95,6 +95,20 @@ def active(identity):
     return stat.S_ISSOCK(info.st_mode) and info.st_uid != 0 and stat.S_IMODE(info.st_mode) == 0o600
 
 
+def restricted_ubuntu_sandbox(kit):
+    profile = Path('/proc/sys/kernel/apparmor_restrict_unprivileged_userns')
+    if not os.access('/usr/bin/bwrap', os.X_OK) or not profile.is_file():
+        return False
+    release = platform.freedesktop_os_release()
+    if ((release.get('ID'), release.get('VERSION_ID')) != ('ubuntu', '24.04')
+            or profile.read_text().strip() != '1'):
+        return False
+    helper = kit / 'ubuntu_apparmor.py'
+    if not helper.is_file():
+        return False
+    return not runpy.run_path(str(helper))['bwrap_usable']()
+
+
 def install_local(kit, request, verifier):
     identity = request['identityId']
     manifest = request['manifestSha256']
@@ -155,8 +169,13 @@ def install_local(kit, request, verifier):
             else:
                 variables.update(service_start_after_install=True,
                                  allow_ubuntu_bwrap_profile=request['allowUbuntuBwrapProfile'])
-            execute([controller, '-i', 'localhost,', '-c', 'local', '--extra-vars',
-                     json.dumps(variables), str(kit / 'service.yml')], 'service_install_failed', 1200)
+            try:
+                execute([controller, '-i', 'localhost,', '-c', 'local', '--extra-vars',
+                         json.dumps(variables), str(kit / 'service.yml')], 'service_install_failed', 1200)
+            except InstallationError:
+                if not pointer and not request['allowUbuntuBwrapProfile'] and restricted_ubuntu_sandbox(kit):
+                    raise InstallationError('namespaces_apparmor') from None
+                raise
         for _ in range(25):
             if active(identity):
                 return identity

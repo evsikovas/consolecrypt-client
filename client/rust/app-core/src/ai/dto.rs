@@ -31,6 +31,9 @@ pub use cc_search_core::DocKind;
 /// field.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AiContextOptionsDto {
+    /// One-use handle returned by a previous CLI clarification in this conversation.
+    #[serde(default)]
+    pub cli_clarification_id: Option<String>,
     /// A file-editor turn is isolated from terminal tools and chat history.
     #[serde(default)]
     pub editor: bool,
@@ -84,6 +87,8 @@ pub enum AiAskChunk {
 /// End-of-answer summary.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AiAskSummaryDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cli_clarification_id: Option<String>,
     /// Secret placeholders left in the answer (e.g. `<PASSWORD_1>`).
     pub unresolved_secrets: Vec<String>,
     /// Cumulative redactions of the conversation.

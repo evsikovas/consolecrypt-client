@@ -415,7 +415,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
               return [
                 if (!widget.hasOuterTitle) Text(account),
                 if (instances.isEmpty && host['linux'] == true && widget.parent.host != null && !AppPlatform.isMobile)
-                  ActionListRow(title: l.automationServiceInstall, onPressed: () => configureAnsible(null)),
+                  ActionListRow(title: l.automationBundledAgentInstall, onPressed: () => configureAnsible(null)),
                 for (final instance in instances)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -448,7 +448,8 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                             enableLinger: enableLinger,
                           )
                         : null,
-                    child: Text(l.sessionAgentInstall),
+                    child: Text(widget.parent.host != null && !AppPlatform.isMobile
+                        ? l.automationBundledSessionsOnly : l.sessionAgentInstall),
                   ),
                 ] else if (!ready) ...[
                   if (host['active'] == true || allowed)

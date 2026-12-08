@@ -186,7 +186,7 @@ pub(super) fn external_task_reply(run: &str, value: &Value, with_output: bool) -
     reply
 }
 
-async fn install(ssh: &SshSession, host: &Value) -> AppResult<()> {
+pub(super) async fn install(ssh: &SshSession, host: &Value) -> AppResult<()> {
     let arch = field(host, "arch")?;
     if host["linux"] != true || host["policy"] != true || !matches!(arch, "aarch64" | "x86_64") {
         return Err(invalid(

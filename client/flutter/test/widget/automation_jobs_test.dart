@@ -960,7 +960,7 @@ class _EnvironmentJobs extends _Api implements AutomationProjectCredentialsServi
     final row = super.review()
       ..['project_id'] = environment.projectId
       ..['project_revision'] = 1;
-    if (configured && prepared?['deployment_environment'] != null) {
+    if (configured && prepared?['deployment_environment']?['environment_id'] == environment.environmentId) {
       row['deployment_environment'] = {
         'id': environment.environmentId,
         'name': 'Staging',
@@ -1648,27 +1648,29 @@ void main() {
     expect(tester.takeException(), isNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
 
-  testWidgets('SEC01 configured project requires an explicit environment and freezes it in ordinary Run review', (
+  testWidgets('selecting an SSH profile checks its targets and freezes their credentials in the review', (
     tester,
   ) async {
     final api = _EnvironmentJobs();
     addTearDown(api.events.dispose);
-    await _open(tester, api, projectId: environment.projectId, serviceEvents: api.events);
+    await _open(tester, api, projectId: environment.projectId, serviceEvents: api.events, selectTarget: false);
     expect(api.contexts, 1);
     expect(api.connects, 0);
     expect(api.prepared, isNull);
-    final prepare = find.byKey(const ValueKey('automation-validate-run'));
-    expect(tester.widget<FilledButton>(prepare).onPressed, isNull);
     final form = tester.widget<ListView>(find.byKey(const ValueKey('automation-run-scroll'))).controller!;
     form.jumpTo(0);
     await tester.pump();
     expect(api.contexts, 1); // Returning to the kept original selector must not recapture.
+    final target = find.byKey(ValueKey('automation-target-${api.host.id}'));
+    expect(tester.widget<CheckboxListTile>(target).value, isFalse);
     tester.widget<GlassSelect<String?>>(find.byKey(const ValueKey('deployment-run-selection'))).onChanged!(
       environment.environmentId,
     );
     await tester.pump();
+    expect(tester.widget<CheckboxListTile>(target).value, isTrue);
     await tapKey(tester, 'automation-validate-run');
     expect(api.connects, 1);
+    expect(api.prepared!['host_ids'], [api.host.id.value]);
     expect(api.prepared!['deployment_environment'], {
       'version': 1,
       'frame': environment.frame(profile: api.profile),
@@ -1678,6 +1680,25 @@ void main() {
     expect(find.text('Native frozen host → credential references'), findsOneWidget);
     expect(api.confirmations, 0);
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('switching back to host cards keeps manual targets and validates without a saved profile', (tester) async {
+    final api = _EnvironmentJobs();
+    addTearDown(api.events.dispose);
+    await _open(tester, api, projectId: environment.projectId, serviceEvents: api.events);
+    final form = tester.widget<ListView>(find.byKey(const ValueKey('automation-run-scroll'))).controller!;
+    form.jumpTo(0);
+    await tester.pump();
+    final selector = find.byKey(const ValueKey('deployment-run-selection'));
+    tester.widget<GlassSelect<String?>>(selector).onChanged!(environment.environmentId);
+    await tester.pump();
+    tester.widget<GlassSelect<String?>>(selector).onChanged!(null);
+    await tester.pump();
+    await tapKey(tester, 'automation-validate-run');
+    expect(api.prepared!['deployment_environment'], {
+      'version': 1, 'frame': environment.frame(profile: api.profile), 'environment_id': 'host_cards',
+    });
+    expect(api.prepared!['host_ids'], [api.host.id.value]);
+    expect(find.byKey(const ValueKey('automation-confirm-run')), findsOneWidget);
   });
   testWidgets('SEC01 legacy project keeps the exact omitted request field', (tester) async {
     final api = _EnvironmentJobs()..configured = false;

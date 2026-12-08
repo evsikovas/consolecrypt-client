@@ -703,6 +703,9 @@ Future<T> _automationGuard<T>(Future<T> Function() action) async {
     if (const {'automation_ai_response', 'automation_ai_provider'}.contains(error.args['field'])) {
       throw AutomationAiFailed(error.args['rule'] ?? 'provider_rejected');
     }
+    if (error.args['field'] == 'session_agent' && error.args['rule'] == 'python_required') {
+      throw const AutomationRunnerSetupFailed('service_python_required');
+    }
     if (error.args['field'] == 'automation_runner' &&
         const {
           'prerequisites_changed',
@@ -718,6 +721,13 @@ Future<T> _automationGuard<T>(Future<T> Function() action) async {
     if (error.args['field'] == 'automation_runner' &&
         const {
           'installation_failed',
+          'service_admin_required',
+          'service_target_unsupported',
+          'service_install_timeout',
+          'service_install_busy',
+          'sandbox_binary_conflict',
+          'service_install_failed',
+          'service_not_ready',
           'runner_systemd_required',
           'runner_identity_conflict',
           'executable_home_required',

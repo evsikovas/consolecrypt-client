@@ -65,22 +65,23 @@ class _Service extends _Legacy implements AutomationServiceDelegationService {
 }
 
 class _FirstInstall extends _Service {
-  final origins = <String>[];
+  final requests = <AutomationJson>[];
   bool created = false;
   @override
   Future<AutomationRunnerCatalog> runners() async =>
       AutomationRunnerCatalog(readOnly: false, runners: created ? [_profile] : []);
   @override
   Future<AutomationJson> setupRunner(AutomationJson target, {required String operationId, bool install = false}) async {
-    origins.add(target['kind'] as String);
-    if (target['kind'] == 'service_remote') {
-      return {'instances': [], 'machine': 'x86_64', 'distribution': 'ubuntu', 'version': '24.04'};
-    }
-    return {'candidates': [{'python': '/runner/bin/python', 'root': '/runner/state', 'module_dir': '/runner/src'}]};
+    expect(target['kind'], 'service_remote');
+    requests.add({...target, 'install': install});
+    return {'instances': install ? [_identity] : [], 'bundled_installer': true,
+      'session_active': install, 'session_policy': install ? null : 'linger_disabled',
+      'machine': 'x86_64', 'distribution': 'ubuntu', 'version': '24.04'};
   }
   @override
   Future<AutomationRunnerProfile> createRunner({required String name, required AutomationJson configuration}) async {
-    expect(configuration['kind'], 'remote');
+    expect(configuration['kind'], 'service_remote');
+    expect(configuration['identity_id'], _identity);
     created = true;
     return _profile;
   }
@@ -111,23 +112,27 @@ Future<void> _open(WidgetTester tester, _Legacy service, {Locale locale = const 
 }
 
 void main() {
-  testWidgets('a fresh service host can prepare its first SSH Runner and resume installation', (tester) async {
+  testWidgets('a fresh host installs both roles with the bundled package and can save the discovered service', (tester) async {
     final service = _FirstInstall();
     await _open(tester, service, agentHost: Host.create(name: 'Noble', address: 'example.invalid'));
     expect(find.byKey(const ValueKey('automation-service-identity')), findsNothing);
-    final bootstrap = find.widgetWithText(GlassButton, 'Linux over SSH (manual runs)');
-    await tester.ensureVisible(bootstrap);
-    await tester.tap(bootstrap);
-    await settle(tester);
-    await tapKey(tester, 'automation-runner-save');
-    expect(service.origins, ['service_remote','remote','service_remote']);
-    expect(find.text('Install background Runner'), findsOneWidget);
     final policy = find.byKey(const ValueKey('automation-service-ubuntu-policy'));
     expect(tester.widget<CheckboxListTile>(policy).value, isFalse);
     await tester.ensureVisible(policy);
     await tester.tap(policy);
     await tester.pump();
     expect(tester.widget<CheckboxListTile>(policy).value, isTrue);
+    await tapKey(tester, 'automation-service-install');
+    expect(service.requests.length, 1);
+    expect(find.textContaining('after logout'), findsOneWidget);
+    await tapKey(tester, 'confirm-ok');
+    expect(service.requests.last['install'], isTrue);
+    expect(service.requests.last['allow_session_linger'], isTrue);
+    expect(service.requests.last['allow_ubuntu_bwrap_profile'], isTrue);
+    expect(find.textContaining(_identity), findsOneWidget);
+    expect(find.byKey(const ValueKey('automation-service-install')), findsNothing);
+    await tapKey(tester, 'automation-runner-save');
+    expect(service.created, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   for (final locale in [const Locale('en'), const Locale('ru')]) {

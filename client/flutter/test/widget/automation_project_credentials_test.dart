@@ -309,7 +309,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
-  testWidgets('run environment requires explicit selection; original boundary retires it without another read', (
+  testWidgets('run uses host cards by default and the original boundary retires a selected profile', (
     tester,
   ) async {
     final h = _Harness();
@@ -327,7 +327,7 @@ void main() {
     );
     expect(h.api.reads, 1);
     expect(h.api.saves, isEmpty);
-    expect(ready, false);
+    expect(ready, true);
     expect(selected, isNull);
     tester.widget<GlassSelect<String?>>(find.byKey(const ValueKey('deployment-run-selection'))).onChanged!(
       f.environmentId,

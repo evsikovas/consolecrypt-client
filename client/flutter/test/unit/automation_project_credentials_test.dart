@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:consolecrypt/automation/automation_project_credentials.dart';
 import 'package:consolecrypt/automation/automation_service.dart';
+import 'package:consolecrypt/core/bridge/effective_config.dart';
+import 'package:consolecrypt/core/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/project_environment_fixture.dart' as f;
@@ -108,5 +110,28 @@ void main() {
     final lowered = preview()..['production'] = false;
     expect(() => checkedDeploymentReview(lowered, risk, env.id, false), throwsFormatException);
     expect(() => checkedDeploymentReview(preview(), null, null, true), throwsFormatException);
+  });
+
+  test('prefill excludes a bastion and accepts the frozen credentials used by just the selected target', () {
+    final bastion = Host.create(name: 'Gateway', address: 'gateway.test');
+    final target = Host(
+      id: ObjectId(f.hostId), name: 'App', address: 'app.test', createdAt: bastion.createdAt,
+      updatedAt: bastion.updatedAt, jumpChain: [bastion.id],
+    );
+    final other = Host.create(name: 'Other', address: 'other.test');
+    final policy = f.policy();
+    final refs = policy['environments'][0]['overrides'] as List;
+    for (final host in [bastion, other]) {
+      refs.add({'host_id': host.id.value, 'credential_id': f.credentialId});
+    }
+    final value = read(f.context()..['policy'] = policy), env = value.policy!.environments.single;
+    final inventory = EffectiveConfigResolver(hosts: [target, bastion, other], groups: [], credentials: [], jumpProfiles: []);
+    expect(env.initialTargets(inventory), {target.id.value, other.id.value});
+    final review = {
+      'id': env.id, 'name': env.name, 'production': false, 'policy_sha256': value.frame.policySha256,
+      'credential_overrides': refs.take(2).toList(),
+    };
+    expect(checkedDeploymentReview(review, value, env.id, false, targets: {f.hostId})!.references.length, 2);
+    expect(() => checkedDeploymentReview(review, value, env.id, false, targets: {other.id.value}), throwsFormatException);
   });
 }

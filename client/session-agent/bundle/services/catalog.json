@@ -1,0 +1,57 @@
+{
+  "debian13-x86_64": {
+    "fallback": true,
+    "sha256": "001774473611d24d451cb27f764e5a0f4f5af08f9cf7504fdd658b049bfbc83a",
+    "manifestSha256": "4e9d416be58a8242ee994f2ab7dbc10c96340621de327d4438ea2113bdff9f39",
+    "revision": "bfa9cc494f43d5470c6be14c976c8f790481beb6",
+    "target": {
+      "arch": "x86_64",
+      "distribution": "debian",
+      "distributionVersion": "13",
+      "libc": "glibc",
+      "minGlibc": "2.39",
+      "minSystemd": 257,
+      "system": "Linux"
+    }
+  },
+  "ubuntu24-x86_64": {
+    "sha256": "d0665289a4ca2ed413d85c74971a9330ce5588076c54dad5458df9ae8dc31521",
+    "manifestSha256": "0ed7c433ffdd136044d95aa866a803102f7142895db83cc0b143f788c1f66835",
+    "revision": "affb7b510fae252e5eaf4e242bd895878a7112b8",
+    "target": {
+      "arch": "x86_64",
+      "distribution": "ubuntu",
+      "distributionVersion": "24.04",
+      "libc": "glibc",
+      "minGlibc": "2.39",
+      "minSystemd": 255,
+      "system": "Linux"
+    }
+  },
+  "gnu-x86_64": {
+    "sha256": "c4c7923588ace78e757f4d5d926d21f70c0cc59b9be1d4739d92b0186c98b4ad",
+    "manifestSha256": "ffd761edfe6e27a4c7480c77305955618c788ccc17b67886a819ccc1bdde75a5",
+    "revision": "affb7b510fae252e5eaf4e242bd895878a7112b8",
+    "target": {
+      "arch": "x86_64",
+      "system": "Linux",
+      "libc": "glibc",
+      "minGlibc": "2.39",
+      "minSystemd": 255
+    }
+  },
+  "ubuntu24-aarch64": {
+    "sha256": "2889312a5b3475bc7ac49cd38d00b60433a350157591a827879738b6943ffe2f",
+    "manifestSha256": "d5cfcbd49fff53bfed48dacbc974aab4ed9c1046b6bfd1a7d5a605361d341313",
+    "revision": "2566519a3e7a3b72597a33a99f4651573bf8119c",
+    "target": {
+      "arch": "aarch64",
+      "distribution": "ubuntu",
+      "distributionVersion": "24.04",
+      "libc": "glibc",
+      "minGlibc": "2.39",
+      "minSystemd": 255,
+      "system": "Linux"
+    }
+  }
+}

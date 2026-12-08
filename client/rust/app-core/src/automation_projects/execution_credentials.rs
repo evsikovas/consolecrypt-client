@@ -7,6 +7,7 @@ use std::collections::{BTreeSet, HashMap};
 
 const FIELD: &str = "execution_credentials";
 const MAX_BYTES: usize = 64 * 1024;
+const HOST_CARDS: &str = "host_cards";
 fn invalid() -> AppError {
     AppError::invalid(
         "automation_credentials",
@@ -131,7 +132,9 @@ pub struct Selection {
 impl Selection {
     pub(crate) fn validate(&self) -> AppResult<()> {
         self.frame.validate()?;
-        id(&self.environment_id)?;
+        if self.environment_id != HOST_CARDS {
+            id(&self.environment_id)?;
+        }
         if self.version != 1 {
             return Err(invalid());
         }
@@ -411,6 +414,9 @@ pub(crate) async fn freeze(
     let _profile = app.hold_session(&context.owner).await?;
     let _epoch = context.owner.hold_unlocked(&u).await?;
     selection.frame.check(context, &u, &row)?;
+    if selection.environment_id == HOST_CARDS {
+        return Ok(None);
+    }
     let mut environment = policy
         .environments
         .into_iter()

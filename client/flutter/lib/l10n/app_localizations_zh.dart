@@ -214,7 +214,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cliProfileWrite => '读取和写入';
 
   @override
-  String get cliProfileExecute => '执行';
+  String get cliProfileExecute => '读取、写入和执行';
 
   @override
   String get cliProfileHostInfo => '系统信息';
@@ -17665,7 +17665,46 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationServiceInstall => '安装后台 Runner';
 
   @override
-  String get automationServiceUnsupported => '后台 Runner 支持在 x86_64 架构的 Debian 13 和 Ubuntu 24.04 上安装。';
+  String get automationBundledAgentInstall => '安装 ConsoleCrypt 代理';
+
+  @override
+  String get automationBundledAgentPlan =>
+      'ConsoleCrypt 将安装后台 Ansible Runner，并为所选账户启用 SSH 会话。安装需要 root 或免密码 sudo 权限，可能需要下载系统和 Python 软件包。';
+
+  @override
+  String get automationBundledSessionsOnly => '仅安装 SSH 会话';
+
+  @override
+  String automationBundledServiceReady(String id) {
+    return '后台 Runner · $id';
+  }
+
+  @override
+  String get automationBundledSessionReady => 'SSH 会话已启用';
+
+  @override
+  String get automationBundledSessionIncomplete => '后台 Runner 已安装。请打开「会话代理」检查此账户的 SSH 会话设置。';
+
+  @override
+  String get automationServiceAdminNeeded => '安装服务需要 root 权限。请选择 root SSH 连接或允许安装程序使用免密码 sudo 的账户。';
+
+  @override
+  String get automationServiceInstallBusy => '此主机正在安装。安装完成后，请再次检查主机。';
+
+  @override
+  String get automationServiceInstallIncomplete => '再次检查主机以查看已安装的功能。如果服务启动失败，请查看主机上的 systemd 日志。';
+
+  @override
+  String get automationServicePythonRequired => '在此主机上安装 Python 3，然后再次检查。SSH 安装程序使用 /usr/bin/python3。';
+
+  @override
+  String get automationServiceSystemdRequired => '后台 Runner 需要在此主机上运行 systemd 服务管理器。';
+
+  @override
+  String get automationRunnerSandboxBinaryConflict => 'Runner 无法验证其隔离程序。现有系统文件已保留。';
+
+  @override
+  String get automationServiceUnsupported => '此版本没有与该主机的架构、C 库和服务管理器兼容的后台 Runner 软件包。';
 
   @override
   String get automationServiceInstallSubmitted => '可在任务中查看安装进度，完成后请查找已安装的 Runner。';
@@ -17686,8 +17725,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationBackgroundInstance => '此授权将一个 Runner 实例绑定到一次运行。下次独立授权需要新的实例。';
 
   @override
-  String get automationAgentRoleInstall =>
-      '如需在关闭 ConsoleCrypt 后运行 Ansible，请选择“安装后台 Runner”，然后选择 Linux 服务包中的 install 文件夹。';
+  String get automationAgentRoleInstall => '安装 ConsoleCrypt 代理，即可在应用关闭后继续在此主机运行 Ansible 任务。';
 
   @override
   String get automationBackgroundRun => '在后台运行';
@@ -18050,7 +18088,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationDeploymentTitle => 'SSH访问配置文件';
 
   @override
-  String get automationDeploymentHint => '当项目需要不同的证书时使用配置文件SSH。否则它会使用保存在每个主机上的证书。';
+  String get automationDeploymentHint => '选择配置后会自动勾选主机并使用对应的 SSH 凭据。运行前可取消勾选部分主机。';
 
   @override
   String get automationDeploymentUnavailable => '原始项目证书上下文不可用或更改。在进行新选择之前关闭并重新打开设置或运行格式。';
@@ -18060,6 +18098,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get automationDeploymentChoose => '选择访问配置';
+
+  @override
+  String get automationDeploymentHostCards => '不使用配置 · 使用主机凭据';
+
+  @override
+  String get automationProfileNoTarget => '当前清单中没有此 SSH 配置的主机。请选择其他配置或使用主机凭据。';
 
   @override
   String get automationDeploymentNew => '新简介';
@@ -21081,6 +21125,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cliChatHost => '请在请求中指定 CLI 配置中的主机名或地址。';
+
+  @override
+  String get cliChatClarificationHint => '回答 \$cc-cli 的问题';
+
+  @override
+  String get cliChatClarificationExpired => '此次追问已结束。请使用 \$cc-cli 发起新请求。';
+
+  @override
+  String get cliChatDemoImage => '要用哪个 Docker 镜像提供测试页面？请输入镜像名称，或输入“任意镜像”并指定端口。';
 
   @override
   String get cliChatImage => '请提供 Docker 镜像名和标签，或带摘要的完整镜像引用。';

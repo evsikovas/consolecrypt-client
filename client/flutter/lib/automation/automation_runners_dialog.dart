@@ -4,7 +4,6 @@ import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/automation/automation_providers.dart';
-import 'package:consolecrypt/automation/automation_run_dialog.dart';
 import 'package:consolecrypt/automation/automation_runner_candidate.dart';
 import 'package:consolecrypt/automation/automation_runner_cleanup.dart';
 import 'package:consolecrypt/automation/automation_runner_cleanup_dialog.dart';
@@ -505,8 +504,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
 
   AutomationJson? detected;
   AutomationJson? serviceReport;
-  String? installJobId;
-  bool preparingServiceInstaller = false;
+  bool installingService = false;
   bool allowServiceUbuntuProfile = false;
   String? setupId;
   late Future<LocalShellProfiles> profiles = ref.read(terminalServiceProvider).localProfiles();
@@ -582,27 +580,48 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
     detected = null;
     serviceReport = null;
     allowServiceUbuntuProfile = false;
-    installJobId = null;
     user.clear();
     python.clear();
     module.clear();
     root.clear();
   }
 
-  Future<void> discoverServices() async {
+  Future<void> discoverServices({bool install = false}) async {
     final service = widget.service;
     final id = host?.id.value ?? savedHostId;
     if (busy || id == null || service is! AutomationRunnerSetupService) return;
+    final allowLinger = install && serviceReport?['session_policy'] == 'linger_disabled';
+    if (install) {
+      final l = context.l10n;
+      final accepted = await showConfirmDialog(
+        context,
+        title: l.automationBundledAgentInstall,
+        message: [
+          if (host != null) host!.name,
+          l.automationBundledAgentPlan,
+          if (allowLinger) l.sessionAgentLingerConfirm,
+        ].join('\n\n'),
+        confirmLabel: l.automationBundledAgentInstall,
+      );
+      if (!current || !accepted || !serviceMode || (host?.id.value ?? savedHostId) != id) return;
+    }
     final op = ObjectId.generate().value;
     setState(() {
       busy = true;
+      installingService = install;
       error = null;
       setupId = op;
-      serviceReport = null;
+      if (!install) serviceReport = null;
     });
     try {
       final report = await (service as AutomationRunnerSetupService).setupRunner(
-        {'kind': 'service_remote', 'host_id': id}, operationId: op, install: false,
+        {
+          'kind': 'service_remote',
+          'host_id': id,
+          if (install && allowServiceUbuntuProfile) 'allow_ubuntu_bwrap_profile': true,
+          if (allowLinger) 'allow_session_linger': true,
+        },
+        operationId: op, install: install,
       );
       if (!current || !serviceMode || setupId != op || (host?.id.value ?? savedHostId) != id) return;
       final ids = (report['instances'] as List).whereType<String>().toList();
@@ -614,49 +633,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
     } catch (e) {
       if (current) setState(() => error = e);
     } finally {
-      if (current && setupId == op) setState(() { busy = false; setupId = null; });
-    }
-  }
-
-  Future<void> reviewServiceInstall() async {
-    final projects = ref.read(automationServiceProvider);
-    final jobs = ref.read(automationJobServiceProvider);
-    final hostId = host?.id.value ?? savedHostId;
-    if (projects == null || jobs == null || hostId == null || busy) return;
-    final l = context.l10n;
-    setState(() { busy = true; error = null; });
-    try {
-      final directory = await ref.read(fileDialogServiceProvider).chooseDirectory();
-      if (!current || directory == null) return;
-      final catalog = await projects.projects();
-      if (!current) return;
-      final project = catalog.projects.where((p) => p.path == directory).firstOrNull ??
-          await projects.createProject(name: 'ConsoleCrypt Runner', directory: directory);
-      if (!current) return;
-      ref.invalidate(automationProjectsProvider);
-      final files = (await projects.files(project.id)).entries;
-      final manifest = files.where((e) => e.path == 'bundle/bundle.json').firstOrNull?.sha256;
-      const play = 'service.yml';
-      if (manifest == null || !RegExp(r'^[0-9a-f]{64}$').hasMatch(manifest) ||
-          !files.any((e) => !e.directory && e.path == play) ||
-          allowServiceUbuntuProfile && !files.any((e) => !e.directory && e.path == 'ubuntu_apparmor.py')) {
-        throw FormatException(l.automationServicePackageMissing);
-      }
-      if (!mounted || !current) return;
-      final job = await showGlassDialog<String>(context, builder: (_) =>
-          AutomationScopeGuard(scope: widget.scope, builder: (_) => AutomationRunDialog(
-            scope: widget.scope, service: jobs, project: project, playbooks: [play],
-            initialHostId: hostId, initialExtraVars: {
-              'service_operation': 'install', 'service_start_after_install': true,
-              'service_bundle_sha256': manifest, 'service_identity_id': generateUuidV4(),
-              if (allowServiceUbuntuProfile) 'allow_ubuntu_bwrap_profile': true,
-            },
-          )));
-      if (current && job != null) setState(() => installJobId = job);
-    } catch (e) {
-      if (current) setState(() => error = e);
-    } finally {
-      if (current) setState(() => busy = false);
+      if (current && setupId == op) setState(() { busy = false; installingService = false; setupId = null; });
     }
   }
 
@@ -934,19 +911,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
           configuration: configuration,
         );
       }
-      if (current && preparingServiceInstaller && initial == null) {
-        ref.invalidate(automationRunnersProvider);
-        setState(() {
-          preparingServiceInstaller = false;
-          mode = 'service_remote';
-          name.text = host?.name ?? name.text;
-          resetDetection();
-          publishActions();
-        });
-        WidgetsBinding.instance.addPostFrameCallback((_) { if (current) discoverServices(); });
-      } else if (current) {
-        widget.onCreated();
-      }
+      if (current) widget.onCreated();
     } catch (e) {
       if (current) setState(() => error = e);
     } finally {
@@ -982,8 +947,6 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final scan = detected;
-    final installerCatalog = serviceMode ? ref.watch(automationRunnersProvider).value : null;
-    final needsInstaller = installerCatalog != null && !installerCatalog.runners.any((r) => !r.readOnly);
     final kernel = nativeFact(scan?['release']);
     final osName = scan == null ? l.automationResultMissing : nativeOsFact(scan, 'pretty_name');
     final osVersion = scan == null ? l.automationResultMissing : nativeOsFact(scan, 'version_id');
@@ -1019,6 +982,13 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                   }
                 : error is AutomationRunnerSetupFailed
                 ? switch ((error as AutomationRunnerSetupFailed).reason) {
+                    'service_admin_required' => l.automationServiceAdminNeeded,
+                    'service_target_unsupported' => l.automationServiceUnsupported,
+                    'service_python_required' => l.automationServicePythonRequired,
+                    'service_install_busy' => l.automationServiceInstallBusy,
+                    'sandbox_binary_conflict' => l.automationRunnerSandboxBinaryConflict,
+                    'service_install_failed' || 'service_not_ready' || 'service_install_timeout' =>
+                      l.automationServiceInstallIncomplete,
                     'setup_bootstrap_failed' => l.automationSetupBootstrapFailed,
                     'setup_command_too_large' => l.automationSetupCommandTooLarge,
                     'setup_python_missing' => l.automationSetupPythonMissing,
@@ -1058,7 +1028,6 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                 onChanged: busy
                     ? null
                     : (value) => setState(() {
-                        preparingServiceInstaller = false;
                         mode = value;
                         resetDetection();
                         publishActions();
@@ -1076,7 +1045,6 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
               ),
               const SizedBox(height: 12),
               if (mode == 'remote') ...[
-                if (preparingServiceInstaller) Text(l.automationServiceBootstrapHint),
                 Text(l.automationRemoteRunnerPurpose),
                 const SizedBox(height: 8),
               ],
@@ -1189,14 +1157,14 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                 if (serviceCapability && (host != null || savedHostId != null)) ...[
                   GlassButton(
                     key: const ValueKey('automation-service-discover'),
-                    label: l.automationServiceDiscover, icon: Icons.search, busy: busy,
+                    label: l.automationServiceDiscover, icon: Icons.search, busy: busy && !installingService,
                     onPressed: busy ? null : discoverServices,
                   ),
                   if (serviceReport case final report?) ...[
                     const SizedBox(height: 8),
                     if ((report['instances'] as List).isEmpty) Text(l.automationServiceNotInstalled),
                     if ((report['instances'] as List).length == 1)
-                      SelectableText(serviceIdentity.text),
+                      SelectableText(l.automationBundledServiceReady(serviceIdentity.text)),
                     if ((report['instances'] as List).length > 1)
                       GlassDropdownField<String>(
                         value: (report['instances'] as List).contains(serviceIdentity.text) ? serviceIdentity.text : null,
@@ -1205,25 +1173,14 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                           GlassSelectItem(value: id, label: id)],
                         onChanged: busy ? null : (id) => setState(() => serviceIdentity.text = id),
                       ),
-                    if (report['machine'] == 'x86_64' &&
-                        ((report['distribution'] == 'ubuntu' && report['version'] == '24.04') ||
-                         (report['distribution'] == 'debian' && report['version'] == '13'))) ...[
-                      if (needsInstaller && widget.initial == null) ...[
-                        Text(l.automationServiceBootstrapHint),
-                        GlassButton(label: l.automationRemoteRunner, icon: Icons.terminal_outlined,
-                          onPressed: busy ? null : () {
-                            setState(() {
-                              mode = 'remote';
-                              preparingServiceInstaller = true;
-                              name.text = '${host?.name ?? name.text} · SSH';
-                              resetDetection();
-                              publishActions();
-                            });
-                            detect();
-                          }),
-                      ] else ...[
-                        Text(l.automationServicePackageHint),
-                        if (report['distribution'] == 'ubuntu')
+                    if (report['session_active'] == true) Text(l.automationBundledSessionReady),
+                    if (report['session_setup_failed'] == true)
+                      InfoBanner(message: l.automationBundledSessionIncomplete, tone: BannerTone.warning),
+                    if ((report['instances'] as List).isEmpty || report['session_active'] != true ||
+                        report['session_policy'] == 'linger_disabled' || report['repair_instance'] is String) ...[
+                      if (report['bundled_installer'] == true || (report['instances'] as List).isNotEmpty) ...[
+                        if (report['distribution'] == 'ubuntu' && report['version'] == '24.04' &&
+                            (report['instances'] as List).isEmpty)
                           CheckboxListTile(
                             key: const ValueKey('automation-service-ubuntu-policy'),
                             contentPadding: EdgeInsets.zero,
@@ -1233,13 +1190,15 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                             value: allowServiceUbuntuProfile,
                             onChanged: busy ? null : (value) => setState(() => allowServiceUbuntuProfile = value == true),
                           ),
-                        GlassButton(label: l.automationServiceInstall, icon: Icons.download_outlined,
-                            onPressed: busy ? null : reviewServiceInstall),
-                      ],
-                    ] else
-                      Text(l.automationServiceUnsupported),
+                        GlassButton(
+                          key: const ValueKey('automation-service-install'),
+                          label: l.automationBundledAgentInstall, icon: Icons.download_outlined, busy: installingService,
+                          onPressed: busy ? null : () => discoverServices(install: true),
+                        ),
+                      ] else
+                        Text(report['systemd'] == 0 ? l.automationServiceSystemdRequired : l.automationServiceUnsupported),
+                    ],
                   ],
-                  if (installJobId != null) Text(l.automationServiceInstallSubmitted),
                   const SizedBox(height: 12),
                 ],
                 if (serviceReport == null && (widget.initial != null || widget.agentInstance != null ||

@@ -114,8 +114,16 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
   Future<void> _send() async {
     if (_confirming || _input.text.trim().isEmpty || ref.read(aiChatControllerProvider).isStreaming) return;
     final prompt = _input.text;
+    final controller = ref.read(aiChatControllerProvider.notifier);
+    final continuation = _invokesSkill(prompt) ? null : ref.read(aiChatControllerProvider).cliClarificationId;
+    if (continuation != null && {'отмена', 'cancel', 'cancelar', '取消'}.contains(prompt.trim().toLowerCase())) {
+      controller.dismissCliClarification();
+      _input.clear();
+      return;
+    }
+    final hostAtSend = ref.read(terminalTabsProvider).active?.host?.id;
     String? confirmedEndpoint;
-    if (_invokesSkill(prompt)) {
+    if (_invokesSkill(prompt) || continuation != null) {
       AiProviderConfig? selected() {
         final items = ref.read(aiProvidersProvider).value ?? const <AiProviderConfig>[];
         final id = ref.read(aiChatControllerProvider.notifier).effectiveProviderId(items);
@@ -136,8 +144,13 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
             message: context.l10n.cliChatExternalWarning(provider.name, destination),
             confirmLabel: context.l10n.aiChatSend,
           );
-          if (!mounted ||
-              !ok ||
+          if (!mounted) return;
+          if (!ok) {
+            if (continuation != null) controller.dismissCliClarification();
+            return;
+          }
+          if (hostAtSend != ref.read(terminalTabsProvider).active?.host?.id ||
+              (continuation != null && continuation != ref.read(aiChatControllerProvider).cliClarificationId) ||
               _input.text != prompt ||
               ref.read(activeProfileProvider)?.id != profile ||
               ref.read(vaultStatusProvider).value?.vaultId != vault) {
@@ -168,6 +181,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
           prompt,
           context: AiContextSelection(
             confirmedCliEndpoint: confirmedEndpoint,
+            cliClarificationId: continuation,
             hostId: tab?.host?.id,
             selectedTerminalText: selection,
             shellTarget: tab?.isLocal == true ? tab!.target.shellType : null,
@@ -204,6 +218,9 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
     });
     ref.listen(terminalTabsProvider.select((state) => state.active?.sessionId), (previous, next) {
       if (previous != next) setState(() => _selectionSession = null);
+    });
+    ref.listen(terminalTabsProvider.select((state) => state.active?.host?.id), (previous, next) {
+      if (previous != next) controller.dismissCliClarification();
     });
     // Streaming answers repaint constantly: all chrome stays static here (§3).
     return GlassBlurSuppressor(
@@ -256,7 +273,9 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
                                 _Bubble(
                                   message: m,
                                   stopped: state.stopped.contains(i),
-                                  skillTurn: i > 0 && _isCliRequest(state.messages[i - 1]),
+                                  skillTurn:
+                                      i > 0 &&
+                                      (_isCliRequest(state.messages[i - 1]) || state.cliFollowups.contains(i - 1)),
                                 ),
                               if (state.isStreaming)
                                 _Bubble(
@@ -329,7 +348,11 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
                           : 8,
                       keyboardType: TextInputType.multiline,
                       decoration: InputDecoration.collapsed(
-                        hintText: !AppPlatform.isMobile && provider != null ? l10n.cliChatHint : l10n.mobileMessageHint,
+                        hintText: state.cliClarificationId != null
+                            ? l10n.cliChatClarificationHint
+                            : !AppPlatform.isMobile && provider != null
+                            ? l10n.cliChatHint
+                            : l10n.mobileMessageHint,
                       ),
                     ),
                   ),
@@ -377,6 +400,16 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
                                 child: Text(l10n.sessionNoProvider),
                               ),
                       ),
+                      if (state.cliClarificationId != null)
+                        GlassIconButton(
+                          key: const ValueKey('ai-dismiss-clarification'),
+                          tooltip: l10n.commonCancel,
+                          icon: Icons.close_rounded,
+                          size: 32,
+                          iconSize: 18,
+                          style: GlassIconButtonStyle.plain,
+                          onPressed: controller.dismissCliClarification,
+                        ),
                       GlassIconButton(
                         key: ValueKey(state.isStreaming ? 'ai-stop' : 'ai-send'),
                         tooltip: state.isStreaming ? l10n.aiChatStop : l10n.aiChatSend,
@@ -504,6 +537,7 @@ Widget _errorBanner(AppLocalizations l10n, AiChatError error, String? detail) =>
       'invalid cc_cli_chat: cli_chat_invalid_response' => l10n.cliChatInvalid,
       'invalid cc_cli_chat: cli_chat_unknown_host' => l10n.cliChatHost,
       'invalid cc_cli_chat: cli_chat_image_required' => l10n.cliChatImage,
+      'invalid cc_cli_chat: cli_chat_clarification_expired' => l10n.cliChatClarificationExpired,
       'invalid session_agent: cli_chat_profile_required' ||
       'invalid cc_cli_chat: cli_chat_profile_required' => l10n.cliChatGrant,
       'invalid session_agent: profile_expired' ||
@@ -558,7 +592,9 @@ class _Bubble extends StatelessWidget {
                           SelectableText(pending.group(1)!, style: tokens.typography.mono),
                           if (!AppPlatform.isMobile)
                             const Align(alignment: AlignmentDirectional.centerStart, child: _OpenCliAccess()),
-                        ] else if (skillTurn && message.content == 'CLI · select_image')
+                        ] else if (skillTurn && message.content == 'CLI · select_demo_image')
+                          SelectableText(context.l10n.cliChatDemoImage)
+                        else if (skillTurn && message.content == 'CLI · select_image')
                           SelectableText(context.l10n.cliChatImage)
                         else if (skillTurn && message.content.startsWith('CLI · select_host\n'))
                           SelectableText(

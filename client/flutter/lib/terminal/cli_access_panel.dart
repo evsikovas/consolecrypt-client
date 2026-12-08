@@ -31,7 +31,7 @@ final _profile = FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
     const poll = Duration(seconds: 5);
     final canReviewPlans =
         data['level'] == 'execute' ||
-        (data['hosts'] as List? ?? []).whereType<Map>().any((host) => host['level'] == 'execute');
+        (data['hosts'] as List? ?? []).whereType<Map<String, dynamic>>().any((host) => host['level'] == 'execute');
     final timer = Timer(canReviewPlans && remaining > poll ? poll : remaining, ref.invalidateSelf);
     ref.onDispose(timer.cancel);
   }
@@ -233,10 +233,6 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
                 .where((h) => ('${h['name']} ${_address(h)}').toLowerCase().contains(filter.trim().toLowerCase()))
                 .toList();
             return [
-              if (level != 'mixed') ...[
-                Text(cliProfileLevel(l, level), style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 4),
-              ],
               Text('${l.cliProfileUntil} ${expirationFormat.format(end)}'),
               const SizedBox(height: 12),
               Wrap(
@@ -331,6 +327,7 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
               if (visible.isEmpty) Text(l.cliAccessNoHosts),
               for (final h in visible)
                 Padding(
+                  key: ValueKey('cli-granted-host-${h['id']}'),
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -341,10 +338,16 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
                           Expanded(
                             child: Text(h['name'] as String, style: GlassTokens.of(context).typography.bodyEmph),
                           ),
-                          if (level == 'mixed') ...[
-                            const SizedBox(width: 8),
-                            Flexible(child: Text(cliProfileLevel(l, h['level'] as String), textAlign: TextAlign.end)),
-                          ],
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Tooltip(
+                              message: cliProfileLevelHint(l, h['level'] as String? ?? level),
+                              child: Text(
+                                cliProfileLevel(l, h['level'] as String? ?? (level == 'mixed' ? l.commonUnknown : level)),
+                                textAlign: TextAlign.end,
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                       SelectableText(_address(h), style: Theme.of(context).textTheme.bodySmall),

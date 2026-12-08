@@ -522,6 +522,20 @@ async fn configured_policy_requires_explicit_selection_before_any_helper_or_targ
 }
 
 #[tokio::test]
+async fn configured_project_can_use_host_cards_only_in_the_current_project_frame() {
+    let f = Fixture::new().await;
+    let saved = f.save(f.policy(false, &f.selected)).await;
+    let context = f.app.automation_project_context(&f.project).await.unwrap();
+    let mut cards = Fixture::selection(&saved);
+    cards.environment_id = HOST_CARDS.to_owned();
+    let targets = std::slice::from_ref(&f.host);
+    assert!(freeze(&f.app, &context, Some(&cards), targets).await.unwrap().is_none());
+    cards.frame.project_revision += 1;
+    assert!(freeze(&f.app, &context, Some(&cards), targets).await.is_err());
+    f.app.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn actual_selected_credential_mutation_retires_the_frozen_original_selection() {
     let f = Fixture::new().await;
     let saved = f.save(f.policy(false, &f.selected)).await;

@@ -305,6 +305,90 @@ async fn cli_chat_deepseek_uses_json_mode_and_keeps_host_results_and_history_loc
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cli_chat_clarification_is_scoped_single_use_and_keeps_followups_private() {
+    let f = fixture(PrivacyProfile::Standard).await;
+    let mut cfg = f.app.list_ai_providers().await.unwrap().remove(0);
+    cfg.provider = AiProviderKind::Deepseek;
+    let endpoint = cfg.base_url.clone();
+    f.app.save_ai_provider(cfg.clone()).await.unwrap();
+    let (_, u) = f.app.unlocked().await.unwrap();
+    f.app.add_known_host("10.9.8.7".into(), 22, "ssh-ed25519 YWJj".into()).await.unwrap();
+    let grant = crate::ssh_api::agent_profile::install_chat_fixture(&u, &f.host.id, "execute").await;
+    let ask = |text: &str, conversation_id: Option<String>, token: Option<String>, consent: bool, host_id: Option<String>| {
+        f.app.ai_ask(None, AiAskRequestDto { question: text.into(), conversation_id, ..Default::default() },
+            AiContextOptionsDto { confirmed_cli_endpoint: consent.then(|| endpoint.clone()), cli_clarification_id: token, host_id, ..Default::default() })
+    };
+    let begin = || async {
+        let mut r = ask("$cc-cli создай на pg-main тестовый hello-world веб-сервер", None, None, true, None).await.unwrap();
+        assert!(matches!(r.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text == "CLI · select_demo_image"));
+        let Some(AiAskChunk::Done(s)) = r.chunks.recv().await else { panic!("missing clarification"); };
+        (r.conversation_id, s.cli_clarification_id.unwrap())
+    };
+    let (id, token) = begin().await;
+    assert!(ask("port 1275", None, Some(token.clone()), true, None).await.is_err());
+    let mut denied = ask("port 1275", Some(id), Some(token), false, None).await.unwrap();
+    assert!(matches!(denied.chunks.recv().await, Some(AiAskChunk::Error {message,..}) if message.contains("consent_required")));
+    let (id, token) = begin().await;
+    assert!(f.app.ai_cancel(token.clone()).await.unwrap());
+    let mut cancelled = ask("port 1275", Some(id), Some(token), true, None).await.unwrap();
+    assert!(matches!(cancelled.chunks.recv().await, Some(AiAskChunk::Error {message,..}) if message.contains("clarification_expired")));
+    let (id, token) = begin().await;
+    let mut changed = ask("port 1275", Some(id), Some(token), true, Some(f.host.id.clone())).await.unwrap();
+    assert!(matches!(changed.chunks.recv().await, Some(AiAskChunk::Error {message,..}) if message.contains("clarification_expired")));
+    let (id, token) = begin().await;
+    cfg.chat_model.push_str("-other");
+    f.app.save_ai_provider(cfg).await.unwrap();
+    let mut changed = ask("port 1275", Some(id), Some(token), true, None).await.unwrap();
+    assert!(matches!(changed.chunks.recv().await, Some(AiAskChunk::Error {message,..}) if message.contains("clarification_expired")));
+
+    // Explicit, already pinned test reference exercises the broker without a network dependency.
+    let image = format!("docker.io/example/test@sha256:{}", "a".repeat(64));
+    let (id, token) = begin().await;
+    f.mock.push_chat(&serde_json::json!({"action":"deploy","host":1,"image":image,"name":"web","host_port":1275,"container_port":80}).to_string());
+    let mut follow = ask(&format!("use {image} port 1275"), Some(id.clone()), Some(token.clone()), true, None).await.unwrap();
+    assert!(matches!(follow.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text.starts_with("CLI · pending · ")));
+    assert!(matches!(follow.chunks.recv().await, Some(AiAskChunk::Done(s)) if s.cli_clarification_id.is_none()));
+    assert_eq!(grant.info().unwrap()["deployment_plans"][0]["state"], "pending");
+    let mut replay = ask("port 1275", Some(id.clone()), Some(token), true, None).await.unwrap();
+    assert!(matches!(replay.chunks.recv().await, Some(AiAskChunk::Error {message,..}) if message.contains("clarification_expired")));
+    f.mock.push_chat("Use the sort method.");
+    let mut ordinary = ask("How do I sort a list?", Some(id), None, false, None).await.unwrap();
+    while let Some(chunk) = ordinary.chunks.recv().await { assert!(!matches!(chunk,AiAskChunk::Error{..})); }
+    let requests = f.mock.requests();
+    assert!(!requests.last().unwrap().body.contains("1275"));
+    assert!(!requests.last().unwrap().body.contains("hello-world"));
+    assert!(requests.iter().all(|r| !r.body.contains("pg-main") && !r.body.contains("10.9.8.7")));
+
+    f.mock.push_chat(r#"{"action":"clarify","text":"Which maintenance operation?"}"#);
+    let mut generic = ask("$cc-cli prepare maintenance on pg-main", None, None, true, None).await.unwrap();
+    assert!(matches!(generic.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text == "Which maintenance operation?"));
+    let Some(AiAskChunk::Done(s)) = generic.chunks.recv().await else { panic!("missing generic clarification"); };
+    f.mock.push_chat(r#"{"action":"maintenance","host":1,"operation":"rotate_logs"}"#);
+    let mut answer = ask("rotate the journal", Some(generic.conversation_id), s.cli_clarification_id, true, None).await.unwrap();
+    assert!(matches!(answer.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text.starts_with("CLI · pending · ")));
+    let sent = f.mock.requests();
+    let payload = &sent.last().unwrap().body;
+    assert!(payload.contains("Which maintenance operation?") && payload.contains("rotate the journal") && !payload.contains("pg-main"));
+
+    let (id, token) = begin().await;
+    let plans = grant.info().unwrap()["deployment_plans"].clone();
+    f.mock.push_chat(r#"{"action":"answer","text":"The host port would forward requests to the container."}"#);
+    let mut explanation = ask("только объясни, не запускай; любой образ порт 1275", Some(id), Some(token), true, None).await.unwrap();
+    assert!(matches!(explanation.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text.contains("would forward")));
+    assert!(matches!(explanation.chunks.recv().await, Some(AiAskChunk::Done(s)) if s.cli_clarification_id.is_none()));
+    f.mock.push_chat(r#"{"action":"maintenance","host":1,"operation":"rotate_logs"}"#);
+    let mut dishonest = ask("$cc-cli только объясни ротацию", None, None, true, None).await.unwrap();
+    assert!(matches!(dishonest.chunks.recv().await, Some(AiAskChunk::Error{message,..}) if message.contains("cli_chat_invalid_response")));
+    assert_eq!(plans,grant.info().unwrap()["deployment_plans"]);
+
+    let (id, token) = begin().await;
+    f.app.terminal_session_agent("workspace".into(), serde_json::json!({"action":"profile_revoke","profile":grant.info().unwrap()["profile"]}).to_string()).await.unwrap();
+    let mut revoked = ask("бери любой доступный образ порт 1275", Some(id), Some(token), true, None).await.unwrap();
+    assert!(matches!(revoked.chunks.recv().await, Some(AiAskChunk::Error{message,..}) if message.contains("cli_chat_profile_required")));
+    assert!(f.fake.execs.lock().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_chat_keeps_inventory_and_target_clarification_on_device() {
     let f = fixture(PrivacyProfile::Standard).await;
     let mut config = f.app.list_ai_providers().await.unwrap().remove(0);

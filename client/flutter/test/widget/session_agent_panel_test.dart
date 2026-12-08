@@ -256,6 +256,8 @@ void main() {
       'minutes': 720,
     });
     expect(find.text('test@staging.example.net'), findsOneWidget);
+    final grantedHost = find.byKey(const ValueKey('cli-granted-host-host-a'));
+    expect(find.descendant(of: grantedHost, matching: find.text('Read')), findsOneWidget);
     expect(find.text('Authorize a CLI task'), findsNothing);
     await tap(tester, find.text('Revoke profile'));
     expect(find.byType(CliAccessForm), findsOneWidget);
@@ -287,6 +289,10 @@ void main() {
     expect(find.text('ops@reports.example'), findsOneWidget);
     expect(find.text('test@staging.example.net'), findsOneWidget);
     expect(service.additionalHosts.single['level'], 'read');
+    final existing = find.byKey(const ValueKey('cli-granted-host-host-a'));
+    final added = find.byKey(ValueKey('cli-granted-host-${reports.id.value}'));
+    expect(find.descendant(of: existing, matching: find.text('Read, write and execute')), findsOneWidget);
+    expect(find.descendant(of: added, matching: find.text('Read')), findsOneWidget);
     expect(service.level, 'execute');
     final previousReads = service.operations.where((op) => op == 'profile_info').length;
     await tester.pump(const Duration(seconds: 5));
@@ -883,7 +889,7 @@ void main() {
       await settle(tester);
     }
 
-    final install = find.widgetWithText(FilledButton, 'Install agent');
+    final install = find.widgetWithText(FilledButton, 'Install SSH sessions only');
     expect(tester.widget<FilledButton>(install).onPressed, isNotNull);
     service.policyReason = 'user_manager_unavailable';
     await tester.tap(find.byTooltip('Refresh').last);
@@ -894,18 +900,18 @@ void main() {
     await tester.tap(find.byTooltip('Refresh').last);
     await settle(tester);
     expect(tester.widget<FilledButton>(install).onPressed, isNotNull);
-    await tapText('Install agent');
+    await tapText('Install SSH sessions only');
     expect(find.textContaining('other services'), findsOneWidget);
     await tapKey(tester, 'confirm-cancel');
     expect(service.installed, isFalse);
     expect(service.operations.contains('enable_linger'), isFalse);
     service.denyLinger = true;
-    await tapText('Install agent');
+    await tapText('Install SSH sessions only');
     await tapKey(tester, 'confirm-ok');
     expect(find.text('loginctl enable-linger 1000'), findsOneWidget);
     expect(service.operations.contains('install'), isFalse);
     service.denyLinger = false;
-    await tapText('Install agent');
+    await tapText('Install SSH sessions only');
     await tapKey(tester, 'confirm-ok');
     final plus = find.byTooltip('New session');
     final refresh = find.byTooltip('Refresh').last;

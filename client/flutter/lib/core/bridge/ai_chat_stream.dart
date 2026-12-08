@@ -52,7 +52,23 @@ Stream<AiStreamEvent> bridgeAiChatStream({
             case 'done':
               final summary = report(chunk);
               finished = true;
-              output.add(AiCompleted(fullText: text.toString(), report: summary));
+              final id = chunk['cli_clarification_id'] as String?;
+              output.add(
+                AiCompleted(
+                  fullText: text.toString(),
+                  report: summary,
+                  cliClarificationId: id,
+                  dismissCliClarification: id == null
+                      ? null
+                      : () async {
+                          try {
+                            await cancel(id);
+                          } catch (_) {
+                            // Closing the vault also clears pending clarifications.
+                          }
+                        },
+                ),
+              );
               unawaited(output.close());
             case 'error':
               finished = true;

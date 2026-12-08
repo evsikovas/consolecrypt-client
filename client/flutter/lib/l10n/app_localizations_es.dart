@@ -227,7 +227,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get cliProfileWrite => 'Lectura y escritura';
 
   @override
-  String get cliProfileExecute => 'Ejecución';
+  String get cliProfileExecute => 'Lectura, escritura y ejecución';
 
   @override
   String get cliProfileHostInfo => 'Información del sistema';
@@ -18564,8 +18564,54 @@ class AppLocalizationsEs extends AppLocalizations {
   String get automationServiceInstall => 'Instalar el Runner en segundo plano';
 
   @override
+  String get automationBundledAgentInstall => 'Instalar el agente de ConsoleCrypt';
+
+  @override
+  String get automationBundledAgentPlan =>
+      'ConsoleCrypt instalará el Runner de Ansible en segundo plano y habilitará las sesiones SSH para la cuenta seleccionada. La instalación requiere root o sudo sin contraseña y puede descargar paquetes del sistema y de Python.';
+
+  @override
+  String get automationBundledSessionsOnly => 'Instalar solo las sesiones SSH';
+
+  @override
+  String automationBundledServiceReady(String id) {
+    return 'Runner en segundo plano · $id';
+  }
+
+  @override
+  String get automationBundledSessionReady => 'Las sesiones SSH están activas';
+
+  @override
+  String get automationBundledSessionIncomplete =>
+      'El Runner en segundo plano está instalado. Abre Agente de sesiones para comprobar las sesiones SSH de esta cuenta.';
+
+  @override
+  String get automationServiceAdminNeeded =>
+      'La instalación del servicio requiere privilegios de root. Elige una conexión SSH de root o una cuenta con sudo sin contraseña para el instalador.';
+
+  @override
+  String get automationServiceInstallBusy =>
+      'Ya hay una instalación en curso en este host. Vuelve a comprobarlo cuando termine.';
+
+  @override
+  String get automationServiceInstallIncomplete =>
+      'Vuelve a comprobar el host para ver qué funciones se han instalado. Si el servicio no se inicia, consulta su registro de systemd en el host.';
+
+  @override
+  String get automationServicePythonRequired =>
+      'Instala Python 3 en este host y vuelve a comprobarlo. El instalador por SSH utiliza /usr/bin/python3.';
+
+  @override
+  String get automationServiceSystemdRequired =>
+      'El Runner en segundo plano necesita que systemd esté activo como gestor de servicios en este host.';
+
+  @override
+  String get automationRunnerSandboxBinaryConflict =>
+      'El Runner no pudo verificar su ejecutable de aislamiento. Se conservaron los archivos del sistema.';
+
+  @override
   String get automationServiceUnsupported =>
-      'El Runner en segundo plano se puede instalar en Debian 13 y Ubuntu 24.04 para x86_64.';
+      'Esta compilación no incluye un paquete compatible con la arquitectura, la biblioteca C y el gestor de servicios del equipo.';
 
   @override
   String get automationServiceInstallSubmitted =>
@@ -18592,7 +18638,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get automationAgentRoleInstall =>
-      'Para ejecutar Ansible después de cerrar ConsoleCrypt, selecciona «Instalar Runner en segundo plano» y elige la carpeta install del paquete del servicio Linux.';
+      'Instala el agente de ConsoleCrypt para ejecutar tareas de Ansible en este equipo con la aplicación cerrada.';
 
   @override
   String get automationBackgroundRun => 'Ejecutar en segundo plano';
@@ -18988,7 +19034,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get automationDeploymentHint =>
-      'Utilice un perfil cuando este proyecto necesite diferentes SSH credenciales. De lo contrario utiliza las credenciales guardadas en cada host.';
+      'El perfil selecciona los hosts y sus credenciales SSH. Puede desmarcar destinos antes de iniciar la tarea.';
 
   @override
   String get automationDeploymentUnavailable =>
@@ -18999,6 +19045,13 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get automationDeploymentChoose => 'Elija un perfil de acceso';
+
+  @override
+  String get automationDeploymentHostCards => 'Sin perfil · usar las credenciales de los hosts';
+
+  @override
+  String get automationProfileNoTarget =>
+      'Ningún host de este perfil SSH figura en el inventario actual. Elija otro perfil o use las credenciales de los hosts.';
 
   @override
   String get automationDeploymentNew => 'Nuevo perfil';
@@ -22134,6 +22187,16 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cliChatHost => 'Indica el nombre o la dirección de un host de tu perfil de CLI.';
+
+  @override
+  String get cliChatClarificationHint => 'Responde a la pregunta de \$cc-cli';
+
+  @override
+  String get cliChatClarificationExpired => 'La aclaración ha finalizado. Inicia otra solicitud con \$cc-cli.';
+
+  @override
+  String get cliChatDemoImage =>
+      '¿Qué imagen de Docker debe servir la página de prueba? Indica el nombre o escribe «cualquier imagen» y el puerto.';
 
   @override
   String get cliChatImage =>

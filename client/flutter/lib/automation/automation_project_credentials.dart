@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:consolecrypt/automation/automation_service.dart';
+import 'package:consolecrypt/core/bridge/effective_config.dart';
 
 /// Optional Native metadata capability. No secret retrieval or connection API.
 abstract interface class AutomationProjectCredentialsService {
@@ -112,6 +113,17 @@ final class DeploymentEnvironment {
   final String id, name;
   final bool production;
   final List<DeploymentCredentialReference> references;
+
+  Set<String> initialTargets(EffectiveConfigResolver inventory) {
+    final targets = references.map((ref) => ref.hostId).toSet();
+    // Profiles also store credentials for bastions. A hop is a target only if
+    // the operator checks it in the run form.
+    final hops = {
+      for (final host in inventory.hosts.where((host) => targets.contains(host.id.value)))
+        for (final hop in inventory.resolve(host).route) hop.hostId.value,
+    };
+    return targets.difference(hops);
+  }
   factory DeploymentEnvironment.parse(Object? value) {
     final row = _object(value, {'id', 'name', 'production', 'overrides'}), refs = row['overrides'];
     if (!_id(row['id']) || !_name(row['name']) || row['production'] is! bool || refs is! List || refs.length > 256) {
@@ -188,9 +200,11 @@ final class ProjectCredentialsContext {
       ProjectCredentialsPolicy.parse(value['policy']),
     );
   }
-  AutomationJson selection(String environmentId) {
-    if (policy?.environments.any((value) => value.id == environmentId) != true) _invalid();
-    return {'version': 1, 'frame': frame.toJson(), 'environment_id': environmentId};
+  AutomationJson selection(String? environmentId) {
+    if (policy == null || environmentId != null && !policy!.environments.any((value) => value.id == environmentId)) {
+      _invalid();
+    }
+    return {'version': 1, 'frame': frame.toJson(), 'environment_id': environmentId ?? 'host_cards'};
   }
 
   AutomationJson saveRequest(ProjectCredentialsPolicy? policy) => {
@@ -226,13 +240,14 @@ DeploymentEnvironment? checkedDeploymentReview(
   Object? raw,
   ProjectCredentialsContext? captured,
   String? selected,
-  Object? effectiveProduction,
-) {
-  if (captured?.policy == null) {
+  Object? effectiveProduction, {
+  Set<String> targets = const {},
+}) {
+  if (selected == null) {
     if (raw != null) _invalid();
     return null;
   }
-  final env = captured!.policy!.environments.where((v) => v.id == selected).firstOrNull;
+  final env = captured?.policy?.environments.where((v) => v.id == selected).firstOrNull;
   final row = _object(raw, {'id', 'name', 'production', 'policy_sha256', 'credential_overrides'});
   if (env == null ||
       row['id'] != env.id ||
@@ -241,14 +256,17 @@ DeploymentEnvironment? checkedDeploymentReview(
       effectiveProduction is! bool ||
       row['production'] != effectiveProduction ||
       env.production && !effectiveProduction ||
-      row['policy_sha256'] != captured.frame.policySha256) {
+      row['policy_sha256'] != captured!.frame.policySha256) {
     _invalid();
   }
   final refs = row['credential_overrides'];
-  if (refs is! List || refs.length != env.references.length) _invalid();
-  for (var i = 0; i < refs.length; i++) {
-    final actual = DeploymentCredentialReference.parse(refs[i]), expected = env.references[i];
-    if (actual.hostId != expected.hostId || actual.credentialId != expected.credentialId) _invalid();
+  if (refs is! List || refs.isEmpty || refs.length > env.references.length) _invalid();
+  final expected = {for (final ref in env.references) ref.hostId: ref.credentialId};
+  final used = refs.map(DeploymentCredentialReference.parse).toList();
+  final hosts = <String>{};
+  for (final ref in used) {
+    if (!hosts.add(ref.hostId) || expected[ref.hostId] != ref.credentialId) _invalid();
   }
-  return DeploymentEnvironment(id: env.id, name: env.name, production: effectiveProduction, references: env.references);
+  if (!hosts.containsAll(targets)) _invalid();
+  return DeploymentEnvironment(id: env.id, name: env.name, production: effectiveProduction, references: used);
 }

@@ -19,11 +19,12 @@ String cliProfileLevel(AppLocalizations l, String value) => switch (value) {
   _ => value,
 };
 
-String _modeHint(AppLocalizations l, String value) => switch (value) {
+String cliProfileLevelHint(AppLocalizations l, String value) => switch (value) {
   'write' => l.cliAccessWriteHint,
   'execute' => l.cliAccessExecHint,
   'limited' => l.cliAccessLimitedHint,
-  _ => l.cliAccessReadHint,
+  'read' => l.cliAccessReadHint,
+  _ => l.commonUnknown,
 };
 
 class CliAccessForm extends StatefulWidget {
@@ -92,7 +93,7 @@ class _CliAccessFormState extends State<CliAccessForm> {
                 },
         ),
         const SizedBox(height: 8),
-        Text(_modeHint(l, level), style: Theme.of(context).textTheme.bodySmall),
+        Text(cliProfileLevelHint(l, level), style: Theme.of(context).textTheme.bodySmall),
         if (existing == null) ...[
           const SizedBox(height: 20),
           DropdownButtonFormField<int>(

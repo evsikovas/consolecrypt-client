@@ -20,12 +20,14 @@ class AutomationDeploymentEnvironmentSelection extends ConsumerStatefulWidget {
     required this.project,
     required this.service,
     required this.onChanged,
+    this.initialEnvironmentId,
     this.busy = false,
   });
   final AutomationScope scope;
   final AutomationProject project;
   final AutomationProjectCredentialsService service;
   final bool busy;
+  final String? initialEnvironmentId;
   final void Function(bool ready, ProjectCredentialsContext? context, String? environmentId, bool Function() original)
   onChanged;
   @override
@@ -64,6 +66,7 @@ class _State extends ConsumerState<AutomationDeploymentEnvironmentSelection> wit
   @override
   void initState() {
     super.initState();
+    selection = widget.initialEnvironmentId;
     capturedApp = ref.read(appServicesProvider);
     final runtime = ref.read(criticalRuntimeEventsProvider);
     capturedRuntime = runtime;
@@ -127,7 +130,7 @@ class _State extends ConsumerState<AutomationDeploymentEnvironmentSelection> wit
 
   void publish() {
     widget.onChanged(
-      current && !loading && !failed && (data?.policy == null || selection != null),
+      current && !loading && !failed && data != null,
       data,
       selection,
       () => current,
@@ -142,7 +145,6 @@ class _State extends ConsumerState<AutomationDeploymentEnvironmentSelection> wit
       failed = false;
       issue = null;
       data = null;
-      selection = null;
     });
     publish();
     try {
@@ -155,6 +157,14 @@ class _State extends ConsumerState<AutomationDeploymentEnvironmentSelection> wit
         nonce: capturedNonce!,
         project: widget.project,
       );
+      if (selection != null && value.policy?.environments.any((env) => env.id == selection) != true) {
+        setState(() {
+          selection = null;
+          failed = true;
+          issue = ProjectCredentialsIssue.changed;
+        });
+        return;
+      }
       setState(() => data = value);
     } catch (failure) {
       if (mounted && token == generation) {
@@ -201,7 +211,7 @@ class _State extends ConsumerState<AutomationDeploymentEnvironmentSelection> wit
                     publish();
                   },
             items: [
-              GlassSelectItem(value: null, label: l.automationDeploymentChoose),
+              GlassSelectItem(value: null, label: l.automationDeploymentHostCards),
               for (final env in policy.environments) GlassSelectItem(value: env.id, label: env.name),
             ],
           ),

@@ -8,6 +8,8 @@ struct PublicFixture {
     token: String,
     runner_port: u16,
     runner_key: String,
+    #[serde(default)]
+    runner_user: Option<String>,
     target_address: String,
     target_port: u16,
     target_key: String,
@@ -64,6 +66,8 @@ async fn actual_public_service_prepare_confirm_status_and_closed_desktop_executi
     assert_eq!(fixture.version, 1);
     assert_eq!(fixture.token, token);
     assert!(fixture.runner_port > 0 && fixture.target_port == 2222);
+    let runner_user = fixture.runner_user.as_deref().unwrap_or("runner");
+    assert!(matches!(runner_user, "runner" | "root"));
     assert!(
         fixture
             .target_address
@@ -93,7 +97,7 @@ async fn actual_public_service_prepare_confirm_status_and_closed_desktop_executi
     let ssh = app
         .import_ssh_key(
             "Owned Runner key".into(),
-            Some("runner".into()),
+            Some(runner_user.into()),
             key.private_openssh.expose_secret().to_owned(),
             None,
             false,
@@ -134,7 +138,7 @@ async fn actual_public_service_prepare_confirm_status_and_closed_desktop_executi
             .unwrap();
         let mut host = HostDto::new("Owned service proof node", address);
         host.port = Some(port);
-        host.username = Some("runner".into());
+        host.username = Some(if address == "127.0.0.1" { runner_user } else { "runner" }.into());
         host.credential_id = Some(credential.into());
         host.host_key_policy = HostKeyPolicy::Strict;
         hosts.push(app.save_host(host).await.unwrap());

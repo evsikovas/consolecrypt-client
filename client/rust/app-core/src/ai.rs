@@ -650,7 +650,12 @@ impl AppCore {
             ));
         }
         let provider = ai.provider_for(&cfg).await?;
-        let skill = !context.editor && cli_chat::invocation(&question).is_some();
+        let explicit = cli_chat::invocation(&question).is_some();
+        let continuation = context.cli_clarification_id.clone().filter(|_| !explicit);
+        if continuation.is_some() && (context.editor || conv_id.is_none()) {
+            return Err(AppError::invalid("cc_cli_chat", "cli_chat_clarification_expired"));
+        }
+        let skill = !context.editor && (explicit || continuation.is_some());
         let external_provider = cfg.provider == AiProviderKind::Deepseek || !provider.locality().is_local();
         let external_skill = skill && (external_provider || context.confirmed_cli_endpoint.is_some());
         let confirmed = context.confirmed_cli_endpoint.as_deref().is_some_and(|url|
@@ -663,7 +668,8 @@ impl AppCore {
             ai.forget_conversation(&conversation_id);
         }
         let cli = if skill {
-            Some(cli_chat::Turn::open(u.clone(), external_skill, confirmed, context.host_id.clone()).await)
+            let provider_key = serde_json::json!([cfg.id, cfg.provider, cfg.chat_model, cfg.base_url]);
+            Some(cli_chat::Turn::open(u.clone(), external_skill, confirmed, context.host_id.clone(), provider_key).await)
         } else {
             None
         };
@@ -691,6 +697,8 @@ impl AppCore {
         let job = AskJob {
             assistant,
             cli,
+            skill,
+            continuation,
             question,
             opts,
             token,
@@ -714,7 +722,16 @@ impl AppCore {
     /// Cancel a running AI request (`ai_ask`). `false` if it already ended.
     pub async fn ai_cancel(&self, request_id: String) -> AppResult<bool> {
         let (_, ai) = self.ai_session().await?;
-        Ok(ai.cancel_request(&request_id))
+        if ai.cancel_request(&request_id) { return Ok(true); }
+        for handle in ai.memory_conversations() {
+            if let Ok(mut state) = handle.state.try_lock() {
+                if state.pending_cli.as_ref().is_some_and(|p| p.id == request_id) {
+                    state.pending_cli = None;
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     /// Conversations of this unlock plus persisted ones (newest first).
@@ -1243,6 +1260,8 @@ fn automation_ai_error(error: AiError) -> AppError {
 struct AskJob {
     assistant: AiAssistant,
     cli: Option<AppResult<cli_chat::Turn>>,
+    skill: bool,
+    continuation: Option<String>,
     question: String,
     opts: AskOptions,
     token: CancellationToken,
@@ -1272,19 +1291,29 @@ impl AskJob {
             g = state.lock_owned() => g,
         };
         let st = &mut *guard;
+        let previous = st.pending_cli.take();
         let answer = if let Some(turn) = self.cli.take() {
             let turn = match turn {
                 Ok(turn) => turn,
                 Err(e) => return self.fail(e).await,
             };
-            let question = cli_chat::invocation(&self.question).unwrap_or_default();
+            let provider = self.assistant.provider();
+            let (question, prompt) = if let Some(id) = self.continuation.as_deref() {
+                match turn.resume(previous, id, &self.question) {
+                    Ok(question) => question,
+                    Err(e) => return self.fail(e).await,
+                }
+            } else {
+                (cli_chat::invocation(&self.question).unwrap_or_default(), None)
+            };
             if question.is_empty() {
                 return self.fail(AppError::invalid("cc_cli_chat", "cli_chat_empty")).await;
             }
+            let mut clarify = false;
             let result = tokio::select! { biased;
                 _ = self.token.cancelled() => return self.fail(AppError::Cancelled).await,
                 _ = self.tx.closed() => return,
-                answer = turn.run(self.assistant.provider().as_ref(), &question) => answer,
+                answer = turn.run(provider.as_ref(), &question, prompt.as_deref().map(|p| (p, self.question.as_str())), &mut clarify) => answer,
             };
             let answer = match result {
                 Ok(value) => value,
@@ -1292,6 +1321,9 @@ impl AskJob {
             };
             if !send_ask_chunk(&self.tx, &self.token, AiAskChunk::Delta { text: answer.clone() }).await {
                 return;
+            }
+            if clarify && !self.token.is_cancelled() {
+                st.pending_cli = turn.clarification(question, &answer).ok();
             }
             answer
         } else {
@@ -1340,7 +1372,7 @@ impl AskJob {
             cc_ai_core::sanitizer::sanitize(PrivacyProfile::Local, &self.question).into_string(),
             MAX_PERSISTED_MESSAGE_BYTES,
         );
-        let skill = cli_chat::invocation(&self.question).is_some();
+        let skill = self.skill;
         // A trailing invocation can be beyond the transcript size limit.
         // Keep the marker so restoration and sync still exclude the tool reply.
         if skill && cli_chat::invocation(&question).is_none() {
@@ -1391,6 +1423,7 @@ impl AskJob {
             }
         }
         let summary = AiAskSummaryDto {
+            cli_clarification_id: st.pending_cli.as_ref().map(|p| p.id.clone()),
             unresolved_secrets: secret_placeholders(&answer),
             redactions: SanitizerReportDto::from_report(st.conv.redactions()),
             persisted,

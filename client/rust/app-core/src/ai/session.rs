@@ -140,6 +140,7 @@ pub(super) fn ordinary_messages(messages: &[ChatMessage]) -> impl Iterator<Item 
 }
 
 pub(crate) struct ConversationState {
+    pub(super) pending_cli: Option<super::cli_chat::Clarification>,
     pub conv: Conversation,
     pub record: AiConversation,
     pub persisted: bool,
@@ -924,6 +925,7 @@ impl AiSession {
         let handle = ConvHandle {
             provider_id,
             state: Arc::new(tokio::sync::Mutex::new(ConversationState {
+                pending_cli: None,
                 conv,
                 record,
                 persisted,
