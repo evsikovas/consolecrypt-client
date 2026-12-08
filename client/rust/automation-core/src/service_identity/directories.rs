@@ -4,7 +4,7 @@ use crate::{AutomationError, Result};
 use cap_std::fs::{Dir, File};
 use rustix::fd::{AsFd, AsRawFd};
 use rustix::fs::{self, AtFlags, FileType, Mode, OFlags, StatxFlags};
-use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path};
+use std::{ffi::OsStr, io::Read, os::unix::ffi::OsStrExt, path::Path};
 
 pub(crate) fn requires_component_lookup() -> bool {
     static FILTERED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -34,12 +34,23 @@ fn component(raw: &[u8]) -> Result<&OsStr> {
 }
 
 fn mount(fd: impl AsFd) -> Result<u64> {
-    let m =
-        fs::statx(fd, "", AtFlags::EMPTY_PATH, StatxFlags::MNT_ID).map_err(std::io::Error::from)?;
-    if !StatxFlags::from_bits_retain(m.stx_mask).contains(StatxFlags::MNT_ID) {
+    match fs::statx(&fd, "", AtFlags::EMPTY_PATH, StatxFlags::MNT_ID) {
+        Ok(stat) if StatxFlags::from_bits_retain(stat.stx_mask).contains(StatxFlags::MNT_ID) => {
+            return Ok(stat.stx_mnt_id);
+        }
+        Ok(_) | Err(rustix::io::Errno::NOSYS | rustix::io::Errno::INVAL) => {}
+        Err(error) => return Err(std::io::Error::from(error).into()),
+    }
+    // Older kernels expose the same mount ID for the held descriptor through
+    // fdinfo. The procfs helper verifies its mount and directory ownership.
+    let fdinfo = rustix_linux_procfs::proc_self_fdinfo_fd(&fd).map_err(std::io::Error::from)?;
+    let mut fields = String::new();
+    std::fs::File::from(fdinfo).take(4097).read_to_string(&mut fields)?;
+    if fields.len() > 4096 {
         return Err(invalid());
     }
-    Ok(m.stx_mnt_id)
+    fields.lines().find_map(|line| line.strip_prefix("mnt_id:")?.trim().parse::<u64>().ok())
+        .filter(|id| *id != 0).ok_or_else(invalid)
 }
 
 /// Ancestor mounts are allowed when selecting the original state or socket
