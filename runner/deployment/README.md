@@ -26,6 +26,20 @@ Missing system packages come from the host's configured repositories.
 A root SSH login can install the service directly. systemd allocates its
 identity at runtime, so the operator does not have to create a login account.
 
+The x86-64 glibc 2.17 package combines independently built components.
+Its catalog revision and `bundle.json.sourceRevision` identify the native
+`cc-service-node` source. The Python helper is pinned by
+`runtime.helperDigest`, and the interpreter and wheels by the
+[offline runtime lock](gnu-x86_64-py313-glibc217-runtime.json).
+For this build the Node source is `524ed76605aebe469bc4ae705304376395c4e095`.
+Use the Debian x86-64 source bundle from `bff6e08d6a7c002d4e0111f9fcb9fcf2d5dcffd5`
+with manifest SHA-256 `53a270f3c718c96ccdc3ef6946ed835bfb8651bc2ddbeaba913c2ea9fd38cc77`
+as the input to `build_portable.py`. Supply the native revision with
+`--compat-source-revision`, the verified ELF files with `--compat-node` and
+`--compat-bwrap`, the locked wheels with `--compat-wheels`, and the pinned
+preinstalled archive with `--offline-runtime`. The output manifest lists the
+digest of every installed file.
+
 For **Linux over SSH** the helper runs for the duration of a manual job. Its
 locked Python wheels require x86-64 with glibc 2.34 and CPython 3.12вЂ“3.14,
 or ARM64 with glibc 2.17 and CPython 3.12вЂ“3.13 (newer glibc is supported).

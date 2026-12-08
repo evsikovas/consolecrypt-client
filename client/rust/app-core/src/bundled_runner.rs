@@ -169,6 +169,9 @@ mod tests {
             "systemd":249,"distribution":"ubuntu","version":"22.04"});
         assert_eq!(&package(&host).unwrap().unwrap().0.manifest_sha256, compat);
         host["libc"] = json!("glibc 2.33");
+        assert_eq!(package(&host).unwrap().unwrap().0.manifest_sha256,
+                   index["gnu-legacy-x86_64"].manifest_sha256);
+        host["libc"] = json!("glibc 2.16");
         assert!(package(&host).unwrap().is_none());
         host["libc"] = json!("glibc 2.39");
         host["systemd"] = json!(255);
