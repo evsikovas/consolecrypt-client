@@ -11,8 +11,8 @@
 Проверка при запуске не устанавливает ничего сама и не прерывает SSH-сеансы.
 Перед установкой есть подтверждение. Профили, хранилища и настройки сохраняются.
 
-**Переход со старого адреса обновлений:** на 19 октября 2026 года
-`updates.consolecrypt.evsikov.net` недоступен. Сборки, использующие этот адрес,
+**Переход со старого адреса обновлений:** прежний домен больше не используется.
+Сборки, доверяющие только прежнему адресу,
 не смогут получить новый релиз через встроенную проверку. Скачайте установщик
 со [страницы загрузок](https://consolecrypt.dev/download?lang=ru), закройте
 ConsoleCrypt и обновите существующую установку. На macOS замените приложение
@@ -50,8 +50,8 @@ macOS и sandbox остаются включены, хранилище и свя
 Публикация и ключ подписи управляются вне публичного репозитория. Обновление
 становится доступно после публикации пакета поддерживаемой платформы,
 контрольных сумм и подписанных метаданных.
-Зеркало обновлений проверяет релизы каждые 15 минут. До появления обоих
-подписанных списков нового релиза оно сохраняет предыдущую проверенную версию.
+Зеркало обновлений проверяет релизы каждые 15 минут. До появления канонического
+подписанного списка нового релиза оно сохраняет предыдущую проверенную версию.
 
 ## Linux и iOS
 
@@ -82,8 +82,8 @@ On Windows, macOS and Android, open **Settings → Updates** to enable/disable s
 and download a newer version. Checking never installs anything or interrupts
 SSH sessions. Installation requires confirmation and preserves profiles and vaults.
 
-**Moving from the old update address:** as of 19 October 2026,
-`updates.consolecrypt.evsikov.net` is unavailable. Builds using that address
+**Moving from the old update address:** the previous hostname is retired.
+Builds trusting only that address
 cannot discover new releases through their in-app updater. Download the installer
 from the [download page](https://consolecrypt.dev/download?lang=en), quit
 ConsoleCrypt and update the existing installation. On macOS, replace the app in
@@ -98,7 +98,7 @@ Cancelling the save dialog leaves the verified download ready for retry;
 existing files are never overwritten. Signed release metadata and SHA-256 verification protect
 the installer; account credentials and vault data are never sent.
 The update mirror checks every 15 minutes and retains the previous verified
-release until both signed feeds for the new release are available.
+release until the canonical signed feed for the new release is available.
 
 If ConsoleCrypt 0.2.1 or an older in-app updater on macOS produced an app that cannot open,
 download the latest DMG once through your browser and replace the app in Applications.

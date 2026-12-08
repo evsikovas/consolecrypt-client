@@ -17,7 +17,7 @@ const API = `https://api.github.com/repos/${REPOSITORY}`;
 const DOWNLOAD = `https://github.com/${REPOSITORY}/releases/download/`;
 const FEEDS = {
   'stable.json': 'updates.consolecrypt.dev',
-  'legacy-stable.json': 'updates.consolecrypt.evsikov.net',
+  'legacy-stable.json': 'updates.consolecrypt.dev',
 };
 const SUFFIXES = {
   'windows-x64': 'windows-x64-setup.exe',
@@ -282,21 +282,28 @@ export async function publishUpdateFeeds({ token, keyText, linuxKeyText, fetchIm
         const asset = assets.find(item => item.name === name);
         if (!asset) continue;
         const body = await downloadAsset(asset, release.tag_name, { fetchImpl });
+        // The compatibility asset is an exact alias, never a trust baseline.
+        // Retain obsolete bytes only for rollback if its replacement upload fails.
+        if (channel === CHANNELS.main && name === 'legacy-stable.json') {
+          const canonical = found['stable.json'];
+          found[name] = { asset, body, payload: canonical && body.equals(canonical.body) ? canonical.payload : null };
+          continue;
+        }
         const payload = verifyFeed(body, host, { channel, anchor, now });
         if (payload.version !== releaseVersion(release)) fail('Feed and release version mismatch');
         found[name] = { asset, body, payload };
       }
-      if (!Object.keys(found).length) continue;
-      const payloads = Object.values(found).map(item => item.payload);
+      if (release.id === latest.id) currentFeeds = found;
+      const payloads = Object.values(found).map(item => item.payload).filter(Boolean);
+      if (!payloads.length) continue;
       if (payloads.some(payload => coreIdentity(payload, channel.suffixes) !== coreIdentity(payloads[0], channel.suffixes))) fail('Existing feeds disagree about installer identities');
       previous = payloads[0];
-      if (release.id === latest.id) currentFeeds = found;
       break;
     }
     if (!previous && !channel.bootstrap) fail('Bootstrap requires an existing feed signed by the client trust anchor');
     if (previous) assertNoDowngrade(previous, version, selected);
     const complete = Object.keys(currentFeeds).length === Object.keys(channel.feeds).length;
-    if (complete && Object.values(currentFeeds).every(feed => Date.parse(feed.payload.expiresAt) - now.getTime() >= 14 * DAY)) {
+    if (complete && Object.values(currentFeeds).every(feed => feed.payload && Date.parse(feed.payload.expiresAt) - now.getTime() >= 14 * DAY)) {
       return { status: 'unchanged', version }; // Do not redownload GBs or re-sign daily.
     }
     for (const asset of Object.values(selected)) {

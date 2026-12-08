@@ -10,7 +10,7 @@ import {
 
 const NOW = new Date('2026-10-06T10:00:00.000Z');
 const HOST = 'updates.consolecrypt.dev';
-const LEGACY = 'updates.consolecrypt.evsikov.net';
+const LEGACY = HOST;
 const API = `https://api.github.com/repos/${REPOSITORY}`;
 const SUFFIXES = { 'windows-x64': 'windows-x64-setup.exe', 'macos-universal': 'macos-universal.dmg', 'android-arm64': 'android-arm64.apk' };
 const LINUX_SUFFIXES = { 'linux-x64-deb': 'linux-x64.deb', 'linux-x64-rpm': 'linux-x64.rpm' };
@@ -120,7 +120,7 @@ function fixture({ sameVersion = false, age = 1, corruptInstaller = false, redir
   };
 }
 
-test('new stable release streams three installers and signs both domains with the existing anchor', async () => {
+test('new stable release streams three installers and signs canonical feed aliases with the existing anchor', async () => {
   const f = fixture();
   const result = await publishUpdateFeeds(f);
   assert.equal(result.status, 'published'); assert.equal(result.installers, 3);
@@ -133,6 +133,24 @@ test('new stable release streams three installers and signs both domains with th
     assert.equal(feed.platforms['macos-universal'].sha256, f.selected['macos-universal'].sha256);
     assert(feed.platforms['macos-universal'].url.startsWith(`https://${host}/releases/0.3.2/`));
   }
+});
+
+test('an obsolete compatibility asset is replaced using only the canonical signed baseline', async () => {
+  const f = fixture({ sameVersion: true });
+  const obsolete = signFeeds('0.3.1', f.oldSelected, f.privateKey, NOW, { ru: 'Тест', en: 'Test' }, { 'legacy-stable.json': 'retired-updates.example' })['legacy-stable.json'];
+  const asset = f.target.assets.find(asset => asset.name === 'legacy-stable.json');
+  f.blobs.set('v0.3.1/legacy-stable.json', obsolete);
+  asset.size = obsolete.length;
+  asset.digest = `sha256:${hash(obsolete)}`;
+  assert.equal((await publishUpdateFeeds(f)).status, 'published');
+  assert.deepEqual(f.blobs.get('v0.3.1/legacy-stable.json'), f.blobs.get('v0.3.1/stable.json'));
+});
+
+test('a compatibility asset alone cannot establish the signing baseline', async () => {
+  const f = fixture({ sameVersion: true });
+  f.target.assets = f.target.assets.filter(asset => asset.name !== 'stable.json');
+  await assert.rejects(publishUpdateFeeds(f), /Bootstrap requires/);
+  assert.equal(f.writes.length, 0);
 });
 
 test('fresh feeds, including exactly fourteen days remaining, are unchanged without installer downloads', async () => {

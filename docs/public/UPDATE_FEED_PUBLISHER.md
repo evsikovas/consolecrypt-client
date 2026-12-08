@@ -15,8 +15,7 @@ aK3R5vXwJ9eeqQ1iYah9fzBAIHOeKNejoRdI8weXUYo=
 ```
 
 This is a trust-anchor check, not a request to create a new key. An operator
-must bootstrap the first release with an already signed `stable.json` and
-`legacy-stable.json`. The publisher refuses to infer trust from unsigned release
+must bootstrap the first release with an already signed canonical `stable.json`. The publisher refuses to infer trust from unsigned release
 metadata alone. Keep the offline signing-key backup outside Git and the VPS.
 The workflow has no server SSH key or Timeweb token. The signing key is loaded
 from the environment into memory, never written to a file, artifact, log or
@@ -45,26 +44,26 @@ The publisher:
    as public release assets using the short-lived `GITHUB_TOKEN` with
    `contents: write`.
 
-`stable.json` uses `https://updates.consolecrypt.dev/releases/VERSION/NAME`.
-`legacy-stable.json` uses `https://updates.consolecrypt.evsikov.net/releases/VERSION/NAME`.
-The same version, build numbers, byte sizes, SHA-256 values and signing identity
-are used in both. The legacy endpoint serves the latter document as its
-`/stable.json`. Keeping old URLs alive is necessary for installed clients that
-do not trust GitHub or the new domain.
+`stable.json` and its exact compatibility copy `legacy-stable.json` both use
+`https://updates.consolecrypt.dev/releases/VERSION/NAME`. Only the canonical
+signed feed establishes the renewal baseline. An obsolete compatibility asset
+is replaced after installer verification; its bytes are retained in memory for
+rollback if upload fails. Clients that trust only a retired hostname need a
+manual installer upgrade.
 
 ## Serving the public files
 
 The VPS needs only the **public** signed release assets and installers. Its
 separate mirror must verify signatures, identities and hashes, retain the last
 good files on verification or download failure, and atomically replace each feed
-only after both feeds and all referenced installers have passed verification. Do not
+only after the canonical feed and all referenced installers have passed verification. Do not
 put the signing private key on that server. The publisher does not deploy the
 website or modify account data.
 
 GitHub does not provide an atomic replacement of two release assets. All checks
 finish before replacement starts; on an upload failure the publisher attempts
-to restore the preceding feed from memory. A later run can repair a pair with
-one surviving valid feed. The serving mirror must not delete its working files
+to restore the preceding feed from memory. A later run can repair the alias from
+the canonical signed baseline in the current or preceding release. The serving mirror must not delete its working files
 because an asset is temporarily missing or a run fails. An expired signed
 baseline is accepted for renewal, but installed clients still reject an expired
 feed until renewal reaches the mirror.
