@@ -104,6 +104,7 @@ class Worker:
     def __init__(self, process):
         self.process = process
         self.gate = asyncio.Lock()
+        self.pending_cancelled = False
 
     async def dispatch(self, frame):
         async with self.gate:
@@ -113,6 +114,10 @@ class Worker:
             check(raw.endswith(b'\n') and len(raw) <= MAX_FRAME_BYTES)
             response = decode(raw, max_bytes=MAX_FRAME_BYTES)
             check(response['request_id'] == frame['request_id'])
+            if frame['operation'] == 'service_cancel_pending' and response.get('error') is None:
+                # The original Node rejects this operation as soon as enrollment
+                # has been attempted, even if its acknowledgement was lost.
+                self.pending_cancelled = response.get('result') == {'cancellation_requested': True}
             return response
 
     async def close(self):
@@ -170,6 +175,14 @@ class Supervisor:
             (path/'identities').mkdir(mode=0o700)
             await self.start(path, True)
 
+    async def release_cancelled(self, context, worker):
+        async with self.managing:
+            if self.workers.get(context) is worker and worker.pending_cancelled:
+                await worker.close()
+                self.workers.pop(context)
+                # Keep the stage directory until expiry. A delayed attach or
+                # create for this UUID cannot adopt the next run's worker.
+
     async def maintain(self):
         async with self.managing:
             now = time.time()
@@ -179,7 +192,7 @@ class Supervisor:
                     enrolled = (path/'identities'/('service-identity-'+path.name)/'enrollment.v1').is_file()
                     expired_stage = not enrolled and now - path.stat().st_mtime > PREPARE_SECONDS
                     result = terminal(path)
-                    if worker and (worker.process.returncode is not None or result or expired_stage):
+                    if worker and (worker.pending_cancelled or worker.process.returncode is not None or result or expired_stage):
                         await worker.close()
                         self.workers.pop(path.name)
                         worker = None
@@ -241,6 +254,8 @@ class Supervisor:
                 # the durable process belongs to the supervisor's lifecycle.
                 check(op != 'service_close')
                 reply = await worker.dispatch(frame)
+                if worker.pending_cancelled:
+                    await self.release_cancelled(context, worker)
                 if reply.get('error') is None:
                     if op == 'service_bootstrap':
                         pending = schedule['id']
@@ -257,6 +272,7 @@ class Supervisor:
                 with contextlib.suppress(Exception):
                     await worker.dispatch(dict(version=1,request_id=str(uuid.uuid4()),
                         operation='service_cancel_pending',body={'schedule_id':pending}))
+                    await self.release_cancelled(context, worker)
 
     async def serve(self, identity):
         path = directory(RUNTIME / identity) / 'control.sock'

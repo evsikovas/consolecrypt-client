@@ -5,6 +5,8 @@ import tempfile
 import time
 import unittest
 import uuid
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from unittest.mock import patch
 
 from consolecrypt_runner.service import run_contexts as runs
@@ -55,6 +57,24 @@ class RunContexts(unittest.IsolatedAsyncioTestCase):
             await self.supervisor.create(new_id())
         self.assertEqual(set(self.supervisor.workers), first)
         self.assertEqual(self.supervisor.paths(), [])
+
+    async def test_only_confirmed_cancel_releases_capacity_and_old_ids_never_reopen(self):
+        async def start(path, fresh):
+            self.supervisor.workers[path.name] = SimpleNamespace(
+                pending_cancelled=False, close=AsyncMock())
+        with patch.object(self.supervisor, 'start', start):
+            for _ in range(runs.MAX_ACTIVE + 2):
+                context = new_id()
+                await self.supervisor.create(context)
+                worker = self.supervisor.workers[context]
+                await self.supervisor.release_cancelled(context, worker)
+                self.assertIs(self.supervisor.workers[context], worker)
+                worker.pending_cancelled = True
+                await self.supervisor.release_cancelled(context, worker)
+                worker.close.assert_awaited_once()
+                self.assertNotIn(context, self.supervisor.workers)
+                with self.assertRaises(ValueError):
+                    await self.supervisor.create(context)
 
     async def test_abandoned_stage_is_released_without_replacing_parent_state(self):
         identifier = new_id(-runs.PREPARE_SECONDS-10)
