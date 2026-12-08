@@ -6,7 +6,7 @@ import time
 import unittest
 import uuid
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 from unittest.mock import patch
 
 from consolecrypt_runner.service import run_contexts as runs
@@ -86,3 +86,34 @@ class RunContexts(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(path.exists())
         with self.assertRaises(ValueError):
             await self.supervisor.create(identifier)
+
+    async def test_terminal_node_receives_explicit_close_before_its_stdio_is_closed(self):
+        process = SimpleNamespace(returncode=None, stdin=Mock(), wait=AsyncMock())
+        process.stdin.is_closing.return_value = False
+        worker = runs.Worker(process)
+        async def dispatcher(request):
+            process.stdin.close.assert_not_called()
+            self.assertEqual(request['operation'], 'service_close')
+            self.assertEqual(request['body'], {})
+            return {'result': {'cancellation_requested': True}, 'error': None}
+        with patch.object(worker, 'dispatch', dispatcher):
+            await worker.close()
+        process.stdin.close.assert_called_once()
+        process.wait.assert_awaited_once()
+
+    async def test_slow_terminal_cleanup_never_blocks_another_run(self):
+        context, next_context = new_id(), new_id()
+        (self.supervisor.root/context).mkdir(mode=0o700)
+        done = asyncio.Event()
+        worker = SimpleNamespace(pending_cancelled=False, process=SimpleNamespace(returncode=None),
+            close=done.wait)
+        self.supervisor.workers[context] = worker
+        with patch.object(runs, 'terminal', return_value={'state': 'succeeded'}):
+            await asyncio.wait_for(self.supervisor.maintain(), 1)
+        stop = self.supervisor.stopping[context]
+        with patch.object(self.supervisor, 'start', new_callable=AsyncMock):
+            await asyncio.wait_for(self.supervisor.create(next_context), 1)
+        self.assertIn(context, self.supervisor.workers)
+        done.set()
+        self.assertTrue(await stop)
+        self.assertNotIn(context, self.supervisor.workers)

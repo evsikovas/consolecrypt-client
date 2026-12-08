@@ -121,8 +121,13 @@ class Worker:
             return response
 
     async def close(self):
-        # EOF shuts down the same Node and joins its work. Never signal an
-        # unrelated PID. The unit cgroup owns unexpected shutdown separately.
+        # A clean EOF leaves an enrolled scheduler alive until grant expiry.
+        # At a terminal result the one-shot grant is spent. Stop that Node's
+        # own scheduler before joining it, even when the grant lasts hours.
+        if self.process.returncode is None and not self.pending_cancelled and not self.process.stdin.is_closing():
+            response = await self.dispatch(dict(version=1,request_id=str(uuid.uuid4()),
+                operation='service_close',body={}))
+            check(response.get('error') is None and response.get('result') == {'cancellation_requested': True})
         async with self.gate:
             self.process.stdin.close()
         await asyncio.wait_for(self.process.wait(), 185)
@@ -135,6 +140,7 @@ class Supervisor:
         self.root.mkdir(mode=0o700, exist_ok=True)
         directory(self.root)
         self.workers = {}
+        self.stopping = {}
         self.started = set()
         self.managing = asyncio.Lock()
         self.connections = 0
@@ -165,7 +171,7 @@ class Supervisor:
             # removes an old grant, a delayed create can never resurrect it.
             if path.exists():
                 directory(path)
-                check(context in self.workers)
+                check(context in self.workers and context not in self.stopping)
                 return
             issued = (uuid.UUID(context).int >> 80) / 1000
             check(abs(time.time() - issued) <= PREPARE_SECONDS)
@@ -175,13 +181,29 @@ class Supervisor:
             (path/'identities').mkdir(mode=0o700)
             await self.start(path, True)
 
+    def stop_worker(self, context, worker):
+        async def stop():
+            try:
+                await worker.close()
+            except (OSError, ValueError, RunnerError, RuntimeError, asyncio.TimeoutError):
+                return False
+            else:
+                self.workers.pop(context)
+                return True
+            finally:
+                self.stopping.pop(context)
+        if context not in self.stopping:
+            self.stopping[context] = asyncio.create_task(stop())
+        return self.stopping[context]
+
     async def release_cancelled(self, context, worker):
         async with self.managing:
-            if self.workers.get(context) is worker and worker.pending_cancelled:
-                await worker.close()
-                self.workers.pop(context)
-                # Keep the stage directory until expiry. A delayed attach or
-                # create for this UUID cannot adopt the next run's worker.
+            if self.workers.get(context) is not worker or not worker.pending_cancelled:
+                return
+            stopped = self.stop_worker(context, worker)
+        # Keep the stage directory until expiry. A delayed attach or create
+        # must not adopt a newer worker. Acknowledge once this slot is free.
+        check(await asyncio.shield(stopped))
 
     async def maintain(self):
         async with self.managing:
@@ -193,9 +215,8 @@ class Supervisor:
                     expired_stage = not enrolled and now - path.stat().st_mtime > PREPARE_SECONDS
                     result = terminal(path)
                     if worker and (worker.pending_cancelled or worker.process.returncode is not None or result or expired_stage):
-                        await worker.close()
-                        self.workers.pop(path.name)
-                        worker = None
+                        self.stop_worker(path.name, worker)
+                        continue
                     if worker:
                         continue
                     if enrolled and not result:
@@ -231,7 +252,7 @@ class Supervisor:
             else:
                 check(command == 'attach')
                 worker = self.workers.get(context)
-                check(worker is not None)
+                check(worker is not None and context not in self.stopping)
             writer.write(b'ready\n')
             await writer.drain()
             if command == 'create':
