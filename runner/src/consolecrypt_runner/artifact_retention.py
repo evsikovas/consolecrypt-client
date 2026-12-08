@@ -279,7 +279,7 @@ def retire(directory,state,now,*,cause='age_limit'):
             result=state['result']
             if isinstance(result,dict) and 'summary' in result:
                 result=dict(result,summary={})
-            saved=dict(marker,cause=cause,retained_result_sha256=hashlib.sha256(encode(result)).hexdigest())
+            saved=dict(marker,cause='owner_deleted',retained_result_sha256=hashlib.sha256(encode(result)).hexdigest())
             value=dict(state,result=result,artifact_retirement=saved)
             if value!=state:
                 validate_state(value);_commit_state(fd,state,value);state=value
