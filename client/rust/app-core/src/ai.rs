@@ -667,7 +667,7 @@ impl AppCore {
             ai.forget_conversation(&conversation_id);
         }
         let cli = if skill {
-            Some(cli_chat::Turn::open(u.clone(), external_skill, confirmed).await)
+            Some(cli_chat::Turn::open(u.clone(), external_skill, confirmed, context.host_id.clone()).await)
         } else {
             None
         };
@@ -1295,7 +1295,7 @@ impl AskJob {
             let result = tokio::select! { biased;
                 _ = self.token.cancelled() => return self.fail(AppError::Cancelled).await,
                 _ = self.tx.closed() => return,
-                answer = turn.run(self.assistant.provider().as_ref(), question) => answer,
+                answer = turn.run(self.assistant.provider().as_ref(), &question) => answer,
             };
             let answer = match result {
                 Ok(value) => value,

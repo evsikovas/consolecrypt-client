@@ -3,6 +3,22 @@ from pathlib import Path
 from unittest.mock import patch
 spec=importlib.util.spec_from_file_location('service_bundle',Path(__file__).with_name('bundle.py'));bundle=importlib.util.module_from_spec(spec);spec.loader.exec_module(bundle)
 class BundleTests(unittest.TestCase):
+ def test_ubuntu_managed_install_pins_deps_and_keeps_immutable_verifier(self):
+  from build_service import managed_ubuntu
+  with tempfile.TemporaryDirectory() as own:
+   install=Path(own);root=install/'bundle';root.mkdir();value,manifest=self.fixture(root)
+   pin=json.loads(Path(__file__).with_name('ubuntu24-x86_64-runtime.json').read_bytes())
+   value['runtime'].update(helperDigest=pin['helper_digest'],dependencyLock=pin['dependency_lock'])
+   manifest.write_text(json.dumps(value));original=bundle.sha(manifest);verifier=bundle.sha(root/'bundle.py')
+   self.assertRaises(ValueError,managed_ubuntu,install,'a'*64)
+   self.assertEqual(bundle.sha(manifest),original)
+   digest=managed_ubuntu(install,original);reviewed=bundle.verify(root,digest)
+   self.assertNotEqual(digest,original);self.assertEqual(bundle.sha(root/'bundle.py'),verifier)
+   self.assertEqual(reviewed['runtime']['environmentDigest'],pin['environment_digest'])
+   for name in ('consolecrypt-service@.service','consolecrypt-service-retention@.service'):
+    self.assertIn('DynamicUser=yes',(root/name).read_text().splitlines())
+   lock=(install/'requirements-linux-x86_64-py312.lock').read_bytes().replace(b'\r\n',b'\n')
+   self.assertEqual(bundle.hashlib.sha256(lock).hexdigest(),pin['dependency_lock'])
  def test_actual_elf_machine_bytes_select_only_amd64_or_arm64(self):
   with tempfile.TemporaryDirectory() as own:
    path=Path(own)/'node'

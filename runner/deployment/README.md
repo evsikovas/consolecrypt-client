@@ -7,7 +7,7 @@ Windows/macOS service hosting and network filesystems are not supported here.
 
 Build only as part of the final reviewed Linux release:
 
-    python3 runner/deployment/bundle.py build --output /new/final-service-output
+    python3 runner/deployment/build_service.py --output /new/final-service-output
 
 The existing dependency/license audit and public-source exporter must pass.
 The output has separate `install/` and `corresponding-source/` trees. Distribute
@@ -30,7 +30,7 @@ or passphrase is needed. These nonsecret parameters are the only choices:
 | remove | expected instance-pointer hash; stops/joins and disables this Node; preserves software, keys, encrypted capsules, scheduler slots, JobStore and the inactive-only raw-retention timer; this is not full uninstall |
 
 Run `service.yml` with those parameters through the existing normal review/job
-flow. On Debian 13 choose the **Linux service** and connect as root. The installer
+flow. On Ubuntu 24.04 or Debian 13 x86-64 choose **Linux service** and connect as root. The installer
 prepares the pinned Python environment and system dependencies. systemd assigns
 the Runner a temporary UID and keeps its private state across service restarts.
 On Debian the bundle includes bubblewrap built from the Debian source package
@@ -71,13 +71,15 @@ and nonroot status;17–19 identify filesystem/PID/network sandbox refusal. Stag
 is result serialization;00 is an unclassified stage. A refusal still blocks all
 persistent writes; the stage number never grants permission to skip a check.
 
-On Debian 13 x86-64, select a saved root SSH connection and the extracted
+For a new installation, select a saved root SSH connection and the extracted
 `install` directory in the Runner setup dialog. The installation job uses
 the selected execution environment to prepare the host. Once the service is
 running, select it for the project and review the schedule in ConsoleCrypt.
 The installed systemd service owns the approved schedule when the client exits.
 
-On Ubuntu 24.04, before installation the operator provisions the dedicated nonroot account and
+Existing Ubuntu deployments with a static service account use the classic kit.
+Build that kit with `python3 runner/deployment/bundle.py build --output /new/classic-service-output`.
+In this configuration the operator provisions the dedicated nonroot account and
 primary group `consolecrypt-service`, without supplementary privileged groups,
 and its mode0700 private `/var/lib/consolecrypt-service` home. The selected SSH
 login must have this SAME effective UID; owning the socket pathname alone is

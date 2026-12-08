@@ -98,12 +98,20 @@
           vars:
             package_target: "{{ (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).target }}"
           when: service_operation in ['install', 'update', 'start']
-        - name: Select runtime for this target
+        - name: Observe the installed service identity for removal
+          ansible.builtin.command:
+            argv: [/usr/bin/systemctl, show, '{{ service_unit }}', --property=DynamicUser, --value]
+          changed_when: false
+          register: installed_dynamic
+          when: service_operation == 'remove'
+        - name: Select the identity declared by the verified service unit
           ansible.builtin.set_fact:
-            managed_debian: "{{ service_platform.stdout | from_json == ['debian', '13', 'x86_64'] }}"
-            maintenance_python: "{{ '/usr/bin/python3' if service_platform.stdout | from_json == ['debian', '13', 'x86_64'] else '/opt/cc-runtime/bin/python' }}"
-        - name: Prepare Debian for an approved background Runner installation
-          when: managed_debian and service_operation == 'install'
+            managed_runtime: "{{ installed_dynamic.stdout == 'yes' if service_operation == 'remove' else 'DynamicUser=yes' in lookup('ansible.builtin.file', bundle_root + '/consolecrypt-service@.service').splitlines() }}"
+        - name: Select maintenance interpreter
+          ansible.builtin.set_fact:
+            maintenance_python: "{{ '/usr/bin/python3' if managed_runtime else '/opt/cc-runtime/bin/python' }}"
+        - name: Prepare the approved background Runner installation
+          when: managed_runtime and service_operation == 'install'
           block:
             - name: Require a fresh service pointer
               ansible.builtin.assert:
@@ -119,7 +127,7 @@
               ansible.builtin.stat:
                 path: /usr/lib/systemd/system/dbus.socket
               register: system_bus_socket
-            - name: Install the default system bus on minimal Debian images
+            - name: Install the default system bus on minimal images
               ansible.builtin.apt:
                 name: dbus
                 state: present
@@ -132,9 +140,11 @@
             - name: Prepare the locked Python runtime
               ansible.builtin.command:
                 argv: [/usr/bin/python3, -I, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/debian_runtime.py') }}"]
-                stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/requirements-linux-x86_64-py313.lock') }}"
+                stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/' + lock_file) }}"
+              vars:
+                lock_file: "{{ 'requirements-linux-x86_64-py312.lock' if (service_platform.stdout | from_json)[0] == 'ubuntu' else 'requirements-linux-x86_64-py313.lock' }}"
         - name: Check pre-existing service account and runtime
-          when: not managed_debian
+          when: not managed_runtime
           block:
             - name: Observe existing account and private state in one readonly process
               ansible.builtin.command:
@@ -235,7 +245,7 @@
           vars:
             m: "{{ lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json }}"
           ansible.builtin.command:
-            argv: ['{{ maintenance_python }}', -I, -B, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/preflight.py') }}", "{{ '--managed-software' if managed_debian else '--maintenance-observe' }}"]
+            argv: ['{{ maintenance_python }}', -I, -B, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/preflight.py') }}", "{{ '--managed-software' if managed_runtime else '--maintenance-observe' }}"]
             stdin: "{{ {'version': 1, 'phase': 'software', 'operation': service_operation, 'identity': service_identity_id, 'bootstrap': {'service_daemon.py': m.files['service_daemon.py'], 'service_control.py': m.files['service_control.py'], 'bundle.py': m.files['bundle.py'], 'pointer.py': m.files['pointer.py'], 'consolecrypt-service@.service': m.files['consolecrypt-service@.service'], 'consolecrypt-service-retention@.service': m.files['consolecrypt-service-retention@.service'], 'consolecrypt-service-retention@.timer': m.files['consolecrypt-service-retention@.timer']}} | to_json }}"
           changed_when: false
           timeout: 45
@@ -248,7 +258,7 @@
               - (software_observation.stdout | from_json).phase == 'software'
               - (software_observation.stdout | from_json).identity == service_identity_id
               - (software_observation.stdout | from_json).operation == service_operation
-              - managed_debian or (software_observation.stdout | from_json).account == maintenance_metadata.account
+              - managed_runtime or (software_observation.stdout | from_json).account == maintenance_metadata.account
           when: service_operation in ['install', 'update', 'start']
         - name: Retain only actual fixed parent and bootstrap observations
           ansible.builtin.set_fact:
@@ -434,7 +444,7 @@
             group: consolecrypt-service
             mode: '0700'
           loop: ['{{ service_state }}', '{{ service_state }}/identities', '{{ service_state }}/runtime']
-          when: service_operation == 'install' and not managed_debian
+          when: service_operation == 'install' and not managed_runtime
         - name: Create only this fresh separate identity, not an enrollment
           ansible.builtin.command:
             argv: ['{{ bundle_destination }}/cc-service-node', /opt/cc-runtime/bin/python, '{{ bundle_destination }}/runner', '{{ service_state }}/runtime', --identity-create, '{{ service_state }}/identities', '{{ service_identity_id }}']
@@ -444,8 +454,8 @@
           become_user: consolecrypt-service
           timeout: 45
           register: classic_identity_close
-          when: service_operation == 'install' and not managed_debian
-        - name: Verify the runtime and initialize a private Debian Runner
+          when: service_operation == 'install' and not managed_runtime
+        - name: Verify the runtime and initialize a private service Runner
           ansible.builtin.command:
             argv:
               - /usr/bin/systemd-run
@@ -470,10 +480,10 @@
               - "{{ service_identity_id }}"
               - "{{ service_bundle_sha256 }}"
           register: managed_identity_close
-          when: managed_debian and service_operation in ['install','start','update']
+          when: managed_runtime and service_operation in ['install','start','update']
         - name: Select the original identity receipt
           ansible.builtin.set_fact:
-            fresh_identity_close: "{{ managed_identity_close if managed_debian else classic_identity_close }}"
+            fresh_identity_close: "{{ managed_identity_close if managed_runtime else classic_identity_close }}"
           when: service_operation == 'install'
         - name: Require this identity process's exact successful close response
           ansible.builtin.assert:

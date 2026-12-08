@@ -16,31 +16,87 @@ use std::sync::Mutex;
 
 const PASSPHRASE: &str = "correct horse vault passphrase 42";
 
-/// Run explicitly against a loaded LM Studio model. The disposable vault contains
-/// one synthetic host and the maintenance plan is never approved.
+/// Run explicitly against a loaded loopback model. An optional loopback SSH
+/// fixture can also return a synthetic container inventory for the read step.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires a loopback LM Studio endpoint and CC_TEST_CHAT_MODEL"]
 async fn cli_chat_local_model_creates_a_reviewable_plan() {
     let f = fixture(PrivacyProfile::Local).await;
     let mut config = f.app.list_ai_providers().await.unwrap().remove(0);
-    config.base_url = "http://127.0.0.1:1234/v1".into();
+    let port: u16 = std::env::var("CC_TEST_CHAT_PORT")
+        .map_or(Ok(1234), |s| s.parse())
+        .unwrap();
+    config.base_url = format!("http://127.0.0.1:{port}/v1");
     config.chat_model = std::env::var("CC_TEST_CHAT_MODEL").unwrap();
     config.provider = AiProviderKind::LmStudio;
     config.timeout_secs = 120;
-    f.app.save_ai_provider(config).await.unwrap();
+    let cfg = f.app.save_ai_provider(config).await.unwrap();
+    if let Ok(key) = std::env::var("CC_TEST_CHAT_KEY") {
+        f.app
+            .set_ai_provider_api_key(cfg.id, Some(key))
+            .await
+            .unwrap();
+    }
     let (_, u) = f.app.unlocked().await.unwrap();
-    f.app
-        .add_known_host("10.9.8.7".into(), 22, "ssh-ed25519 YWJj".into())
-        .await
-        .unwrap();
-    let grant =
-        crate::ssh_api::agent_profile::install_chat_fixture(&u, &f.host.id, "execute").await;
+    let loopback = std::env::var_os("CC_TEST_CHAT_SSH_FIXTURE").map(|path| {
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap()).unwrap()
+    });
+    let mut local = HostDto::new("loopback-test", "127.0.0.1");
+    let host = if let Some(ssh) = &loopback {
+        local.port = Some(u16::try_from(ssh["port"].as_u64().unwrap()).unwrap());
+        local.username = Some("fixture".to_owned());
+        f.app
+            .add_known_host(
+                "127.0.0.1".into(),
+                local.port.unwrap(),
+                ssh["public_key"].as_str().unwrap().into(),
+            )
+            .await
+            .unwrap();
+        f.app
+            .save_host_with_auth(
+                local,
+                crate::HostAuth::InlinePassword {
+                    password: Some(ssh["password"].as_str().unwrap().into()),
+                },
+            )
+            .await
+            .unwrap()
+    } else {
+        f.app
+            .add_known_host("127.0.0.1".into(), 22, "ssh-ed25519 YWJj".into())
+            .await
+            .unwrap();
+        f.app.save_host(local).await.unwrap()
+    };
+    let grant = crate::ssh_api::agent_profile::install_chat_fixture(&u, &host.id, "execute").await;
+    if loopback.is_some() {
+        let mut read = f
+            .app
+            .ai_ask(
+                None,
+                AiAskRequestDto {
+                    question: "используя $cc-cli какие докеры на сервере запущены?".into(),
+                    ..Default::default()
+                },
+                Default::default(),
+            )
+            .await
+            .unwrap();
+        assert!(
+            matches!(read.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text.contains("cc-fixture-container"))
+        );
+    }
     let mut reply = f
         .app
         .ai_ask(
             None,
             AiAskRequestDto {
-                question: "$cc-cli Подготовь ротацию системного журнала на pg-main".into(),
+                question: if loopback.is_some() {
+                    "Подготовь остановку контейнера cc-fixture-container на loopback-test\n$cc-cli"
+                } else {
+                    "Подготовь ротацию системного журнала на loopback-test\n$cc-cli"
+                }.into(),
                 ..Default::default()
             },
             Default::default(),
@@ -54,10 +110,18 @@ async fn cli_chat_local_model_creates_a_reviewable_plan() {
         text.starts_with("CLI · pending · "),
         "unexpected model response: {text}"
     );
-    assert_eq!(
-        grant.info().unwrap()["deployment_plans"][0]["state"],
-        "pending"
-    );
+    let view = grant.info().unwrap();
+    let plans = view["deployment_plans"].as_array().unwrap();
+    assert_eq!(plans.len(), 1);
+    assert_eq!(plans[0]["state"], "pending");
+    if loopback.is_some() {
+        assert_eq!(plans[0]["operation"], "manage_container");
+        let owner = f.app.terminal_session_agent("workspace".into(), r#"{"action":"profile_info"}"#.into()).await.unwrap();
+        let plan = &owner["deployment_plans"][0];
+        assert_eq!(plan["container_action"], "stop");
+        assert_eq!(plan["name"], "cc-fixture-container");
+        assert_eq!(plan["container_id"], "a".repeat(64));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -92,7 +156,10 @@ async fn cli_chat_routes_only_explicit_local_requests_and_leaves_plans_for_owner
         crate::ssh_api::agent_profile::install_chat_fixture(&u, &f.host.id, "execute").await;
     f.mock
         .push_chat(r#"{"action":"maintenance","host":1,"operation":"rotate_logs"}"#);
-    let mut requested = ask("$cc-cli rotate the journal on pg-main password=not-for-the-model")
+    let mut inventory = ask("какие хосты тебе доступны?\n$cc-cli").await.unwrap();
+    assert!(matches!(inventory.chunks.recv().await, Some(AiAskChunk::Delta { text }) if text.contains("pg-main")));
+    assert_eq!(f.mock.count("/v1/chat/completions"), 0);
+    let mut requested = ask("rotate the journal using $cc-cli on pg-main password=not-for-the-model")
         .await
         .unwrap();
     let Some(AiAskChunk::Delta { text }) = requested.chunks.recv().await else {
@@ -149,7 +216,7 @@ async fn cli_chat_deepseek_uses_json_mode_and_keeps_host_results_and_history_loc
     f.mock.push_chat(r#"{"action":"result","host":1,"run":"PUBLIC_RUN_ID"}"#);
     f.mock.push_chat(r#"{"action":"maintenance","host":1,"operation":"rotate_logs"}"#);
     let mut response = f.app.ai_ask(None, AiAskRequestDto {
-        question: "$cc-cli prepare log rotation on pg-main password=hold-this-locally".into(),
+        question: "prepare log rotation on pg-main password=hold-this-locally\n$cc-cli".into(),
         ..Default::default()
     }, AiContextOptionsDto {
         confirmed_cli_endpoint: Some(endpoint),
@@ -175,6 +242,94 @@ async fn cli_chat_deepseek_uses_json_mode_and_keeps_host_results_and_history_loc
     }
     assert!(u.ai.memory_conversation(&response.conversation_id).is_none());
     assert!(f.fake.execs.lock().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cli_chat_keeps_inventory_and_target_clarification_on_device() {
+    let f = fixture(PrivacyProfile::Standard).await;
+    let mut config = f.app.list_ai_providers().await.unwrap().remove(0);
+    let endpoint = config.base_url.clone();
+    config.provider = AiProviderKind::Deepseek;
+    f.app.save_ai_provider(config).await.unwrap();
+    let hidden = f
+        .app
+        .save_host(HostDto::new("outside-grant", "127.0.0.2"))
+        .await
+        .unwrap();
+    let (_, u) = f.app.unlocked().await.unwrap();
+    f.app
+        .add_known_host("10.9.8.7".into(), 22, "ssh-ed25519 YWJj".into())
+        .await
+        .unwrap();
+    let profile =
+        crate::ssh_api::agent_profile::install_chat_fixture(&u, &f.host.id, "execute").await;
+    let ask = |text: &str| {
+        f.app.ai_ask(
+            None,
+            AiAskRequestDto {
+                question: text.into(),
+                ..Default::default()
+            },
+            AiContextOptionsDto {
+                confirmed_cli_endpoint: Some(endpoint.clone()),
+                host_id: Some(hidden.id.clone()),
+                ..Default::default()
+            },
+        )
+    };
+    let mut list = ask("$cc-cli какие хосты тебе доступны?").await.unwrap();
+    assert!(
+        matches!(list.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text.contains("pg-main") && !text.contains("outside-grant"))
+    );
+    let mut ambiguous = ask("какие докеры на сервере запущены? $cc-cli")
+        .await
+        .unwrap();
+    assert!(
+        matches!(ambiguous.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text.starts_with("CLI · select_host\n") && text.contains("pg-main") && !text.contains("outside-grant"))
+    );
+    let second = f
+        .app
+        .save_host(HostDto::new("fixture-db", "127.0.0.3"))
+        .await
+        .unwrap();
+    f.app
+        .add_known_host("127.0.0.3".into(), 22, "ssh-ed25519 YWJj".into())
+        .await
+        .unwrap();
+    let profile_id = profile.info().unwrap()["profile"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    f.app.terminal_session_agent("workspace".into(), serde_json::json!({"action":"profile_add_hosts","profile":profile_id,"hosts":[second.id],"level":"read"}).to_string()).await.unwrap();
+    let mut multi = ask("Какие хосты тебе доступны?\n$cc-cli").await.unwrap();
+    assert!(
+        matches!(multi.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text.contains("pg-main") && text.contains("fixture-db") && !text.contains("outside-grant"))
+    );
+    assert!(f.mock.requests().is_empty());
+
+    f.mock.push_chat(r#"{"action":"deploy","host":1,"image":"invented-repo:latest","name":"web","host_port":1380,"container_port":80}"#);
+    let mut missing = ask("разверни веб-сервер на pg-main на 1380 порту\n$cc-cli")
+        .await
+        .unwrap();
+    assert!(
+        matches!(missing.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text == "CLI · select_image")
+    );
+    assert_eq!(
+        profile.info().unwrap()["deployment_plans"],
+        serde_json::json!([])
+    );
+    let requests = f.mock.requests();
+    assert_eq!(requests.len(), 1);
+    for private in [
+        "pg-main",
+        "fixture-db",
+        "outside-grant",
+        "10.9.8.7",
+        &hidden.id,
+        &f.host.id,
+    ] {
+        assert!(!requests[0].body.contains(private));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

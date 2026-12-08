@@ -28870,6 +28870,24 @@ abstract class AppLocalizations {
   /// **'APT could not install the system packages. Check the package repositories and the APT lock on this host.'**
   String get automationSystemPackagesFailed;
 
+  /// Python venv creation failed during Runner setup
+  ///
+  /// In en, this message translates to:
+  /// **'Python could not create the Runner environment. Check the venv package for the selected Python and the free space on the host.'**
+  String get automationRunnerVenvFailed;
+
+  /// Installing the pinned Python dependencies failed during Runner setup
+  ///
+  /// In en, this message translates to:
+  /// **'Python could not install the locked Runner packages. Check access to pypi.org and files.pythonhosted.org from this host.'**
+  String get automationRunnerPackagesFailed;
+
+  /// Sandbox probe failed on a host with restricted AppArmor user namespaces
+  ///
+  /// In en, this message translates to:
+  /// **'bubblewrap could not start the sandbox. This host restricts user namespaces with AppArmor. Check the AppArmor profile for bubblewrap.'**
+  String get automationRunnerAppArmor;
+
   /// Runner setup diagnostic
   ///
   /// In en, this message translates to:
@@ -32608,10 +32626,16 @@ abstract class AppLocalizations {
   /// **'Choose the install folder from the Runner package for this server.'**
   String get automationServicePackageMissing;
 
+  /// How to prepare the first execution environment for installing a background Runner.
+  ///
+  /// In en, this message translates to:
+  /// **'The installation playbook needs a Runner. Set up and save an SSH Runner on this host first. You’ll return here to install the background service.'**
+  String get automationServiceBootstrapHint;
+
   /// Persistent Linux service connection metadata form; never installation, activation or authority.
   ///
   /// In en, this message translates to:
-  /// **'Connect an installed ConsoleCrypt Runner service using its saved SSH host and service UUID. Once authorized, the service can run schedules while this application is closed.'**
+  /// **'Choose a saved SSH host to find its Runner service or install one. An authorized service runs schedules when ConsoleCrypt is closed.'**
   String get automationServiceConnectionHint;
 
   /// Persistent Linux service connection metadata form; never installation, activation or authority.

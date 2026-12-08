@@ -7,6 +7,7 @@ import 'package:consolecrypt/automation/automation_service.dart';
 import 'package:consolecrypt/automation/automation_service_delegation_service.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/models/host.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/terminal_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,7 +64,29 @@ class _Service extends _Legacy implements AutomationServiceDelegationService {
   Future<AutomationJson> revokeServiceDelegation(AutomationJson request) => throw StateError('No revocation on save');
 }
 
-Future<void> _open(WidgetTester tester, _Legacy service, {Locale locale = const Locale('en')}) async {
+class _FirstInstall extends _Service {
+  final origins = <String>[];
+  bool created = false;
+  @override
+  Future<AutomationRunnerCatalog> runners() async =>
+      AutomationRunnerCatalog(readOnly: false, runners: created ? [_profile] : []);
+  @override
+  Future<AutomationJson> setupRunner(AutomationJson target, {required String operationId, bool install = false}) async {
+    origins.add(target['kind'] as String);
+    if (target['kind'] == 'service_remote') {
+      return {'instances': [], 'machine': 'x86_64', 'distribution': 'ubuntu', 'version': '24.04'};
+    }
+    return {'candidates': [{'python': '/runner/bin/python', 'root': '/runner/state', 'module_dir': '/runner/src'}]};
+  }
+  @override
+  Future<AutomationRunnerProfile> createRunner({required String name, required AutomationJson configuration}) async {
+    expect(configuration['kind'], 'remote');
+    created = true;
+    return _profile;
+  }
+}
+
+Future<void> _open(WidgetTester tester, _Legacy service, {Locale locale = const Locale('en'), Host? agentHost}) async {
   await loadAutomationProofFonts(tester);
   await tester.binding.setSurfaceSize(const Size(820, 760));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -82,11 +105,25 @@ Future<void> _open(WidgetTester tester, _Legacy service, {Locale locale = const 
     ),
   ));
   unawaited(showGlassDialog<void>(tester.element(find.byType(Scaffold)),
-    builder: (_) => AutomationRunnersDialog(scope: _scope, service: service, initialRunner: _profile)));
+    builder: (_) => AutomationRunnersDialog(scope: _scope, service: service,
+      initialRunner: agentHost == null ? _profile : null, agentHost: agentHost)));
   await settle(tester);
 }
 
 void main() {
+  testWidgets('a fresh service host can prepare its first SSH Runner and resume installation', (tester) async {
+    final service = _FirstInstall();
+    await _open(tester, service, agentHost: Host.create(name: 'Noble', address: 'example.invalid'));
+    expect(find.byKey(const ValueKey('automation-service-identity')), findsNothing);
+    final bootstrap = find.widgetWithText(GlassButton, 'Linux over SSH (manual runs)');
+    await tester.ensureVisible(bootstrap);
+    await tester.tap(bootstrap);
+    await settle(tester);
+    await tapKey(tester, 'automation-runner-save');
+    expect(service.origins, ['service_remote','remote','service_remote']);
+    expect(find.text('Install background Runner'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   for (final locale in [const Locale('en'), const Locale('ru')]) {
     testWidgets('service metadata saves fixed connection only: ${locale.languageCode}', (tester) async {
       final service = _Service();

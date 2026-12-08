@@ -13,11 +13,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let script = args.last().ok_or("missing built-in argument")?;
     let units = std::iter::once(command.get_program())
         .chain(command.get_args())
-        .map(|value| value.to_string_lossy().encode_utf16().count() * 2 + 4)
+        .map(|value| {
+            value
+                .to_string_lossy()
+                .encode_utf16()
+                .map(|unit| 1 + usize::from(unit == u16::from(b'\\') || unit == u16::from(b'"')))
+                .sum::<usize>()
+                + 4
+        })
         .sum::<usize>()
         + 1;
     assert!(units <= 32767);
-    assert!(script.len() <= 15 * 1024);
     println!(
         "{}",
         serde_json::json!({"script":script,"worstCaseCommandUtf16Units":units,"argc":args.len(),

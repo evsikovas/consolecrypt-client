@@ -281,7 +281,9 @@ def _maintenance_entrypoint(managed=False):
   require(sys.platform=='linux' and os.getuid()==os.geteuid()==0)
   request=_maintenance_request(sys.stdin.buffer.read(8193))
   if managed:
-   require(request['phase']=='software' and platform.freedesktop_os_release().get('ID')=='debian')
+   release=platform.freedesktop_os_release()
+   require(request['phase']=='software' and platform.machine()=='x86_64'
+           and (release.get('ID'),release.get('VERSION_ID')) in (('debian','13'),('ubuntu','24.04')))
    account={}
   else:account=_maintenance_account()
   root=os.open('/',os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)

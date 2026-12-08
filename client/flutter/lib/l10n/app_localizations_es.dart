@@ -16457,6 +16457,18 @@ class AppLocalizationsEs extends AppLocalizations {
       'APT no pudo instalar los paquetes. Compruebe los repositorios y el bloqueo de APT en este host.';
 
   @override
+  String get automationRunnerVenvFailed =>
+      'Python no pudo crear el entorno de Runner. Compruebe el paquete venv de la versión de Python seleccionada y el espacio disponible en el host.';
+
+  @override
+  String get automationRunnerPackagesFailed =>
+      'Python no pudo instalar las dependencias fijadas de Runner. Compruebe el acceso a pypi.org y files.pythonhosted.org desde este host.';
+
+  @override
+  String get automationRunnerAppArmor =>
+      'bubblewrap no pudo iniciar el entorno aislado. AppArmor restringe los espacios de nombres de usuario en este host. Revise el perfil de AppArmor para bubblewrap.';
+
+  @override
   String get automationPrerequisitesMissing =>
       'Faltan requisitos de Runner. Vuelva a buscar el entorno para ver cuáles.';
 
@@ -18548,8 +18560,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get automationServicePackageMissing => 'Seleccione la carpeta install del paquete Runner para este servidor.';
 
   @override
+  String get automationServiceBootstrapHint =>
+      'El playbook de instalación necesita un Runner. Primero prepare y guarde un Runner SSH en este host. Volverá aquí para instalar el servicio en segundo plano.';
+
+  @override
   String get automationServiceConnectionHint =>
-      'Conecte un servicio instalado ConsoleCrypt Runner utilizando su host y servicio UUID guardados SSH. Una vez autorizado, el servicio puede ejecutar horarios mientras esta aplicación está cerrada.';
+      'Seleccione un host SSH para buscar o instalar el servicio Runner. Una vez autorizado, el servicio ejecuta tareas programadas con ConsoleCrypt cerrado.';
 
   @override
   String get automationServiceConnectionManageHint =>

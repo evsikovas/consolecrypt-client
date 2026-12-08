@@ -24,7 +24,7 @@ jobs:
       - name: Existing dependency/license audit tools
         run: python3 client/scripts/dependency-audit.py install "$RUNNER_TEMP/audit-tools" cargo-deny osv-scanner
       - name: Build exact CLI, package metadata, notices and corresponding source
-        run: PATH="$RUNNER_TEMP/audit-tools:$PATH" python3 runner/deployment/bundle.py build --output "$RUNNER_TEMP/final-service-bundle"
+        run: PATH="$RUNNER_TEMP/audit-tools:$PATH" python3 runner/deployment/build_service.py --output "$RUNNER_TEMP/final-service-bundle"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: final-linux-service-bundle

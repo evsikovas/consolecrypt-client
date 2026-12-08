@@ -11,13 +11,37 @@ spec.loader.exec_module(setup)
 
 
 class SetupTests(unittest.TestCase):
+    def test_namespace_hint_only_names_apparmor_when_restriction_is_enabled(self):
+        for value, expected in [('0\n', 'namespaces'), ('1\n', 'namespaces_apparmor')]:
+            with self.subTest(value=value), patch.object(Path, 'read_text', return_value=value):
+                self.assertEqual(setup.namespace_requirement(), expected)
+        with patch.object(Path, 'read_text', side_effect=FileNotFoundError):
+            self.assertEqual(setup.namespace_requirement(), 'namespaces')
+        with patch.object(setup, 'scan', return_value={'missing': ['namespaces_apparmor'], 'install_supported': False}):
+            with self.assertRaisesRegex(ValueError, 'namespaces_apparmor'):
+                setup.install({})
+
+    def test_install_failure_identifies_the_failed_python_step_without_command_output(self):
+        key = 'linux-x86_64-py312'
+        files = {f'src/consolecrypt_runner/{i}.py': '' for i in range(10)}
+        files.update({f'requirements-{key}.lock': '', 'src/consolecrypt_runner/__main__.py': ''})
+        failure = setup.subprocess.CalledProcessError(1, ['synthetic'], stderr='private output')
+        for calls, reason in [([failure], 'venv_creation_failed'), ([None, failure], 'locked_packages_failed')]:
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as work, \
+                    patch.object(setup, 'scan', return_value={'install_supported': True}), \
+                    patch.object(setup, '_environment_key', return_value=key), \
+                    patch.object(setup, 'private_directory', return_value=Path(work)), \
+                    patch.object(setup.subprocess, 'run', side_effect=calls), patch.object(setup.os, 'umask'):
+                with self.assertRaisesRegex(ValueError, '^' + reason + '$'):
+                    setup.install({'files': files})
+
     def test_root_package_plan_prepares_only_known_os_dependencies(self):
-        observed = {'missing': ['bwrap', 'python_venv'], 'os_release': {'id': 'debian'}}
+        observed = {'missing': ['bwrap', 'python_venv', 'systemd_nss'], 'os_release': {'id': 'ubuntu'}}
         with patch.object(setup, 'scan', return_value=observed), patch.object(setup.subprocess, 'run') as run:
             setup.prepare_managed_install()
         self.assertEqual(len(run.call_args_list), 2)
         self.assertEqual(run.call_args.args[0], ['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30',
-                         'install', '--yes', '--no-install-recommends', 'python3-venv', 'bubblewrap'])
+                         'install', '--yes', '--no-install-recommends', 'python3-venv', 'bubblewrap', 'libnss-systemd'])
         observed['missing'].append('unsupported_python')
         with patch.object(setup, 'scan', return_value=observed), patch.object(setup.subprocess, 'run') as run:
             with self.assertRaisesRegex(ValueError, 'prerequisites_missing'):

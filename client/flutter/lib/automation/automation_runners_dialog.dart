@@ -506,6 +506,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
   AutomationJson? detected;
   AutomationJson? serviceReport;
   String? installJobId;
+  bool preparingServiceInstaller = false;
   String? setupId;
   late Future<LocalShellProfiles> profiles = ref.read(terminalServiceProvider).localProfiles();
   bool get current => mounted && identical(ref.read(automationScopeProvider), widget.scope);
@@ -606,7 +607,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
       setState(() {
         serviceReport = report;
         if (ids.length == 1) serviceIdentity.text = ids.single;
-        if (ids.isNotEmpty && !ids.contains(serviceIdentity.text)) serviceIdentity.clear();
+        if (!ids.contains(serviceIdentity.text)) serviceIdentity.clear();
       });
     } catch (e) {
       if (current) setState(() => error = e);
@@ -633,7 +634,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
       ref.invalidate(automationProjectsProvider);
       final files = (await projects.files(project.id)).entries;
       final manifest = files.where((e) => e.path == 'bundle/bundle.json').firstOrNull?.sha256;
-      final play = serviceReport?['distribution'] == 'debian' ? 'service.yml' : 'unified-agent.yml';
+      const play = 'service.yml';
       if (manifest == null || !RegExp(r'^[0-9a-f]{64}$').hasMatch(manifest) ||
           !files.any((e) => !e.directory && e.path == play)) {
         throw FormatException(l.automationServicePackageMissing);
@@ -735,6 +736,9 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
             ...?detected,
             'candidates': [result['paths']],
             'installed': true,
+            'missing': <String>[],
+            'system_packages': <String>[],
+            'prerequisite_command': null,
             'outdated_candidates': <String>[],
             'probe': result['probe'],
           };
@@ -912,7 +916,19 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
           configuration: configuration,
         );
       }
-      if (current) widget.onCreated();
+      if (current && preparingServiceInstaller && initial == null) {
+        ref.invalidate(automationRunnersProvider);
+        setState(() {
+          preparingServiceInstaller = false;
+          mode = 'service_remote';
+          name.text = host?.name ?? name.text;
+          resetDetection();
+          publishActions();
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) { if (current) discoverServices(); });
+      } else if (current) {
+        widget.onCreated();
+      }
     } catch (e) {
       if (current) setState(() => error = e);
     } finally {
@@ -948,6 +964,8 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final scan = detected;
+    final installerCatalog = serviceMode ? ref.watch(automationRunnersProvider).value : null;
+    final needsInstaller = installerCatalog != null && !installerCatalog.runners.any((r) => !r.readOnly);
     final kernel = nativeFact(scan?['release']);
     final osName = scan == null ? l.automationResultMissing : nativeOsFact(scan, 'pretty_name');
     final osVersion = scan == null ? l.automationResultMissing : nativeOsFact(scan, 'version_id');
@@ -992,6 +1010,9 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                     'runner_identity_conflict' => l.automationRootIdentityConflict,
                     'executable_home_required' => l.automationSetupExecutableHome,
                     'system_package_install_failed' => l.automationSystemPackagesFailed,
+                    'venv_creation_failed' => l.automationRunnerVenvFailed,
+                    'locked_packages_failed' => l.automationRunnerPackagesFailed,
+                    'namespaces_apparmor' => l.automationRunnerAppArmor,
                     'prerequisites_missing' => l.automationPrerequisitesMissing,
                     'environment_check_failed' when macNative => l.automationMacRunnerIsolationFailed,
                     'environment_check_failed' => l.automationRunnerIsolationFailed,
@@ -1017,6 +1038,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                 onChanged: busy
                     ? null
                     : (value) => setState(() {
+                        preparingServiceInstaller = false;
                         mode = value;
                         resetDetection();
                         publishActions();
@@ -1034,6 +1056,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
               ),
               const SizedBox(height: 12),
               if (mode == 'remote') ...[
+                if (preparingServiceInstaller) Text(l.automationServiceBootstrapHint),
                 Text(l.automationRemoteRunnerPurpose),
                 const SizedBox(height: 8),
               ],
@@ -1152,6 +1175,8 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                   if (serviceReport case final report?) ...[
                     const SizedBox(height: 8),
                     if ((report['instances'] as List).isEmpty) Text(l.automationServiceNotInstalled),
+                    if ((report['instances'] as List).length == 1)
+                      SelectableText(serviceIdentity.text),
                     if ((report['instances'] as List).length > 1)
                       GlassDropdownField<String>(
                         value: (report['instances'] as List).contains(serviceIdentity.text) ? serviceIdentity.text : null,
@@ -1163,16 +1188,33 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                     if (report['machine'] == 'x86_64' &&
                         ((report['distribution'] == 'ubuntu' && report['version'] == '24.04') ||
                          (report['distribution'] == 'debian' && report['version'] == '13'))) ...[
-                      Text(l.automationServicePackageHint),
-                      GlassButton(label: l.automationServiceInstall, icon: Icons.download_outlined,
-                          onPressed: busy ? null : reviewServiceInstall),
+                      if (needsInstaller && widget.initial == null) ...[
+                        Text(l.automationServiceBootstrapHint),
+                        GlassButton(label: l.automationRemoteRunner, icon: Icons.terminal_outlined,
+                          onPressed: busy ? null : () {
+                            setState(() {
+                              mode = 'remote';
+                              preparingServiceInstaller = true;
+                              name.text = '${host?.name ?? name.text} · SSH';
+                              resetDetection();
+                              publishActions();
+                            });
+                            detect();
+                          }),
+                      ] else ...[
+                        Text(l.automationServicePackageHint),
+                        GlassButton(label: l.automationServiceInstall, icon: Icons.download_outlined,
+                            onPressed: busy ? null : reviewServiceInstall),
+                      ],
                     ] else
                       Text(l.automationServiceUnsupported),
                   ],
                   if (installJobId != null) Text(l.automationServiceInstallSubmitted),
                   const SizedBox(height: 12),
                 ],
-                field(l.automationServiceConnectionIdentity, serviceIdentity),
+                if (serviceReport == null && (widget.initial != null || widget.agentInstance != null ||
+                    widget.service is! AutomationRunnerSetupService))
+                  field(l.automationServiceConnectionIdentity, serviceIdentity),
               ],
               if (!serviceMode && widget.service is AutomationRunnerSetupService) ...[
                 GlassButton(
@@ -1213,7 +1255,10 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                     Text(l.automationRemoteNonRootHint),
                     const SizedBox(height: 8),
                   ],
-                  if ((result['missing'] as List? ?? []).isNotEmpty)
+                  if (result['managed_runtime'] == true && result['install_supported'] == true &&
+                      (result['system_packages'] as List? ?? []).isNotEmpty)
+                    Text('${l.automationRootPackages}: ${(result['system_packages'] as List).join(', ')}')
+                  else if ((result['missing'] as List? ?? []).isNotEmpty)
                     Text /* l10n-ignore: localized missing label and package identifiers */ (
                       // l10n-ignore: localized missing-component label plus package identifiers
                       '${l.automationSetupMissing}: ${(result['missing'] as List).map((key) => switch (key) {
@@ -1221,9 +1266,11 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                         'macos_architecture' => l.automationMacRunnerArchitecture,
                         'supported_python' => macNative ? l.automationMacRunnerPython : l.automationSetupPython,
                         'python_venv' => 'python3-venv / ensurepip',
+                        'systemd_nss' => 'libnss-systemd',
                         'non_root_user' => l.automationLinuxUser,
                         'wsl2' => 'WSL2',
                         'namespaces' => l.automationFilesystemIsolation,
+                        'namespaces_apparmor' => l.automationRunnerAppArmor,
                         'linux_home' => l.automationStatePath,
                         'executable_home' => l.automationSetupExecutableHome,
                         _ => key,

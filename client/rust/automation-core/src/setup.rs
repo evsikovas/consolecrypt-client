@@ -11,7 +11,9 @@ const SCRIPT: &str = include_str!("../../../../runner/setup/environment.py");
 pub(crate) const SSH_IDENTITY: &str = include_str!("../../../../runner/setup/ssh_identity.py");
 const PYTHON_PREFLIGHT: &str = include_str!("setup/python_preflight.sh");
 const MACOS_PYTHON_PREFLIGHT: &str = include_str!("setup/macos_python_preflight.sh");
-const MAX_SETUP_SCRIPT_BYTES: usize = 16 * 1024;
+// This also bounds the SSH command on the remote host. The Windows launcher
+// checks the complete quoted command separately in command_budget().
+const MAX_SETUP_SCRIPT_BYTES: usize = 24 * 1024;
 
 pub(crate) fn builtin_setup_script() -> Result<String> {
     use base64::{Engine, engine::general_purpose::STANDARD};
@@ -306,7 +308,7 @@ pub(crate) fn remote_setup_command(action: &str) -> Result<String> {
     }
     let script = format!("{SSH_IDENTITY}\n{}", builtin_setup_script()?);
     Ok(format!(
-        "case \"$(/usr/bin/uname -m)\" in aarch64) cc_versions='3.12 3.13 3';; *) cc_versions='3.12 3.14 3.13 3';; esac; for cc_version in $cc_versions; do cc_python=/usr/bin/python$cc_version; if [ -x \"$cc_python\" ]; then exec \"$cc_python\" -I -S -c '{}' --ssh-{action}; fi; done; exit 69",
+        "case \"$(/usr/bin/uname -m)\" in aarch64) cc_versions='3.12 3.13 3';; *) cc_versions='3.12 3.14 3.13 3';; esac; for cc_version in $cc_versions; do cc_python=/usr/bin/python$cc_version; if [ -x \"$cc_python\" ]; then exec \"$cc_python\" -I -S -c '{}' --ssh-{action}; fi; done; IFS= read -r cc_setup_request; printf '%s\\n' '{{\"ok\":false,\"error\":\"setup_python_missing\"}}'; exit 69",
         script.replace('\'', "'\"'\"'")
     ))
 }

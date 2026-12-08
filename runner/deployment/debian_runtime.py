@@ -1,4 +1,4 @@
-"""Prepare the dedicated Debian runtime at its pinned installation prefix."""
+"""Prepare the architecture-specific service runtime at its pinned prefix."""
 import fcntl
 import hashlib
 import os
@@ -16,11 +16,17 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
+TARGET_LOCKS = {
+    ('debian', '13', 'x86_64'): '6500988cb975909cf023421f62f74ab075f696b70b0feac481788cf05d934bb0',
+    ('ubuntu', '24.04', 'x86_64'): '8115cf5d1fc41cd6cff80e927ab5f0bb81d2ab76f5e41889ff643ac009c4ebcd',
+}
+
+
 def prepare(lock):
     require(os.getuid() == os.geteuid() == 0, 'root installation required')
     release = platform.freedesktop_os_release()
-    require((release['ID'], release['VERSION_ID'], platform.machine()) ==
-            ('debian', '13', 'x86_64'), 'unsupported Debian runtime')
+    target = release['ID'], release['VERSION_ID'], platform.machine()
+    require(target in TARGET_LOCKS, 'unsupported service runtime')
     require(Path('/run/systemd/system').is_dir(), 'systemd is required')
     try:
         account = pwd.getpwnam('cc-bg-runner')
@@ -32,8 +38,7 @@ def prepare(lock):
         require(account.pw_uid != 0 and account.pw_gecos == 'Dynamic User'
                 and int(dynamic[2]) == account.pw_uid, 'conflicting Runner account')
     lock = lock.replace(b'\r\n', b'\n').rstrip(b'\n') + b'\n'
-    require(hashlib.sha256(lock).hexdigest() == '6500988cb975909cf023421f62f74ab075f696b70b0feac481788cf05d934bb0',
-            'unexpected Debian dependency lock')
+    require(hashlib.sha256(lock).hexdigest() == TARGET_LOCKS[target], 'unexpected service dependency lock')
     root = Path('/opt')
     parent = root.lstat()
     require(stat.S_ISDIR(parent.st_mode) and parent.st_uid == 0 and not parent.st_mode & 0o022,
@@ -83,7 +88,19 @@ def prepare(lock):
             subprocess.run([*pip, 'install', '--no-input', '--no-deps', '--only-binary=:all:',
                             '--index-url', 'https://pypi.org/simple', '--require-hashes',
                             '-r', requirements.name], env=env, check=True)
-            subprocess.run([*pip, 'uninstall', '-y', 'pip'], env=env, check=True)
+            if target[0] == 'debian':
+                subprocess.run([*pip, 'uninstall', '-y', 'pip'], env=env, check=True)
+            else:
+                # The distro seed varies between Ubuntu updates. Pin the final
+                # wheel whose files are included in the managed runtime receipt.
+                requirements.seek(0)
+                requirements.truncate()
+                requirements.write(b'pip==24.0 --hash=sha256:ba0d021a166865d2265246961bec0152'
+                                   b'ff124de910c5cc39f1156ce3fa7c69dc\n')
+                requirements.flush()
+                subprocess.run([*pip, 'install', '--no-input', '--no-deps', '--only-binary=:all:',
+                                '--force-reinstall', '--index-url', 'https://pypi.org/simple',
+                                '--require-hashes', '-r', requirements.name], env=env, check=True)
         (prefix / '.cc-installing').unlink()
 
 

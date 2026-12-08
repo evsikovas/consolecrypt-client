@@ -15721,6 +15721,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationSystemPackagesFailed => 'APT 未能安装系统软件包。请检查此主机上的软件源和 APT 锁。';
 
   @override
+  String get automationRunnerVenvFailed => 'Python 无法创建 Runner 环境。请检查所选 Python 版本的 venv 软件包以及主机的可用空间。';
+
+  @override
+  String get automationRunnerPackagesFailed =>
+      'Python 无法安装 Runner 锁定的依赖项。请检查此主机能否访问 pypi.org 和 files.pythonhosted.org。';
+
+  @override
+  String get automationRunnerAppArmor => 'bubblewrap 无法启动沙箱。此主机通过 AppArmor 限制用户命名空间。请检查 bubblewrap 的 AppArmor 配置。';
+
+  @override
   String get automationPrerequisitesMissing => 'Runner 缺少必要组件。请重新查找环境以查看缺少的项目。';
 
   @override
@@ -17652,8 +17662,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationServicePackageMissing => '请选择适用于此服务器的 Runner 软件包中的 install 文件夹。';
 
   @override
-  String get automationServiceConnectionHint =>
-      '使用它保存的SSH主机和服务UUID连接一个已安装的ConsoleCryptrunner服务. 一旦授权,服务可以在此应用程序关闭时运行调度表.';
+  String get automationServiceBootstrapHint => '安装 playbook 需要 Runner。请先在此主机上配置并保存 SSH Runner，随后将返回此处安装后台服务。';
+
+  @override
+  String get automationServiceConnectionHint => '选择 SSH 主机以查找或安装 Runner 服务。授权后，关闭 ConsoleCrypt 仍可按计划运行任务。';
 
   @override
   String get automationServiceConnectionManageHint => '准备一个预定的代表团,以便连接、检查或取消访问。';

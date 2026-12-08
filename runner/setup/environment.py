@@ -131,6 +131,29 @@ def _environment_key():
     return None
 
 
+def namespace_requirement():
+    # A failed bwrap test can also mean seccomp, so do not ascribe the failure
+    # to AppArmor solely from this sysctl. Never change host-wide policy.
+    try:
+        if Path('/proc/sys/kernel/apparmor_restrict_unprivileged_userns').read_text().strip() == '1':
+            return 'namespaces_apparmor'
+    except OSError:
+        pass
+    return 'namespaces'
+
+
+def has_systemd_nss():
+    # nss-systemd synthesizes root even when a dynamic identity is not live.
+    # A minimal Ubuntu/Debian install can have systemd-run without this module.
+    try:
+        return subprocess.run(['/usr/bin/getent', '-s', 'systemd', 'passwd', 'root'],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=5,
+                              env={'PATH': '/usr/bin:/bin'}).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def scan(expected_package_fingerprint=None, *, planned_account=False):
     uid = os.getuid()
     user = pwd.getpwuid(uid)
@@ -168,7 +191,7 @@ def scan(expected_package_fingerprint=None, *, planned_account=False):
                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL, timeout=8)
             if tested.returncode:
-                missing.append('namespaces')
+                missing.append(namespace_requirement())
         except (OSError, subprocess.TimeoutExpired):
             missing.append('namespaces')
     candidates = []
@@ -196,6 +219,8 @@ def scan(expected_package_fingerprint=None, *, planned_account=False):
     release = platform.release()
     os_release = _read_os_release()
     os_id = os_release.get('id', '')
+    if planned_account and os_id in ('ubuntu', 'debian') and not has_systemd_nss():
+        missing.append('systemd_nss')
     packages = [package for key, package in _APT_PACKAGES.items() if key in missing]
     command = ('sudo apt-get update && sudo apt-get install --no-install-recommends ' + ' '.join(packages)) \
         if os_id in ('ubuntu', 'debian') and packages else None
@@ -211,6 +236,8 @@ def scan(expected_package_fingerprint=None, *, planned_account=False):
 
 def install(payload):
     report = scan()
+    if 'namespaces_apparmor' in report.get('missing', []):
+        raise ValueError('namespaces_apparmor')
     if not report['install_supported'] or payload.get('require_wsl2') and not report['wsl2']:
         raise ValueError('prerequisites_missing')
     key = _environment_key()
@@ -267,11 +294,13 @@ def install(payload):
     clean_env = {'HOME': str(directory), 'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8',
                  'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONNOUSERSITE': '1',
                  'PIP_CONFIG_FILE': os.devnull}
+    failed_stage = 'venv_creation_failed'
     try:
         subprocess.run([sys.executable, '-I', '-m', 'venv', str(directory / 'venv')],
                        env=clean_env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=True, timeout=90)
         python = str(directory / 'venv/bin/python')
+        failed_stage = 'locked_packages_failed'
         subprocess.run([python, '-I', '-m', 'pip', '--isolated', 'install', '--no-input',
                         '--disable-pip-version-check', '--no-cache-dir', '--only-binary=:all:',
                         '--index-url', 'https://pypi.org/simple', '--require-hashes',
@@ -288,6 +317,7 @@ def install(payload):
         # Metadata/hash checks alone cannot detect a noexec mount, an ABI or
         # shared-library load failure. Import the actual helper bootstrap too,
         # without calling main(), opening a listener or executing any project.
+        failed_stage = 'environment_check_failed'
         check = "import sys,json;sys.path.insert(0,sys.argv[1]);from consolecrypt_runner import __main__ as bootstrap;from consolecrypt_runner.probe import probe;print(json.dumps(probe()))"
         process = subprocess.run([python, '-I', '-c', check, str(directory / 'src')],
                                  env=clean_env, stdin=subprocess.DEVNULL, capture_output=True,
@@ -301,6 +331,7 @@ def install(payload):
         if not (probe['dependencies_ready'] and probe['non_root'] and sandbox['filesystem']
                 and sandbox['network'] and process_isolation):
             raise ValueError('environment_check_failed')
+        failed_stage = 'installation_failed'
         (directory / 'state').mkdir(mode=0o700)
         paths = {'python': python, 'module_dir': str(directory / 'src'), 'root': str(directory / 'state')}
         receipt = {'version': 1, 'paths': paths,
@@ -309,6 +340,9 @@ def install(payload):
         with (directory / 'installation.json').open('x', encoding='utf-8') as stream:
             json.dump(receipt, stream)
         return {'version': 1, 'paths': paths, 'probe': probe}
+    except (subprocess.SubprocessError, OSError):
+        # Never pass pip output, proxy credentials or a private install path to the UI.
+        raise ValueError(failed_stage) from None
     except ValueError as error:
         if str(error) == 'environment_check_failed':
             raise
@@ -329,6 +363,9 @@ def managed_plan(report):
     if report['os_release'].get('id') in ('ubuntu', 'debian'):
         packages = [pkg for key, pkg in _APT_PACKAGES.items() if key in remaining]
         remaining.difference_update(_APT_PACKAGES)
+        if 'systemd_nss' in remaining:
+            packages.append('libnss-systemd')
+            remaining.remove('systemd_nss')
     return {**report, 'managed_runtime': True, 'system_packages': packages,
             'install_supported': not remaining, 'prerequisite_command': None}
 
@@ -357,7 +394,9 @@ def main():
             check_dynamic_support()
             # First discovery is read-only. Reopen existing state in the
             # unit's mount namespace so its ownership is correctly mapped.
-            managed_scan = sys.argv[1] == '--ssh-scan' and not os.path.lexists(RUNNER_HOME)
+            managed_scan = sys.argv[1] == '--ssh-scan' and (
+                not os.path.lexists(RUNNER_HOME)
+                or _read_os_release().get('id') in ('ubuntu', 'debian') and not has_systemd_nss())
             if not managed_scan:
                 if sys.argv[1] == '--ssh-install':
                     prepare_managed_install()

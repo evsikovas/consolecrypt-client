@@ -809,7 +809,11 @@ final class RustAiService implements AiService, DeviceLocalAiBridge, AiConversat
 
   static String? _contextJson(AiContextSelection c, {List<ChatMessage> editorHistory = const []}) {
     if (c.confirmedCliEndpoint != null) {
-      return encodeJson({'confirmed_cli_endpoint': c.confirmedCliEndpoint, 'include_terminal': false});
+      return encodeJson({
+        'confirmed_cli_endpoint': c.confirmedCliEndpoint,
+        if (c.hostId != null) 'host_id': c.hostId!.value,
+        'include_terminal': false,
+      });
     }
     if (!c.editor && c.hostId == null && c.selectedTerminalText == null && c.shellTarget == null) return null;
     return encodeJson({
