@@ -38,7 +38,7 @@ def prepare(lock):
                                  capture_output=True, text=True, check=True).stdout.split(':')
         require(account.pw_uid != 0 and account.pw_gecos == 'Dynamic User'
                 and int(dynamic[2]) == account.pw_uid, 'conflicting Runner account')
-    lock = lock.replace(b'\r\n', b'\n').rstrip(b'\n') + b'\n'
+    lock = lock.replace(b'\r\n', b'\n')
     require(hashlib.sha256(lock).hexdigest() == TARGET_LOCKS[target], 'unexpected service dependency lock')
     root = Path('/opt')
     parent = root.lstat()

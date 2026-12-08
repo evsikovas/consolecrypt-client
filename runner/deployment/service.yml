@@ -203,7 +203,8 @@
             - name: Prepare the locked Python runtime
               ansible.builtin.command:
                 argv: [/usr/bin/python3, -I, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/debian_runtime.py') }}"]
-                stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/' + lock_file) }}"
+                stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/' + lock_file, rstrip=false) }}"
+                stdin_add_newline: false
               vars:
                 lock_file: "{{ ('requirements-linux-' ~ (service_platform.stdout | from_json)[2] ~ '-py312.lock') if (service_platform.stdout | from_json)[0] == 'ubuntu' else 'requirements-linux-x86_64-py313.lock' }}"
               when: not portable_runtime
