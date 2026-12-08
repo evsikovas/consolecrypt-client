@@ -95,10 +95,19 @@
         - name: Match the reviewed bundle to this host before making changes
           ansible.builtin.assert:
             that:
-              - (service_platform.stdout | from_json) == [package_target.distribution, package_target.distributionVersion, package_target.arch]
+              - package_target.distribution == 'portable' or (service_platform.stdout | from_json) == [package_target.distribution, package_target.distributionVersion, package_target.arch]
           vars:
             package_target: "{{ (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).target }}"
           when: service_operation in ['install', 'update', 'start']
+        - name: Identify the runtime included in this kit
+          ansible.builtin.set_fact:
+            portable_runtime: "{{ service_operation != 'remove' and (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).target.distribution == 'portable' }}"
+        - name: Check portable runtime architecture, GNU ABI and system manager
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, -I, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/host_install.py') }}", --inspect-target]
+            stdin: "{{ (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).target | to_json }}"
+          changed_when: false
+          when: portable_runtime
         - name: Observe the installed service identity for removal
           ansible.builtin.command:
             argv: [/usr/bin/systemctl, show, '{{ service_unit }}', --property=DynamicUser, --value]
@@ -124,12 +133,38 @@
                 update_cache: true
                 cache_valid_time: 3600
                 install_recommends: false
+              when: not portable_runtime
+            - name: Prepare the portable GNU runtime
+              when: portable_runtime
+              block:
+                - name: Stage the authenticated runtime in a private directory
+                  ansible.builtin.tempfile:
+                    state: directory
+                    suffix: -cc-runtime
+                  register: portable_stage
+                - name: Copy the interpreter, installer and locked dependencies
+                  ansible.builtin.copy:
+                    src: "{{ playbook_dir }}/{{ item }}"
+                    dest: "{{ portable_stage.path }}/{{ item }}"
+                    mode: '0600'
+                  loop: [portable_runtime.py, python-standalone.tar.gz, requirements-linux-x86_64-py313.lock]
+                - name: Install the pinned interpreter and distribution prerequisites
+                  ansible.builtin.command:
+                    argv: [/usr/bin/python3, -I, "{{ portable_stage.path }}/portable_runtime.py"]
+              always:
+                - name: Clean this installation's temporary runtime files
+                  ansible.builtin.file:
+                    path: "{{ portable_stage.path }}"
+                    state: absent
+                  when: portable_stage.path is defined
             - name: Activate Ubuntu's bubblewrap profile when requested by the operator
               when: allow_ubuntu_bwrap_profile | default(false)
               block:
                 - name: Require the supported Ubuntu target for this permission
                   ansible.builtin.assert:
-                    that: (service_platform.stdout | from_json) == ['ubuntu', '24.04', 'x86_64']
+                    that:
+                      - (service_platform.stdout | from_json)[:2] == ['ubuntu', '24.04']
+                      - (service_platform.stdout | from_json)[2] in ['x86_64', 'aarch64']
                 - name: Check whether bubblewrap already works without privileges
                   ansible.builtin.command:
                     argv:
@@ -160,7 +195,7 @@
                 name: dbus
                 state: present
                 install_recommends: false
-              when: not system_bus_socket.stat.exists
+              when: not portable_runtime and not system_bus_socket.stat.exists
             - name: Make the system bus available to systemd-run
               ansible.builtin.systemd_service:
                 name: dbus.socket
@@ -170,7 +205,8 @@
                 argv: [/usr/bin/python3, -I, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/debian_runtime.py') }}"]
                 stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/' + lock_file) }}"
               vars:
-                lock_file: "{{ 'requirements-linux-x86_64-py312.lock' if (service_platform.stdout | from_json)[0] == 'ubuntu' else 'requirements-linux-x86_64-py313.lock' }}"
+                lock_file: "{{ ('requirements-linux-' ~ (service_platform.stdout | from_json)[2] ~ '-py312.lock') if (service_platform.stdout | from_json)[0] == 'ubuntu' else 'requirements-linux-x86_64-py313.lock' }}"
+              when: not portable_runtime
         - name: Check pre-existing service account and runtime
           when: not managed_runtime
           block:

@@ -2,6 +2,14 @@ import copy,importlib.util,unittest
 from pathlib import Path
 spec=importlib.util.spec_from_file_location('service_host_preflight',Path(__file__).with_name('preflight.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class HostTests(unittest.TestCase):
+ def test_portable_runtime_checks_host_capabilities_independently_of_distro(self):
+  expected,observed=self.facts()
+  expected['target'].update(distribution='portable',distributionVersion='1',minGlibc='2.39')
+  expected['runtime']['python']='3.13.18'
+  observed.update(distribution='fedora',distributionVersion='44',libcVersion='2.43',systemd=259,python='3.13.18')
+  m.host(expected,observed)
+  for mismatch in [dict(libc='musl'),dict(arch='aarch64'),dict(libcVersion='2.38'),dict(systemd=254),dict(python='3.13.5')]:
+   with self.subTest(mismatch=mismatch):self.assertRaises(ValueError,m.host,expected,observed|mismatch)
  def test_debian_13_requires_its_own_runtime_arch_and_manager(self):
   expected,observed=self.facts()
   expected['target'].update(distribution='debian',distributionVersion='13',minSystemd=257)

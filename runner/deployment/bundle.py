@@ -269,7 +269,12 @@ def build(output):
  release=platform.freedesktop_os_release();distribution=release.get('ID');version=release.get('VERSION_ID')
  require((distribution,version)==('ubuntu','24.04') or (distribution,version,machine)==('debian','13','x86_64'))
  root=Path(__file__).resolve().parents[2]
- pin_path=root/('runner/deployment/debian13-x86_64-runtime.json' if distribution=='debian' else 'client/rust/automation-core/src/vault_validation/runtime-pin-v1.json')
+ pins={
+  ('debian','x86_64'):'runner/deployment/debian13-x86_64-runtime.json',
+  ('ubuntu','x86_64'):'client/rust/automation-core/src/vault_validation/runtime-pin-v1.json',
+  ('ubuntu','aarch64'):'runner/deployment/ubuntu24-aarch64-runtime.json',
+ }
+ pin_path=root/pins[distribution,machine]
  pin=json.loads(pin_path.read_bytes(),object_pairs_hook=unique)
  # A new architecture needs its own reviewed actual runtime pin. Never stamp
  # the existing AMD observation onto an ARM service build.
@@ -298,7 +303,9 @@ def build(output):
  for name in ('service_daemon.py','service_control.py','consolecrypt-service@.service','consolecrypt-service-retention@.service','consolecrypt-service-retention@.timer','bundle.py','pointer.py'):
   parent=root/'runner/deployment'
   if distribution=='debian' and name.endswith('.service'):parent=parent/'debian'
-  shutil.copy2(parent/name,bundle/name)
+  # Installed services pin the bootstrap bytes across upgrades.
+  src=parent/'bootstrap/bundle_v1.py' if name=='bundle.py' else parent/name
+  shutil.copy2(src,bundle/name)
  shutil.copy2(node,bundle/'cc-service-node');shutil.copy2(root/'LICENSE',bundle/'LICENSE')
  metadata=json.loads(subprocess.check_output(['cargo','metadata','--locked','--format-version','1','--filter-platform',machine+'-unknown-linux-gnu','--manifest-path',str(root/'client/rust/Cargo.toml')],cwd=root))
  packages={p['id']:p for p in metadata['packages']};nodes={p['id']:p for p in metadata['resolve']['nodes']}
@@ -340,7 +347,8 @@ def build(output):
   if p.is_file() and p.suffix in ('.py','.json'):
    require(not p.is_symlink());dest=bundle/'runner'/p.relative_to(root/'runner/src');dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(p,dest)
  session_role(root,bundle/'session-role.pyz',machine)
- for name in ('bundle.py','preflight.py','service.yml','unified-agent.yml','README.md'):shutil.copy2(root/'runner/deployment'/name,install/name)
+ shutil.copy2(bundle/'bundle.py', install/'bundle.py')
+ for name in ('preflight.py','service.yml','unified-agent.yml','README.md'):shutil.copy2(root/'runner/deployment'/name,install/name)
  if distribution=='debian':
   from debian_bwrap import build as build_bwrap
   build_bwrap(source,bundle)

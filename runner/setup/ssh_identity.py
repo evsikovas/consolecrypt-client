@@ -5,6 +5,7 @@ import os
 import pwd
 import subprocess
 import sys
+import threading
 
 RUNNER_USER = 'cc-ansible-runner'
 STATE_NAME = 'consolecrypt-ssh-runner'
@@ -36,10 +37,40 @@ def launch_managed(argv):
                  "valid=os.getuid()!=0 and u.pw_name=='cc-ansible-runner' and u.pw_gecos=='Dynamic User';"
                  "valid or sys.exit(77);"
                  "args=json.loads(base64.b64decode(sys.argv[1]));os.execv(args[0],args)")
-    os.execv('/usr/bin/systemd-run', ['systemd-run', '--quiet', '--collect', '--wait', '--pipe',
+    command = ['/usr/bin/systemd-run', '--quiet', '--collect', '--wait', '--pipe',
              '--service-type=exec', '-p', 'DynamicUser=yes', '-p', 'User=' + RUNNER_USER,
              '-p', 'StateDirectory=' + STATE_NAME, '-p', 'StateDirectoryMode=0700',
              '-p', 'ExecPaths=' + RUNNER_HOME,
              '-p', 'WorkingDirectory=' + RUNNER_HOME, '-p', 'UMask=0077',
              '--setenv=HOME=' + RUNNER_HOME, '--', '/usr/bin/python3', '-I', '-S', '-c',
-             bootstrap, payload])
+             bootstrap, payload]
+    relay_pipes(command)
+
+
+def relay_pipes(command):
+    # sshd can supply sockets for standard I/O. Only pass anonymous pipes
+    # across the service manager's IPC boundary, including under SELinux.
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, bufsize=0) as child:
+        def relay(source, destination, close=None):
+            try:
+                while block := os.read(source, 32768):
+                    view = memoryview(block)
+                    while view:
+                        view = view[os.write(destination, view):]
+            except OSError:
+                pass
+            finally:
+                if close:
+                    close()
+
+        stdin_thread = threading.Thread(target=relay, args=(0, child.stdin.fileno(), child.stdin.close),
+                                       daemon=True)
+        output = [threading.Thread(target=relay, args=(stream.fileno(), fd))
+                  for stream, fd in ((child.stdout, 1), (child.stderr, 2))]
+        for thread in [*output, stdin_thread]:
+            thread.start()
+        code = child.wait()
+        for thread in output:
+            thread.join()
+    sys.exit(code if code >= 0 else 128 - code)

@@ -39,14 +39,10 @@ fn private_dir(dir: &Dir) -> Result<()> {
     {
         return Err(denied());
     }
-    boundary::check(dir)?;
-    // Existing publisher boundary also permits TMPFS for ephemeral work. An
-    // identity reported persisted must specifically refuse that volatile case.
-    if rustix::fs::fstatfs(dir)
-        .map_err(std::io::Error::from)?
-        .f_type as i64
-        != libc::EXT4_SUPER_MAGIC as i64
-    {
+    // Identify stable, local disk storage from the held directory. All file
+    // opens still reject links/mount crossings and commit both file and directory.
+    let filesystem = rustix::fs::fstatfs(dir).map_err(std::io::Error::from)?.f_type as i64;
+    if filesystem != libc::EXT4_SUPER_MAGIC as i64 && filesystem != libc::BTRFS_SUPER_MAGIC as i64 {
         return Err(denied());
     }
     Ok(())

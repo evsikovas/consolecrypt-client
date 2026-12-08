@@ -1,0 +1,9 @@
+{
+  "system": "Linux",
+  "machine": "x86_64",
+  "python": "3.13.18",
+  "helper_digest": "ba4ede22273dcb42c7c0ece9b7670f4fbf39356544298777833419a83c4762d9",
+  "dependency_files_digest": "2cd00cc0822a903b9e2c144a18e7f1652065f356a59dd4b8a37ce1c9fd69bf9a",
+  "environment_digest": "21525721f18321b7ae515e987275ff32f3e64a25e4c4c4752147720904a10b81",
+  "dependency_lock": "6500988cb975909cf023421f62f74ab075f696b70b0feac481788cf05d934bb0"
+}

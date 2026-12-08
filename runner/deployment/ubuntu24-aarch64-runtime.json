@@ -1,0 +1,9 @@
+{
+  "system": "Linux",
+  "machine": "aarch64",
+  "python": "3.12.3",
+  "helper_digest": "ba4ede22273dcb42c7c0ece9b7670f4fbf39356544298777833419a83c4762d9",
+  "dependency_files_digest": "112cfc566590df1948434b8dfa756769cf2057ed478b4e03261d6456ec2386a8",
+  "dependency_lock": "d7ec256a496a7cc1d3645a5d1da29950af952fe2cd1004f1a62ed2a769c73772",
+  "environment_digest": "1c329e973ec7680a65fef92873996a96e3a8ab256927fe5d0aea2b602e73002f"
+}

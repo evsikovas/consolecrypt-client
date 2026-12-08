@@ -83,9 +83,15 @@ fn command_budget(command: &std::process::Command) -> Result<()> {
 /// Only the built-in, displayed package preparation plan can become a shell
 /// program. No project/model/user-provided arbitrary command is accepted.
 pub fn prerequisite_script(reviewed: &str) -> Result<String> {
-    let packages = reviewed
-        .strip_prefix("sudo apt-get update && sudo apt-get install --no-install-recommends ")
-        .ok_or(AutomationError::Invalid("invalid prerequisite command"))?;
+    let (packages, allowed, command): (&str, &[&str], &str) =
+        if let Some(packages) = reviewed.strip_prefix("sudo apt-get update && sudo apt-get install --no-install-recommends ") {
+            (packages, &["python3-venv", "bubblewrap", "git", "openssh-client"],
+             "/usr/bin/sudo /usr/bin/apt-get update && /usr/bin/sudo /usr/bin/apt-get install --no-install-recommends")
+        } else if let Some(packages) = reviewed.strip_prefix("sudo dnf install ") {
+            (packages, &["python3-libs", "bubblewrap", "git", "openssh-clients"], "/usr/bin/sudo /usr/bin/dnf install")
+        } else {
+            return Err(AutomationError::Invalid("invalid prerequisite command"));
+        };
     let values: Vec<_> = packages.split(' ').collect();
     if values.is_empty()
         || values.len() > 4
@@ -94,14 +100,12 @@ pub fn prerequisite_script(reviewed: &str) -> Result<String> {
             .collect::<std::collections::BTreeSet<_>>()
             .len()
             != values.len()
-        || values.iter().any(|package| {
-            !["python3-venv", "bubblewrap", "git", "openssh-client"].contains(package)
-        })
+        || values.iter().any(|package| !allowed.contains(package))
     {
         return Err(AutomationError::Invalid("invalid prerequisite packages"));
     }
     Ok(format!(
-        "/usr/bin/sudo /usr/bin/apt-get update && /usr/bin/sudo /usr/bin/apt-get install --no-install-recommends {packages}; cc_setup_status=$?; printf '\\nRunner prerequisites: exit %s\\n' \"$cc_setup_status\"; exec /bin/sh -i"
+        "{command} {packages}; cc_setup_status=$?; printf '\\nRunner prerequisites: exit %s\\n' \"$cc_setup_status\"; exec /bin/sh -i"
     ))
 }
 
@@ -120,6 +124,10 @@ pub enum SetupTarget {
     },
     ServiceRemote {
         host_id: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        allow_ubuntu_bwrap_profile: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        allow_session_linger: bool,
     },
 }
 
@@ -387,6 +395,9 @@ mod tests {
     }
     #[test]
     fn prerequisite_terminal_accepts_only_the_fixed_reviewed_package_set() {
+        assert!(prerequisite_script("sudo dnf install git openssh-clients")
+            .unwrap().contains("/usr/bin/sudo /usr/bin/dnf install git openssh-clients"));
+        assert!(prerequisite_script("sudo dnf install git --nogpgcheck").is_err());
         let prefix = "sudo apt-get update && sudo apt-get install --no-install-recommends ";
         assert!(
             prerequisite_script(&format!("{prefix}python3-venv bubblewrap"))

@@ -218,16 +218,20 @@ def scan(expected_package_fingerprint=None, *, planned_account=False):
                 continue
     release = platform.release()
     os_release = _read_os_release()
-    os_id = os_release.get('id', '')
-    if planned_account and os_id in ('ubuntu', 'debian') and not has_systemd_nss():
+    manager = package_manager()
+    if planned_account and not has_systemd_nss():
         missing.append('systemd_nss')
-    packages = [package for key, package in _APT_PACKAGES.items() if key in missing]
-    command = ('sudo apt-get update && sudo apt-get install --no-install-recommends ' + ' '.join(packages)) \
-        if os_id in ('ubuntu', 'debian') and packages else None
+    names = _PACKAGES.get(manager, {})
+    packages = [package for key, package in names.items() if key in missing]
+    command = None
+    if packages and not planned_account:
+        prefix = ('sudo apt-get update && sudo apt-get install --no-install-recommends '
+                  if manager == 'apt' else 'sudo dnf install ')
+        command = prefix + ' '.join(packages)
     return {'version': 1, 'user': user.pw_name, 'users': users, 'non_root': uid != 0,
             'python': platform.python_version(), 'executable': sys.executable,
             'system': platform.system(), 'machine': machine, 'release': release,
-            'os_release': os_release,
+            'os_release': os_release, 'package_manager': manager,
             'wsl2': 'microsoft-standard' in release.lower() and 'wsl2' in release.lower(),
             'missing': missing, 'install_supported': not missing,
             'install_parent': str(root), 'candidates': candidates, 'outdated_candidates': outdated,
@@ -353,20 +357,30 @@ def install(payload):
         raise ValueError('installation_failed') from None
 
 
-_APT_PACKAGES = {'python_venv': 'python3-venv', 'bwrap': 'bubblewrap',
-                 'git': 'git', 'ssh': 'openssh-client'}
+_PACKAGES = {
+    'apt': {'python_venv': 'python3-venv', 'bwrap': 'bubblewrap', 'git': 'git',
+            'ssh': 'openssh-client', 'systemd_nss': 'libnss-systemd'},
+    'dnf': {'python_venv': 'python3-libs', 'bwrap': 'bubblewrap', 'git': 'git',
+            'ssh': 'openssh-clients', 'systemd_nss': 'systemd-libs'},
+}
+
+
+def package_manager():
+    for name, path in (('apt', '/usr/bin/apt-get'), ('dnf', '/usr/bin/dnf')):
+        if os.access(path, os.X_OK):
+            return name
+    return None
 
 
 def managed_plan(report):
     remaining = set(report['missing'])
     packages = []
     review_policy = False
-    if report['os_release'].get('id') in ('ubuntu', 'debian'):
-        packages = [pkg for key, pkg in _APT_PACKAGES.items() if key in remaining]
-        remaining.difference_update(_APT_PACKAGES)
-        if 'systemd_nss' in remaining:
-            packages.append('libnss-systemd')
-            remaining.remove('systemd_nss')
+    manager = report.get('package_manager')
+    if manager in _PACKAGES:
+        names = _PACKAGES[manager]
+        packages = [pkg for key, pkg in names.items() if key in remaining]
+        remaining.difference_update(names)
         release = report['os_release']
         if (release.get('id') == 'ubuntu' and release.get('version_id') == '24.04'
                 and ('namespaces_apparmor' in remaining or 'bwrap' in report['missing']
@@ -391,9 +405,13 @@ def prepare_managed_install(allow_ubuntu_bwrap_profile=False):
                             'DEBIAN_FRONTEND': 'noninteractive'}, cwd='/', stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=180)
         try:
-            subprocess.run(['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30', 'update'], **options)
-            subprocess.run(['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30', 'install',
-                            '--yes', '--no-install-recommends', *plan['system_packages']], **options)
+            if plan['package_manager'] == 'apt':
+                subprocess.run(['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30', 'update'], **options)
+                command = ['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30', 'install',
+                           '--yes', '--no-install-recommends']
+            else:
+                command = ['/usr/bin/dnf', '-y', '--setopt=install_weak_deps=False', 'install']
+            subprocess.run([*command, *plan['system_packages']], **options)
         except (OSError, subprocess.SubprocessError):
             raise ValueError('system_package_install_failed') from None
     if plan['ubuntu_bwrap_profile']:
@@ -410,7 +428,7 @@ def main():
             # unit's mount namespace so its ownership is correctly mapped.
             managed_scan = sys.argv[1] == '--ssh-scan' and (
                 not os.path.lexists(RUNNER_HOME)
-                or _read_os_release().get('id') in ('ubuntu', 'debian') and not has_systemd_nss())
+                or not has_systemd_nss())
             if not managed_scan:
                 if sys.argv[1] in ('--ssh-install', '--ssh-install-ubuntu-bwrap'):
                     try:

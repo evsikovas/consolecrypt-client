@@ -23,8 +23,11 @@ def host(expected,observed):
  require(observed['system']==target['system']=='Linux' and observed['arch']==target['arch'] in ('x86_64','aarch64'))
  require(observed['libc']==target['libc']=='glibc' and version(observed['libcVersion'])>=version(target['minGlibc']))
  distro=(target['distribution'],target['distributionVersion'])
- require(distro==(observed['distribution'],observed['distributionVersion']))
- require(distro==('ubuntu','24.04') or (distro==('debian','13') and target['arch']=='x86_64'))
+ if distro==('portable','1'):
+  require(target['arch']=='x86_64')
+ else:
+  require(distro==(observed['distribution'],observed['distributionVersion']))
+  require(distro==('ubuntu','24.04') or (distro==('debian','13') and target['arch']=='x86_64'))
  require(type(observed['systemd'])is int and observed['systemd']>=target['minSystemd']==(257 if distro[0]=='debian' else 255))
  require(observed['prefix']==runtime['prefix']=='/opt/cc-runtime' and observed['python']==runtime['python'])
 def checked_sources(raw,expected_hash,expected_manifest):
@@ -281,9 +284,8 @@ def _maintenance_entrypoint(managed=False):
   require(sys.platform=='linux' and os.getuid()==os.geteuid()==0)
   request=_maintenance_request(sys.stdin.buffer.read(8193))
   if managed:
-   release=platform.freedesktop_os_release()
    require(request['phase']=='software' and platform.machine()=='x86_64'
-           and (release.get('ID'),release.get('VERSION_ID')) in (('debian','13'),('ubuntu','24.04')))
+           and Path('/run/systemd/system').is_dir())
    account={}
   else:account=_maintenance_account()
   root=os.open('/',os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)

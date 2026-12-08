@@ -36,7 +36,7 @@ class SetupTests(unittest.TestCase):
                     setup.install({'files': files})
 
     def test_root_package_plan_prepares_only_known_os_dependencies(self):
-        observed = {'missing': ['bwrap', 'python_venv', 'systemd_nss'], 'os_release': {'id': 'ubuntu'}}
+        observed = {'missing': ['bwrap', 'python_venv', 'systemd_nss'], 'package_manager': 'apt', 'os_release': {'id': 'ubuntu'}}
         with patch.object(setup, 'scan', return_value=observed), patch.object(setup.subprocess, 'run') as run:
             setup.prepare_managed_install()
         self.assertEqual(len(run.call_args_list), 2)
@@ -49,7 +49,7 @@ class SetupTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_root_ubuntu_profile_is_proposed_separately_and_requires_explicit_review(self):
-        observed = {'missing': ['namespaces_apparmor'], 'os_release': {'id': 'ubuntu', 'version_id': '24.04'}}
+        observed = {'missing': ['namespaces_apparmor'], 'package_manager': 'apt', 'os_release': {'id': 'ubuntu', 'version_id': '24.04'}}
         with patch.object(setup, 'scan', return_value=observed), patch.object(Path, 'exists', return_value=False), \
                 patch.object(setup.subprocess, 'run') as command, patch.object(setup, 'activate_ubuntu_bwrap') as activate:
             plan = setup.managed_plan(observed)
@@ -65,6 +65,15 @@ class SetupTests(unittest.TestCase):
         observed['os_release'] = {'id': 'debian', 'version_id': '13'}
         self.assertFalse(setup.managed_plan(observed)['ubuntu_bwrap_profile'])
         self.assertFalse(setup.managed_plan(observed)['install_supported'])
+
+    def test_root_dnf_plan_uses_only_missing_packages_and_preserves_unsupported_hosts(self):
+        observed = {'missing': ['bwrap', 'ssh'], 'package_manager': 'dnf', 'os_release': {'id': 'fedora'}}
+        with patch.object(setup, 'scan', return_value=observed), patch.object(setup.subprocess, 'run') as run:
+            setup.prepare_managed_install()
+        self.assertEqual(run.call_args.args[0],
+                         ['/usr/bin/dnf', '-y', '--setopt=install_weak_deps=False', 'install',
+                          'bubblewrap', 'openssh-clients'])
+        self.assertFalse(setup.managed_plan({**observed, 'package_manager': None})['install_supported'])
 
     def test_noexec_home_is_not_a_ready_installation_location(self):
         with patch.object(setup.os, 'statvfs', return_value=SimpleNamespace(f_flag=setup.os.ST_NOEXEC)):

@@ -897,9 +897,6 @@ pub(crate) mod publication;
 pub(crate) mod service_identity_boundary {
     use super::*;
     use crate::service_identity::directories;
-    pub(crate) fn check(dir: &Dir) -> Result<()> {
-        publication::check_local_directory(dir)
-    }
     pub(crate) fn child(dir: &Dir, name: &str) -> Result<Dir> {
         if directories::requires_component_lookup() { return directories::child(dir, name); }
         publication::open_boundary_directory(dir, name)
