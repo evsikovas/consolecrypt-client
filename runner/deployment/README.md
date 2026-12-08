@@ -18,6 +18,20 @@ repositories. A root SSH
 login can install the service directly. systemd allocates the service identity
 at runtime, so the operator does not have to create a login account.
 
+For **Linux over SSH** the helper runs for the duration of a manual job. Its
+locked Python wheels require x86-64 with glibc 2.34 and CPython 3.12–3.14,
+or ARM64 with glibc 2.17 and CPython 3.12–3.13 (newer glibc is supported).
+It also needs venv/ensurepip, Git, an SSH client, executable private storage
+and working filesystem, PID and network isolation through bubblewrap. Root
+logins use a transient systemd unit with a dynamic identity. A regular SSH
+login runs in that user's own account.
+
+On Rocky Linux 9 x86-64, the root installer installs AppStream packages
+`python3.12` and `python3.12-pip` when a supported Python is missing.
+The system Python 3.9 remains available for system tools. When the distribution bubblewrap
+lacks bounded tmpfs, root setup supplies an ELF built for glibc 2.34 and
+mounts it inside the Runner unit. See the [build and checksums](../vendor/README.md).
+
 Build only as part of the final reviewed Linux release:
 
     python3 runner/deployment/build_service.py --output /new/final-service-output

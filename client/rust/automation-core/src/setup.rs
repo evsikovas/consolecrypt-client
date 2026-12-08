@@ -88,13 +88,13 @@ pub fn prerequisite_script(reviewed: &str) -> Result<String> {
             (packages, &["python3-venv", "bubblewrap", "git", "openssh-client"],
              "/usr/bin/sudo /usr/bin/apt-get update && /usr/bin/sudo /usr/bin/apt-get install --no-install-recommends")
         } else if let Some(packages) = reviewed.strip_prefix("sudo dnf install ") {
-            (packages, &["python3-libs", "bubblewrap", "git", "openssh-clients"], "/usr/bin/sudo /usr/bin/dnf install")
+            (packages, &["python3-libs", "bubblewrap", "git", "openssh-clients", "python3.12", "python3.12-pip"], "/usr/bin/sudo /usr/bin/dnf install")
         } else {
             return Err(AutomationError::Invalid("invalid prerequisite command"));
         };
     let values: Vec<_> = packages.split(' ').collect();
     if values.is_empty()
-        || values.len() > 4
+        || values.len() > allowed.len()
         || values
             .iter()
             .collect::<std::collections::BTreeSet<_>>()
@@ -330,22 +330,27 @@ pub async fn setup_remote_environment(
     allow_ubuntu_bwrap_profile: bool,
 ) -> Result<Value> {
     if install {
-        let archive = include_bytes!("../../../../runner/vendor/bubblewrap-debian13-x86_64.gz");
-        let source = format!("{SSH_IDENTITY}\nARCHIVE_LENGTH={}\n{}", archive.len(),
+        let debian = include_bytes!("../../../../runner/vendor/bubblewrap-debian13-x86_64.gz");
+        let el9 = include_bytes!("../../../../runner/vendor/bubblewrap-el9-x86_64.gz");
+        let archives = [debian.as_slice(), el9.as_slice()].concat();
+        let source = format!("{SSH_IDENTITY}\nDEBIAN_LENGTH={}\nEL9_LENGTH={}\n{}", debian.len(), el9.len(),
             include_str!("../../../../runner/setup/install_ssh_sandbox.py"));
         // Keep executable bytes out of argv and out of the setup payload. The
-        // receiver installs this binary only for Debian 13 managed root SSH.
+        // receiver selects the private binary only for a matching managed root SSH worker.
         let command = format!(
             "for py in /usr/bin/python3 /usr/bin/python3.12 /usr/bin/python3.14 /usr/bin/python3.13; do \
              if [ -x \"$py\" ]; then exec \"$py\" -I -S -c '{}'; fi; done; exit 69",
             source.replace('\'', "'\"'\"'")
         );
-        let output = tokio::time::timeout(Duration::from_secs(30),
-            session.exec_with_private_input(&command, archive, 1024)).await
+        let output = tokio::time::timeout(Duration::from_secs(200),
+            session.exec_with_private_input(&command, &archives, 1024)).await
             .map_err(|_| AutomationError::Timeout)?
             .map_err(|_| AutomationError::Remote("setup_ssh_failed".into()))?;
         if output.exit_status == Some(69) {
             return Err(AutomationError::Remote("setup_python_missing".into()));
+        }
+        if output.exit_status == Some(1) && output.stdout == b"{\"ok\":false,\"error\":\"system_package_install_failed\"}\n" {
+            return Err(AutomationError::Remote("system_package_install_failed".into()));
         }
         if output.exit_status != Some(0) || output.exit_signal.is_some()
             || output.stdout != b"{\"ok\":true}\n" {

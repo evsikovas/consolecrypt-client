@@ -10,37 +10,83 @@ import hashlib
 import platform
 import stat
 from pathlib import Path
+from typing import NamedTuple
 
 RUNNER_USER = 'cc-ansible-runner'
 STATE_NAME = 'consolecrypt-ssh-runner'
 RUNNER_HOME = '/var/lib/private/' + STATE_NAME
-BWRAP_SHA256 = '2d280a3c7d37e535a449ac2212f378582e8596248b43c403b02c1d1955dbc087'
-BWRAP_DIRECTORY = Path('/opt/consolecrypt-ssh-runner') / BWRAP_SHA256
-BWRAP_FILE = BWRAP_DIRECTORY / 'bwrap'
+
+class SandboxBinary(NamedTuple):
+    digest: str
+    size: int
+    archive_digest: str
+
+    @property
+    def file(self):
+        return Path('/opt/consolecrypt-ssh-runner') / self.digest / 'bwrap'
 
 
-def debian_managed_sandbox():
+DEBIAN_SANDBOX = SandboxBinary('2d280a3c7d37e535a449ac2212f378582e8596248b43c403b02c1d1955dbc087',
+                               98328, '5989d2ce4d73eb1b409080a9f255069f1346943c94491d999bd57d527446c848')
+EL9_SANDBOX = SandboxBinary('5e04422f2099f9ef98679996d60a16552afac738c3db2a1c6afd056c680be1dd',
+                            95328, '30af8e107615750dbd3adf67155f574af721776ee0519d75bdfcaf0f186546ca')
+
+
+def enterprise_linux9_x64():
     if sys.platform != 'linux' or platform.machine() != 'x86_64':
         return False
+    # Enterprise Linux 9 still uses Python 3.9 for /usr/bin/python3.
+    # Its stdlib lacks freedesktop_os_release(). Check the GNU ABI and
+    # the system binary's supported mount options instead.
+    try:
+        libc = os.confstr('CS_GNU_LIBC_VERSION')
+    except (OSError, ValueError):
+        libc = None
+    return libc == 'glibc 2.34' and os.path.isfile('/etc/redhat-release')
+
+
+def el9_python_packages():
+    if not enterprise_linux9_x64() or not os.access('/usr/bin/dnf', os.X_OK):
+        return []
+    if any(os.access('/usr/bin/python' + v, os.X_OK) for v in ('3.12', '3.13', '3.14')):
+        return []
+    return ['python3.12', 'python3.12-pip']
+
+
+def managed_sandbox_binary():
+    if sys.platform != 'linux' or platform.machine() != 'x86_64':
+        return None
+    if enterprise_linux9_x64():
+        try:
+            help_text = subprocess.run(['/usr/bin/bwrap', '--help'], capture_output=True,
+                cwd='/', env={'PATH': '/usr/bin:/bin'}, stdin=subprocess.DEVNULL, timeout=3, check=True)
+        except FileNotFoundError:
+            return EL9_SANDBOX
+        if b'--size ' not in help_text.stdout:
+            return EL9_SANDBOX
+        return None
     try:
         release = platform.freedesktop_os_release()
     except (OSError, AttributeError):
-        return False
-    return (release.get('ID'), release.get('VERSION_ID')) == ('debian', '13')
+        return None
+    if (release.get('ID'), release.get('VERSION_ID')) == ('debian', '13'):
+        return DEBIAN_SANDBOX
+    return None
 
 
-def checked_sandbox_binary():
-    if not os.path.lexists(BWRAP_FILE):
+def checked_sandbox_binary(variant):
+    file = variant.file
+    if not os.path.lexists(file):
         return False
-    for path in (Path('/opt'), BWRAP_DIRECTORY.parent, BWRAP_DIRECTORY):
+    for path in (Path('/opt'), file.parent.parent, file.parent):
         info = path.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
             raise ValueError('sandbox_binary_conflict')
-    with os.fdopen(os.open(BWRAP_FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as binary:
+    with os.fdopen(os.open(file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as binary:
         info = os.fstat(binary.fileno())
         if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != 0
-                or stat.S_IMODE(info.st_mode) != 0o555 or info.st_size != 98328
-                or hashlib.sha256(binary.read(98329)).hexdigest() != BWRAP_SHA256):
+                or stat.S_IMODE(info.st_mode) != 0o555 or info.st_size != variant.size
+                or hashlib.sha256(binary.read(variant.size + 1)).hexdigest() != variant.digest):
             raise ValueError('sandbox_binary_conflict')
     return True
 
@@ -76,10 +122,9 @@ def launch_managed(argv):
              '-p', 'ExecPaths=' + RUNNER_HOME,
              '-p', 'WorkingDirectory=' + RUNNER_HOME, '-p', 'UMask=0077',
              '--setenv=HOME=' + RUNNER_HOME]
-    if debian_managed_sandbox() and checked_sandbox_binary():
-        # Debian's system binary assumes openat2 exists. The shipped Debian
-        # build includes upstream's fd-relative fallback for a filtered unit.
-        command.append('--property=BindReadOnlyPaths=' + str(BWRAP_FILE) + ':/usr/bin/bwrap')
+    variant = managed_sandbox_binary()
+    if variant and checked_sandbox_binary(variant):
+        command.append('--property=BindReadOnlyPaths=' + str(variant.file) + ':/usr/bin/bwrap')
     command.extend(['--', '/usr/bin/python3', '-I', '-S', '-c', bootstrap, payload])
     relay_pipes(command)
 

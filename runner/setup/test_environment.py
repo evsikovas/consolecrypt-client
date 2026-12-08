@@ -25,15 +25,21 @@ class SetupTests(unittest.TestCase):
         key = 'linux-x86_64-py312'
         files = {f'src/consolecrypt_runner/{i}.py': '' for i in range(10)}
         files.update({f'requirements-{key}.lock': '', 'src/consolecrypt_runner/__main__.py': ''})
+        files[f'src/consolecrypt_runner/environments/{key}.json'] = '{"packages":{"pip":"24.0"}}'
         failure = setup.subprocess.CalledProcessError(1, ['synthetic'], stderr='private output')
         for calls, reason in [([failure], 'venv_creation_failed'), ([None, failure], 'locked_packages_failed')]:
             with self.subTest(reason=reason), tempfile.TemporaryDirectory() as work, \
                     patch.object(setup, 'scan', return_value={'install_supported': True}), \
+                    patch.object(setup.sys, 'platform', 'linux'), \
                     patch.object(setup, '_environment_key', return_value=key), \
                     patch.object(setup, 'private_directory', return_value=Path(work)), \
-                    patch.object(setup.subprocess, 'run', side_effect=calls), patch.object(setup.os, 'umask'):
+                    patch.object(setup.subprocess, 'run', side_effect=calls) as run, patch.object(setup.os, 'umask'):
                 with self.assertRaisesRegex(ValueError, '^' + reason + '$'):
                     setup.install({'files': files})
+                if reason == 'locked_packages_failed':
+                    self.assertIn('--require-hashes', run.call_args.args[0])
+                    self.assertIn('/dev/stdin', run.call_args.args[0])
+                    self.assertTrue(run.call_args.kwargs['input'].startswith(b'pip==24.0 --hash=sha256:'))
 
     def test_root_package_plan_prepares_only_known_os_dependencies(self):
         observed = {'missing': ['bwrap', 'python_venv', 'systemd_nss'], 'package_manager': 'apt', 'os_release': {'id': 'ubuntu'}}
@@ -74,6 +80,14 @@ class SetupTests(unittest.TestCase):
                          ['/usr/bin/dnf', '-y', '--setopt=install_weak_deps=False', 'install',
                           'bubblewrap', 'openssh-clients'])
         self.assertFalse(setup.managed_plan({**observed, 'package_manager': None})['install_supported'])
+
+    def test_enterprise_linux_can_prepare_the_supported_interpreter(self):
+        observed = {'missing': ['supported_python', 'bwrap'], 'package_manager': 'dnf', 'os_release': {'id': 'rocky'}}
+        with patch.object(setup, 'el9_python_packages', create=True, return_value=['python3.12', 'python3.12-pip']):
+            plan = setup.managed_plan(observed)
+            self.assertTrue(plan['install_supported'])
+            self.assertEqual(plan['system_packages'], ['python3.12', 'python3.12-pip', 'bubblewrap'])
+        self.assertFalse(setup.managed_plan(observed)['install_supported'])
 
     def test_noexec_home_is_not_a_ready_installation_location(self):
         with patch.object(setup.os, 'statvfs', return_value=SimpleNamespace(f_flag=setup.os.ST_NOEXEC)):

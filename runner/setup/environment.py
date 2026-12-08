@@ -1,4 +1,4 @@
-"""Install the bundled Runner, preparing reviewed Debian packages on root SSH connections."""
+"""Install the bundled Runner and prepare reviewed root SSH prerequisites."""
 from __future__ import annotations
 
 import base64
@@ -223,6 +223,8 @@ def scan(expected_package_fingerprint=None, *, planned_account=False):
         missing.append('systemd_nss')
     names = _PACKAGES.get(manager, {})
     packages = [package for key, package in names.items() if key in missing]
+    if 'supported_python' in missing and 'el9_python_packages' in globals():
+        packages = list(dict.fromkeys(el9_python_packages() + packages))
     command = None
     if packages and not planned_account:
         prefix = ('sudo apt-get update && sudo apt-get install --no-install-recommends '
@@ -305,12 +307,21 @@ def install(payload):
                        stderr=subprocess.DEVNULL, check=True, timeout=90)
         python = str(directory / 'venv/bin/python')
         failed_stage = 'locked_packages_failed'
+        expected = json.loads(files[f'src/consolecrypt_runner/environments/{key}.json'])
+        bootstrap_lock = b''
+        pip_lock_args = []
+        if expected['packages'].get('pip') == '24.0' and sys.platform == 'linux':
+            # The Linux 3.12 receipt includes pip. Other distributions can
+            # seed a different version into a brand new venv. Pip keeps a
+            # matching installation, otherwise it verifies this exact wheel.
+            bootstrap_lock = b'pip==24.0 --hash=sha256:ba0d021a166865d2265246961bec0152ff124de910c5cc39f1156ce3fa7c69dc\n'
+            pip_lock_args = ['-r', '/dev/stdin']
         subprocess.run([python, '-I', '-m', 'pip', '--isolated', 'install', '--no-input',
                         '--disable-pip-version-check', '--no-cache-dir', '--only-binary=:all:',
                         '--index-url', 'https://pypi.org/simple', '--require-hashes',
-                        *additional_wheels, '-r', str(directory / lock_name)], env=clean_env, stdin=subprocess.DEVNULL,
+                        *additional_wheels, '-r', str(directory / lock_name), *pip_lock_args], env=clean_env,
+                       input=bootstrap_lock,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=600)
-        expected = json.loads(files[f'src/consolecrypt_runner/environments/{key}.json'])
         if 'pip' not in expected['packages']:
             # pip bootstraps the venv but is not an execution dependency in
             # this lock. Remove it before comparing the full installed set.
@@ -377,15 +388,20 @@ def managed_plan(report):
     packages = []
     review_policy = False
     manager = report.get('package_manager')
-    if ('namespaces' in remaining and 'debian_managed_sandbox' in globals() and
-            debian_managed_sandbox() and not os.path.lexists(BWRAP_FILE)):
-        # A first installation can supply the reviewed Debian binary. A probe
+    variant = managed_sandbox_binary() if 'namespaces' in remaining and 'managed_sandbox_binary' in globals() else None
+    if variant and not os.path.lexists(variant.file):
+        # A first installation can supply a reviewed private binary. A probe
         # failure after it is installed remains a real missing prerequisite.
         remaining.remove('namespaces')
     if manager in _PACKAGES:
         names = _PACKAGES[manager]
         packages = [pkg for key, pkg in names.items() if key in remaining]
         remaining.difference_update(names)
+        if 'supported_python' in remaining and 'el9_python_packages' in globals():
+            bootstrap = el9_python_packages()
+            if bootstrap:
+                packages = bootstrap + packages
+                remaining.discard('supported_python')
         release = report['os_release']
         if (release.get('id') == 'ubuntu' and release.get('version_id') == '24.04'
                 and ('namespaces_apparmor' in remaining or 'bwrap' in report['missing']
@@ -433,7 +449,7 @@ def main():
             # unit's mount namespace so its ownership is correctly mapped.
             managed_scan = sys.argv[1] == '--ssh-scan' and (
                 not os.path.lexists(RUNNER_HOME)
-                or not has_systemd_nss())
+                or not has_systemd_nss() or el9_python_packages())
             if not managed_scan:
                 if sys.argv[1] in ('--ssh-install', '--ssh-install-ubuntu-bwrap'):
                     try:
