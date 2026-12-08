@@ -16522,6 +16522,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Python no pudo instalar las dependencias fijadas de Runner. Compruebe el acceso a pypi.org y files.pythonhosted.org desde este host.';
 
   @override
+  String get agentUserNamespacesDisabled =>
+      'El núcleo desactiva los espacios de nombres de usuario. El agente no puede aislar las tareas de automatización en este host.';
+
+  @override
   String get automationRunnerAppArmor =>
       'bubblewrap no pudo iniciar el entorno aislado. AppArmor restringe los espacios de nombres de usuario en este host. Revise el perfil de AppArmor para bubblewrap.';
 

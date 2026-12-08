@@ -24,5 +24,9 @@ packages=unknown
 for name in apt-get dnf yum pacman; do
     if test -x "/usr/bin/$name"; then packages=$name; break; fi
 done
+userns=default
+for control in /proc/sys/kernel/unprivileged_userns_clone /proc/sys/user/max_user_namespaces; do
+    if test -r "$control" && test "$(cat "$control")" = 0; then userns=disabled; fi
+done
 printf '%s\n' "$(uname -s)" "$(uname -m)" "$(getconf LONG_BIT)" "$(getconf GNU_LIBC_VERSION)" \
-    "$manager" "$(id -u)" "$(field ID)" "$(field VERSION_ID)" "$packages"
+    "$manager" "$(id -u)" "$(field ID)" "$(field VERSION_ID)" "$packages" "$userns"

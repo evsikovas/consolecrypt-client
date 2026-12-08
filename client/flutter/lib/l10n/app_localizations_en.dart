@@ -16385,6 +16385,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Python could not install the locked Runner packages. Check access to pypi.org and files.pythonhosted.org from this host.';
 
   @override
+  String get agentUserNamespacesDisabled =>
+      'The kernel disables user namespaces. The agent cannot isolate automation jobs on this host.';
+
+  @override
   String get automationRunnerAppArmor =>
       'bubblewrap could not start the sandbox. This host restricts user namespaces with AppArmor. Check the AppArmor profile for bubblewrap.';
 

@@ -150,18 +150,6 @@ def namespace_requirement():
     return 'namespaces'
 
 
-def has_systemd_nss():
-    # nss-systemd synthesizes root even when a dynamic identity is not live.
-    # A minimal Ubuntu/Debian install can have systemd-run without this module.
-    try:
-        return subprocess.run(['/usr/bin/getent', '-s', 'systemd', 'passwd', 'root'],
-                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, timeout=5,
-                              env={'PATH': '/usr/bin:/bin'}).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-
-
 def scan(expected_package_fingerprint=None, *, planned_account=False):
     uid = os.getuid()
     user = pwd.getpwuid(uid)
@@ -373,6 +361,7 @@ if 'package_commands' not in globals():
     import runpy
     _system_packages = runpy.run_path(str(Path(__file__).with_name('system_packages.py')))
     _PACKAGES = _system_packages['_PACKAGES']
+    has_systemd_nss = _system_packages['has_systemd_nss']
     package_manager = _system_packages['package_manager']
     package_commands = _system_packages['package_commands']
 

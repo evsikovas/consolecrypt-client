@@ -15782,6 +15782,9 @@ class AppLocalizationsZh extends AppLocalizations {
       'Python 无法安装 Runner 锁定的依赖项。请检查此主机能否访问 pypi.org 和 files.pythonhosted.org。';
 
   @override
+  String get agentUserNamespacesDisabled => '内核禁用了用户命名空间。代理无法在此主机上隔离自动化任务。';
+
+  @override
   String get automationRunnerAppArmor => 'bubblewrap 无法启动沙箱。此主机通过 AppArmor 限制用户命名空间。请检查 bubblewrap 的 AppArmor 配置。';
 
   @override

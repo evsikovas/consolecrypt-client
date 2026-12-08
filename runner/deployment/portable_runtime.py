@@ -5,6 +5,7 @@ from pathlib import Path
 import platform
 import runpy
 import shutil
+import ssl
 import stat
 import subprocess
 import sys
@@ -81,12 +82,16 @@ def prepare(directory):
     require(digest(archive) == ARCHIVES[machine] and digest(lock) == LOCKS[machine])
     required = {'bwrap': '/usr/bin/bwrap', 'ssh': '/usr/bin/ssh', 'dbus': '/usr/lib/systemd/system/dbus.socket'}
     missing = [key for key, path in required.items() if not Path(path).exists()]
+    native = runpy.run_path(str(directory / 'system_packages.py'))
+    if not native['has_systemd_nss']():
+        missing.append('systemd_nss')
+    if not ssl.create_default_context().cert_store_stats()['x509_ca']:
+        missing.append('certificates')
     if missing:
-        native = runpy.run_path(str(directory / 'system_packages.py'))
         manager = native['package_manager']()
         require(manager)
         names = native['_PACKAGES'][manager]
-        packages = [names[key] for key in missing + ['certificates', 'systemd_nss']]
+        packages = [names[key] for key in missing]
         for argv in native['package_commands'](manager, packages):
             subprocess.run(argv, env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'HOME': '/root',
                                       'DEBIAN_FRONTEND': 'noninteractive'}, check=True, timeout=600)

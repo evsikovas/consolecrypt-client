@@ -8084,6 +8084,7 @@
   "automationSystemPackagesFailed": "APT не смог установить системные пакеты. Проверьте репозитории и блокировку APT на этом хосте.",
   "automationRunnerVenvFailed": "Python не смог создать окружение Runner. Проверьте пакет venv для выбранной версии Python и свободное место на хосте.",
   "automationRunnerPackagesFailed": "Python не смог установить зафиксированные зависимости Runner. Проверьте доступ с этого хоста к pypi.org и files.pythonhosted.org.",
+  "agentUserNamespacesDisabled": "Ядро запрещает пользовательские пространства имён. На этом хосте агент не может изолировать задания автоматизации.",
   "automationRunnerAppArmor": "bubblewrap не смог запустить изоляцию. На хосте включено ограничение AppArmor для пользовательских пространств имён. Проверьте профиль AppArmor для bubblewrap.",
   "automationRunnerEnableUbuntuPolicy": "Включить профиль Ubuntu для bubblewrap в AppArmor",
   "automationRunnerUbuntuPolicyScope": "Профиль разрешит bubblewrap создавать изолированные пространства имён для всех пользователей и приложений этого сервера. Программы внутри изоляции работают с ограниченными привилегиями.",

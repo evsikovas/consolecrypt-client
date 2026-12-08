@@ -47,6 +47,16 @@ def inspect_target(target):
     manager = subprocess.check_output(['/usr/bin/systemctl', '--version'], text=True, timeout=5)
     m = re.match(r'systemd (\d+)\b', manager)
     require(m and int(m[1]) >= target['minSystemd'], 'unsupported_systemd_version')
+    # These kits launch a capability-free worker that creates its own user
+    # namespace. A host-level prohibition cannot be repaired by installing RPMs.
+    for setting in ('/proc/sys/kernel/unprivileged_userns_clone',
+                    '/proc/sys/user/max_user_namespaces'):
+        try:
+            value = Path(setting).read_text().strip()
+        except FileNotFoundError:
+            continue
+        require(value != '0', 'service_user_namespaces_disabled')
+
 
 
 def checked_request(raw):

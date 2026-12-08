@@ -38,6 +38,16 @@ def verify(root=ROOT):
                     or manifest["sourceRevision"] != entry["revision"]):
                 raise ValueError(f"{name} manifest or source revision mismatch")
             target = dict(manifest["target"])
+            runner = Path(__file__).resolve().parents[2] / "runner"
+            helpers = {"system_packages.py": runner / "setup/system_packages.py",
+                       "host_install.py": runner / "deployment/host_install.py"}
+            if target.get("distribution") == "portable":
+                runtime = "portable_offline_runtime.py" if target["distributionVersion"] == "3" else "portable_runtime.py"
+                helpers["portable_runtime.py"] = runner / "deployment" / runtime
+            for packaged, original in helpers.items():
+                with archive.extractfile("install/" + packaged) as helper:
+                    if helper.read().replace(b"\r\n", b"\n") != original.read_bytes().replace(b"\r\n", b"\n"):
+                        raise ValueError(f"{name} has a stale {packaged}")
             if target.get("distribution") == "portable":
                 if target["distributionVersion"] == "3" or "bootstrapSha256" in entry:
                     with archive.extractfile("install/python-standalone.tar.gz") as runtime:

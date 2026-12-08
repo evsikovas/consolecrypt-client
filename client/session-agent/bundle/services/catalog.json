@@ -1,9 +1,9 @@
 {
   "debian13-x86_64": {
     "fallback": true,
-    "sha256": "fc9efd5502dc88578c1c366b6d742414ca92488f1fff72879061ee0fabc89c18",
-    "manifestSha256": "53a270f3c718c96ccdc3ef6946ed835bfb8651bc2ddbeaba913c2ea9fd38cc77",
-    "revision": "bff6e08d6a7c002d4e0111f9fcb9fcf2d5dcffd5",
+    "sha256": "146575d84803a576cd4d22e0b4e518d802d7eee7324e5ff1b8f7fc79a3fdeea9",
+    "manifestSha256": "06fedf0e93ee1a025813c6ba7641323e065e97cbb26dfeba7ddfdec37ea696ad",
+    "revision": "fd2640882cbb2b21e86698a045b028938dd99362",
     "target": {
       "arch": "x86_64",
       "distribution": "debian",
@@ -15,9 +15,9 @@
     }
   },
   "ubuntu24-x86_64": {
-    "sha256": "372706f0a348a0dfb09fe7e63c22c894ae9cd45e8caab588f1a6aceeea9d72f1",
-    "manifestSha256": "d2ff03c6b2c9915c865301290361e3a3cddfe0b68f08d3660c06379afdf21943",
-    "revision": "bff6e08d6a7c002d4e0111f9fcb9fcf2d5dcffd5",
+    "sha256": "1e52814967085686c8f501a2ef098f8411056f2d5b3edadc5eda7357532df24d",
+    "manifestSha256": "873dba126f760199decc0e3ab1d761b4113839c581f77275286161abfa501196",
+    "revision": "fd2640882cbb2b21e86698a045b028938dd99362",
     "target": {
       "arch": "x86_64",
       "distribution": "ubuntu",
@@ -29,9 +29,9 @@
     }
   },
   "gnu-x86_64": {
-    "sha256": "934d12146a39b6cfe5be889ec39c5ac24d1cec9a0c83ea1ba3649d7c1041cf77",
-    "manifestSha256": "a0537f9b80549489aab0de891b9f204fcb7a0e08398d86f88b8a84997ab3e2c5",
-    "revision": "bff6e08d6a7c002d4e0111f9fcb9fcf2d5dcffd5",
+    "sha256": "fb518925d6efc4e1962bbc80312afb875757a5dad91aa3e77fe3b71dc6185f39",
+    "manifestSha256": "cefd6c9e3b3dd98285830acbd3483f74e85533483a4da7967b32ad8fc46d2cfb",
+    "revision": "fd2640882cbb2b21e86698a045b028938dd99362",
     "target": {
       "arch": "x86_64",
       "system": "Linux",
@@ -42,9 +42,9 @@
   },
   "gnu-compat-x86_64": {
     "fallback": true,
-    "sha256": "dca2132477a2f1f0dd2a1e508cd0199f73cb8adef541e22a21bf77a91c3703c5",
-    "manifestSha256": "0a45e6fa2c5ec17dbd6e14aec562ff74b1bec1b92fc3a3b966b3991bfac0fc12",
-    "revision": "bff6e08d6a7c002d4e0111f9fcb9fcf2d5dcffd5",
+    "sha256": "c2616fa1e3c51d25c8d337024fab54a2dcd57892e34dc83be2e3ea03b0003ea8",
+    "manifestSha256": "68cea5346a2a8dc0642aaf580640b2a943bbb6305eb294284830e0cc824b0d95",
+    "revision": "fd2640882cbb2b21e86698a045b028938dd99362",
     "target": {
       "arch": "x86_64",
       "system": "Linux",
@@ -54,9 +54,9 @@
     }
   },
   "ubuntu24-aarch64": {
-    "sha256": "e3410fe0ef7f0a4a855b62e3d19c5fd7ee5550b573e8e7d470ee57e9f8c83a33",
-    "manifestSha256": "e8ab2cd783983b133362f57f6de76baa65b392e2d87867ad52412295d046e6df",
-    "revision": "bff6e08d6a7c002d4e0111f9fcb9fcf2d5dcffd5",
+    "sha256": "c83046ee219a3ed713e43a9aa867682e34db8baafe97ecd709cfec6ca5b8105f",
+    "manifestSha256": "79ec0fbbb5b863d5c985c1bd8f0b134849c4381a0e77127fd7501b5b8ae44f24",
+    "revision": "fd2640882cbb2b21e86698a045b028938dd99362",
     "target": {
       "arch": "aarch64",
       "distribution": "ubuntu",
@@ -68,9 +68,9 @@
     }
   },
   "gnu-aarch64": {
-    "sha256": "eaf062c7e67c9876c4afa866b89cae1010e6f1bb8178936b6b54f63caf1fb42b",
-    "manifestSha256": "60f5f903ed7250d0cd30b4a0153c6449aa05c7913a68b4ba0bda356ec7e79ce7",
-    "revision": "bff6e08d6a7c002d4e0111f9fcb9fcf2d5dcffd5",
+    "sha256": "8174e4403afe51a4f141bff5da328b827cc5b4d885650c9430743950edd95345",
+    "manifestSha256": "8e4addf5c2246b8a974548871519125161e61fb09fb82708edf2a2769fd30be9",
+    "revision": "fd2640882cbb2b21e86698a045b028938dd99362",
     "target": {
       "arch": "aarch64",
       "system": "Linux",
@@ -80,9 +80,9 @@
     }
   },
   "gnu-compat-aarch64": {
-    "sha256": "9c353ed5b75aa0b53d5d9651fe63c1f8f3073b70e8cc27fe98deb2157f7c2927",
-    "manifestSha256": "19e2d54b5cf6657e7d3e76d76efbb6141aeb75cabba25f864398450ba8ca89e9",
-    "revision": "bff6e08d6a7c002d4e0111f9fcb9fcf2d5dcffd5",
+    "sha256": "a82c03812d27271c7158e849745c96c847c3b864ae636d30998cfe98d86f69f7",
+    "manifestSha256": "6dae70a465f56a48cce0f0bef60ce7aec1abda7f2e6fc14d13fa2e9fd6fa495c",
+    "revision": "fd2640882cbb2b21e86698a045b028938dd99362",
     "target": {
       "arch": "aarch64",
       "system": "Linux",
@@ -94,8 +94,8 @@
   },
   "gnu-legacy-x86_64": {
     "fallback": true,
-    "sha256": "8458b08f1c02ad8c1274ef68bcf78e6a37c0c88fcdc787d0421d7f1c447f0b4a",
-    "manifestSha256": "9a6e8427ccc2d8496fd14aa1052894ba928640cf0013e3bd71a542a29ea7abcf",
+    "sha256": "aa0603fabdc1d37cc53d5c525274868a18226b1b4024a13868c5177331704e9b",
+    "manifestSha256": "ac4f880f802b459b8117e7d5b9fb114d2b8574475ac1bcec181f22a10c65aa32",
     "bootstrapSha256": "52df1baaa85836017a1492d88907f9d0595811eff250cfd329d346d09beb4897",
     "revision": "524ed76605aebe469bc4ae705304376395c4e095",
     "target": {

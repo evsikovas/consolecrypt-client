@@ -28978,6 +28978,12 @@ abstract class AppLocalizations {
   /// **'Python could not install the locked Runner packages. Check access to pypi.org and files.pythonhosted.org from this host.'**
   String get automationRunnerPackagesFailed;
 
+  /// Host kernel disables the user namespaces required by this automation service package
+  ///
+  /// In en, this message translates to:
+  /// **'The kernel disables user namespaces. The agent cannot isolate automation jobs on this host.'**
+  String get agentUserNamespacesDisabled;
+
   /// Sandbox probe failed on a host with restricted AppArmor user namespaces
   ///
   /// In en, this message translates to:

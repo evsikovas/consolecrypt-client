@@ -1,5 +1,6 @@
 """Native package commands for ConsoleCrypt installation on Linux."""
 import os
+import subprocess
 from pathlib import Path
 
 # Only these locally selected package names enter a package-manager command.
@@ -25,7 +26,26 @@ def package_manager():
     return None
 
 
+def has_systemd_nss():
+    # nss-systemd synthesizes root even when a dynamic identity is not live.
+    # A minimal Ubuntu/Debian install can have systemd-run without this module.
+    try:
+        return subprocess.run(['/usr/bin/getent', '-s', 'systemd', 'passwd', 'root'],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=5,
+                              env={'PATH': '/usr/bin:/bin'}).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def package_commands(manager, packages):
+    if manager == 'apt-rpm':
+        # apt-rpm may upgrade an installed argument and its dependencies,
+        # including a running systemd. Ask only for RPMs that are absent.
+        packages = [name for name in packages if subprocess.run(
+            ['/usr/bin/rpm', '-q', '--quiet', name], stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
+        ).returncode != 0]
     if not packages:
         return []
     if manager == 'apt':

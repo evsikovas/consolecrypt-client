@@ -343,7 +343,7 @@ class _RunnerProbe extends StatelessWidget {
 
         for (final entry in (result['packages'] as AutomationJson).entries)
           _CheckRow(
-            label: '${entry.key}: ${(entry.value as AutomationJson)['actual'] ?? '—'}', // l10n-ignore: package identity and recorded version
+            label: '${entry.key}: ${(entry.value as AutomationJson)['actual'] ?? 'вЂ”'}', // l10n-ignore: package identity and recorded version
             ready: (entry.value as AutomationJson)['compatible'] == true,
           ),
       ],
@@ -384,7 +384,7 @@ class _RunnerProbe extends StatelessWidget {
         const SizedBox(height: 4),
         Text /* l10n-ignore: platform and package receipt */ (
           // l10n-ignore: recorded platform and package receipt
-          '${result['system']} · ${result['machine']} · Python ${result['python']}',
+          '${result['system']} В· ${result['machine']} В· Python ${result['python']}',
           style: theme.textTheme.bodySmall,
         ),
         ExpansionTile(
@@ -999,6 +999,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                     'service_not_ready' => l.agentServiceNotReady,
                     'service_install_timeout' => l.agentInstallTimeout,
                     'service_install_failed' => l.automationServiceInstallIncomplete,
+                    'service_user_namespaces_disabled' => l.agentUserNamespacesDisabled,
                     'setup_bootstrap_failed' => l.automationSetupBootstrapFailed,
                     'setup_command_too_large' => l.automationSetupCommandTooLarge,
                     'setup_python_missing' => l.automationSetupPythonMissing,
@@ -1217,7 +1218,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                           for (final key in ['distribution', 'version', 'machine', 'libc'])
                             if (report[key] is String) nativeFact(report[key]),
                           if (report['systemd'] case final int version when version > 0) 'systemd $version',
-                        ].join(' · ')),
+                        ].join(' В· ')),
                       ],
                     ],
                   ],
@@ -1243,12 +1244,12 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                 const SizedBox(height: 12),
                 if (detected case final result?) ...[
                   Text /* l10n-ignore: platform and Python version receipt */ (
-                    '${result['system']} · ${result['machine']} · Python ${result['python']} · ${result['user']}',
+                    '${result['system']} В· ${result['machine']} В· Python ${result['python']} В· ${result['user']}',
                   ), // l10n-ignore: recorded platform, Python product version and user
                   const SizedBox(height: 8),
                   Text('${l.automationAiContextKernel}: $kernel',
                     key: const ValueKey('automation-runner-kernel')),
-                  Text('${l.automationAiContextOsVersion}: $osName · $osVersion',
+                  Text('${l.automationAiContextOsVersion}: $osName В· $osVersion',
                     key: const ValueKey('automation-runner-os-version')),
                   if (mode == 'wsl')
                     if (result['wsl2'] case final bool wsl2)

@@ -13,6 +13,16 @@ spec.loader.exec_module(setup)
 
 
 class SetupTests(unittest.TestCase):
+    def test_alt_installs_only_missing_rpms_without_requesting_a_systemd_upgrade(self):
+        def query(argv, **kwargs):
+            self.assertEqual(argv[:3], ['/usr/bin/rpm', '-q', '--quiet'])
+            return SimpleNamespace(returncode=1 if argv[-1] == 'bubblewrap' else 0)
+
+        with patch('subprocess.run', side_effect=query):
+            self.assertEqual(setup.package_commands('apt-rpm', ['bubblewrap', 'libnss-systemd', 'ca-certificates']),
+                             [['/usr/bin/apt-get', 'update'], ['/usr/bin/apt-get', '-y', 'install', 'bubblewrap']])
+            self.assertEqual(setup.package_commands('apt-rpm', ['libnss-systemd']), [])
+
     def test_debian_arm_sandbox_matches_its_pinned_archive_and_userspace(self):
         import ssh_identity as identity
         archive = Path(__file__).resolve().parents[1] / 'vendor/bubblewrap-debian13-aarch64.gz'

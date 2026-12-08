@@ -4816,6 +4816,7 @@
   "automationSystemPackagesFailed": "APT no pudo instalar los paquetes. Compruebe los repositorios y el bloqueo de APT en este host.",
   "automationRunnerVenvFailed": "Python no pudo crear el entorno de Runner. Compruebe el paquete venv de la versión de Python seleccionada y el espacio disponible en el host.",
   "automationRunnerPackagesFailed": "Python no pudo instalar las dependencias fijadas de Runner. Compruebe el acceso a pypi.org y files.pythonhosted.org desde este host.",
+  "agentUserNamespacesDisabled": "El núcleo desactiva los espacios de nombres de usuario. El agente no puede aislar las tareas de automatización en este host.",
   "automationRunnerAppArmor": "bubblewrap no pudo iniciar el entorno aislado. AppArmor restringe los espacios de nombres de usuario en este host. Revise el perfil de AppArmor para bubblewrap.",
   "automationRunnerEnableUbuntuPolicy": "Activar el perfil de AppArmor de Ubuntu para bubblewrap",
   "automationRunnerUbuntuPolicyScope": "Este perfil permite que bubblewrap cree espacios de nombres aislados para todos los usuarios y aplicaciones del servidor. Los programas dentro del entorno aislado se ejecutan con permisos restringidos.",

@@ -20872,6 +20872,8 @@
   "automationSystemPackagesFailed": "APT could not install the system packages. Check the package repositories and the APT lock on this host.",
   "automationRunnerVenvFailed": "Python could not create the Runner environment. Check the venv package for the selected Python and the free space on the host.",
   "automationRunnerPackagesFailed": "Python could not install the locked Runner packages. Check access to pypi.org and files.pythonhosted.org from this host.",
+  "@agentUserNamespacesDisabled": { "description": "Host kernel disables the user namespaces required by this automation service package" },
+  "agentUserNamespacesDisabled": "The kernel disables user namespaces. The agent cannot isolate automation jobs on this host.",
   "automationRunnerAppArmor": "bubblewrap could not start the sandbox. This host restricts user namespaces with AppArmor. Check the AppArmor profile for bubblewrap.",
   "automationRunnerEnableUbuntuPolicy": "Enable UbuntuвЂ™s AppArmor profile for bubblewrap",
   "@automationRunnerEnableUbuntuPolicy": {"description": "Review of the Ubuntu Runner sandbox policy"},

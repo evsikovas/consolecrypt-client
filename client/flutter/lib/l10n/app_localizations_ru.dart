@@ -16718,6 +16718,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Python не смог установить зафиксированные зависимости Runner. Проверьте доступ с этого хоста к pypi.org и files.pythonhosted.org.';
 
   @override
+  String get agentUserNamespacesDisabled =>
+      'Ядро запрещает пользовательские пространства имён. На этом хосте агент не может изолировать задания автоматизации.';
+
+  @override
   String get automationRunnerAppArmor =>
       'bubblewrap не смог запустить изоляцию. На хосте включено ограничение AppArmor для пользовательских пространств имён. Проверьте профиль AppArmor для bubblewrap.';
 

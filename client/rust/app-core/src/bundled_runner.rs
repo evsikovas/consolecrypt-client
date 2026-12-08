@@ -239,12 +239,13 @@ mod tests {
 
     #[test]
     fn minimal_platform_report_handles_rolling_releases_and_old_systems() {
-        let arch = minimal_host("Linux\nx86_64\n64\nglibc 2.44\n258\n0\narch\n\npacman\n").unwrap();
+        let arch = minimal_host("Linux\nx86_64\n64\nglibc 2.44\n258\n0\narch\n\npacman\ndefault\n").unwrap();
         assert_eq!(arch["version"], "");
         assert_eq!(arch["packages"], "pacman");
         assert_eq!(arch["bootstrap_python"], true);
-        let centos = minimal_host("Linux\nx86_64\n64\nglibc 2.17\n219\n0\ncentos\n7\nyum\n").unwrap();
+        let centos = minimal_host("Linux\nx86_64\n64\nglibc 2.17\n219\n0\ncentos\n7\nyum\ndisabled\n").unwrap();
         assert_eq!(centos["systemd"], 219);
+        assert_eq!(centos["user_namespaces_disabled"], true);
         assert!(minimal_host("Linux\nx86_64\n").is_none());
     }
 
@@ -305,13 +306,13 @@ fn discover_with_catalog(mut host: Value) -> AppResult<Value> {
 
 fn minimal_host(facts: &str) -> Option<Value> {
     let fields = facts.strip_suffix('\n')?.split('\n').collect::<Vec<_>>();
-    let [system, machine, bits, libc, manager, uid, distro, release, packages] = fields.as_slice() else {
+    let [system, machine, bits, libc, manager, uid, distro, release, packages, userns] = fields.as_slice() else {
         return None;
     };
     Some(serde_json::json!({"system":system, "machine":machine, "userspace_bits":bits.parse::<u32>().ok()?,
         "libc":libc, "systemd":manager.parse::<u32>().ok()?, "login_uid":uid.parse::<u32>().ok()?,
         "distribution":distro,"version":release, "instances":[], "installed_packages":{}, "stopped_packages":{},
-        "bootstrap_python":true, "packages":packages, "session_policy":"python_required"}))
+        "bootstrap_python":true, "packages":packages, "user_namespaces_disabled":*userns == "disabled", "session_policy":"python_required"}))
 }
 
 pub(super) async fn install(
@@ -320,6 +321,9 @@ pub(super) async fn install(
     allow_linger: bool,
 ) -> AppResult<Value> {
     let mut host = discover(ssh).await?;
+    if host["user_namespaces_disabled"] == true {
+        return Err(invalid("service_user_namespaces_disabled"));
+    }
     let mut bundled_bootstrap = None;
     if host["bootstrap_python"] == true {
         let (entry, _) = package(&host)?.ok_or_else(|| invalid("service_target_unsupported"))?;
@@ -437,6 +441,7 @@ pub(super) async fn install(
                     reason @ ("environment_check_failed"
                     | "locked_packages_failed"
                     | "system_package_install_failed"
+                    | "service_user_namespaces_disabled"
                     | "namespaces_apparmor"
                     | "apparmor_profile_conflict"
                     | "runner_systemd_required"),
