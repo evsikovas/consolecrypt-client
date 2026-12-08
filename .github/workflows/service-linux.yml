@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   package:
     runs-on: ubuntu-24.04-arm
@@ -13,25 +14,15 @@ jobs:
           ref: 8f9db528dacf67d856a69ccada3b791c024b467b
           fetch-depth: 0
           persist-credentials: false
-      - run: python3 client/scripts/dependency-audit.py install "$RUNNER_TEMP/audit-tools" cargo-deny osv-scanner
-      - name: Build native service and audited source
-        run: PATH="$RUNNER_TEMP/audit-tools:$PATH" python3 runner/deployment/build_service.py --output "$RUNNER_TEMP/arm-service"
-      - name: Pack the install kit and source
+      - name: Fetch and verify the previously audited package
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          tar -czf "$RUNNER_TEMP/ubuntu24-aarch64.tgz" -C "$RUNNER_TEMP/arm-service" install
-          tar -czf "$RUNNER_TEMP/corresponding-source.tgz" -C "$RUNNER_TEMP/arm-service" corresponding-source
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: noble-arm64-kit
-          path: ${{ runner.temp }}/ubuntu24-aarch64.tgz
-          compression-level: 0
-          if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: noble-arm64-source
-          path: ${{ runner.temp }}/corresponding-source.tgz
-          compression-level: 0
-          if-no-files-found: error
+          gh run download 48022878941 -n noble-arm64-kit -D "$RUNNER_TEMP"
+          echo "be4cb2df340d5ee27dc95c9be2bc832770ca7dc38b1331ace929b9939eca211b  $RUNNER_TEMP/ubuntu24-aarch64.tgz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/arm-service"
+          tar -xf "$RUNNER_TEMP/ubuntu24-aarch64.tgz" -C "$RUNNER_TEMP/arm-service"
+          stat -c '%U %G %a %n' /opt /var/tmp /var
       - name: Install as root on the native host
         run: |
           set -euo pipefail
@@ -47,6 +38,14 @@ jobs:
             jq -cn --arg id "$identity" --arg hash "$hash" '{service_operation:"install",service_identity_id:$id,service_bundle_sha256:$hash,service_start_after_install:true,allow_ubuntu_bwrap_profile:true,ansible_python_interpreter:"/usr/bin/python3"}' > "$RUNNER_TEMP/variables.json"
             sudo /usr/bin/ansible-playbook -c local -i localhost, --extra-vars "@$RUNNER_TEMP/variables.json" "$private/install/service.yml" > "$RUNNER_TEMP/diagnosis.txt" 2>&1 || true
             grep -E '^TASK|^fatal:|service_host_or_runtime_unsupported|service_maintenance_metadata_unsupported' "$RUNNER_TEMP/diagnosis.txt" | tail -9 | cut -c1-640
+            python3 - "$RUNNER_TEMP/diagnosis.txt" <<'PY'
+          import json, pathlib, sys
+          for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
+              if line.startswith("fatal:") and "=> {" in line:
+                  obj = json.loads(line.split("=> ", 1)[1])
+                  for key in ("msg","rc","stderr","stdout"):
+                      print(key, str(obj.get(key,""))[-1800:])
+          PY
             exit 1
           fi
           jq -e '.ok and .state=="running"' "$RUNNER_TEMP/receipt.json"
