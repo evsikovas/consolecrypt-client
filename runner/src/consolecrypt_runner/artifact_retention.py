@@ -276,9 +276,15 @@ def retire(directory,state,now,*,cause='age_limit'):
         if deleting:
             # Keep the terminal flags needed to settle a service slot. Clear
             # per-host recap and diagnostics as well as the raw event journal.
-            result=state['result']
-            if isinstance(result,dict) and 'summary' in result:
-                result=dict(result,summary={})
+            previous=state['result']
+            result=None
+            if isinstance(previous,dict):
+                result={key:previous[key] for key in ('started','timed_out','cancel_requested','remote_changes_may_be_partial')
+                        if type(previous.get(key)) is bool}
+                if type(previous.get('exit_code')) is int:result['exit_code']=previous['exit_code']
+                if 'summary' in previous:result['summary']={}
+                if _known_worker_ended(state) and 'runner_execution' in previous:
+                    result.update(runner_execution=previous['runner_execution'],elapsed_ms=previous['elapsed_ms'])
             saved=dict(marker,cause='owner_deleted',retained_result_sha256=hashlib.sha256(encode(result)).hexdigest())
             value=dict(state,result=result,artifact_retirement=saved)
             if value!=state:

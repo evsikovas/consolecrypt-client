@@ -43,6 +43,28 @@ class HistoryRetentionTests(unittest.TestCase):
             store.transition(job, terminal, result={'exit_code': 0})
         return job, verified, event
 
+    def test_owner_erases_completed_output_without_replaying_after_reopen(self):
+        with JobStore(self.root) as store:
+            job, verified, event = self.job(store, terminal=None)
+            directory = store.job_directory(job)
+            with self.assertRaises(RunnerError):
+                store.delete_output(job, verified.digest)
+            store.transition(job, 'running')
+            store.transition(job, 'succeeded', result={'exit_code': 0, 'summary': {'status': 'successful'}})
+            with self.assertRaises(RunnerError):
+                store.delete_output(job, '0'*64)
+            self.assertTrue((directory/'events.jsonl').is_file())
+            self.assertTrue(store.delete_output(job, verified.digest)['deleted'])
+            self.assertFalse((directory/'events.jsonl').exists())
+            self.assertEqual(store._total_output_bytes, 0)
+        with JobStore(self.root) as reopened:
+            state, created = reopened.accept(verified)
+            self.assertFalse(created)
+            self.assertEqual(state['state'], 'succeeded')
+            self.assertEqual(state['result'], {'exit_code': 0, 'summary': {}})
+            self.assertEqual(reopened.events(job,after=0,limit=1)['events'],[])
+            self.assertTrue(reopened.delete_output(job, verified.digest)['deleted'])
+
     def test_expiry_is_exact_and_preserves_manifest_nonce_cursor_and_summary(self):
         with JobStore(self.root) as store:
             job, verified, event = self.job(store)

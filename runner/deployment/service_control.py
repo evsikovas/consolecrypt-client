@@ -369,7 +369,7 @@ def results(identity,*,retire_raw=False,inactive_only=False,delete_result=False)
    requested=statement(encode(proof),b'ConsoleCrypt Delete Job Output v1\0',pin.public_key)
    now=int(time.time())
    need(set(requested)=={'serviceId','jobId','manifestDigest','policyDigest','expiresAt'} and
-    requested['serviceId']==identity and requested['policyDigest']==expected['policy_digest'] and
+    requested['serviceId']==expected['service_id'] and requested['policyDigest']==expected['policy_digest'] and
     str(uuid.UUID(requested['jobId']))==requested['jobId'] and re.fullmatch('[a-f0-9]{64}',requested['manifestDigest']) and
     type(requested['expiresAt']) is int and now<=requested['expiresAt']<=now+120)
   if retire_raw:
@@ -446,6 +446,13 @@ def results(identity,*,retire_raw=False,inactive_only=False,delete_result=False)
       recap = recorded_recap(result_value, manifest['targets'])
       if recap is not None:
        result[-1]['recap'] = recap
+     if os.environ.get('CC_SERVICE_HISTORY_TIME')=='1':
+      interval=result_value.get('runner_execution')
+      if isinstance(interval,dict) and interval.get('version')==1 and interval.get('scope')=='runner-process' and interval.get('clockSource')=='runner-wall':
+       started=interval.get('spawnObservedUtc')
+       if started is not None:
+        history.timestamp(started)
+        result[-1]['startedUtc']=started
      need(job.read('state.json',1048576,True)==raw_state)
     finally:job.close()
    result.sort(key=lambda v:(v['updatedUtc'],v['jobId']),reverse=True)
