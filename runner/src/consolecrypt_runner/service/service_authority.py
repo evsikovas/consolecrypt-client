@@ -120,8 +120,13 @@ def capture_original_slot(store,schedule_id,expected_revision):
         need(type(slot[1]) is str and re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d',slot[1]) is not None)
         try:local=datetime.strptime(slot[1],'%Y-%m-%dT%H:%M')
         except ValueError:raise RunnerError('service_policy','Invalid original slot') from None
-        need((local.hour,local.minute)==(original.hour,original.minute))
-        due=first_occurrence(original,local.date());need(type(slot[2]) is int and due==slot[2] and due>=row[2])
+        if original.on_confirmation:
+            due = slot[2]
+            need(type(due) is int and row[2] <= due <= MAX_TIME)
+            need(datetime.fromtimestamp(due, timezone.utc).strftime('%Y-%m-%dT%H:%M') == slot[1])
+        else:
+            need((local.hour,local.minute)==(original.hour,original.minute))
+            due=first_occurrence(original,local.date());need(type(slot[2]) is int and due==slot[2] and due>=row[2])
         return OriginalSlot(schedule_id,slot[0],slot[4],slot[1],due,current.grace_seconds)
 
 

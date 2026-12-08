@@ -12,6 +12,32 @@ class AuditedLock:
     def __exit__(self,*args):return self.original.__exit__(*args)
 
 class WorkerCustodyTests(unittest.TestCase):
+    def test_confirmed_run_is_due_now_only_once_even_after_reconnect(self):
+        from consolecrypt_runner.service.scheduler import Status
+        from consolecrypt_runner.service.service_authority import capture_original_slot
+        identity = str(uuid.uuid4())
+        start = 1800000057  # includes seconds; this is not a wall-clock calendar slot
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'scheduler'
+            schedule = Definition.parse('{"version":2,"trigger":"onConfirmation"}')
+            store = Store(root)
+            try:
+                store.save(identity, 0, schedule, Clock(start, 0, str(uuid.uuid4())))
+                epoch = str(uuid.uuid4())
+                now = Clock(start + 2, 1_000_000_000, epoch)
+                tick = store.tick(identity, 1, now)
+                self.assertEqual(tick.status, Status.RESERVED)
+                self.assertEqual(capture_original_slot(store, identity, 1).due_utc, now.utc_second)
+                store.resolve(tick.reservation, 'finished')
+            finally:
+                store.close()
+            reopened = Store.open_existing(root)
+            try:
+                later = Clock(now.utc_second + 86400, now.monotonic_ns + 86400_000_000_000, str(uuid.uuid4()))
+                self.assertEqual(reopened.tick(identity, 1, later).status, Status.SEEN)
+            finally:
+                reopened.close()
+
     def test_actual_owner_created_connection_works_on_worker_and_preserves_cas_across_restart(self):
         with tempfile.TemporaryDirectory(prefix='owned-scheduler-worker-') as own:
             root=Path(own)/'scheduler';store=Store(root);identity=str(uuid.uuid4());epoch=str(uuid.uuid4())

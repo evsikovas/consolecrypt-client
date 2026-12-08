@@ -1,6 +1,6 @@
 #!/opt/cc-runtime/bin/python
 """Fixed same-UID attach/stop for existing service frames. No new RPC dialect."""
-import argparse,json,os,selectors,socket,stat,struct,sys,time,uuid,hashlib,runpy,fcntl,re,errno
+import argparse,json,os,selectors,socket,stat,struct,sys,time,uuid,hashlib,runpy,fcntl,re,errno,math
 from pathlib import Path
 MAX=1024*1024
 def unique(pairs):
@@ -249,7 +249,7 @@ def recorded_recap(result, targets):
   recap[field] = sum(values.values())
  return recap
 
-def results(identity,*,retire_raw=False,inactive_only=False):
+def results(identity,*,retire_raw=False,inactive_only=False,delete_result=False):
  # Observation-only mode. NEVER construct JobStore/Helper/Node: their normal
  # constructors recover/retire records. No key file is opened by this reader.
  uid=os.geteuid()
@@ -270,11 +270,12 @@ def results(identity,*,retire_raw=False,inactive_only=False):
   frame={'version':1,'request_id':str(uuid.uuid4()),'operation':'service_retire_raw','body':None}
   expected=None
  else:
-  raw=_retirement_input() if retire_raw else sys.stdin.buffer.readline(8193)
+  raw=_retirement_input() if retire_raw or delete_result else sys.stdin.buffer.readline(8193)
   if not raw.endswith(b'\n') or len(raw)>8192:raise ValueError('private service results unavailable')
   frame=decode(raw,max_bytes=8192)
   if (type(frame)is not dict or set(frame)!={'version','request_id','operation','body'} or type(frame['version'])is not int
-      or frame['version']!=1 or frame['operation']!=('service_retire_raw' if retire_raw else 'service_results') or str(uuid.UUID(frame['request_id']))!=frame['request_id']):raise ValueError('private service results unavailable')
+      or frame['version']!=1 or frame['operation']!=('service_delete_result' if delete_result else 'service_retire_raw' if retire_raw else 'service_results') or str(uuid.UUID(frame['request_id']))!=frame['request_id']):raise ValueError('private service results unavailable')
+  proof=frame['body'].pop('deleteOutput') if delete_result else None
   expected=_expected_fields(frame['body'])
  def need(value):
   if not value:raise ValueError('private service results unavailable')
@@ -363,6 +364,14 @@ def results(identity,*,retire_raw=False,inactive_only=False):
   pin=PinnedOwner(expected['owner_id'],expected['owner_epoch'],expected['tenant'],bytes.fromhex(owner['signing']),
     owner['not_after'],policy['policy_revision'],policy['revocation_epoch'])
   scope=ServiceCustody._restore_scope(runtime.path,pin,expected['service_id']);scope._validate_header(header)
+  requested=None
+  if delete_result:
+   requested=statement(encode(proof),b'ConsoleCrypt Delete Job Output v1\0',pin.public_key)
+   now=int(time.time())
+   need(set(requested)=={'serviceId','jobId','manifestDigest','policyDigest','expiresAt'} and
+    requested['serviceId']==identity and requested['policyDigest']==expected['policy_digest'] and
+    str(uuid.UUID(requested['jobId']))==requested['jobId'] and re.fullmatch('[a-f0-9]{64}',requested['manifestDigest']) and
+    type(requested['expiresAt']) is int and now<=requested['expiresAt']<=now+120)
   if retire_raw:
    from consolecrypt_runner.service.service_quiescence import retire_fixed
    observed=retire_fixed(scope,identity,runtime,keydir,selected,Endpoint,stopped,expected['policy_digest'],inactive_only=inactive_only)
@@ -377,8 +386,8 @@ def results(identity,*,retire_raw=False,inactive_only=False):
   lock=os.open('.lock',os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW|os.O_CLOEXEC,dir_fd=state.fd)
   try:
    info=os.fstat(lock);need(stat.S_ISREG(info.st_mode) and info.st_uid==uid and info.st_nlink==1 and info.st_mode&0o7777==0o600 and info.st_size==0)
-   fcntl.flock(lock,fcntl.LOCK_SH|fcntl.LOCK_NB)
-   result=[]
+   fcntl.flock(lock,(fcntl.LOCK_EX if delete_result else fcntl.LOCK_SH)|fcntl.LOCK_NB)
+   result=[];removed=False
    for name in jobs.names(MAX_JOBS):
     need(str(uuid.UUID(name))==name)
     job=jobs.child(name)
@@ -419,6 +428,13 @@ def results(identity,*,retire_raw=False,inactive_only=False):
      if observing_run:
       need(value['result'] is None)
      observed = value['state'] if observing_run or not uncertain else 'unknown'
+     if requested and name==requested['jobId']:
+      need(binding['manifestDigest']==requested['manifestDigest'] and observed in ('succeeded','failed','cancelled','interrupted'))
+      need(time.time()<=requested['expiresAt'])
+      history.retire(job.path,value,math.ceil(time.time()),cause='owner_deleted')
+      removed=True
+      continue
+     if value.get('artifact_retirement',{}).get('cause')=='owner_deleted':continue
      result.append({'jobId':name,'manifestDigest':binding['manifestDigest'],'scheduleId':binding['scheduleId'],
        'localSlot':binding['localSlot'],'dueUtc':binding['dueUtc'],'state':observed,'runnerState':value['state'],
        'targetOutcome':start['targetOutcome'],'remoteChangesMayBePartial':uncertain,
@@ -433,6 +449,7 @@ def results(identity,*,retire_raw=False,inactive_only=False):
      need(job.read('state.json',1048576,True)==raw_state)
     finally:job.close()
    result.sort(key=lambda v:(v['updatedUtc'],v['jobId']),reverse=True)
+   if delete_result:need(removed)
    for directory in held:directory.check()
    need(keydir.read('enrollment.v1',2*1024*1024+44,True)==original)
    need(keydir.public_identity()==original_identity)
@@ -457,9 +474,10 @@ def _retirement_input():
  return bytes(raw)
 
 def main():
- parser=argparse.ArgumentParser();mode=parser.add_mutually_exclusive_group();mode.add_argument('--stop',action='store_true');mode.add_argument('--results',action='store_true');mode.add_argument('--retire-raw',action='store_true');mode.add_argument('--retire-raw-inactive',action='store_true');parser.add_argument('identity');args=parser.parse_args()
+ parser=argparse.ArgumentParser();mode=parser.add_mutually_exclusive_group();mode.add_argument('--stop',action='store_true');mode.add_argument('--results',action='store_true');mode.add_argument('--delete-result',action='store_true');mode.add_argument('--retire-raw',action='store_true');mode.add_argument('--retire-raw-inactive',action='store_true');parser.add_argument('identity');args=parser.parse_args()
  if str(uuid.UUID(args.identity))!=args.identity or uuid.UUID(args.identity).int==0:raise ValueError('private service unavailable')
  if args.results:results(args.identity);return
+ if args.delete_result:results(args.identity,delete_result=True);return
  if args.retire_raw_inactive:results(args.identity,retire_raw=True,inactive_only=True);return
  if args.retire_raw:results(args.identity,retire_raw=True);return
  endpoint=None;stream=None

@@ -127,6 +127,10 @@ class Helper:
         if operation == 'revision_release':
             require(set(body) == {'revision_id'}, 'revision_fields', 'Invalid revision release')
             return self.revisions.release(body['revision_id'], referenced=self.store.references_revision)
+        if operation == 'job_delete_output':
+            require(set(body)=={'job_id','manifest_digest'},'job_fields','Invalid history request')
+            self.executor.check_owner(body['job_id'])
+            return self.store.delete_output(body['job_id'],body['manifest_digest'])
         if operation in ('job_get', 'job_cancel', 'job_events'):
             require(set(body) == ({'job_id', 'after', 'limit'} if operation == 'job_events' else {'job_id'}),
                     'job_fields', 'Invalid job query')

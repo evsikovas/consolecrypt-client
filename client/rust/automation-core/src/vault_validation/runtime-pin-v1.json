@@ -69,10 +69,10 @@
     "cffi": "2.1.1",
     "pip": "24.0"
   },
-  "helper_digest": "ba4ede22273dcb42c7c0ece9b7670f4fbf39356544298777833419a83c4762d9",
+  "helper_digest": "6a62ef8bcd56ad082992deb7e4e4a561d959c0b6d4f3da3883f8204a585264b4",
   "dependency_lock": "8115cf5d1fc41cd6cff80e927ab5f0bb81d2ab76f5e41889ff643ac009c4ebcd",
   "dependency_files_digest": "be5661952cdf29854419d7663715c462c139519bf9955f077488e1e9ba34656d",
-  "environment_digest": "53c4f3df1baad4d728c336e272e7a7cb956546be08464dd23491966bb40c43ba",
+  "environment_digest": "7f7edf809a201c6fcfcd133e1466556ba990246c4ecf473173ef4552902ab7a7",
   "non_root": true,
   "wsl": true,
   "sandbox": {
@@ -91,6 +91,7 @@
     "project_snapshot": true,
     "validate": true,
     "trusted_worker_bootstrap_v1": true,
+    "service_run_on_confirmation_v1": true,
     "vault_job_v1": true,
     "target_match_v1": true,
     "declared_inputs_v1": true,

@@ -69,7 +69,13 @@ class Definition:
     fold_policy: str = "first"
     missed_policy: str = "skip"
 
+    on_confirmation: bool = False
+
     def __post_init__(self):
+        require(type(self.on_confirmation) is bool, "invalid_trigger")
+        if self.on_confirmation:
+            require((self.zone, self.hour, self.minute, self.weekdays, self.grace_seconds)
+                    == ("UTC", 0, 0, (0, 1, 2, 3, 4, 5, 6), 60), "invalid_trigger")
         require(type(self.zone) is str and 0 < len(self.zone) <= 128 and self.zone.isascii()
                 and not self.zone.startswith("/") and all(
                     part and part not in (".", "..") and
@@ -89,6 +95,8 @@ class Definition:
                 and self.missed_policy == "skip", "unsupported_policy")
 
     def encoded(self):
+        if self.on_confirmation:
+            return '{"trigger":"onConfirmation","version":2}'
         return json.dumps({"version": 1, "zone": self.zone, "hour": self.hour,
             "minute": self.minute, "weekdays": sorted(self.weekdays),
             "graceSeconds": self.grace_seconds, "gapPolicy": self.gap_policy,
@@ -102,6 +110,8 @@ class Definition:
             value = json.loads(raw, object_pairs_hook=unique_object)
         except (ValueError, RecursionError):
             raise SchedulerError("invalid_definition") from None
+        if value == {"version": 2, "trigger": "onConfirmation"} and type(value["version"]) is int:
+            return Definition("UTC", 0, 0, on_confirmation=True)
         require(type(value) is dict and set(value) == {"version", "zone", "hour", "minute",
             "weekdays", "graceSeconds", "gapPolicy", "foldPolicy", "missedPolicy"}, "invalid_definition")
         require(type(value["version"]) is int and value["version"] == 1, "unsupported_version")
@@ -393,7 +403,10 @@ class Store:
             require(row is not None and row[0] == expected_revision, "revision_changed")
             definition = Definition.parse(row[1])
             status, floor = self._clock(clock)
-            if status:
+            # A confirmed run has no past calendar occurrence to catch up on.
+            # The first verified callback reserves its current UTC instant once.
+            initial_confirmation = definition.on_confirmation and status is Status.CLOCK_BASELINE
+            if status and not initial_confirmation:
                 return Tick(status)
             if not row[3]:
                 return Tick(Status.NOT_DUE)
@@ -401,20 +414,26 @@ class Store:
                 now = datetime.fromtimestamp(clock.utc_second, timezone.utc).astimezone(ZoneInfo(definition.zone))
             except (OverflowError, ValueError):
                 raise SchedulerError("clock_out_of_zone_range") from None
-            if now.weekday() not in definition.weekdays:
-                return Tick(Status.NOT_DUE)
-            local_slot = f"{now.date().isoformat()}T{definition.hour:02}:{definition.minute:02}"
-            due = first_occurrence(definition, now.date())
-            if due is None and (now.hour, now.minute) < (definition.hour, definition.minute):
-                return Tick(Status.NOT_DUE)
-            if due is not None and clock.utc_second < due:
-                return Tick(Status.NOT_DUE)
-            if self.db.execute("SELECT 1 FROM slots WHERE schedule_id=? AND local_slot=?", (schedule_id, local_slot)).fetchone():
-                return Tick(Status.SEEN)
+            if definition.on_confirmation:
+                if self.db.execute("SELECT 1 FROM slots WHERE schedule_id=?", (schedule_id,)).fetchone():
+                    return Tick(Status.SEEN)
+                due = clock.utc_second
+                local_slot = now.strftime("%Y-%m-%dT%H:%M")
+            else:
+                if now.weekday() not in definition.weekdays:
+                    return Tick(Status.NOT_DUE)
+                local_slot = f"{now.date().isoformat()}T{definition.hour:02}:{definition.minute:02}"
+                due = first_occurrence(definition, now.date())
+                if due is None and (now.hour, now.minute) < (definition.hour, definition.minute):
+                    return Tick(Status.NOT_DUE)
+                if due is not None and clock.utc_second < due:
+                    return Tick(Status.NOT_DUE)
+                if self.db.execute("SELECT 1 FROM slots WHERE schedule_id=? AND local_slot=?", (schedule_id, local_slot)).fetchone():
+                    return Tick(Status.SEEN)
             require(self.db.execute("SELECT count(*) FROM slots").fetchone()[0] < MAX_SLOTS, "slot_quota")
             if due is None:
                 result = Status.SKIPPED_GAP
-            elif due < row[2] or due <= floor:
+            elif due < row[2] or (due <= floor and not initial_confirmation):
                 result = Status.SKIPPED_ACTIVATION
             elif clock.utc_second - due > definition.grace_seconds:
                 result = Status.SKIPPED_MISSED

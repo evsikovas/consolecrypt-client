@@ -41,7 +41,7 @@ def validate_state(state):
     require(type(marker) is dict and {'version','retired_at','activity_at','last_sequence','output_bytes','events_sha256','cause'}<=set(marker)
         <={'version','retired_at','activity_at','last_sequence','output_bytes','events_sha256','cause','original_result_sha256','retained_result_sha256'}
         and type(marker['version']) is int and marker['version']==1
-        and marker['cause'] in ('age_limit','service_policy_expired','service_revoked','service_quiescent')
+        and marker['cause'] in ('age_limit','service_policy_expired','service_revoked','service_quiescent','owner_deleted')
         and state['state'] in TERMINAL,'history_schema','Unsupported history retirement')
     for field in ('retired_at','activity_at'):
         require(type(marker[field]) is int and 0<marker[field]<=253402300799,'history_schema','Unsupported history retirement time')
@@ -237,9 +237,14 @@ def retire(directory,state,now,*,cause='age_limit'):
     """
     require(type(now) is int and 0<now<=253402300799,'history_time','Invalid history clock')
     marker=validate_state(state)
+    deleting=cause=='owner_deleted' or (marker is not None and marker['cause']=='owner_deleted')
+    if deleting:
+        require(state['state'] in ('succeeded','failed','cancelled','interrupted'),
+            'history_active','Only a finished job can be deleted')
     if marker is None:
         if state['state'] not in TERMINAL:return state,False
         activity=timestamp(state.get('history_activity_at',state['updated_at']))
+        if deleting:require(now>=activity,'history_time','Job history clock has changed')
         if now<activity or (cause in ('age_limit','service_quiescent') and now<activity+SECONDS):return state,False
     fd=os.open(directory,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
     try:
@@ -268,6 +273,16 @@ def retire(directory,state,now,*,cause='age_limit'):
             marker=dict(marker,original_result_sha256=original_hash,retained_result_sha256=hashlib.sha256(encode(result)).hexdigest())
             value=dict(state,result=result,artifact_retirement=marker)
             validate_state(value);_commit_state(fd,state,value);state=value
+        if deleting:
+            # Keep the terminal flags needed to settle a service slot. Clear
+            # per-host recap and diagnostics as well as the raw event journal.
+            result=state['result']
+            if isinstance(result,dict) and 'summary' in result:
+                result=dict(result,summary={})
+            saved=dict(marker,cause=cause,retained_result_sha256=hashlib.sha256(encode(result)).hexdigest())
+            value=dict(state,result=result,artifact_retirement=saved)
+            if value!=state:
+                validate_state(value);_commit_state(fd,state,value);state=value
         _named(directory,fd,original)
         if info is not None:
             _same_file(fd,'events.jsonl',info);os.unlink('events.jsonl',dir_fd=fd);os.fsync(fd)

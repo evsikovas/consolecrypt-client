@@ -233,8 +233,8 @@ class JobStore:
                     return True
             return False
 
-    def _retire_history_locked(self,directory,state,now):
-        state,deleted=history.retire(directory,state,now)
+    def _retire_history_locked(self,directory,state,now,*,cause='age_limit'):
+        state,deleted=history.retire(directory,state,now,cause=cause)
         if history.view(state) is not None:
             # The marker can have committed before a failed unlink/fsync in
             # this SAME process. Reclaim its actually counted bytes once, even
@@ -245,6 +245,14 @@ class JobStore:
             self._counted_output_bytes[state['job_id']]=0
             self._event_offsets[state['job_id']]=[]
         return state
+
+    def delete_output(self,job_id,digest):
+        with self.locked():
+            directory=self.job_directory(job_id)
+            state=read_json(directory/'state.json')
+            require(state['manifest_digest']==digest,'job_identity','Job manifest changed')
+            self._retire_history_locked(directory,state,history.timestamp(utc_now()),cause='owner_deleted')
+            return {'job_id':job_id,'manifest_digest':digest,'deleted':True}
 
     def retire_history(self,*,now=None):
         """Internal bounded maintenance; no job/nonce/authority removal or pin grant."""
