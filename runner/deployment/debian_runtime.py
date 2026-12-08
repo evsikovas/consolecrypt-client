@@ -73,8 +73,8 @@ def prepare(lock):
                 st = path.lstat()
                 require(st.st_uid == 0, 'foreign runtime entry')
                 if stat.S_ISLNK(st.st_mode):
-                    target = path.resolve(strict=True)
-                    require(target.is_relative_to(prefix) or target == Path('/usr/bin/python3').resolve(),
+                    destination = path.resolve(strict=True)
+                    require(destination.is_relative_to(prefix) or destination == Path('/usr/bin/python3').resolve(),
                             'foreign runtime link')
                 else:
                     require((stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode)) and not st.st_mode & 0o022,
