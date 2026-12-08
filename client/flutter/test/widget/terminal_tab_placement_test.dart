@@ -418,10 +418,10 @@ void main() {
 
   testWidgets('tmux children stay below their SSH root with and without host folders', (tester) async {
     const tabs = [
-      GlassTab(title: 'Akita'),
-      GlassTab(title: 'Osaka'),
-      GlassTab(title: 'tmux · build · Osaka', parentIndex: 1),
-      GlassTab(title: 'tmux · main · Akita', parentIndex: 0),
+      GlassTab(title: 'web-demo'),
+      GlassTab(title: 'db-demo'),
+      GlassTab(title: 'tmux · build · db-demo', parentIndex: 1),
+      GlassTab(title: 'tmux · main · web-demo', parentIndex: 0),
     ];
     for (final grouped in [false, true]) {
       final selected = <int>[];

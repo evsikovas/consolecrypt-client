@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export buildable public sources without private repository history or caches.
 
-Only git-visible source files are considered. Never copy .git or ignored files.
+Read regular files from the HEAD commit, including their executable mode.
 The destination must be new; this tool cannot overwrite an existing checkout.
 """
 from __future__ import annotations
@@ -10,12 +10,14 @@ import argparse
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
+from typing import Callable
 
 ROOT_FILES = {
     'README.md', 'SECURITY.md', 'LICENSE', 'AUTHORS', 'PROTOCOL_CHANGELOG.md',
     '.gitignore', '.gitattributes', '.dockerignore', '.gitlab-ci.yml',
     'rust-toolchain.toml',
 }
+CLI_SKILL = 'skills/cc-cli/SKILL.md'
 PUBLIC_DOCUMENTS = {
     'server/deploy/native/README.md',
     'runner/deployment/README.md',
@@ -27,6 +29,7 @@ PUBLIC_DOCUMENTS = {
     'client/rust/platform-core/vendor/zbus/README.md',
     'client/rust/rdp-core/vendor/ashpd/README.md',
     'client/rust/ssh-core/vendor/ssh-key/README.md',
+    'client/rust/cc-cli/tests/fixtures/cc-result-legacy.md',
 }
 PRIVATE_DIRS = {
     '.git', '.github', '.codex', '.claude', '.agents', '.idea', '.vscode',
@@ -48,7 +51,7 @@ def publishable(name: str) -> bool:
     path = PurePosixPath(name)
     if path.is_absolute() or '..' in path.parts:
         return False
-    if name in ROOT_FILES:
+    if name in ROOT_FILES or name == CLI_SKILL:
         return True
     if name.startswith('server/web/') or name.startswith('server/deploy/evsikov.'):
         return False
@@ -85,24 +88,64 @@ def publishable(name: str) -> bool:
     return True
 
 
-def export(root: Path, destination: Path) -> list[str]:
-    if destination.exists():
-        raise ValueError('Destination already exists; choose a new directory')
-    files = subprocess.check_output(
-        ['git', '-C', str(root), 'ls-files', '-co', '--exclude-standard', '-z'],
-    ).decode().split('\0')
-    selected = sorted({name for name in files if name and publishable(name)})
-    for name in selected:
-        source = root / name
-        if source.is_symlink():
-            raise ValueError(f'Refusing source symlink: {name}')
-        if not source.is_file():
-            raise ValueError(f'Missing source file: {name}')
+def copy_committed_sources(root: Path, destination: Path, include: Callable[[str], bool]) -> list[str]:
+    if destination.exists() or destination.is_symlink():
+        raise ValueError('Choose a new staging directory')
+    git = ['git', '--no-replace-objects', '-C', str(root)]
+    tree = subprocess.check_output([*git, 'ls-tree', '-rz', '--full-tree', 'HEAD'])
+    selected = []
+    for entry in tree.split(b'\0'):
+        if not entry:
+            continue
+        header, raw_name = entry.split(b'\t', 1)
+        mode, kind, oid = header.split()
+        if kind != b'blob' or mode not in (b'100644', b'100755'):
+            continue  # Do not dereference symlinks or descend into submodules.
+        name = raw_name.decode('utf-8')
+        if include(name):
+            if '\\' in name or ':' in name or '..' in PurePosixPath(name).parts:
+                raise ValueError(f'Unsupported source path: {name}')
+            selected.append((name, oid, mode))
+
     destination.mkdir(parents=True)
-    for name in selected:
-        target = destination / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(root / name, target)
+    try:
+        # One Git process for the entire tree. Stream large binary assets in chunks.
+        with subprocess.Popen([*git, 'cat-file', '--batch'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as blobs:
+            try:
+                for name, oid, mode in selected:
+                    blobs.stdin.write(oid + b'\n')
+                    blobs.stdin.flush()
+                    blob_id, kind, size = blobs.stdout.readline().split()
+                    if blob_id != oid or kind != b'blob':
+                        raise ValueError(f'Expected a committed blob for {name}')
+                    target = destination / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with target.open('xb') as output:
+                        remaining = int(size)
+                        while remaining:
+                            chunk = blobs.stdout.read(min(remaining, 1024 * 1024))
+                            if not chunk:
+                                raise EOFError(f'Incomplete Git blob for {name}')
+                            output.write(chunk)
+                            remaining -= len(chunk)
+                    if blobs.stdout.read(1) != b'\n':
+                        raise ValueError(f'Invalid Git blob boundary for {name}')
+                    if mode == b'100755':
+                        target.chmod(0o755)
+                blobs.stdin.close()
+                if blobs.wait():
+                    raise ValueError('Git could not read the committed source tree')
+            finally:
+                if blobs.poll() is None:
+                    blobs.kill()
+    except BaseException:
+        shutil.rmtree(destination)
+        raise
+    return [name for name, _, _ in selected]
+
+
+def export(root: Path, destination: Path) -> list[str]:
+    selected = copy_committed_sources(root, destination, publishable)
     # Guard future public commits too; local internal docs are never removed.
     with (destination / '.gitignore').open('a') as ignore:
         ignore.write('\n# Private development notes do not belong in this public tree.\n'

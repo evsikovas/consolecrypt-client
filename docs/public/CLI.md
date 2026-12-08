@@ -28,18 +28,18 @@ macOS, Windows и Linux (с версии 0.9.14) и работает с теми
 
 Откройте «Временный доступ CLI» в правой панели и выберите хосты, права и срок действия. В чате КК введите `$` и выберите `$cc-cli` мышью, клавишей Tab или Enter. Метку можно поставить в начале, середине или конце сообщения, отделив её пробелом или переводом строки. Для списка разрешённых хостов спросите `$cc-cli Какие хосты тебе доступны?`.
 
-- `$cc-cli Сколько осталось места на диске Akita?`
-- `$cc-cli Подготовь остановку контейнера web на Akita`
+- `$cc-cli Сколько осталось места на диске web-demo?`
+- `$cc-cli Подготовь остановку контейнера web на web-demo`
 
-Для тестовой веб-страницы начните с `$cc-cli Разверни на Akita тестовый hello-world веб-сервер`. Когда КК спросит про Docker-образ, ответьте в той же беседе `Бери любой доступный образ, порт 1275`. Кнопка «Доступ CLI» в ответе откроет план. Проверьте хост, образ и привязку порта перед запуском. Крестик рядом с полем ввода завершает уточнение.
+Для тестовой веб-страницы начните с `$cc-cli Разверни на web-demo тестовый hello-world веб-сервер`. Когда КК спросит про Docker-образ, ответьте в той же беседе `Бери любой доступный образ, порт 1275`. Кнопка «Доступ CLI» в ответе откроет план. Проверьте хост, образ и привязку порта перед запуском. Крестик рядом с полем ввода завершает уточнение.
 
 Для диагностики КК показывает ответ и ID операции. Для изменения контейнера в чате появится ссылка на панель с точным планом. Проверьте хост и подтвердите запуск. Если в профиле несколько хостов, укажите имя или адрес нужного хоста. По завершении срока доступа выдайте новый профиль для следующих запросов.
 
 Скилл встроен в настольное приложение. Для работы в чате достаточно настроить модель и профиль доступа. Модель на устройстве или в частной сети может обрабатывать результаты разрешённых операций. При выборе публичного провайдера, в том числе DeepSeek, КК запрашивает подтверждение перед отправкой отфильтрованного запроса. Для выбора действия провайдер получает обезличенные обозначения хостов и список операций. Вывод команды и история переписки остаются в КК.
 
-**English.** In the desktop app, open **Temporary CLI access**, grant access to the intended hosts, then type `$` and pick `$cc-cli` with a click, Tab or Enter. Place the skill anywhere in the message as a separate word. Try `Which hosts can you access $cc-cli` or `$cc-cli Check disk space on Akita`. External providers such as DeepSeek require confirmation before they receive a filtered request, anonymous host references and permitted operations. Command output and chat history stay in ConsoleCrypt. Read operations return a result and run ID. Container changes produce a plan for review in the CLI access panel. The built-in skill works independently of external agent installations.
+**English.** In the desktop app, open **Temporary CLI access**, grant access to the intended hosts, then type `$` and pick `$cc-cli` with a click, Tab or Enter. Place the skill anywhere in the message as a separate word. Try `Which hosts can you access $cc-cli` or `$cc-cli Check disk space on web-demo`. External providers such as DeepSeek require confirmation before they receive a filtered request, anonymous host references and permitted operations. Command output and chat history stay in ConsoleCrypt. Read operations return a result and run ID. Container changes produce a plan for review in the CLI access panel. The built-in skill works independently of external agent installations.
 
-Try `$cc-cli Deploy a test hello-world web server on Akita`. When ConsoleCrypt asks which Docker image to use, reply `Use any available image, port 1275` in the same chat. Open **CLI access** from the reply to review the host, image and port binding before deployment. To end the clarification, click the × next to the message field.
+Try `$cc-cli Deploy a test hello-world web server on web-demo`. When ConsoleCrypt asks which Docker image to use, reply `Use any available image, port 1275` in the same chat. Open **CLI access** from the reply to review the host, image and port binding before deployment. To end the clarification, click the × next to the message field.
 
 ## Команды
 

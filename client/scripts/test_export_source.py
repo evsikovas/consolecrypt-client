@@ -1,6 +1,6 @@
 import importlib.util
+import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -8,6 +8,12 @@ import unittest
 spec = importlib.util.spec_from_file_location('export_source', Path(__file__).with_name('export-source.py'))
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
+
+
+def commit(repo):
+    subprocess.run(['git', '-C', str(repo), '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid',
+                    '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=' + os.devnull,
+                    'commit', '-qm', 'Fixture'], check=True)
 
 
 class ExportTests(unittest.TestCase):
@@ -19,27 +25,29 @@ class ExportTests(unittest.TestCase):
             'runner/requirements-linux-x86_64-py314.lock',
             'runner/requirements-linux-x86_64-py313.lock',
             'runner/vendor/pyyaml-6.0.3-py3-none-any.whl',
+            'skills/cc-cli/SKILL.md',
+            'client/rust/cc-cli/tests/fixtures/cc-result-legacy.md',
         )
         private = ('runner/state/private.json', 'runner/deployment/.env', 'runner/src/user.sqlite')
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / 'source'
             root.mkdir()
             subprocess.run(['git', 'init', '-q', str(root)], check=True)
-            scripts = root / 'client/scripts'
-            scripts.mkdir(parents=True)
-            shutil.copyfile(Path(__file__).with_name('export-source.py'), scripts / 'export-source.py')
             for name in (*public, *private):
                 fixture = root / name
                 fixture.parent.mkdir(parents=True, exist_ok=True)
                 fixture.write_bytes(b'synthetic build source')
             subprocess.run(['git', '-C', str(root), 'add', '--', *public, *private], check=True)
+            commit(root)
+            (root / public[0]).write_bytes(b'local experiment')
+            (root / public[1]).unlink()
             output = Path(temporary) / 'staged'
             spec = importlib.util.spec_from_file_location('stage_linux_source', script)
             staging = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(staging)
             self.assertEqual(staging.stage(root, output), len(public))
             for name in public:
-                self.assertTrue((output / name).is_file(), name)
+                self.assertEqual((output / name).read_bytes(), b'synthetic build source', name)
             for name in private:
                 self.assertFalse((output / name).exists(), name)
 
@@ -60,6 +68,7 @@ class ExportTests(unittest.TestCase):
                      'client/rust/platform-core/vendor/zbus/README.md',
                      'client/rust/rdp-core/vendor/ashpd/README.md',
                      'client/rust/ssh-core/vendor/ssh-key/README.md',
+                     'skills/cc-cli/SKILL.md', 'client/rust/cc-cli/tests/fixtures/cc-result-legacy.md',
                      'client/flutter/assets/licenses/RDP-THIRD-PARTY-NOTICES.txt',
                      'client/flutter/pubspec.lock', 'client/rust/Cargo.lock',
                      'crates/models/src/lib.rs', 'server/migrations/001.sql',
@@ -80,6 +89,7 @@ class ExportTests(unittest.TestCase):
                      'client/secret.pem', 'client/app.apk', 'server/user.sqlite',
                      'windows_password.txt', 'client/windows_password.txt',
                      'client/docs/RDP_DEV_SPEC.md',
+                     'skills/private/SKILL.md', 'skills/cc-cli/private.py',
                      'client/flutter/android/local.properties', '/etc/passwd',
                      'client/../private/file', 'client/.git/config',
                      'server/deploy/evsikov.values.yaml', 'server/web/index.html',
@@ -87,7 +97,7 @@ class ExportTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(module.publishable(path))
 
-    def test_export_does_not_copy_history_or_ignored_data(self):
+    def test_export_uses_only_committed_blobs(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / 'source'
             root.mkdir()
@@ -97,31 +107,47 @@ class ExportTests(unittest.TestCase):
             (root / 'client/source.rs').write_text('fn main() {}')
             (root / 'client/ignored.txt').write_text('private fixture')
             (root / 'AGENTS.md').write_text('internal notes')
+            subprocess.run(['git', '-C', str(root), 'add', '.'], check=True)
+            commit(root)
+            (root / 'client/staged.py').write_text('draft input')
+            (root / 'client/source.rs').write_text('draft contents')
+            subprocess.run(['git', '-C', str(root), 'add', 'client'], check=True)
+            (root / 'client/source.rs').write_text('local contents')
+            (root / 'client/untracked.py').write_text('local input')
             out = Path(temp) / 'export'
             selected = module.export(root, out)
             self.assertIn('client/source.rs', selected)
+            self.assertEqual((out / 'client/source.rs').read_text(), 'fn main() {}')
+            self.assertFalse((out / 'client/untracked.py').exists())
+            self.assertFalse((out / 'client/staged.py').exists())
             self.assertFalse((out / '.git').exists())
             self.assertFalse((out / 'AGENTS.md').exists())
             self.assertFalse((out / 'client/ignored.txt').exists())
             with self.assertRaises(ValueError):
                 module.export(root, out)
 
-    def test_symlink_outside_tree_is_rejected(self):
+    def test_symlinks_and_submodules_are_excluded_and_executable_mode_is_preserved(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / 'source'
             root.mkdir()
             subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            git = ['git', '-C', str(root)]
+            script = 'client/check.sh'
             (root / 'client').mkdir()
-            outside = Path(temp) / 'outside.txt'
-            outside.write_text('outside the exported tree')
-            try:
-                (root / 'client/leak.txt').symlink_to(outside)
-            except OSError as error:
-                if getattr(error, 'winerror', None) == 1314:
-                    self.skipTest('Windows requires Developer Mode or symlink privilege')
-                raise
-            with self.assertRaises(ValueError):
-                module.export(root, Path(temp) / 'export')
+            (root / script).write_bytes(b'#!/bin/sh\n')
+            subprocess.run([*git, 'add', '--chmod=+x', script], check=True)
+            commit(root)
+            blob = subprocess.check_output([*git, 'hash-object', '-w', '--stdin'], input=b'../../outside').decode().strip()
+            head = subprocess.check_output([*git, 'rev-parse', 'HEAD']).decode().strip()
+            for entry in (f'120000,{blob},client/link', f'160000,{head},client/submodule'):
+                subprocess.run([*git, 'update-index', '--add', '--cacheinfo', entry], check=True)
+            commit(root)
+            out = Path(temp) / 'export'
+            self.assertEqual(module.export(root, out), [script])
+            self.assertFalse((out / 'client/link').exists())
+            self.assertFalse((out / 'client/submodule').exists())
+            if os.name == 'posix':
+                self.assertTrue(os.access(out / script, os.X_OK))
 
 
 if __name__ == '__main__':

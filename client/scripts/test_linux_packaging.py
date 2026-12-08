@@ -169,6 +169,9 @@ class LinuxPackagingTest(unittest.TestCase):
             destination.write_bytes(contents)
         subprocess.run(['git', 'init', '-q', str(repo)], check=True)
         subprocess.run(['git', '-C', str(repo), 'add', '--', *files], check=True)
+        subprocess.run(['git', '-C', str(repo), '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid',
+                        '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=' + os.devnull,
+                        'commit', '-qm', 'Fixture'], check=True)
         (repo / 'client/untracked.txt').write_text('untracked input')
         output = self.folder / 'tracked-snapshot'
         self.assertEqual(linux_stage.stage(repo, output), 5)

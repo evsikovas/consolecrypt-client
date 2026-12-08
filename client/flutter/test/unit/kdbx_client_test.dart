@@ -125,11 +125,14 @@ void main() {
           : name == 'keyonly.kdbx'
           ? ''
           : 'fixture-password';
-      final keyFile = name == 'keyfile.kdbx' || name == 'keyonly.kdbx'
-          ? '$fixtures/binary.key'
-          : name == 'xmlkey.kdbx'
-          ? '$fixtures/keyfile.keyx'
-          : null;
+      String? keyFile;
+      if (name == 'keyfile.kdbx' || name == 'keyonly.kdbx') {
+        final syntheticKey = File('${temp.path}/binary.key');
+        await syntheticKey.writeAsBytes(List<int>.generate(32, (index) => index));
+        keyFile = syntheticKey.path;
+      } else if (name == 'xmlkey.kdbx') {
+        keyFile = '$fixtures/keyfile.keyx';
+      }
       final secret = SecretText(password);
       final data = await client.open(target.path, secret, keyFile: keyFile);
       expect(secret.isWiped, isTrue);
