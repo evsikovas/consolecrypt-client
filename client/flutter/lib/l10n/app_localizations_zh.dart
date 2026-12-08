@@ -15731,6 +15731,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationRunnerAppArmor => 'bubblewrap 无法启动沙箱。此主机通过 AppArmor 限制用户命名空间。请检查 bubblewrap 的 AppArmor 配置。';
 
   @override
+  String get automationRunnerEnableUbuntuPolicy => '启用 Ubuntu 的 bubblewrap AppArmor 配置';
+
+  @override
+  String get automationRunnerUbuntuPolicyScope => '此服务器上的所有用户和应用都可以通过 bubblewrap 创建隔离的命名空间。沙箱内的程序以受限权限运行。';
+
+  @override
+  String get automationRunnerPolicyRescan => '此主机现在需要 Ubuntu 的 bubblewrap 配置。请重新查找环境并确认更改。';
+
+  @override
+  String get automationRunnerPolicyConflict => '无法启用 Ubuntu 软件包中的配置。请联系管理员检查现有的 bubblewrap AppArmor 策略。';
+
+  @override
   String get automationPrerequisitesMissing => 'Runner 缺少必要组件。请重新查找环境以查看缺少的项目。';
 
   @override

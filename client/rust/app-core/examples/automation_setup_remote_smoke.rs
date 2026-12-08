@@ -96,6 +96,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if full {
         let target = SetupTarget::Remote {
             host_id: host.id.clone(),
+            allow_ubuntu_bwrap_profile: false,
         };
         let report = app
             .automation_runner_setup(Uuid::new_v4().to_string(), target.clone(), false)
@@ -163,6 +164,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let operation = Uuid::new_v4().to_string();
         let target = SetupTarget::Remote {
             host_id: host.id.clone(),
+            allow_ubuntu_bwrap_profile: false,
         };
         let (cancelled_result, partial) = tokio::join!(
             app.automation_runner_setup(operation.clone(), target.clone(), true),

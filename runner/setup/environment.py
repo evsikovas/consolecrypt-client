@@ -17,6 +17,14 @@ import sys
 import threading
 import uuid
 
+if 'bwrap_usable' not in globals():
+    # Native setup embeds the distro helper before this module. Direct source
+    # runs and unit tests resolve the same fixed sibling.
+    import runpy
+    _apparmor = runpy.run_path(str(Path(__file__).with_name('ubuntu_apparmor.py')))
+    bwrap_usable = _apparmor['bwrap_usable']
+    activate_ubuntu_bwrap = _apparmor['activate_ubuntu_bwrap']
+
 
 def runner_home():
     if sys.argv[1:] == ['--ssh-managed']:
@@ -184,16 +192,8 @@ def scan(expected_package_fingerprint=None, *, planned_account=False):
             missing.append('executable_home')
     except OSError:
         missing.append('executable_home')
-    if supported and uid and tools.get('bwrap'):
-        try:
-            tested = subprocess.run(['/usr/bin/bwrap', '--unshare-all', '--die-with-parent',
-                                     '--ro-bind', '/', '/', '--', '/usr/bin/true'],
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL, timeout=8)
-            if tested.returncode:
-                missing.append(namespace_requirement())
-        except (OSError, subprocess.TimeoutExpired):
-            missing.append('namespaces')
+    if supported and (uid or planned_account) and tools.get('bwrap') and not bwrap_usable():
+        missing.append(namespace_requirement())
     candidates = []
     outdated = []
     root = Path(RUNNER_HOME) / '.local/share/consolecrypt/runner-environments' if planned_account else managed_root()
@@ -360,20 +360,32 @@ _APT_PACKAGES = {'python_venv': 'python3-venv', 'bwrap': 'bubblewrap',
 def managed_plan(report):
     remaining = set(report['missing'])
     packages = []
+    review_policy = False
     if report['os_release'].get('id') in ('ubuntu', 'debian'):
         packages = [pkg for key, pkg in _APT_PACKAGES.items() if key in remaining]
         remaining.difference_update(_APT_PACKAGES)
         if 'systemd_nss' in remaining:
             packages.append('libnss-systemd')
             remaining.remove('systemd_nss')
+        release = report['os_release']
+        if (release.get('id') == 'ubuntu' and release.get('version_id') == '24.04'
+                and ('namespaces_apparmor' in remaining or 'bwrap' in report['missing']
+                     and namespace_requirement() == 'namespaces_apparmor')):
+            review_policy = True
+            remaining.discard('namespaces_apparmor')
+            if not Path('/usr/share/apparmor/extra-profiles/bwrap-userns-restrict').exists():
+                packages.append('apparmor-profiles')
     return {**report, 'managed_runtime': True, 'system_packages': packages,
+            'ubuntu_bwrap_profile': review_policy,
             'install_supported': not remaining, 'prerequisite_command': None}
 
 
-def prepare_managed_install():
+def prepare_managed_install(allow_ubuntu_bwrap_profile=False):
     plan = managed_plan(scan(planned_account=True))
     if not plan['install_supported']:
         raise ValueError('prerequisites_missing')
+    if plan['ubuntu_bwrap_profile'] and not allow_ubuntu_bwrap_profile:
+        raise ValueError('apparmor_profile_requires_admin')
     if plan['system_packages']:
         options = dict(env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'HOME': '/root',
                             'DEBIAN_FRONTEND': 'noninteractive'}, cwd='/', stdin=subprocess.DEVNULL,
@@ -384,12 +396,14 @@ def prepare_managed_install():
                             '--yes', '--no-install-recommends', *plan['system_packages']], **options)
         except (OSError, subprocess.SubprocessError):
             raise ValueError('system_package_install_failed') from None
+    if plan['ubuntu_bwrap_profile']:
+        activate_ubuntu_bwrap()
 
 
 def main():
     try:
         managed_scan = False
-        if (len(sys.argv) == 2 and sys.argv[1] in ('--ssh-scan', '--ssh-install', '--ssh-cleanup')
+        if (len(sys.argv) == 2 and sys.argv[1] in ('--ssh-scan', '--ssh-install', '--ssh-install-ubuntu-bwrap', '--ssh-cleanup')
                 and sys.platform == 'linux' and os.geteuid() == 0):
             check_dynamic_support()
             # First discovery is read-only. Reopen existing state in the
@@ -398,8 +412,14 @@ def main():
                 not os.path.lexists(RUNNER_HOME)
                 or _read_os_release().get('id') in ('ubuntu', 'debian') and not has_systemd_nss())
             if not managed_scan:
-                if sys.argv[1] == '--ssh-install':
-                    prepare_managed_install()
+                if sys.argv[1] in ('--ssh-install', '--ssh-install-ubuntu-bwrap'):
+                    try:
+                        prepare_managed_install(sys.argv[1] == '--ssh-install-ubuntu-bwrap')
+                    except (OSError, ValueError):
+                        # SSH sends its package before consuming our reply.
+                        # Drain that bounded frame so the reason reaches the wizard.
+                        sys.stdin.buffer.readline(4 * 1024 * 1024 + 1)
+                        raise
                 launch_managed([*sys.orig_argv[:-1], '--ssh-managed'])
         request = json.loads(sys.stdin.buffer.readline(4 * 1024 * 1024 + 1))
         if isinstance(request, dict) and request.get('action') == 'scan' and request.keys() <= {'action', 'expected_package_fingerprint'}:

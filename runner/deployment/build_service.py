@@ -30,6 +30,7 @@ def managed_ubuntu(install, expected):
         shutil.copyfile(deployment / 'debian' / name, dest)
         metadata['files'][name] = {'sha256': bundle.sha(dest), 'bytes': dest.stat().st_size}
     shutil.copyfile(deployment / 'debian_runtime.py', install / 'debian_runtime.py')
+    shutil.copyfile(deployment.parent / 'setup' / 'ubuntu_apparmor.py', install / 'ubuntu_apparmor.py')
     lock = 'requirements-linux-x86_64-py312.lock'
     shutil.copyfile(deployment.parent / lock, install / lock)
     manifest = directory / 'bundle.json'

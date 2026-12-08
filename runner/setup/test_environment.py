@@ -48,6 +48,24 @@ class SetupTests(unittest.TestCase):
                 setup.prepare_managed_install()
         run.assert_not_called()
 
+    def test_root_ubuntu_profile_is_proposed_separately_and_requires_explicit_review(self):
+        observed = {'missing': ['namespaces_apparmor'], 'os_release': {'id': 'ubuntu', 'version_id': '24.04'}}
+        with patch.object(setup, 'scan', return_value=observed), patch.object(Path, 'exists', return_value=False), \
+                patch.object(setup.subprocess, 'run') as command, patch.object(setup, 'activate_ubuntu_bwrap') as activate:
+            plan = setup.managed_plan(observed)
+            self.assertTrue(plan['install_supported'] and plan['ubuntu_bwrap_profile'])
+            self.assertEqual(plan['system_packages'], ['apparmor-profiles'])
+            with self.assertRaisesRegex(ValueError, 'apparmor_profile_requires_admin'):
+                setup.prepare_managed_install()
+            command.assert_not_called()
+            activate.assert_not_called()
+            setup.prepare_managed_install(allow_ubuntu_bwrap_profile=True)
+            self.assertIn('apparmor-profiles', command.call_args.args[0])
+            activate.assert_called_once_with()
+        observed['os_release'] = {'id': 'debian', 'version_id': '13'}
+        self.assertFalse(setup.managed_plan(observed)['ubuntu_bwrap_profile'])
+        self.assertFalse(setup.managed_plan(observed)['install_supported'])
+
     def test_noexec_home_is_not_a_ready_installation_location(self):
         with patch.object(setup.os, 'statvfs', return_value=SimpleNamespace(f_flag=setup.os.ST_NOEXEC)):
             report = setup.scan()

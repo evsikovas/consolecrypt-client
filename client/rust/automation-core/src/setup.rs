@@ -22,6 +22,7 @@ pub(crate) fn builtin_setup_script() -> Result<String> {
     // own future import. Raw concatenation made every R9 setup action fail.
     let modules = [
         include_str!("../../../../runner/setup/environment_cleanup.py"),
+        include_str!("../../../../runner/setup/ubuntu_apparmor.py"),
         SCRIPT,
     ];
     let raw = serde_json::to_vec(&modules)
@@ -114,6 +115,8 @@ pub enum SetupTarget {
     },
     Remote {
         host_id: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        allow_ubuntu_bwrap_profile: bool,
     },
     ServiceRemote {
         host_id: String,
@@ -303,7 +306,7 @@ fn setup_result(output: &[u8], success: bool, install: bool) -> Result<Value> {
 /// The caller owns a dedicated, host-key-verified SSH route and closes it on
 /// completion/cancellation. Only this built-in script crosses the exec channel.
 pub(crate) fn remote_setup_command(action: &str) -> Result<String> {
-    if !matches!(action, "scan" | "install" | "cleanup") {
+    if !matches!(action, "scan" | "install" | "install-ubuntu-bwrap" | "cleanup") {
         return Err(AutomationError::Invalid("invalid remote setup action"));
     }
     let script = format!("{SSH_IDENTITY}\n{}", builtin_setup_script()?);
@@ -316,8 +319,14 @@ pub(crate) fn remote_setup_command(action: &str) -> Result<String> {
 pub async fn setup_remote_environment(
     session: &cc_ssh_core::SshSession,
     install: bool,
+    allow_ubuntu_bwrap_profile: bool,
 ) -> Result<Value> {
-    let command = remote_setup_command(if install { "install" } else { "scan" })?;
+    let action = match (install, allow_ubuntu_bwrap_profile) {
+        (false, _) => "scan",
+        (true, false) => "install",
+        (true, true) => "install-ubuntu-bwrap",
+    };
+    let command = remote_setup_command(action)?;
     let input = setup_payload(install, false)?;
     let output = tokio::time::timeout(
         Duration::from_secs(if install { 850 } else { 30 }),
@@ -337,7 +346,7 @@ pub async fn setup_remote_environment(
 mod tests {
     use super::*;
     #[test]
-    fn builtin_keeps_two_original_modules_and_fits_windows_command_budget() {
+    fn builtin_keeps_original_modules_and_fits_windows_command_budget() {
         use base64::{Engine, engine::general_purpose::STANDARD};
         use std::io::Read;
         let script = builtin_setup_script().unwrap();
@@ -355,12 +364,13 @@ mod tests {
             .read_to_end(&mut raw)
             .unwrap();
         let modules: Vec<String> = serde_json::from_slice(&raw).unwrap();
-        assert_eq!(modules.len(), 2);
+        assert_eq!(modules.len(), 3);
         assert_eq!(
             modules[0],
             include_str!("../../../../runner/setup/environment_cleanup.py")
         );
-        assert_eq!(modules[1], SCRIPT);
+        assert_eq!(modules[1], include_str!("../../../../runner/setup/ubuntu_apparmor.py"));
+        assert_eq!(modules[2], SCRIPT);
         assert!(script.contains("dont_inherit=True"));
         let mut oversized = std::process::Command::new("owned-fixture.exe");
         oversized.arg("x".repeat(32767));

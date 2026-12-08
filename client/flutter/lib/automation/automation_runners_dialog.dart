@@ -507,6 +507,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
   AutomationJson? serviceReport;
   String? installJobId;
   bool preparingServiceInstaller = false;
+  bool allowServiceUbuntuProfile = false;
   String? setupId;
   late Future<LocalShellProfiles> profiles = ref.read(terminalServiceProvider).localProfiles();
   bool get current => mounted && identical(ref.read(automationScopeProvider), widget.scope);
@@ -580,6 +581,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
   void resetDetection() {
     detected = null;
     serviceReport = null;
+    allowServiceUbuntuProfile = false;
     installJobId = null;
     user.clear();
     python.clear();
@@ -636,7 +638,8 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
       final manifest = files.where((e) => e.path == 'bundle/bundle.json').firstOrNull?.sha256;
       const play = 'service.yml';
       if (manifest == null || !RegExp(r'^[0-9a-f]{64}$').hasMatch(manifest) ||
-          !files.any((e) => !e.directory && e.path == play)) {
+          !files.any((e) => !e.directory && e.path == play) ||
+          allowServiceUbuntuProfile && !files.any((e) => !e.directory && e.path == 'ubuntu_apparmor.py')) {
         throw FormatException(l.automationServicePackageMissing);
       }
       if (!mounted || !current) return;
@@ -646,6 +649,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
             initialHostId: hostId, initialExtraVars: {
               'service_operation': 'install', 'service_start_after_install': true,
               'service_bundle_sha256': manifest, 'service_identity_id': generateUuidV4(),
+              if (allowServiceUbuntuProfile) 'allow_ubuntu_bwrap_profile': true,
             },
           )));
       if (current && job != null) setState(() => installJobId = job);
@@ -675,15 +679,17 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
         mode == 'wsl' && distribution == null) {
       return;
     }
+    var enableUbuntuProfile = false;
     if (install) {
       final l = context.l10n;
       final updating = needsUpdate;
+      final reviewUbuntuProfile = detected?['ubuntu_bwrap_profile'] == true;
       final label = updating ? l.automationUpdateRunner : l.automationInstallRunner;
       final approved = await showGlassDialog<bool>(
         context,
         builder: (context) => AutomationScopeGuard(
           scope: widget.scope,
-          builder: (_) => AlertDialog(
+          builder: (_) => StatefulBuilder(builder: (context, updateReview) => AlertDialog(
             title: Text(label),
             content: SingleChildScrollView(
               child: Column(
@@ -697,6 +703,14 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                     Text(l.automationRemoteNonRootHint),
                     if (detected?['system_packages'] case final List<dynamic> packages when packages.isNotEmpty)
                       Text('${l.automationRootPackages}: ${packages.join(', ')}'),
+                    if (reviewUbuntuProfile)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(l.automationRunnerEnableUbuntuPolicy),
+                        subtitle: Text(l.automationRunnerUbuntuPolicyScope),
+                        value: enableUbuntuProfile,
+                        onChanged: (value) => updateReview(() => enableUbuntuProfile = value == true),
+                      ),
                   ],
                   const SizedBox(height: 12),
                   for (final package in (detected?['required_packages'] as AutomationJson? ?? {}).entries)
@@ -708,9 +722,12 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l.commonCancel)),
-              GlassButton(label: label, onPressed: () => Navigator.pop(context, true)),
+              GlassButton(
+                label: label,
+                onPressed: reviewUbuntuProfile && !enableUbuntuProfile ? null : () => Navigator.pop(context, true),
+              ),
             ],
-          ),
+          )),
         ),
       );
       if (!current || approved != true) return;
@@ -724,7 +741,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
     final selectedPython = python.text;
     try {
       final result = await (service as AutomationRunnerSetupService).setupRunner(
-        setupTarget,
+        {...setupTarget, if (enableUbuntuProfile) 'allow_ubuntu_bwrap_profile': true},
         operationId: operationId,
         install: install,
       );
@@ -738,6 +755,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
             'installed': true,
             'missing': <String>[],
             'system_packages': <String>[],
+            'ubuntu_bwrap_profile': false,
             'prerequisite_command': null,
             'outdated_candidates': <String>[],
             'probe': result['probe'],
@@ -1013,6 +1031,8 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                     'venv_creation_failed' => l.automationRunnerVenvFailed,
                     'locked_packages_failed' => l.automationRunnerPackagesFailed,
                     'namespaces_apparmor' => l.automationRunnerAppArmor,
+                    'apparmor_profile_requires_admin' => l.automationRunnerPolicyRescan,
+                    'apparmor_profile_conflict' => l.automationRunnerPolicyConflict,
                     'prerequisites_missing' => l.automationPrerequisitesMissing,
                     'environment_check_failed' when macNative => l.automationMacRunnerIsolationFailed,
                     'environment_check_failed' => l.automationRunnerIsolationFailed,
@@ -1203,6 +1223,16 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                           }),
                       ] else ...[
                         Text(l.automationServicePackageHint),
+                        if (report['distribution'] == 'ubuntu')
+                          CheckboxListTile(
+                            key: const ValueKey('automation-service-ubuntu-policy'),
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            title: Text(l.automationRunnerEnableUbuntuPolicy),
+                            subtitle: Text(l.automationRunnerUbuntuPolicyScope),
+                            value: allowServiceUbuntuProfile,
+                            onChanged: busy ? null : (value) => setState(() => allowServiceUbuntuProfile = value == true),
+                          ),
                         GlassButton(label: l.automationServiceInstall, icon: Icons.download_outlined,
                             onPressed: busy ? null : reviewServiceInstall),
                       ],
@@ -1346,7 +1376,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                   ],
                   if (result['install_supported'] == true &&
                       result['installed'] != true &&
-                      ((result['candidates'] as List? ?? []).isEmpty || needsUpdate)) ...[
+                      ((result['candidates'] as List? ?? []).isEmpty || needsUpdate || result['ubuntu_bwrap_profile'] == true)) ...[
                     const SizedBox(height: 8),
                     GlassButton(
                       key: const ValueKey('automation-install-runner'),

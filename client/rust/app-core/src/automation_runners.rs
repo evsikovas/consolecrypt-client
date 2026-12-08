@@ -656,7 +656,7 @@ impl AppCore {
     ) -> AppResult<Value> {
         use cc_automation_core::SetupTarget;
         let host_id = match target {
-            SetupTarget::Remote { host_id } => host_id,
+            SetupTarget::Remote { host_id, .. } => host_id,
             SetupTarget::ServiceRemote { host_id } if !install => host_id,
             SetupTarget::ServiceRemote { .. } => return Err(AppError::invalid("automation_runner", "service_install_project_required")),
             _ => return cc_automation_core::setup_environment(target, install).await.map_err(runner_error),
@@ -693,7 +693,8 @@ impl AppCore {
                 if matches!(target, SetupTarget::ServiceRemote { .. }) {
                     return crate::ssh_api::discover_runner_services(session).await;
                 }
-                cc_automation_core::setup_remote_environment(session, install)
+                let allow_profile = matches!(target, SetupTarget::Remote { allow_ubuntu_bwrap_profile: true, .. });
+                cc_automation_core::setup_remote_environment(session, install, allow_profile)
                     .await
                     .map_err(runner_error)
             })
@@ -728,7 +729,7 @@ impl AppCore {
             result = self.automation_setup_on_target(&target, false, &unlocked) => result?,
         };
         let scanned_user = prerequisite_identity(&report, &reviewed_command, None)?;
-        if let SetupTarget::Remote { host_id } = &target {
+        if let SetupTarget::Remote { host_id, .. } = &target {
             let mut prepared = self.sharing_prepare_connection(host_id).boxed().await?;
             if !Arc::ptr_eq(&unlocked, &prepared.unlocked)
                 || prepared.plan.backend != SshBackend::Native
@@ -760,7 +761,7 @@ impl AppCore {
                         .await?,
                 )));
                 let actual =
-                    cc_automation_core::setup_remote_environment(remote.0.as_ref().unwrap(), false)
+                    cc_automation_core::setup_remote_environment(remote.0.as_ref().unwrap(), false, false)
                         .await
                         .map_err(runner_error)?;
                 prerequisite_identity(&actual, &reviewed_command, Some(scanned_user))?;

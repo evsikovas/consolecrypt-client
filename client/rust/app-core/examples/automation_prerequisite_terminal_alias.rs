@@ -96,6 +96,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let host = app.save_host(host).await?;
     let target = SetupTarget::Remote {
         host_id: host.id.clone(),
+        allow_ubuntu_bwrap_profile: false,
     };
     let report = app
         .automation_runner_setup(Uuid::new_v4().to_string(), target.clone(), false)

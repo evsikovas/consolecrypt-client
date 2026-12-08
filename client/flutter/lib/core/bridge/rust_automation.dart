@@ -725,6 +725,8 @@ Future<T> _automationGuard<T>(Future<T> Function() action) async {
           'venv_creation_failed',
           'locked_packages_failed',
           'namespaces_apparmor',
+          'apparmor_profile_requires_admin',
+          'apparmor_profile_conflict',
           'prerequisites_missing',
           'setup_failed',
           'setup_bootstrap_failed',

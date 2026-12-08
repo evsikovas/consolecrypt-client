@@ -854,7 +854,7 @@ final class RustAiService implements AiService, DeviceLocalAiBridge, AiConversat
   }) {
     final question = history.where((m) => m.role == ChatRole.user).lastOrNull?.content ?? '';
     final userTurns = history.where((m) => m.role == ChatRole.user).length;
-    final privateTurn = context.editor || context.confirmedCliEndpoint != null;
+    final privateTurn = context.editor;
     final conversation = !privateTurn && userTurns > 1 ? _conversations[providerId.value] : null;
     return bridgeAiChatStream(
       chunks: () => rs_ai.aiAsk(

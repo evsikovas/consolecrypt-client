@@ -15,6 +15,8 @@ class BundleTests(unittest.TestCase):
    digest=managed_ubuntu(install,original);reviewed=bundle.verify(root,digest)
    self.assertNotEqual(digest,original);self.assertEqual(bundle.sha(root/'bundle.py'),verifier)
    self.assertEqual(reviewed['runtime']['environmentDigest'],pin['environment_digest'])
+   self.assertEqual((install/'ubuntu_apparmor.py').read_bytes(),
+                    (Path(__file__).resolve().parents[1]/'setup'/'ubuntu_apparmor.py').read_bytes())
    for name in ('consolecrypt-service@.service','consolecrypt-service-retention@.service'):
     self.assertIn('DynamicUser=yes',(root/name).read_text().splitlines())
    lock=(install/'requirements-linux-x86_64-py312.lock').read_bytes().replace(b'\r\n',b'\n')

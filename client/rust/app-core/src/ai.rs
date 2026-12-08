@@ -651,19 +651,15 @@ impl AppCore {
         }
         let provider = ai.provider_for(&cfg).await?;
         let skill = !context.editor && cli_chat::invocation(&question).is_some();
-        let external_skill = skill && (cfg.provider == AiProviderKind::Deepseek
-            || !provider.locality().is_local() || context.confirmed_cli_endpoint.is_some());
+        let external_provider = cfg.provider == AiProviderKind::Deepseek || !provider.locality().is_local();
+        let external_skill = skill && (external_provider || context.confirmed_cli_endpoint.is_some());
         let confirmed = context.confirmed_cli_endpoint.as_deref().is_some_and(|url|
             url.trim_end_matches('/') == cfg.base_url.trim_end_matches('/'));
-        let (conversation_id, handle) = if external_skill {
-            ai.open_conversation(None, cfg.id, PrivacyProfile::Strict)
-        } else {
-            match existing {
-                Some(h) => (conv_id.unwrap_or_default().to_owned(), h),
-                None => ai.open_conversation(record, cfg.id, provider.privacy_profile()),
-            }
+        let (conversation_id, handle) = match existing {
+            Some(h) => (conv_id.unwrap_or_default().to_owned(), h),
+            None => ai.open_conversation(record, cfg.id, provider.privacy_profile()),
         };
-        if context.editor || external_skill {
+        if context.editor {
             ai.forget_conversation(&conversation_id);
         }
         let cli = if skill {
@@ -699,7 +695,7 @@ impl AppCore {
             opts,
             token,
             tx,
-            persist: !context.editor && !external_skill && sync_conversations_enabled(&u),
+            persist: !context.editor && !skill && sync_conversations_enabled(&u),
             writer: u.writer.clone(),
         };
         let rid = request_id.clone();
@@ -1276,13 +1272,6 @@ impl AskJob {
             g = state.lock_owned() => g,
         };
         let st = &mut *guard;
-        if !self.assistant.provider().locality().is_local()
-            && st.record.messages.iter().any(|message| {
-                message.role == ChatRole::User && cli_chat::invocation(&message.content).is_some()
-            })
-        {
-            return self.fail(AppError::invalid("cc_cli_chat", "cli_chat_local_required")).await;
-        }
         let answer = if let Some(turn) = self.cli.take() {
             let turn = match turn {
                 Ok(turn) => turn,
@@ -1304,7 +1293,6 @@ impl AskJob {
             if !send_ask_chunk(&self.tx, &self.token, AiAskChunk::Delta { text: answer.clone() }).await {
                 return;
             }
-            st.conv.record_skill_turn(&self.question, &answer);
             answer
         } else {
             match self.stream_chat(st).await {
@@ -1348,11 +1336,19 @@ impl AskJob {
         // The record may be persisted (and synced): secrets the user typed
         // into the question are replaced by placeholders (`Local` profile —
         // host metadata stays). Answers never contain re-hydrated secrets.
-        let question =
-            cc_ai_core::sanitizer::sanitize(PrivacyProfile::Local, &self.question).into_string();
+        let mut question = clamp_text(
+            cc_ai_core::sanitizer::sanitize(PrivacyProfile::Local, &self.question).into_string(),
+            MAX_PERSISTED_MESSAGE_BYTES,
+        );
+        let skill = cli_chat::invocation(&self.question).is_some();
+        // A trailing invocation can be beyond the transcript size limit.
+        // Keep the marker so restoration and sync still exclude the tool reply.
+        if skill && cli_chat::invocation(&question).is_none() {
+            question = format!("$cc-cli {}", clamp_text(question, MAX_PERSISTED_MESSAGE_BYTES - 8));
+        }
         if st.record.title.is_empty() {
-            st.record.title = question
-                .lines()
+            let title = if skill { "$cc-cli" } else { &question };
+            st.record.title = title.lines()
                 .next()
                 .unwrap_or_default()
                 .chars()
@@ -1375,9 +1371,16 @@ impl AskJob {
         st.record.updated_at = now;
         let mut persisted = false;
         if self.persist {
+            let mut record = st.record.clone();
+            record.messages = session::ordinary_messages(&st.record.messages).cloned().collect();
+            if record.messages.len() != st.record.messages.len() || record.title == "$cc-cli" {
+                record.title = record.messages.first()
+                    .and_then(|message| message.content.lines().next())
+                    .unwrap_or_default().chars().take(80).collect();
+            }
             match self
                 .writer
-                .put(VaultObject::AiConversation(st.record.clone()))
+                .put(VaultObject::AiConversation(record))
                 .await
             {
                 Ok(()) => {

@@ -16469,6 +16469,21 @@ class AppLocalizationsEs extends AppLocalizations {
       'bubblewrap no pudo iniciar el entorno aislado. AppArmor restringe los espacios de nombres de usuario en este host. Revise el perfil de AppArmor para bubblewrap.';
 
   @override
+  String get automationRunnerEnableUbuntuPolicy => 'Activar el perfil de AppArmor de Ubuntu para bubblewrap';
+
+  @override
+  String get automationRunnerUbuntuPolicyScope =>
+      'Este perfil permite que bubblewrap cree espacios de nombres aislados para todos los usuarios y aplicaciones del servidor. Los programas dentro del entorno aislado se ejecutan con permisos restringidos.';
+
+  @override
+  String get automationRunnerPolicyRescan =>
+      'El servidor necesita ahora el perfil de Ubuntu para bubblewrap. Vuelve a buscar el entorno para revisar el cambio.';
+
+  @override
+  String get automationRunnerPolicyConflict =>
+      'ConsoleCrypt no pudo activar el perfil del paquete de Ubuntu. Pide al administrador que compruebe la política de AppArmor para bubblewrap.';
+
+  @override
   String get automationPrerequisitesMissing =>
       'Faltan requisitos de Runner. Vuelva a buscar el entorno para ver cuáles.';
 

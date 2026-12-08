@@ -348,7 +348,7 @@ impl AppCore {
         expected: &Arc<Unlocked>,
         action: Action,
     ) -> AppResult<Output> {
-        let SetupTarget::Remote { host_id } = target else {
+        let SetupTarget::Remote { host_id, .. } = target else {
             return match action {
                 Action::Scan { protection } => {
                     cc_automation_core::cleanup_scan_environment(target, &protection)

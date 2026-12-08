@@ -122,6 +122,12 @@ void main() {
     await tapKey(tester, 'automation-runner-save');
     expect(service.origins, ['service_remote','remote','service_remote']);
     expect(find.text('Install background Runner'), findsOneWidget);
+    final policy = find.byKey(const ValueKey('automation-service-ubuntu-policy'));
+    expect(tester.widget<CheckboxListTile>(policy).value, isFalse);
+    await tester.ensureVisible(policy);
+    await tester.tap(policy);
+    await tester.pump();
+    expect(tester.widget<CheckboxListTile>(policy).value, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   for (final locale in [const Locale('en'), const Locale('ru')]) {

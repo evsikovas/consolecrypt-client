@@ -17,27 +17,31 @@ use std::sync::Mutex;
 const PASSPHRASE: &str = "correct horse vault passphrase 42";
 
 /// Run explicitly against a loaded loopback model. An optional loopback SSH
-/// fixture can also return a synthetic container inventory for the read step.
+/// fixture returns deterministic disk and container data and records operations.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires a loopback LM Studio endpoint and CC_TEST_CHAT_MODEL"]
 async fn cli_chat_local_model_creates_a_reviewable_plan() {
     let f = fixture(PrivacyProfile::Local).await;
-    let mut config = f.app.list_ai_providers().await.unwrap().remove(0);
     let port: u16 = std::env::var("CC_TEST_CHAT_PORT")
         .map_or(Ok(1234), |s| s.parse())
         .unwrap();
-    config.base_url = format!("http://127.0.0.1:{port}/v1");
-    config.chat_model = std::env::var("CC_TEST_CHAT_MODEL").unwrap();
-    config.provider = AiProviderKind::LmStudio;
-    config.timeout_secs = 120;
-    let cfg = f.app.save_ai_provider(config).await.unwrap();
-    if let Ok(key) = std::env::var("CC_TEST_CHAT_KEY") {
-        f.app
-            .set_ai_provider_api_key(cfg.id, Some(key))
-            .await
-            .unwrap();
-    }
-    let (_, u) = f.app.unlocked().await.unwrap();
+    let model = std::env::var("CC_TEST_CHAT_MODEL").unwrap();
+    let (session, u) = f.app.unlocked().await.unwrap();
+    let provider = if let Ok(key) = std::env::var("CC_TEST_CHAT_KEY") {
+        f.app.register_device_local_ai_provider(
+            session.profile_id.to_string(), u.vault_id.to_string(),
+            uuid::Uuid::new_v4().to_string(), port, key, model,
+        ).await.unwrap();
+        Some(DEVICE_LOCAL_PROVIDER_ID.to_owned())
+    } else {
+        let mut config = f.app.list_ai_providers().await.unwrap().remove(0);
+        config.base_url = format!("http://127.0.0.1:{port}/v1");
+        config.chat_model = model;
+        config.provider = AiProviderKind::LmStudio;
+        config.timeout_secs = 120;
+        f.app.save_ai_provider(config).await.unwrap();
+        None
+    };
     let loopback = std::env::var_os("CC_TEST_CHAT_SSH_FIXTURE").map(|path| {
         serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap()).unwrap()
     });
@@ -71,26 +75,27 @@ async fn cli_chat_local_model_creates_a_reviewable_plan() {
     };
     let grant = crate::ssh_api::agent_profile::install_chat_fixture(&u, &host.id, "execute").await;
     if loopback.is_some() {
-        let mut read = f
-            .app
-            .ai_ask(
-                None,
-                AiAskRequestDto {
-                    question: "используя $cc-cli какие докеры на сервере запущены?".into(),
-                    ..Default::default()
-                },
-                Default::default(),
-            )
-            .await
-            .unwrap();
-        assert!(
-            matches!(read.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text.contains("cc-fixture-container"))
-        );
+        for (case, question, expected) in [
+            ("inventory", "$cc-cli какие хосты тебе доступны?", "loopback-test"),
+            ("disk_usage", "$cc-cli сколько свободного места на диске?", "73G"),
+            ("list_containers", "используя $cc-cli какие докеры на сервере запущены?", "cc-fixture-container"),
+        ] {
+            let mut response = f.app.ai_ask(provider.clone(), AiAskRequestDto {
+                question: question.into(),
+                ..Default::default()
+            }, Default::default()).await.unwrap();
+            let Some(AiAskChunk::Delta { text }) = response.chunks.recv().await else {
+                panic!("{case}: missing result")
+            };
+            assert!(text.contains(expected), "{case}: {text}");
+            assert!(matches!(response.chunks.recv().await, Some(AiAskChunk::Done(_))));
+            println!("{case} PASS");
+        }
     }
     let mut reply = f
         .app
         .ai_ask(
-            None,
+            provider,
             AiAskRequestDto {
                 question: if loopback.is_some() {
                     "Подготовь остановку контейнера cc-fixture-container на loopback-test\n$cc-cli"
@@ -121,6 +126,7 @@ async fn cli_chat_local_model_creates_a_reviewable_plan() {
         assert_eq!(plan["container_action"], "stop");
         assert_eq!(plan["name"], "cc-fixture-container");
         assert_eq!(plan["container_id"], "a".repeat(64));
+        println!("prepare_stop PASS");
     }
 }
 
@@ -240,8 +246,56 @@ async fn cli_chat_deepseek_uses_json_mode_and_keeps_host_results_and_history_loc
             assert!(!request.body.contains(private));
         }
     }
-    assert!(u.ai.memory_conversation(&response.conversation_id).is_none());
+    let id = response.conversation_id;
     assert!(f.fake.execs.lock().unwrap().is_empty());
+
+    let follow_up = |conversation_id: Option<String>| f.app.ai_ask(None, AiAskRequestDto {
+        question: "How do I sort a list?".into(),
+        conversation_id,
+        ..Default::default()
+    }, Default::default());
+    let mut inventory = f.app.ai_ask(None, AiAskRequestDto {
+        question: "$cc-cli какие хосты тебе доступны?".into(),
+        conversation_id: Some(id.clone()),
+        ..Default::default()
+    }, AiContextOptionsDto {
+        confirmed_cli_endpoint: Some(f.mock.url()),
+        ..Default::default()
+    }).await.unwrap();
+    assert!(matches!(inventory.chunks.recv().await, Some(AiAskChunk::Delta { text }) if text.contains("pg-main") && text.contains("10.9.8.7")));
+    assert!(matches!(inventory.chunks.recv().await, Some(AiAskChunk::Done(_))));
+    assert_eq!(inventory.conversation_id, id);
+    assert_eq!(f.mock.requests().len(), 2);
+    let mut settings = f.app.get_vault_settings().await.unwrap();
+    settings.sync_ai_conversations = true;
+    f.app.save_vault_settings(settings).await.unwrap();
+    for restored in [false, true] {
+        if restored {
+            // Older versions saved both members of skill turns in the vault.
+            let handle = u.ai.memory_conversation(&id).unwrap();
+            let mut record = handle.state.lock().await.record.clone();
+            let receipt = record.messages.iter_mut().find(|m| m.content.contains(run)).unwrap();
+            receipt.content.push_str("\nlegacy-private-command-output");
+            u.writer.put(VaultObject::AiConversation(record)).await.unwrap();
+            assert!(u.ai.forget_conversation(&id));
+        }
+        f.mock.push_chat("Use the sort method.");
+        let mut ordinary = follow_up(Some(id.clone())).await.unwrap();
+        assert_eq!(ordinary.conversation_id, id);
+        let mut done = false;
+        while let Some(chunk) = ordinary.chunks.recv().await {
+            assert!(!matches!(chunk, AiAskChunk::Error { .. }));
+            done |= matches!(chunk, AiAskChunk::Done(_));
+        }
+        assert!(done);
+        let sent = f.mock.requests();
+        let ordinary_request = sent.iter().rev().find(|r| r.body.contains("How do I sort a list?")).unwrap();
+        for private in [run, &f.host.id, "pg-main", "10.9.8.7", "какие хосты", "CLI ·", "legacy-private-command-output"] {
+            assert!(!ordinary_request.body.contains(private));
+            let saved = u.ai.stored_conversation(&id).unwrap();
+            assert!(!saved.title.contains(private) && saved.messages.iter().all(|m| !m.content.contains(private)));
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -21,7 +21,7 @@ use async_trait::async_trait;
 use cc_ai_core::policy::{ApprovedCommand, RunProposal};
 use cc_ai_core::provider::LlmProvider;
 use cc_ai_core::{AiError, CancellationToken, Conversation, EmbeddingSync, PrivacyProfile};
-use cc_models::ai::{AiConversation, AiProviderConfig, ChatRole};
+use cc_models::ai::{AiConversation, AiProviderConfig, ChatMessage, ChatRole};
 use cc_models::secret::SecretKind;
 use cc_models::{ObjectId, ObjectKind, VaultObject};
 use cc_search_core::SearchIndex;
@@ -123,6 +123,20 @@ struct DeviceLocalProvider {
 pub(crate) struct ConvHandle {
     pub provider_id: ObjectId,
     pub state: Arc<tokio::sync::Mutex<ConversationState>>,
+}
+
+/// Receipts and tool output are visible in the desktop transcript. Neither
+/// belongs in model history or sync, including when restoring an older vault.
+pub(super) fn ordinary_messages(messages: &[ChatMessage]) -> impl Iterator<Item = &ChatMessage> {
+    let mut ordinary = false;
+    messages.iter().filter(move |message| match message.role {
+        ChatRole::User => {
+            ordinary = super::cli_chat::invocation(&message.content).is_none();
+            ordinary
+        }
+        ChatRole::Assistant => ordinary,
+        ChatRole::System => false,
+    })
 }
 
 pub(crate) struct ConversationState {
@@ -891,10 +905,7 @@ impl AiSession {
         let conv = match &record {
             Some(record) => Conversation::from_messages(
                 profile,
-                record
-                    .messages
-                    .iter()
-                    .filter(|m| m.role != ChatRole::System)
+                ordinary_messages(&record.messages)
                     .map(|m| (m.role == ChatRole::User, m.content.as_str())),
                 cc_ai_core::assistant::AssistantOptions::default().max_history,
             ),

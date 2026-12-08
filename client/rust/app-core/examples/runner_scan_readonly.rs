@@ -89,7 +89,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         host.jump_chain = vec![jump]
     }
     let host = app.save_host(host).await?;
-    let target = SetupTarget::Remote { host_id: host.id };
+    let target = SetupTarget::Remote { host_id: host.id, allow_ubuntu_bwrap_profile: false };
     let scan = app
         .automation_runner_setup(Uuid::new_v4().to_string(), target.clone(), false)
         .await?;

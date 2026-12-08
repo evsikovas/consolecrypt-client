@@ -191,12 +191,6 @@ impl Conversation {
         self.session.report()
     }
 
-    /// Remember the visible exchange of a desktop skill. Tool payloads stay out of history.
-    pub fn record_skill_turn(&mut self, question: &str, answer: &str) {
-        self.history.push(Message::user(self.session.sanitize(question)));
-        self.record_answer(answer, AssistantOptions::default().max_history);
-    }
-
     fn record_answer(&mut self, raw: &str, max: usize) {
         let s = self.session.sanitize(raw);
         self.history.push(Message::assistant(s));

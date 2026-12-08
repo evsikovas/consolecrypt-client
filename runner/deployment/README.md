@@ -33,6 +33,10 @@ Run `service.yml` with those parameters through the existing normal review/job
 flow. On Ubuntu 24.04 or Debian 13 x86-64 choose **Linux service** and connect as root. The installer
 prepares the pinned Python environment and system dependencies. systemd assigns
 the Runner a temporary UID and keeps its private state across service restarts.
+On an Ubuntu host that restricts user namespaces through AppArmor, the installation
+dialog can also enable Ubuntu's packaged bubblewrap profile. This is an explicit
+host-wide choice and applies to other users of system bubblewrap. For a manual
+playbook run, the same option is `allow_ubuntu_bwrap_profile: true`.
 On Debian the bundle includes bubblewrap built from the Debian source package
 with upstream support for kernels or systemd units that filter `openat2`.
 Building that bundle requires `meson`, `ninja-build`, `pkgconf`, `dpkg-dev`,

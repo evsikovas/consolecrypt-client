@@ -16666,6 +16666,21 @@ class AppLocalizationsRu extends AppLocalizations {
       'bubblewrap не смог запустить изоляцию. На хосте включено ограничение AppArmor для пользовательских пространств имён. Проверьте профиль AppArmor для bubblewrap.';
 
   @override
+  String get automationRunnerEnableUbuntuPolicy => 'Включить профиль Ubuntu для bubblewrap в AppArmor';
+
+  @override
+  String get automationRunnerUbuntuPolicyScope =>
+      'Профиль разрешит bubblewrap создавать изолированные пространства имён для всех пользователей и приложений этого сервера. Программы внутри изоляции работают с ограниченными привилегиями.';
+
+  @override
+  String get automationRunnerPolicyRescan =>
+      'Теперь на хосте нужен профиль Ubuntu для bubblewrap. Нажмите «Найти окружение», чтобы проверить и подтвердить изменение.';
+
+  @override
+  String get automationRunnerPolicyConflict =>
+      'Не удалось включить профиль из пакета Ubuntu. Попросите администратора проверить действующие настройки AppArmor для bubblewrap.';
+
+  @override
   String get automationPrerequisitesMissing =>
       'Для установки Runner не хватает компонентов. Нажмите «Найти окружение», чтобы увидеть список.';
 

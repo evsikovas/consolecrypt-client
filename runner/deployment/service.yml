@@ -17,6 +17,7 @@
         that:
           - service_operation in ['install', 'update', 'start', 'status', 'remove']
           - service_start_after_install is not defined or (service_operation == 'install' and service_start_after_install is boolean)
+          - allow_ubuntu_bwrap_profile is not defined or (service_operation == 'install' and allow_ubuntu_bwrap_profile is boolean)
           - service_identity_id is match('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
           - service_identity_id != '00000000-0000-0000-0000-000000000000'
           - service_operation not in ['install', 'update', 'start'] or (service_bundle_sha256 is defined and service_bundle_sha256 is match('^[0-9a-f]{64}$'))
@@ -123,6 +124,33 @@
                 update_cache: true
                 cache_valid_time: 3600
                 install_recommends: false
+            - name: Activate Ubuntu's bubblewrap profile when requested by the operator
+              when: allow_ubuntu_bwrap_profile | default(false)
+              block:
+                - name: Require the supported Ubuntu target for this permission
+                  ansible.builtin.assert:
+                    that: (service_platform.stdout | from_json) == ['ubuntu', '24.04', 'x86_64']
+                - name: Check whether bubblewrap already works without privileges
+                  ansible.builtin.command:
+                    argv:
+                      - /usr/bin/python3
+                      - -I
+                      - -c
+                      - "{{ lookup('ansible.builtin.file', playbook_dir + '/ubuntu_apparmor.py') }}\nprint(int(bwrap_usable()))"
+                  changed_when: false
+                  register: ubuntu_bwrap_probe
+                - name: Install Ubuntu's optional profiles from the system package repository
+                  ansible.builtin.apt:
+                    name: apparmor-profiles
+                    state: present
+                    update_cache: true
+                    cache_valid_time: 3600
+                    install_recommends: false
+                  when: ubuntu_bwrap_probe.stdout | trim == '0'
+                - name: Enable the packaged bubblewrap profile
+                  ansible.builtin.command:
+                    argv: [/usr/bin/python3, -I, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/ubuntu_apparmor.py') }}", --activate-ubuntu-bwrap]
+                  when: ubuntu_bwrap_probe.stdout | trim == '0'
             - name: Check for the installed system bus provider
               ansible.builtin.stat:
                 path: /usr/lib/systemd/system/dbus.socket

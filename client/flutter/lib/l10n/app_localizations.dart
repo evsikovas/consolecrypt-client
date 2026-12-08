@@ -28888,6 +28888,30 @@ abstract class AppLocalizations {
   /// **'bubblewrap could not start the sandbox. This host restricts user namespaces with AppArmor. Check the AppArmor profile for bubblewrap.'**
   String get automationRunnerAppArmor;
 
+  /// Review of the Ubuntu Runner sandbox policy
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Ubuntu’s AppArmor profile for bubblewrap'**
+  String get automationRunnerEnableUbuntuPolicy;
+
+  /// Review of the Ubuntu Runner sandbox policy
+  ///
+  /// In en, this message translates to:
+  /// **'This server-wide profile lets bubblewrap create isolated namespaces for every user and application on this server. Programs inside the sandbox run with restricted capabilities.'**
+  String get automationRunnerUbuntuPolicyScope;
+
+  /// Review of the Ubuntu Runner sandbox policy
+  ///
+  /// In en, this message translates to:
+  /// **'The host now needs Ubuntu’s bubblewrap profile. Find the environment again to review this change.'**
+  String get automationRunnerPolicyRescan;
+
+  /// Review of the Ubuntu Runner sandbox policy
+  ///
+  /// In en, this message translates to:
+  /// **'ConsoleCrypt could not enable the packaged profile. Ask the administrator to check the existing bubblewrap policy in AppArmor.'**
+  String get automationRunnerPolicyConflict;
+
   /// Runner setup diagnostic
   ///
   /// In en, this message translates to:
