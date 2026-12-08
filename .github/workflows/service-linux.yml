@@ -1,45 +1,56 @@
-name: Final reviewed Linux service bundle
+name: ARM64 Runner acceptance
 on:
   workflow_dispatch:
-    inputs:
-      final_bundle:
-        description: Build only after the complete service acceptance gate
-        type: boolean
-        default: false
-        required: true
 permissions:
   contents: read
 jobs:
-  service:
-    if: github.repository == 'evsikovas/consolecrypt-client' && inputs.final_bundle
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+  runtime:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - name: Existing release source guard
-        run: python3 client/scripts/verify-github-tag.py --allow-main-candidate
-      - name: Existing dependency/license audit tools
-        run: python3 client/scripts/dependency-audit.py install "$RUNNER_TEMP/audit-tools" cargo-deny osv-scanner
-      - name: Build exact CLI, package metadata, notices and corresponding source
-        run: PATH="$RUNNER_TEMP/audit-tools:$PATH" python3 runner/deployment/build_service.py --output "$RUNNER_TEMP/final-service-bundle"
-      - name: Preserve executable modes and the offline Cargo source configuration
+      - name: Measure locked Ubuntu ARM64 runtime
         shell: bash
         run: |
           set -euo pipefail
-          bundle="$RUNNER_TEMP/final-service-bundle"
-          test -s "$bundle/corresponding-source/.cargo/config.toml"
-          mkdir "$RUNNER_TEMP/service-download"
-          cd "$RUNNER_TEMP/service-download"
-          tar -czf consolecrypt-runner-ubuntu24-x86_64.tar.gz -C "$bundle" install
-          tar -czf corresponding-source.tar.gz -C "$bundle" corresponding-source
-          sha256sum consolecrypt-runner-ubuntu24-x86_64.tar.gz corresponding-source.tar.gz > SHA256SUMS
+          test "$(uname -m)" = aarch64
+          sudo apt-get -q update
+          sudo apt-get -qy install --no-install-recommends python3-venv bubblewrap
+          sudo /usr/bin/python3 -m venv /opt/cc-runtime
+          sudo /opt/cc-runtime/bin/python -I -m pip --isolated install --disable-pip-version-check --only-binary=:all: --no-input --no-deps --require-hashes -r runner/requirements-linux-aarch64-py312.lock
+          echo 'pip==24.0 --hash=sha256:ba0d021a166865d2265246961bec0152ff124de910c5cc39f1156ce3fa7c69dc' > "$RUNNER_TEMP/pip.txt"
+          sudo /opt/cc-runtime/bin/python -I -m pip --isolated install --only-binary=:all: --no-deps --force-reinstall --require-hashes -r "$RUNNER_TEMP/pip.txt"
+          PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/runner/src" /opt/cc-runtime/bin/python - <<'PY'
+          import json, os, pathlib
+          from consolecrypt_runner.probe import probe
+          actual = probe()
+          assert actual["machine"] == "aarch64" and actual["dependencies_ready"], actual
+          fields = ("system", "machine", "python", "helper_digest", "dependency_files_digest", "dependency_lock", "environment_digest")
+          pin = {key: actual[key] for key in fields}
+          print(json.dumps(pin, indent=2))
+          (pathlib.Path(os.environ["RUNNER_TEMP"]) / "ubuntu24-aarch64-runtime.json").write_text(json.dumps(pin, indent=2) + "\n")
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: final-linux-service-bundle
-          path: ${{ runner.temp }}/service-download
-          compression-level: 0
+          name: noble-arm64-runtime
+          path: ${{ runner.temp }}/ubuntu24-aarch64-runtime.json
           if-no-files-found: error
-# No push/tag trigger, package publication, service activation or release step.
+  native:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build native service node
+        run: |
+          cargo build --manifest-path client/rust/Cargo.toml --release --locked -p cc-automation-core --bin cc-service-node
+          readelf -h client/rust/target/release/cc-service-node | grep AArch64
+          tar -czf "$RUNNER_TEMP/node-aarch64.tgz" -C client/rust/target/release cc-service-node
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: noble-arm64-node
+          path: ${{ runner.temp }}/node-aarch64.tgz
+          if-no-files-found: error
