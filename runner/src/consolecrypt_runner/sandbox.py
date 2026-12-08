@@ -248,7 +248,9 @@ def probe_sandbox():
     import tempfile
     with tempfile.TemporaryDirectory(prefix="cc-sandbox-probe-") as temporary:
         try:
-            argv = bubblewrap_argv(Path(temporary), ["/usr/bin/true"])
+            command = shutil.which("true", path="/usr/bin:/bin")
+            require(command is not None, "sandbox_unavailable", "System probe command is missing")
+            argv = bubblewrap_argv(Path(temporary), [command])
             result = run_bounded(argv, timeout=5, output_limit=4096, grace=1)
             supported = result.exit_code == 0
             return {"filesystem": supported, "pid": supported, "network": supported,

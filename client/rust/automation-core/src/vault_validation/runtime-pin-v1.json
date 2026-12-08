@@ -69,10 +69,10 @@
     "cffi": "2.1.1",
     "pip": "24.0"
   },
-  "helper_digest": "886183c0f0b0a24f474f0f66b76f51934595a62eb2649bfd9b83e8a607b34d1a",
+  "helper_digest": "c41a3fa5b7b84a45e849e97f042ed236adb3cf78362fffe5663c3f8bce71f4ef",
   "dependency_lock": "8115cf5d1fc41cd6cff80e927ab5f0bb81d2ab76f5e41889ff643ac009c4ebcd",
   "dependency_files_digest": "be5661952cdf29854419d7663715c462c139519bf9955f077488e1e9ba34656d",
-  "environment_digest": "42077340d5e9071cee9042bc46eeea36428ace464a57d903310bdc485692a780",
+  "environment_digest": "47b365df2e0ad674fc784228128213930456d2439954a5ef1371656c67766678",
   "non_root": true,
   "wsl": true,
   "sandbox": {

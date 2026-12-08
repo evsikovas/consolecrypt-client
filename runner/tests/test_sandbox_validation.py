@@ -8,12 +8,30 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 import uuid
 
 from consolecrypt_runner.probe import probe
-from consolecrypt_runner.sandbox import bubblewrap_argv, run_bounded
+from consolecrypt_runner.sandbox import bubblewrap_argv, probe_sandbox, run_bounded
 from consolecrypt_runner.snapshot import create_snapshot
 from consolecrypt_runner.validation import validate_project
+
+
+@unittest.skipUnless(sys.platform == 'linux', 'Linux probe')
+class ProbeLocationTests(unittest.TestCase):
+    def test_split_usr_probe_uses_the_system_binary_inside_the_sandbox(self):
+        def locate(name, *, path=None):
+            if name == 'bwrap':
+                return '/usr/bin/bwrap'
+            self.assertEqual((name, path), ('true', '/usr/bin:/bin'))
+            return '/bin/true'
+        with patch('os.getuid', return_value=1000), patch('shutil.which', side_effect=locate), \
+                patch('consolecrypt_runner.sandbox.bubblewrap_argv') as wrap, \
+                patch('consolecrypt_runner.sandbox.run_bounded') as run:
+            run.return_value.exit_code = 0
+            self.assertTrue(probe_sandbox()['filesystem'])
+            self.assertEqual(wrap.call_args.args[1], ['/bin/true'])
+            self.assertEqual(run.call_args.args, (wrap.return_value,))
 
 
 @unittest.skipUnless(sys.platform == 'linux' and os.getuid() != 0, 'Real non-root Linux namespaces')
