@@ -69,10 +69,10 @@
     "cffi": "2.1.1",
     "pip": "24.0"
   },
-  "helper_digest": "62270631e92499a3e1f2d8e3aeb81ddf279fa6797ccdf156aa38514d425a154b",
+  "helper_digest": "9843dcf89d40297a60c74c9274744be87c46f43dd49e9371a47808eff40ec2d4",
   "dependency_lock": "8115cf5d1fc41cd6cff80e927ab5f0bb81d2ab76f5e41889ff643ac009c4ebcd",
   "dependency_files_digest": "be5661952cdf29854419d7663715c462c139519bf9955f077488e1e9ba34656d",
-  "environment_digest": "cad9dda5583a5eb8f9343d650c4e6faf0f689855d11c5f56ef7e5304932b5bff",
+  "environment_digest": "0b323e92818c733aa2f63b4773afff47dbc1253af55934bf952d39706620e2e1",
   "non_root": true,
   "wsl": true,
   "sandbox": {
@@ -100,7 +100,8 @@
     "static_inventory_sources": true,
     "execute": false,
     "strict_egress": false,
-    "service": false
+    "service": false,
+    "service_run_contexts_v1": true
   },
   "dependencies_ready": true
 }

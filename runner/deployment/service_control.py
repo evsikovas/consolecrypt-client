@@ -249,12 +249,16 @@ def recorded_recap(result, targets):
   recap[field] = sum(values.values())
  return recap
 
-def results(identity,*,retire_raw=False,inactive_only=False,delete_result=False):
+def results(identity,*,retire_raw=False,inactive_only=False,delete_result=False,run_context=None):
  # Observation-only mode. NEVER construct JobStore/Helper/Node: their normal
  # constructors recover/retire records. No key file is opened by this reader.
  uid=os.geteuid()
  if uid==0 or uid!=os.getuid():raise ValueError('private service results unavailable')
+ parent_identity=identity
  daemon,selected=_result_software(identity)
+ if run_context:
+  if retire_raw or inactive_only or daemon['identity'](run_context)==parent_identity:raise ValueError('invalid run context')
+  identity=run_context
  sys.path.insert(0,str(selected/'runner'))
  from consolecrypt_runner.protocol import decode,encode
  from consolecrypt_runner.service.service_custody import _binding,ServiceCustody
@@ -326,7 +330,8 @@ def results(identity,*,retire_raw=False,inactive_only=False,delete_result=False)
    finally:os.close(fd)
  held=[]
  def keep(value):held.append(value);return value
- root=keep(Directory(daemon['state_path'](identity) if os.environ.get('CC_RUNNER_MANAGED_STATE')=='1' else _RESULT_STATE/identity))
+ root=keep(Directory(daemon['state_path'](parent_identity) if os.environ.get('CC_RUNNER_MANAGED_STATE')=='1' else _RESULT_STATE/parent_identity))
+ if run_context:root=keep(keep(root.child('runs')).child(run_context))
  try:
   runtime=keep(root.child('runtime'));identities=keep(root.child('identities'));keydir=keep(identities.child('service-identity-'+identity))
   need(set(keydir.names(2))=={'identity.v1','enrollment.v1'})
@@ -481,10 +486,26 @@ def _retirement_input():
  return bytes(raw)
 
 def main():
- parser=argparse.ArgumentParser();mode=parser.add_mutually_exclusive_group();mode.add_argument('--stop',action='store_true');mode.add_argument('--results',action='store_true');mode.add_argument('--delete-result',action='store_true');mode.add_argument('--retire-raw',action='store_true');mode.add_argument('--retire-raw-inactive',action='store_true');parser.add_argument('identity');args=parser.parse_args()
+ if len(sys.argv)==3 and sys.argv[1]=='--serve-runs':
+  identity=sys.argv[2]
+  if str(uuid.UUID(identity))!=identity or uuid.UUID(identity).int==0:raise ValueError('invalid service identity')
+  daemon,selected=_result_software(identity)
+  sys.path.insert(0,str(selected/'runner'))
+  from consolecrypt_runner.service.run_contexts import serve
+  serve(identity,selected,daemon['state_path'](identity));return
+ parser=argparse.ArgumentParser();mode=parser.add_mutually_exclusive_group();mode.add_argument('--stop',action='store_true');mode.add_argument('--results',action='store_true');mode.add_argument('--delete-result',action='store_true');mode.add_argument('--retire-raw',action='store_true');mode.add_argument('--retire-raw-inactive',action='store_true');mode.add_argument('--create-run',action='store_true');parser.add_argument('--run-context');parser.add_argument('identity');args=parser.parse_args()
  if str(uuid.UUID(args.identity))!=args.identity or uuid.UUID(args.identity).int==0:raise ValueError('private service unavailable')
- if args.results:results(args.identity);return
- if args.delete_result:results(args.identity,delete_result=True);return
+ if args.run_context:
+  run=uuid.UUID(args.run_context)
+  if str(run)!=args.run_context or run.version!=7 or args.run_context==args.identity or args.retire_raw or args.retire_raw_inactive or args.stop:raise ValueError('invalid run context')
+  if not (args.results or args.delete_result):
+   _,selected=_result_software(args.identity)
+   sys.path.insert(0,str(selected/'runner'))
+   from consolecrypt_runner.service.run_contexts import relay
+   relay(args.identity,args.run_context,args.create_run,attach);return
+ elif args.create_run:raise ValueError('invalid run context')
+ if args.results:results(args.identity,run_context=args.run_context);return
+ if args.delete_result:results(args.identity,delete_result=True,run_context=args.run_context);return
  if args.retire_raw_inactive:results(args.identity,retire_raw=True,inactive_only=True);return
  if args.retire_raw:results(args.identity,retire_raw=True);return
  endpoint=None;stream=None
