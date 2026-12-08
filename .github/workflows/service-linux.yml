@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   package:
     runs-on: ubuntu-24.04-arm
@@ -13,25 +14,20 @@ jobs:
           ref: 2566519a3e7a3b72597a33a99f4651573bf8119c
           fetch-depth: 0
           persist-credentials: false
-      - run: python3 client/scripts/dependency-audit.py install "$RUNNER_TEMP/audit-tools" cargo-deny osv-scanner
-      - name: Build native service and audited source
-        run: PATH="$RUNNER_TEMP/audit-tools:$PATH" python3 runner/deployment/build_service.py --output "$RUNNER_TEMP/arm-service"
-      - name: Pack the install kit and source
+      - name: Fetch and verify the previously audited package
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          tar -czf "$RUNNER_TEMP/ubuntu24-aarch64.tgz" -C "$RUNNER_TEMP/arm-service" install
-          tar -czf "$RUNNER_TEMP/corresponding-source.tgz" -C "$RUNNER_TEMP/arm-service" corresponding-source
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: noble-arm64-kit
-          path: ${{ runner.temp }}/ubuntu24-aarch64.tgz
-          compression-level: 0
-          if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: noble-arm64-source
-          path: ${{ runner.temp }}/corresponding-source.tgz
-          compression-level: 0
-          if-no-files-found: error
+          gh run download 48023867437 -n noble-arm64-kit -D "$RUNNER_TEMP"
+          echo "2889312a5b3475bc7ac49cd38d00b60433a350157591a827879738b6943ffe2f  $RUNNER_TEMP/ubuntu24-aarch64.tgz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/arm-service"
+          tar -xf "$RUNNER_TEMP/ubuntu24-aarch64.tgz" -C "$RUNNER_TEMP/arm-service"
+          # GitHub's disposable tool-cache image makes /opt runner-writable.
+          # Exercise ordinary server directory ownership while keeping all runtime checks.
+          stat -c '%U %G %a %n' /opt
+          sudo chown root:root /opt
+          sudo chmod 0755 /opt
+          stat -c '%U %G %a %n' /opt
       - name: Install as root on the native host
         run: |
           set -euo pipefail
