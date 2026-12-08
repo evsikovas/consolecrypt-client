@@ -32620,7 +32620,7 @@ abstract class AppLocalizations {
   /// **'Follow the installation in Jobs. When it finishes, search for the installed Runner.'**
   String get automationServiceInstallSubmitted;
 
-  /// Background Runner setup. Choose the install folder containing unified-agent.yml and bundle/bundle.json.
+  /// Background Runner setup. Choose the install folder containing service.yml and bundle/bundle.json.
   ///
   /// In en, this message translates to:
   /// **'Choose the install folder from the Runner package for this server.'**
@@ -32653,7 +32653,7 @@ abstract class AppLocalizations {
   /// Deployment instructions when the Ansible role is absent on a Linux session host.
   ///
   /// In en, this message translates to:
-  /// **'For background Ansible jobs, install the Runner role with unified-agent.yml from the reviewed Linux service bundle.'**
+  /// **'To run Ansible after closing ConsoleCrypt, choose Install background Runner and select the install folder from the Linux service package.'**
   String get automationAgentRoleInstall;
 
   /// One approved Ansible playbook run on the remote service.

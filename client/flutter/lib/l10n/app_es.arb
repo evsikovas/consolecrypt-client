@@ -5428,7 +5428,7 @@
   "automationServiceConnectionHint": "Seleccione un host SSH para buscar o instalar el servicio Runner. Una vez autorizado, el servicio ejecuta tareas programadas con ConsoleCrypt cerrado.",
   "automationServiceConnectionManageHint": "Prepare a delegation scheduled to connect, inspect status or revoke access.",
   "automationBackgroundInstance": "Esta autorización utiliza una instancia de Runner para una ejecución. Una nueva autorización independiente requiere otra instancia.",
-  "automationAgentRoleInstall": "Para ejecutar Ansible en segundo plano, instala el rol de Runner con unified-agent.yml del paquete verificado del servicio Linux.",
+  "automationAgentRoleInstall": "Para ejecutar Ansible después de cerrar ConsoleCrypt, selecciona «Instalar Runner en segundo plano» y elige la carpeta install del paquete del servicio Linux.",
   "automationBackgroundRun": "Ejecutar en segundo plano",
   "automationBackgroundHint": "El agente ejecutará el playbook una vez a la hora UTC indicada. Tras confirmar, puedes cerrar ConsoleCrypt y volver a consultar el resultado.",
   "automationServiceDelegate": "Delegar un horario",

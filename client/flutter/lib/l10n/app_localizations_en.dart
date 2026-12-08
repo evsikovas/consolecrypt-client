@@ -18429,7 +18429,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationAgentRoleInstall =>
-      'For background Ansible jobs, install the Runner role with unified-agent.yml from the reviewed Linux service bundle.';
+      'To run Ansible after closing ConsoleCrypt, choose Install background Runner and select the install folder from the Linux service package.';
 
   @override
   String get automationBackgroundRun => 'Run in background';

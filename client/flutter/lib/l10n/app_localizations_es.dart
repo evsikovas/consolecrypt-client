@@ -18577,7 +18577,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get automationAgentRoleInstall =>
-      'Para ejecutar Ansible en segundo plano, instala el rol de Runner con unified-agent.yml del paquete verificado del servicio Linux.';
+      'Para ejecutar Ansible después de cerrar ConsoleCrypt, selecciona «Instalar Runner en segundo plano» y elige la carpeta install del paquete del servicio Linux.';
 
   @override
   String get automationBackgroundRun => 'Ejecutar en segundo plano';

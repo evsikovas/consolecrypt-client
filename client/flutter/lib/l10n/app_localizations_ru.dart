@@ -18772,7 +18772,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationAgentRoleInstall =>
-      'Для фоновых заданий Ansible установите роль Runner с помощью unified-agent.yml из проверенного пакета службы Linux.';
+      'Чтобы запускать Ansible при закрытом ConsoleCrypt, нажмите «Установить фоновый Runner» и выберите папку install из пакета службы Linux.';
 
   @override
   String get automationBackgroundRun => 'Запустить в фоне';

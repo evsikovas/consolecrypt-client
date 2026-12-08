@@ -17674,7 +17674,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationBackgroundInstance => '此授权将一个 Runner 实例绑定到一次运行。下次独立授权需要新的实例。';
 
   @override
-  String get automationAgentRoleInstall => '如需后台运行 Ansible，请使用已验证的 Linux 服务包中的 unified-agent.yml 安装 Runner 角色。';
+  String get automationAgentRoleInstall =>
+      '如需在关闭 ConsoleCrypt 后运行 Ansible，请选择“安装后台 Runner”，然后选择 Linux 服务包中的 install 文件夹。';
 
   @override
   String get automationBackgroundRun => '在后台运行';

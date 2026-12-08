@@ -5428,7 +5428,7 @@
   "automationServiceConnectionHint": "选择 SSH 主机以查找或安装 Runner 服务。授权后，关闭 ConsoleCrypt 仍可按计划运行任务。",
   "automationServiceConnectionManageHint": "准备一个预定的代表团,以便连接、检查或取消访问。",
   "automationBackgroundInstance": "此授权将一个 Runner 实例绑定到一次运行。下次独立授权需要新的实例。",
-  "automationAgentRoleInstall": "如需后台运行 Ansible，请使用已验证的 Linux 服务包中的 unified-agent.yml 安装 Runner 角色。",
+  "automationAgentRoleInstall": "如需在关闭 ConsoleCrypt 后运行 Ansible，请选择“安装后台 Runner”，然后选择 Linux 服务包中的 install 文件夹。",
   "automationBackgroundRun": "在后台运行",
   "automationBackgroundHint": "代理将在所示的 UTC 时间运行一次剧本。确认后可关闭 ConsoleCrypt，稍后再查看结果。",
   "automationServiceDelegate": "指定一个时间表",
