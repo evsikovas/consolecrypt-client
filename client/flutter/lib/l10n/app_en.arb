@@ -26753,6 +26753,8 @@
   "@cliChatClarificationExpired": {"description": "Grant, conversation or provider changed."},
   "cliChatDemoImage": "Which Docker image should serve the test page? Give an image name, or say “any image” and specify a port.",
   "@cliChatDemoImage": {"description": "Clarification for a test HTTP deployment."},
+  "cliChatBindAddress": "Which IP address should listen on this port? Enter one address. Use 127.0.0.1 for access from the server itself.",
+  "@cliChatBindAddress": {"description": "Clarify an ambiguous Docker port binding before preparing a plan."},
   "cliChatImage": "Include the Docker image name and tag, or the full image digest.",
   "@cliChatImage": {
     "description": "Built-in cc-cli skill in the AI chat."

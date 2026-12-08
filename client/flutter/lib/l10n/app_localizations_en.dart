@@ -22024,6 +22024,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Which Docker image should serve the test page? Give an image name, or say “any image” and specify a port.';
 
   @override
+  String get cliChatBindAddress =>
+      'Which IP address should listen on this port? Enter one address. Use 127.0.0.1 for access from the server itself.';
+
+  @override
   String get cliChatImage => 'Include the Docker image name and tag, or the full image digest.';
 
   @override

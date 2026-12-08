@@ -6485,6 +6485,7 @@
   "cliChatClarificationHint": "回答 $cc-cli 的问题",
   "cliChatClarificationExpired": "此次追问已结束。请使用 $cc-cli 发起新请求。",
   "cliChatDemoImage": "要用哪个 Docker 镜像提供测试页面？请输入镜像名称，或输入“任意镜像”并指定端口。",
+  "cliChatBindAddress": "此端口应监听哪个 IP 地址？请输入一个地址。如需仅在服务器本机访问，请输入 127.0.0.1。",
   "cliChatImage": "请提供 Docker 镜像名和标签，或带摘要的完整镜像引用。",
   "cliChatPending": "计划已准备好。运行前请在 CLI 访问面板中核对主机和更改。",
   "cliChatDenied": "当前 CLI 配置不允许执行此操作。"

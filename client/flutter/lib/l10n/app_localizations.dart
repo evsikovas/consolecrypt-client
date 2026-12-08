@@ -39001,6 +39001,12 @@ abstract class AppLocalizations {
   /// **'Which Docker image should serve the test page? Give an image name, or say “any image” and specify a port.'**
   String get cliChatDemoImage;
 
+  /// Clarify an ambiguous Docker port binding before preparing a plan.
+  ///
+  /// In en, this message translates to:
+  /// **'Which IP address should listen on this port? Enter one address. Use 127.0.0.1 for access from the server itself.'**
+  String get cliChatBindAddress;
+
   /// Built-in cc-cli skill in the AI chat.
   ///
   /// In en, this message translates to:

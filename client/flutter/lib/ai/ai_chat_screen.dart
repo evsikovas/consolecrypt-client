@@ -594,6 +594,8 @@ class _Bubble extends StatelessWidget {
                             const Align(alignment: AlignmentDirectional.centerStart, child: _OpenCliAccess()),
                         ] else if (skillTurn && message.content == 'CLI · select_demo_image')
                           SelectableText(context.l10n.cliChatDemoImage)
+                        else if (skillTurn && message.content == 'CLI · select_bind')
+                          SelectableText(context.l10n.cliChatBindAddress)
                         else if (skillTurn && message.content == 'CLI · select_image')
                           SelectableText(context.l10n.cliChatImage)
                         else if (skillTurn && message.content.startsWith('CLI · select_host\n'))

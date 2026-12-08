@@ -1293,7 +1293,7 @@ impl AskJob {
         let st = &mut *guard;
         let previous = st.pending_cli.take();
         let answer = if let Some(turn) = self.cli.take() {
-            let turn = match turn {
+            let mut turn = match turn {
                 Ok(turn) => turn,
                 Err(e) => return self.fail(e).await,
             };

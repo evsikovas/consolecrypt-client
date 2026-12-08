@@ -22199,6 +22199,10 @@ class AppLocalizationsEs extends AppLocalizations {
       '¿Qué imagen de Docker debe servir la página de prueba? Indica el nombre o escribe «cualquier imagen» y el puerto.';
 
   @override
+  String get cliChatBindAddress =>
+      '¿En qué dirección IP debe escuchar el puerto? Escribe una sola dirección. Para acceder desde el propio servidor, usa 127.0.0.1.';
+
+  @override
   String get cliChatImage =>
       'Incluye el nombre y la etiqueta de la imagen de Docker o la referencia completa con el digest.';
 

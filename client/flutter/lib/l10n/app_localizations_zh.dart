@@ -21136,6 +21136,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cliChatDemoImage => '要用哪个 Docker 镜像提供测试页面？请输入镜像名称，或输入“任意镜像”并指定端口。';
 
   @override
+  String get cliChatBindAddress => '此端口应监听哪个 IP 地址？请输入一个地址。如需仅在服务器本机访问，请输入 127.0.0.1。';
+
+  @override
   String get cliChatImage => '请提供 Docker 镜像名和标签，或带摘要的完整镜像引用。';
 
   @override

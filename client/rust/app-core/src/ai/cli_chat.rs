@@ -113,6 +113,7 @@ impl Step {
 }
 
 pub(super) struct Turn {
+    clarified_bind: Option<IpAddr>,
     provider_key: Value,
     grant: Value,
     profile: ChatProfile,
@@ -125,6 +126,7 @@ pub(super) struct Clarification {
     pub(super) id: String,
     question: String,
     prompt: Option<String>,
+    awaiting_bind: bool,
     scope: Value,
     active_host: Option<String>,
     provider_key: Value,
@@ -145,12 +147,13 @@ impl Turn {
             id: uuid::Uuid::new_v4().to_string(), question,
             // Inventory and other native UI messages can contain private host labels.
             prompt: (!answer.starts_with("CLI · ")).then(|| super::context::clamp_text(answer.into(), 1024)),
+            awaiting_bind: answer == "CLI · select_bind",
             scope: self.grant.clone(), active_host: self.active_host.clone(),
             provider_key: self.provider_key.clone(), expires: tokio::time::Instant::now() + Duration::from_secs(300),
         })
     }
 
-    pub(super) fn resume(&self, previous: Option<Clarification>, id: &str, reply: &str) -> AppResult<(String, Option<String>)> {
+    pub(super) fn resume(&mut self, previous: Option<Clarification>, id: &str, reply: &str) -> AppResult<(String, Option<String>)> {
         let expired = || invalid("cli_chat_clarification_expired");
         let p = previous.ok_or_else(expired)?;
         if p.id != id || p.expires <= tokio::time::Instant::now() || p.active_host != self.active_host
@@ -158,7 +161,14 @@ impl Turn {
             || p.question.len() + reply.len() > 8192 {
             return Err(expired());
         }
-        let question = format!("{}\n{}", p.question, reply);
+        if p.awaiting_bind {
+            self.clarified_bind = reply.trim().parse().ok().or_else(|| demo_bind(reply, None).ok().flatten());
+        }
+        let question = if p.awaiting_bind && reply.trim().parse::<IpAddr>().is_ok() {
+            format!("{}\nbind {}", p.question, reply.trim())
+        } else {
+            format!("{}\n{}", p.question, reply)
+        };
         let hosts = p.scope[1].as_array().ok_or_else(expired)?;
         let before = selected_hosts(hosts, &p.question, self.active_host.as_deref())?;
         let after = selected_hosts(hosts, &question, self.active_host.as_deref())?;
@@ -179,6 +189,7 @@ impl Turn {
         let profile = ChatProfile::open(&unlock).await?;
         let info = profile.info()?;
         Ok(Self {
+            clarified_bind: None,
             grant: json!([info["profile"], info["hosts"]]),
             provider_key,
             profile,
@@ -380,8 +391,14 @@ impl Turn {
                 if let Some(port) = requested_port(question) {
                     let host = hosts[0]["id"].as_str().ok_or_else(|| invalid("cli_chat_unknown_host"))?;
                     check_hosts()?;
+                    let binding = self.clarified_bind.map(|ip| Ok(Some(ip)))
+                        .unwrap_or_else(|| demo_bind(question, hosts[0]["address"].as_str()));
+                    let Ok(bind_address) = binding else {
+                        *clarify = true;
+                        return Ok("CLI · select_bind".into());
+                    };
                     let step = Step::Deploy { host: 1, image: DEMO_IMAGE.into(), name: format!("hello-world-{port}"),
-                        bind_address: question.split_whitespace().any(|s| s == "0.0.0.0").then(|| "0.0.0.0".into()),
+                        bind_address: bind_address.map(|ip| ip.to_string()),
                         host_port: Some(port), container_port: Some(5678) };
                     let plan = self.request(host, step, question, &sanitizer, &ops).await?;
                     check_hosts()?;
@@ -856,12 +873,63 @@ fn demo_web_request(question: &str) -> bool {
 }
 
 fn delegated_demo_image(question: &str) -> bool {
-    let reply = question.lines().last().unwrap_or_default().to_lowercase();
+    let mut lines = question.lines().rev();
+    let line = lines.next().unwrap_or_default();
+    let mentions_image = |line: &str| ["образ", "image", "imagen", "镜像"].iter().any(|word| line.to_lowercase().contains(word));
+    let binding_reply = !mentions_image(line) && line.split_whitespace().count() <= 6
+        && line.split_whitespace().any(|w| bind_word(&w.to_lowercase()));
+    let reply = if binding_reply {
+        lines.find(|line| mentions_image(line)).unwrap_or_default()
+    } else { line }.to_lowercase();
     let words: Vec<_> = reply.split(|c: char| !c.is_alphanumeric()).collect();
     demo_web_request(question)
         && !words.iter().any(|w| matches!(*w, "не" | "нет" | "not" | "no" | "don" | "except" | "кроме"))
         && (words.contains(&"любой") && words.contains(&"образ")
             || reply.contains("any image") || reply.contains("any available image") || reply.contains("cualquier imagen") || reply.contains("任意镜像"))
+}
+
+fn bind_word(word: &str) -> bool {
+    matches!(word, "bind" | "bind-address" | "bind_address" | "--bind" | "listen" | "привяжи" | "опубликуй" | "publish" | "привязка" | "привязки" | "слушай" | "绑到" | "绑定")
+        || word.starts_with("бинд")
+}
+
+/// A host's address identifies the SSH target. A separate directive publishes the port.
+fn demo_bind(question: &str, target: Option<&str>) -> Result<Option<IpAddr>, ()> {
+    let mut binding = None;
+    for line in question.lines() {
+        let lower = line.to_lowercase();
+        let words: Vec<_> = lower.split(|c: char| c.is_whitespace() || ",;()[]{}=`«»\"".contains(c))
+            .map(|w| w.trim_matches(['.', '!', '?'])).filter(|w| !w.is_empty()).collect();
+        let mut candidates = BTreeSet::new();
+        let mut ambiguous = false;
+        let mut explicit = false;
+        for (i, word) in words.iter().enumerate() {
+            let Ok(ip) = word.parse::<IpAddr>() else { continue };
+            let cue = words[..i].iter().rev().map(|w| w.trim_end_matches(':'))
+                .find(|w| w.parse::<u16>().is_err() && !matches!(*w, "to" | "on" | "address" | "the" | "ip" | "ipv4" | "ipv6" | "port" | "порт" | "на" | "к" | "по" | "адрес" | "адресе" | "адресу" | "интерфейсе"));
+            let directed = cue.is_some_and(bind_word);
+            if !directed && target == Some(*word) && cue.is_some_and(|w| matches!(w, "host" | "server" | "ssh" | "сервер" | "сервере" | "хост" | "хосте")) { continue; }
+            if directed || ip.is_unspecified() {
+                explicit = true;
+                candidates.insert(ip);
+            } else {
+                ambiguous = true;
+            }
+        }
+        if ["на всех интерфейсах", "на всех ipv4-интерфейсах", "all interfaces", "all ipv4 interfaces"].iter().any(|s| lower.contains(s)) {
+            explicit = true;
+            candidates.insert(std::net::Ipv4Addr::UNSPECIFIED.into());
+        }
+        let incomplete = !explicit && words.iter().any(|w| bind_word(w.trim_end_matches(':')) && !matches!(*w, "опубликуй" | "publish"));
+        let negative = words.iter().any(|w| matches!(*w, "не" | "not" | "except" | "кроме"));
+        if ambiguous || incomplete || candidates.len() > 1 || (explicit && negative) {
+            return Err(());
+        } else if let Some(ip) = candidates.first() {
+            if binding.is_some_and(|earlier| earlier != *ip) { return Err(()); }
+            binding = Some(*ip);
+        }
+    }
+    Ok(binding)
 }
 
 fn requested_port(question: &str) -> Option<u16> {
@@ -993,6 +1061,29 @@ mod tests {
         assert!(!unverified_identifier("cc-fixture-container is up. Disk has 73G free.", &output));
         let actual = vec!["container id=1a2b3c4d5e6f1234".to_owned()];
         assert!(!unverified_identifier("Container 1a2b3c4d5e6f is running.", &actual));
+    }
+
+    #[test]
+    fn demo_publication_requires_a_distinct_unambiguous_binding() {
+        let target = Some("192.0.2.10");
+        let request = "разверни на сервере 192.0.2.10 тестовый hello-world веб-сервер\nлюбой образ порт 1275";
+        assert_eq!(demo_bind(request, target), Ok(None));
+        for (extra, ip) in [
+            (", привяжи к 0.0.0.0, пожалуйста", "0.0.0.0"),
+            (", бинд 192.0.2.10", "192.0.2.10"),
+            (", привяжи порт 1275 к 192.0.2.33", "192.0.2.33"),
+            ("; bind [2001:db8::17]", "2001:db8::17"),
+        ] {
+            assert_eq!(demo_bind(&format!("{request}{extra}"), target), Ok(Some(ip.parse().unwrap())));
+        }
+        let ambiguous = format!("{request}, 192.0.2.44 или 192.0.2.45");
+        assert!(demo_bind(&ambiguous,target).is_err());
+        assert!(demo_bind(&format!("{request}, привяжи к 192.0.2.33 или 192.0.2.10"),target).is_err());
+        assert!(demo_bind(&format!("{request}, не привязывай к 0.0.0.0"),target).is_err());
+        let clarified = format!("{ambiguous}\nbind 192.0.2.44");
+        assert!(demo_bind(&clarified, target).is_err());
+        assert!(demo_bind("bind 192.0.2.5\nили bind 0.0.0.0", target).is_err());
+        assert!(delegated_demo_image(&clarified));
     }
 
     #[test]

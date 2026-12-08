@@ -22368,6 +22368,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Какой Docker-образ использовать для тестовой страницы? Назовите образ или напишите «любой образ» и укажите порт.';
 
   @override
+  String get cliChatBindAddress =>
+      'На каком IP-адресе должен слушать порт? Введите один адрес. Для доступа с самого сервера укажите 127.0.0.1.';
+
+  @override
   String get cliChatImage => 'Укажите в запросе имя и тег Docker-образа или полный адрес образа с дайджестом.';
 
   @override

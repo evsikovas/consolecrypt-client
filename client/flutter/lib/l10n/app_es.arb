@@ -6485,6 +6485,7 @@
   "cliChatClarificationHint": "Responde a la pregunta de $cc-cli",
   "cliChatClarificationExpired": "La aclaración ha finalizado. Inicia otra solicitud con $cc-cli.",
   "cliChatDemoImage": "¿Qué imagen de Docker debe servir la página de prueba? Indica el nombre o escribe «cualquier imagen» y el puerto.",
+  "cliChatBindAddress": "¿En qué dirección IP debe escuchar el puerto? Escribe una sola dirección. Para acceder desde el propio servidor, usa 127.0.0.1.",
   "cliChatImage": "Incluye el nombre y la etiqueta de la imagen de Docker o la referencia completa con el digest.",
   "cliChatPending": "El plan está listo. Revisa el host y los cambios en el panel de acceso CLI antes de ejecutarlo.",
   "cliChatDenied": "El perfil de CLI actual no permite esta operación."
