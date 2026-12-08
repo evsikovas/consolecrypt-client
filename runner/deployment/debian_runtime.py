@@ -17,6 +17,7 @@ def require(condition, reason):
 
 
 TARGET_LOCKS = {
+    ('ubuntu', '24.04', 'aarch64'): 'd7ec256a496a7cc1d3645a5d1da29950af952fe2cd1004f1a62ed2a769c73772',
     ('debian', '13', 'x86_64'): '6500988cb975909cf023421f62f74ab075f696b70b0feac481788cf05d934bb0',
     ('ubuntu', '24.04', 'x86_64'): '8115cf5d1fc41cd6cff80e927ab5f0bb81d2ab76f5e41889ff643ac009c4ebcd',
 }

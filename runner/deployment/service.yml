@@ -129,7 +129,9 @@
               block:
                 - name: Require the supported Ubuntu target for this permission
                   ansible.builtin.assert:
-                    that: (service_platform.stdout | from_json) == ['ubuntu', '24.04', 'x86_64']
+                    that:
+                      - (service_platform.stdout | from_json)[:2] == ['ubuntu', '24.04']
+                      - (service_platform.stdout | from_json)[2] in ['x86_64', 'aarch64']
                 - name: Check whether bubblewrap already works without privileges
                   ansible.builtin.command:
                     argv:
@@ -170,7 +172,7 @@
                 argv: [/usr/bin/python3, -I, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/debian_runtime.py') }}"]
                 stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/' + lock_file) }}"
               vars:
-                lock_file: "{{ 'requirements-linux-x86_64-py312.lock' if (service_platform.stdout | from_json)[0] == 'ubuntu' else 'requirements-linux-x86_64-py313.lock' }}"
+                lock_file: "{{ ('requirements-linux-' ~ (service_platform.stdout | from_json)[2] ~ '-py312.lock') if (service_platform.stdout | from_json)[0] == 'ubuntu' else 'requirements-linux-x86_64-py313.lock' }}"
         - name: Check pre-existing service account and runtime
           when: not managed_runtime
           block:

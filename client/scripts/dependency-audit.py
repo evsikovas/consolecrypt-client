@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Audit third-party dependencies: cargo-deny per Cargo.lock, osv-scanner for other lockfiles.
 
-  install DIR TOOL...   fetch pinned linux x86_64 tools into DIR after a SHA-256 check
+  install DIR TOOL...   fetch pinned Linux tools into DIR after a SHA-256 check
   check                 run every check and exit 1 on any finding
   issue                 open, update or close the dependency issue with the gh CLI
 
@@ -58,12 +58,28 @@ TOOLS = {
 }
 
 
+ARM64_TOOLS = {
+    'cargo-deny': (
+        'https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/'
+        'cargo-deny-0.20.2-aarch64-unknown-linux-musl.tar.gz',
+        '995c82be0defc7a025cae49a2aa2644ce8245c9a3318fc4103907c6a285e8c7d',
+        'cargo-deny-0.20.2-aarch64-unknown-linux-musl/cargo-deny',
+    ),
+    'osv-scanner': (
+        'https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_arm64',
+        '2c71403eb443d05891c4f268c3ad771cf4f16e5443463fd7851ef8f454d3c7e4',
+        None,
+    ),
+}
+
+
 def install(dest, names):
-    if (platform.system(), platform.machine()) != ('Linux', 'x86_64'):
-        raise SystemExit(f'install supports linux x86_64 CI runners only; see {DOCS} for local setup')
+    packages = {'x86_64': TOOLS, 'aarch64': ARM64_TOOLS}.get(platform.machine())
+    if platform.system() != 'Linux' or packages is None:
+        raise SystemExit(f'install supports Linux x86_64 and ARM64 CI runners; see {DOCS} for local setup')
     dest.mkdir(parents=True, exist_ok=True)
     for name in names:
-        url, digest, member = TOOLS[name]
+        url, digest, member = packages[name]
         with tempfile.TemporaryDirectory() as tmp:
             download = Path(tmp) / 'download'
             with urllib.request.urlopen(url, timeout=120) as response, download.open('wb') as stream:

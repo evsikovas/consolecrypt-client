@@ -14,9 +14,10 @@ def managed_ubuntu(install, expected):
     metadata = bundle.verify(directory, expected)
     if metadata['target']['distribution'] != 'ubuntu':
         return expected
-    bundle.require(metadata['target']['arch'] == 'x86_64' and metadata['target']['distributionVersion'] == '24.04')
+    machine = metadata['target']['arch']
+    bundle.require(machine in ('x86_64', 'aarch64') and metadata['target']['distributionVersion'] == '24.04')
     deployment = Path(__file__).resolve().parent
-    pin_path = deployment / 'ubuntu24-x86_64-runtime.json'
+    pin_path = deployment / f'ubuntu24-{machine}-runtime.json'
     pin = json.loads(pin_path.read_bytes())
     bundle.require((pin['system'], pin['machine'], pin['python']) ==
                    ('Linux', metadata['target']['arch'], metadata['runtime']['python']))
@@ -31,7 +32,7 @@ def managed_ubuntu(install, expected):
         metadata['files'][name] = {'sha256': bundle.sha(dest), 'bytes': dest.stat().st_size}
     shutil.copyfile(deployment / 'debian_runtime.py', install / 'debian_runtime.py')
     shutil.copyfile(deployment.parent / 'setup' / 'ubuntu_apparmor.py', install / 'ubuntu_apparmor.py')
-    lock = 'requirements-linux-x86_64-py312.lock'
+    lock = f'requirements-linux-{machine}-py312.lock'
     shutil.copyfile(deployment.parent / lock, install / lock)
     manifest = directory / 'bundle.json'
     manifest.write_text(json.dumps(metadata, sort_keys=True, indent=2) + '\n')
