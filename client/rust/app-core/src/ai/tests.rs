@@ -88,6 +88,12 @@ async fn cli_chat_local_model_creates_a_reviewable_plan() {
                 panic!("{case}: missing result")
             };
             assert!(text.contains(expected), "{case}: {text}");
+            if case == "list_containers" {
+                let receipt = text.lines().find(|line| line.starts_with("CLI · finished · ")).unwrap();
+                let run = receipt.split(" · ").last().unwrap();
+                assert!(cc_task_access::valid_id(run));
+                assert_eq!(text.matches(run).count(), 1, "task ID was reused in the summary");
+            }
             assert!(matches!(response.chunks.recv().await, Some(AiAskChunk::Done(_))));
             println!("{case} PASS");
         }
