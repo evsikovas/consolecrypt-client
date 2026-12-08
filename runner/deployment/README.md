@@ -1,9 +1,22 @@
 # Linux delegated service
 
-This package supplies the real `cc-service-node`, fixed private Unix transport,
-and systemd units for Ubuntu 24.04 and Debian 13 x86-64 with local EXT state. It does
-not enroll an owner, authorize a job, install a user Vault, or start a schedule.
-Windows/macOS service hosting and network filesystems are not supported here.
+In ConsoleCrypt, open **Automation → Runner environments**, select **Linux
+service** and choose a saved SSH host. The installer checks the host, selects
+the matching package included in ConsoleCrypt and starts the background
+service. It can reuse a compatible installation. The same setup is available
+from **Session agent** on a connected host. Enrollment and permission to run
+jobs or schedules are separate steps.
+
+The service needs Linux with systemd, a compatible GNU libc, a working
+bubblewrap sandbox and local storage for its identity. The package catalog
+records the architecture and minimum ABI and systemd versions of each build.
+The portable x86-64 build requires glibc 2.39 or later, systemd 255 or
+later, working Linux namespaces and local ext or Btrfs storage for its
+identity. On first installation the host downloads hash-checked Python
+wheels from PyPI and any missing packages from its configured system
+repositories. A root SSH
+login can install the service directly. systemd allocates the service identity
+at runtime, so the operator does not have to create a login account.
 
 Build only as part of the final reviewed Linux release:
 
@@ -17,9 +30,9 @@ the Ansible project. Rebuild the CLI from corresponding-source with
 The build produces no upload, release, ZIP or host install.
 `bundle.json` is bounded versioned artifact data, never an execution approval.
 
-Use `install/` as a separately reviewed automation project. Choose the saved SSH
-target explicitly, then review the normal privileged Ansible job. No AI password
-or passphrase is needed. These nonsecret parameters are the only choices:
+For manual deployment of a separately built package, use its `install/`
+directory as an automation project. Choose the saved SSH target and review the
+privileged Ansible job. The table lists its parameters.
 
 | operation | parameters and behavior |
 | --- | --- |
@@ -30,7 +43,7 @@ or passphrase is needed. These nonsecret parameters are the only choices:
 | remove | expected instance-pointer hash; stops/joins and disables this Node; preserves software, keys, encrypted capsules, scheduler slots, JobStore and the inactive-only raw-retention timer; this is not full uninstall |
 
 Run `service.yml` with those parameters through the existing normal review/job
-flow. On Ubuntu 24.04 or Debian 13 x86-64 choose **Linux service** and connect as root. The installer
+flow. The installer
 prepares the pinned Python environment and system dependencies. systemd assigns
 the Runner a temporary UID and keeps its private state across service restarts.
 On an Ubuntu host that restricts user namespaces through AppArmor, the installation
@@ -58,7 +71,8 @@ expected-hash checking and atomic replacement. A competing writer gets busy or
 stale denial; locks are never unlinked. This protects the software selection,
 not the whole manager stop/start workflow: coordinate one maintenance operator
 per instance. Non-cooperating root modifications and automatic rollback are
-not supported. On Ubuntu the preflight verifies Ubuntu 24.04/x86-64,
+not supported. For a distribution-specific Ubuntu build the preflight verifies
+the release and architecture recorded in the package,
 the minimum GLIBC version extracted from the actual built ELF, systemd255 or
 newer, and the exact private Python/helper/dependency fingerprints. Public helper
 source is copied only to this operation's private temporary preflight directory;
@@ -75,10 +89,10 @@ and nonroot status;17–19 identify filesystem/PID/network sandbox refusal. Stag
 is result serialization;00 is an unclassified stage. A refusal still blocks all
 persistent writes; the stage number never grants permission to skip a check.
 
-For a new installation, select a saved root SSH connection and the extracted
-`install` directory in the Runner setup dialog. The installation job uses
-the selected execution environment to prepare the host. Once the service is
-running, select it for the project and review the schedule in ConsoleCrypt.
+For a new installation, select the saved SSH host and choose **Install** in
+the Runner setup dialog. ConsoleCrypt transfers the matching built-in package
+over that SSH connection. Once the service is running, select it for the
+project and review the schedule in ConsoleCrypt.
 The installed systemd service owns the approved schedule when the client exits.
 
 Existing Ubuntu deployments with a static service account use the classic kit.

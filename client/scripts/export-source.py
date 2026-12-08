@@ -55,7 +55,8 @@ def publishable(name: str) -> bool:
     if not path.parts or path.parts[0] not in {'client', 'crates', 'server', 'docs', 'runner'}:
         return False
     if path.parts[0] == 'runner' and not (
-        name.startswith(('runner/src/', 'runner/setup/', 'runner/deployment/', 'runner/tests/', 'runner/test-fixture/'))
+        name.startswith(('runner/src/', 'runner/setup/', 'runner/deployment/', 'runner/tests/', 'runner/test-fixture/',
+                         'runner/vendor/bubblewrap-licenses/'))
         or name in {
             'runner/pyproject.toml', 'runner/environment.json',
             'runner/requirements-linux-x86_64-py312.lock', 'runner/requirements-linux-x86_64-py313.lock',
@@ -63,6 +64,7 @@ def publishable(name: str) -> bool:
             'runner/requirements-linux-aarch64-py312.lock', 'runner/requirements-linux-aarch64-py313.lock',
             'runner/requirements-darwin-arm64-py312.lock', 'runner/requirements-darwin-arm64-py315.lock',
             'runner/vendor/package_pyyaml.py', 'runner/vendor/pyyaml-6.0.3-py3-none-any.whl',
+            'runner/vendor/bubblewrap-debian13-x86_64.gz',
             'runner/vendor/README.md',
         }
     ):

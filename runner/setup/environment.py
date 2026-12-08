@@ -377,6 +377,11 @@ def managed_plan(report):
     packages = []
     review_policy = False
     manager = report.get('package_manager')
+    if ('namespaces' in remaining and 'debian_managed_sandbox' in globals() and
+            debian_managed_sandbox() and not os.path.lexists(BWRAP_FILE)):
+        # A first installation can supply the reviewed Debian binary. A probe
+        # failure after it is installed remains a real missing prerequisite.
+        remaining.remove('namespaces')
     if manager in _PACKAGES:
         names = _PACKAGES[manager]
         packages = [pkg for key, pkg in names.items() if key in remaining]

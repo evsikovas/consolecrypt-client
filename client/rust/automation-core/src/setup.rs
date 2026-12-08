@@ -329,6 +329,29 @@ pub async fn setup_remote_environment(
     install: bool,
     allow_ubuntu_bwrap_profile: bool,
 ) -> Result<Value> {
+    if install {
+        let archive = include_bytes!("../../../../runner/vendor/bubblewrap-debian13-x86_64.gz");
+        let source = format!("{SSH_IDENTITY}\nARCHIVE_LENGTH={}\n{}", archive.len(),
+            include_str!("../../../../runner/setup/install_ssh_sandbox.py"));
+        // Keep executable bytes out of argv and out of the setup payload. The
+        // receiver installs this binary only for Debian 13 managed root SSH.
+        let command = format!(
+            "for py in /usr/bin/python3 /usr/bin/python3.12 /usr/bin/python3.14 /usr/bin/python3.13; do \
+             if [ -x \"$py\" ]; then exec \"$py\" -I -S -c '{}'; fi; done; exit 69",
+            source.replace('\'', "'\"'\"'")
+        );
+        let output = tokio::time::timeout(Duration::from_secs(30),
+            session.exec_with_private_input(&command, archive, 1024)).await
+            .map_err(|_| AutomationError::Timeout)?
+            .map_err(|_| AutomationError::Remote("setup_ssh_failed".into()))?;
+        if output.exit_status == Some(69) {
+            return Err(AutomationError::Remote("setup_python_missing".into()));
+        }
+        if output.exit_status != Some(0) || output.exit_signal.is_some()
+            || output.stdout != b"{\"ok\":true}\n" {
+            return Err(AutomationError::Remote("sandbox_binary_conflict".into()));
+        }
+    }
     let action = match (install, allow_ubuntu_bwrap_profile) {
         (false, _) => "scan",
         (true, false) => "install",
