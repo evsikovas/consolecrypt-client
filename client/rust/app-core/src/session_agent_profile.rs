@@ -249,12 +249,16 @@ struct Ledger {
     exact: BTreeMap<TaskKey, ExactTask>,
     deployments: BTreeMap<TaskKey, Deployment>,
 }
+struct HostGrant {
+    binding: HostBinding,
+    level: String,
+    operations: BTreeSet<String>,
+}
+
 struct Scope {
     id: String,
-    level: String,
     expires_at: i64,
-    hosts: BTreeMap<String, HostBinding>,
-    operations: BTreeSet<String>,
+    hosts: Mutex<BTreeMap<String, Arc<HostGrant>>>,
     ledger: Mutex<Ledger>,
     revoked: watch::Sender<bool>,
     dispatch_gate: tokio::sync::Mutex<()>,
@@ -276,17 +280,42 @@ impl Scope {
         let digest = Sha256::digest(format!("{}:{host}:{run}", self.id).as_bytes());
         hex::encode(&digest[..16])
     }
-    fn host(&self, host: &str) -> AppResult<&HostBinding> {
-        self.hosts.get(host).ok_or_else(|| invalid("not_permitted"))
+    fn host(&self, host: &str) -> AppResult<Arc<HostGrant>> {
+        self.hosts
+            .lock()
+            .map_err(|_| invalid("profile_unavailable"))?
+            .get(host)
+            .cloned()
+            .ok_or_else(|| invalid("not_permitted"))
     }
     fn info(&self, owner: bool) -> AppResult<Value> {
         let ledger = self.ledger()?;
-        let hosts = self
+        let grants = self
             .hosts
+            .lock()
+            .map_err(|_| invalid("profile_unavailable"))?;
+        let common_level = grants
+            .values()
+            .next()
+            .filter(|first| grants.values().all(|grant| grant.level == first.level))
+            .map_or("mixed", |first| first.level.as_str());
+        let common_ops = grants
+            .values()
+            .next()
+            .map(|first| {
+                first
+                    .operations
+                    .iter()
+                    .filter(|op| grants.values().all(|grant| grant.operations.contains(*op)))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let hosts = grants
             .iter()
-            .map(|(id, binding)| {
-                let plan = &binding.plan;
+            .map(|(id, grant)| {
+                let plan = &grant.binding.plan;
                 json!({
+                    "level": grant.level, "operations": grant.operations,
                     "id": id, "name": label(&plan.name), "user": label(&plan.username),
                     "address": label(&plan.target.host), "port": plan.target.port
                 })
@@ -317,12 +346,13 @@ impl Scope {
             })
             .collect::<Vec<_>>();
         Ok(
-            json!({"profile":self.id,"level":self.level,"expires_at":self.expires_at,"operations":self.operations,"hosts":hosts,"approved_tasks":tasks,"deployment_plans":plans,"deployment_features":["bind_address","rebind"]}),
+            json!({"profile":self.id,"level":common_level,"expires_at":self.expires_at,"operations":common_ops,"hosts":hosts,"approved_tasks":tasks,"deployment_plans":plans,"deployment_features":["bind_address","rebind"]}),
         )
     }
     fn plan(&self, key: &TaskKey, plan: impl Into<ReviewPlan>) -> AppResult<Value> {
         let plan = plan.into();
-        if self.level != "execute" || !self.operations.contains(plan.operation()) {
+        let grant = self.host(&key.0)?;
+        if grant.level != "execute" || !grant.operations.contains(plan.operation()) {
             return Err(invalid("not_permitted"));
         }
         plan.validate()?;
@@ -360,7 +390,7 @@ impl Scope {
         note: &str,
         target: &str,
     ) -> AppResult<Zeroizing<String>> {
-        if !self.operations.contains(op)
+        if !self.host(&key.0)?.operations.contains(op)
             || (op != "save_note" && !note.is_empty())
             || (!DIAGNOSTICS.contains(&op) && !target.is_empty())
         {
@@ -520,7 +550,7 @@ impl Scope {
                 return Ok(json!({"host":host,"run":run,"state":"approved"}));
             }
         }
-        let exact_cancel = if self.level == "limited" {
+        let exact_cancel = if bound.level == "limited" {
             let ledger = self.ledger()?;
             Some(
                 ledger
@@ -533,7 +563,7 @@ impl Scope {
         } else {
             None
         };
-        let dispatch = self.dispatch_host(u, bound, key, start);
+        let dispatch = self.dispatch_host(u, &bound.binding, key, start);
         if let Some(cancel) = exact_cancel {
             tokio::select! {biased;
                 _=cancel.cancelled()=>Err(invalid("task_access_revoked")),
@@ -705,10 +735,10 @@ pub(super) async fn approve_task(
     output: bool,
 ) -> AppResult<Value> {
     let s = owner_scope(u, id).await?;
-    if s.level != "limited" || !s.operations.contains("run_command") {
+    let grant = s.host(host)?;
+    if grant.level != "limited" || !grant.operations.contains("run_command") {
         return Err(invalid("not_permitted"));
     }
-    s.host(host)?;
     let encoded = Zeroizing::new(spec.encode()?);
     let program = label(&spec.argv[0]);
     let mut ledger = s.ledger()?;
@@ -844,6 +874,66 @@ pub(super) async fn revoke(u: &Unlocked, id: &str) -> AppResult<Value> {
     Ok(json!({}))
 }
 
+async fn capture_grants(
+    u: &Unlocked,
+    hosts: Vec<String>,
+    level: String,
+    requested: Vec<String>,
+) -> AppResult<BTreeMap<String, Arc<HostGrant>>> {
+    if hosts.len() > 128 {
+        return Err(invalid("profile_scope_too_large"));
+    }
+    if hosts.is_empty() {
+        return Err(invalid("invalid_profile_scope"));
+    }
+    let operations = approved(&level, requested)?;
+    let mut grants = BTreeMap::new();
+    for host in hosts {
+        let binding = HostBinding::capture(u, &host).await?;
+        grants.insert(
+            binding.plan.host_id.to_string(),
+            Arc::new(HostGrant {
+                binding,
+                level: level.clone(),
+                operations: operations.clone(),
+            }),
+        );
+    }
+    Ok(grants)
+}
+
+/// Only the desktop owner can extend an existing grant. Preserve existing
+/// bindings, pending reviews and the original deadline, including on retry.
+pub(super) async fn add_hosts(
+    u: &Unlocked,
+    id: &str,
+    hosts: Vec<String>,
+    level: String,
+) -> AppResult<Value> {
+    let scope = owner_scope(u, id).await?;
+    let mut additions = capture_grants(u, hosts, level, Vec::new()).await?;
+    {
+        let mut current = scope
+            .hosts
+            .lock()
+            .map_err(|_| invalid("profile_unavailable"))?;
+        scope.check(u)?;
+        if additions.iter().any(|(id, grant)| {
+            current.get(id).is_some_and(|existing| {
+                existing.level != grant.level || existing.operations != grant.operations
+            })
+        }) {
+            return Err(invalid("profile_already_active"));
+        }
+        additions.retain(|id, _| !current.contains_key(id));
+        if current.len() + additions.len() > 128 {
+            return Err(invalid("profile_scope_too_large"));
+        }
+        current.append(&mut additions);
+    }
+    scope.info(true)
+}
+
 pub(super) async fn create(
     u: &Arc<Unlocked>,
     root: PathBuf,
@@ -852,19 +942,8 @@ pub(super) async fn create(
     level: String,
     minutes: u32,
 ) -> AppResult<Value> {
-    if hosts.len() > 128 {
-        return Err(invalid("profile_scope_too_large"));
-    }
     let lifetime = profile_lifetime(minutes)?;
-    if hosts.is_empty() {
-        return Err(invalid("invalid_profile_scope"));
-    }
-    let operations = approved(&level, requested)?;
-    let mut plans = BTreeMap::new();
-    for host in hosts {
-        let binding = HostBinding::capture(u, &host).await?;
-        plans.insert(binding.plan.host_id.to_string(), binding);
-    }
+    let plans = capture_grants(u, hosts, level, requested).await?;
     let _creator = u.task_profile.creating.lock().await;
     let mut guard = u.task_profile.active.lock().await;
     if guard.as_ref().and_then(Active::live).is_some() {
@@ -880,10 +959,8 @@ pub(super) async fn create(
     let (endpoint, ticket) = cc_task_access::Endpoint::new_profile(&id).await?;
     let scope = Arc::new(Scope {
         id: id.clone(),
-        level,
         expires_at: chrono::Utc::now().timestamp() + lifetime.as_secs() as i64,
-        hosts: plans,
-        operations,
+        hosts: Mutex::new(plans),
         ledger: Mutex::default(),
         revoked: watch::channel(false).0,
         dispatch_gate: Default::default(),

@@ -27,10 +27,11 @@ String _modeHint(AppLocalizations l, String value) => switch (value) {
 };
 
 class CliAccessForm extends StatefulWidget {
-  const CliAccessForm({super.key, required this.hosts, required this.groups, required this.grant});
+  const CliAccessForm({super.key, required this.hosts, required this.groups, required this.grant, this.existingHosts});
   final List<Host> hosts;
   final List<Group> groups;
   final ValueChanged<Map<String, Object>>? grant;
+  final Set<String>? existingHosts;
 
   @override
   State<CliAccessForm> createState() => _CliAccessFormState();
@@ -44,17 +45,21 @@ class _CliAccessFormState extends State<CliAccessForm> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final eligible = widget.hosts.where((h) => !h.isRdp && h.backend == SshBackend.native).toList();
+    final existing = widget.existingHosts;
+    final eligible = widget.hosts
+        .where((h) => !h.isRdp && h.backend == SshBackend.native && !(existing?.contains(h.id.value) ?? false))
+        .toList();
     final selectedHosts = [
       for (final h in eligible)
         if (selected.contains(h.id)) h,
     ];
-    final valid = selectedHosts.isNotEmpty && selectedHosts.length <= _maxHosts;
+    final valid = selectedHosts.isNotEmpty && selectedHosts.length + (existing?.length ?? 0) <= _maxHosts;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         _HostSearch(
+          limit: _maxHosts - (existing?.length ?? 0),
           hosts: eligible,
           groups: widget.groups,
           selected: selectedHosts,
@@ -88,27 +93,30 @@ class _CliAccessFormState extends State<CliAccessForm> {
         ),
         const SizedBox(height: 8),
         Text(_modeHint(l, level), style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: 20),
-        DropdownButtonFormField<int>(
-          key: const ValueKey('cli-access-duration'),
-          initialValue: minutes,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: l.cliProfileExpiry),
-          items: [
-            for (final duration in const [15, 30, 60, 120, 240, 480, 720])
-              DropdownMenuItem(
-                value: duration,
-                child: Text(duration < 60 ? l.cliAccessMinutes(duration) : l.cliAccessHours(duration ~/ 60)),
-              ),
-          ],
-          onChanged: widget.grant == null
-              ? null
-              : (value) {
-                  if (value != null) setState(() => minutes = value);
-                },
-        ),
-        const SizedBox(height: 12),
-        Text(l.cliProfileAnyLocal, style: Theme.of(context).textTheme.bodySmall),
+        if (existing == null) ...[
+          const SizedBox(height: 20),
+          DropdownButtonFormField<int>(
+            key: const ValueKey('cli-access-duration'),
+            initialValue: minutes,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: l.cliProfileExpiry),
+            items: [
+              for (final duration in const [15, 30, 60, 120, 240, 480, 720])
+                DropdownMenuItem(
+                  value: duration,
+                  child: Text(duration < 60 ? l.cliAccessMinutes(duration) : l.cliAccessHours(duration ~/ 60)),
+                ),
+            ],
+            onChanged: widget.grant == null
+                ? null
+                : (value) {
+                    if (value != null) setState(() => minutes = value);
+                  },
+          ),
+          const SizedBox(height: 12),
+          Text(l.cliProfileAnyLocal, style: Theme.of(context).textTheme.bodySmall),
+        ] else if (selectedHosts.length + existing.length > _maxHosts)
+          Text(l.cliAccessLimit),
         const SizedBox(height: 12),
         Align(
           alignment: AlignmentDirectional.centerEnd,
@@ -119,7 +127,7 @@ class _CliAccessFormState extends State<CliAccessForm> {
                 : () => widget.grant!({
                     'hosts': [for (final h in selectedHosts) h.id.value],
                     'level': level,
-                    'minutes': minutes,
+                    if (existing == null) 'minutes': minutes,
                   }),
           ),
         ),
@@ -131,7 +139,14 @@ class _CliAccessFormState extends State<CliAccessForm> {
 typedef _Target = ({String name, String detail, bool group, List<Host> members});
 
 class _HostSearch extends StatefulWidget {
-  const _HostSearch({required this.hosts, required this.groups, required this.selected, required this.onChanged});
+  const _HostSearch({
+    required this.hosts,
+    required this.groups,
+    required this.selected,
+    required this.onChanged,
+    required this.limit,
+  });
+  final int limit;
   final List<Host> hosts, selected;
   final List<Group> groups;
   final ValueChanged<Set<ObjectId>> onChanged;
@@ -202,7 +217,7 @@ class _HostSearchState extends State<_HostSearch> {
     final current = hits.isEmpty ? 0 : highlight.clamp(0, hits.length - 1);
     void add(_Target t) {
       final next = {...ids, ...t.members.map((h) => h.id)};
-      if (next.length > _maxHosts) {
+      if (next.length > widget.limit) {
         setState(() => overLimit = true);
         return;
       }

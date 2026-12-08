@@ -46,6 +46,7 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
   Object? failure;
   final results = <(String, String, String), Map<String, dynamic>>{};
   String filter = '';
+  String? extendingProfile;
   late final AppLifecycleListener lifecycle;
   @override
   void initState() {
@@ -219,7 +220,6 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
             }
             final entries = (data['hosts'] as List? ?? []).whereType<Map<String, dynamic>>().toList();
             final level = data['level'] as String;
-            final limited = level == 'limited';
             final end = DateTime.fromMillisecondsSinceEpoch((data['expires_at'] as int) * 1000);
             final expirationFormat = DateUtils.isSameDay(end, DateTime.now())
                 ? DateFormat.Hm(l.localeName)
@@ -230,23 +230,58 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
                 .where((h) => ('${h['name']} ${_address(h)}').toLowerCase().contains(filter.trim().toLowerCase()))
                 .toList();
             return [
-              Text(cliProfileLevel(l, level), style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 4),
+              if (level != 'mixed') ...[
+                Text(cliProfileLevel(l, level), style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 4),
+              ],
               Text('${l.cliProfileUntil} ${expirationFormat.format(end)}'),
               const SizedBox(height: 12),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: GlassButton(
-                  label: l.cliProfileRevoke,
-                  onPressed: busy
-                      ? null
-                      : () => run((service) async {
-                          await service.sessionAgentAction(_workspace, 'profile_revoke', {'profile': profile});
-                          results.clear();
-                          filter = '';
-                        }),
-                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  GlassButton(
+                    label: extendingProfile == profile ? l.commonCancel : l.hostsAddHost,
+                    icon: extendingProfile == profile ? Icons.close_rounded : Icons.add_rounded,
+                    onPressed: busy || entries.length >= 128
+                        ? null
+                        : () => setState(() => extendingProfile = extendingProfile == profile ? null : profile),
+                  ),
+                  GlassButton(
+                    label: l.cliProfileRevoke,
+                    onPressed: busy
+                        ? null
+                        : () => run((service) async {
+                            await service.sessionAgentAction(_workspace, 'profile_revoke', {'profile': profile});
+                            results.clear();
+                            filter = '';
+                          }),
+                  ),
+                ],
               ),
+              if (extendingProfile == profile) ...[
+                const SizedBox(height: 12),
+                if (hosts.hasError || groups.hasError)
+                  Text(error(hosts.error ?? groups.error!))
+                else if (hosts.value == null || groups.value == null)
+                  const LinearProgressIndicator()
+                else
+                  CliAccessForm(
+                    key: ValueKey((owner, profile)),
+                    hosts: hosts.value!,
+                    groups: groups.value!,
+                    existingHosts: entries.map((h) => h['id'] as String).toSet(),
+                    grant: busy
+                        ? null
+                        : (fields) => run((service) async {
+                            await service.sessionAgentAction(_workspace, 'profile_add_hosts', {
+                              ...fields,
+                              'profile': profile,
+                            });
+                            if (mounted) setState(() => extendingProfile = null);
+                          }),
+                  ),
+              ],
               const Divider(height: 24),
               for (final plan in plans)
                 _DeploymentReview(
@@ -297,9 +332,20 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(h['name'] as String),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(h['name'] as String, style: GlassTokens.of(context).typography.bodyEmph),
+                          ),
+                          if (level == 'mixed') ...[
+                            const SizedBox(width: 8),
+                            Flexible(child: Text(cliProfileLevel(l, h['level'] as String), textAlign: TextAlign.end)),
+                          ],
+                        ],
+                      ),
                       SelectableText(_address(h), style: Theme.of(context).textTheme.bodySmall),
-                      if (limited) ...[
+                      if ((h['level'] ?? level) == 'limited') ...[
                         const SizedBox(height: 4),
                         GlassButton(
                           icon: Icons.play_arrow_rounded,
@@ -417,7 +463,10 @@ class _DeploymentReview extends StatelessWidget {
               const SizedBox(height: 8),
             ],
             if ((plan['image'] ?? plan['container_id'] ?? plan['image_id']) case final String identity) ...[
-              Text(plan['container_id'] == null ? l.dockerImage : l.cliDockerId, style: Theme.of(context).textTheme.labelSmall),
+              Text(
+                plan['container_id'] == null ? l.dockerImage : l.cliDockerId,
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
               SelectableText(identity, textDirection: TextDirection.ltr),
             ],
             if (action == 'rotate_logs') Text(l.cliRotatePolicy),

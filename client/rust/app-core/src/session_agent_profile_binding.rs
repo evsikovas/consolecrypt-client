@@ -124,6 +124,15 @@ pub(super) fn changed(a: &ConnectionPlan, b: &ConnectionPlan) -> Option<&'static
 }
 
 impl HostBinding {
+    #[cfg(test)]
+    pub(super) fn fixture(plan: ConnectionPlan) -> Self {
+        Self {
+            plan,
+            keys: Vec::new(),
+            trust_store: Arc::new(MemoryKnownHosts::with_entries(Vec::new())),
+            connection: Default::default(),
+        }
+    }
     pub(super) async fn capture(u: &Unlocked, host: &str) -> AppResult<Self> {
         let plan = private_plan(u, host).await?;
         let (keys, records) = trust(u, &plan).await?;

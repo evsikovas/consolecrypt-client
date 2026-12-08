@@ -48,6 +48,11 @@ enum Action {
         host: String,
     },
     ProfileInfo,
+    ProfileAddHosts {
+        profile: String,
+        hosts: Vec<String>,
+        level: String,
+    },
     ProfileCreate {
         hosts: Vec<String>,
         #[serde(default)]
@@ -269,6 +274,9 @@ impl AppCore {
         use super::agent_profile;
         match action {
             Action::ProfileInfo => return Ok(agent_profile::info(&unlocked).await),
+            Action::ProfileAddHosts { profile, hosts, level } => {
+                return agent_profile::add_hosts(&unlocked, &profile, hosts, level).await
+            }
             Action::ProfileCreate {
                 hosts,
                 operations,
@@ -497,6 +505,7 @@ impl AppCore {
                 }
                 Action::EnableLinger
                 | Action::ProfileInfo
+                | Action::ProfileAddHosts { .. }
                 | Action::ProfileCreate { .. }
                 | Action::ProfileRevoke { .. }
                 | Action::Remove

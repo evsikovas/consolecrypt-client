@@ -26,16 +26,16 @@ macOS, Windows и Linux (с версии 0.9.14) и работает с теми
 
 ## Скилл в чате ConsoleCrypt
 
-Откройте «Временный доступ CLI» в правой панели и выберите хосты, права и срок действия. В чате КК выберите модель на устройстве или в своей частной сети. Начните сообщение с `$cc-cli` и опишите задачу своими словами.
+Откройте «Временный доступ CLI» в правой панели и выберите хосты, права и срок действия. В чате КК введите `$` и выберите `$cc-cli` мышью, клавишей Tab или Enter. Метку можно поставить в начале, середине или конце сообщения, отделив её пробелом или переводом строки. Для списка разрешённых хостов спросите `$cc-cli Какие хосты тебе доступны?`.
 
 - `$cc-cli Сколько осталось места на диске Akita?`
 - `$cc-cli Подготовь остановку контейнера web на Akita`
 
 Для диагностики КК показывает ответ и ID операции. Для изменения контейнера в чате появится ссылка на панель с точным планом. Проверьте хост и подтвердите запуск. Если в профиле несколько хостов, укажите имя или адрес нужного хоста. По завершении срока доступа выдайте новый профиль для следующих запросов.
 
-Скилл встроен в настольное приложение. Для работы в чате достаточно настроить модель и профиль доступа. Запрос модели включает выбранные хосты и разрешённые результаты. При выборе модели в локальной сети эти данные обрабатываются на её сервере.
+Скилл встроен в настольное приложение. Для работы в чате достаточно настроить модель и профиль доступа. Модель на устройстве или в частной сети может обрабатывать результаты разрешённых операций. При выборе публичного провайдера, в том числе DeepSeek, КК запрашивает подтверждение перед отправкой отфильтрованного запроса. Для выбора действия провайдер получает обезличенные обозначения хостов и список операций. Вывод команды и история переписки остаются в КК.
 
-**English.** In the desktop app, open **Temporary CLI access**, grant access to the intended hosts, then select an on-device or private-network model in the chat. Try `$cc-cli Check disk space on Akita`. Read operations return a result and run ID. Container changes produce a plan for review in the CLI access panel. The built-in skill works independently of external agent installations.
+**English.** In the desktop app, open **Temporary CLI access**, grant access to the intended hosts, then type `$` and pick `$cc-cli` with a click, Tab or Enter. Place the skill anywhere in the message as a separate word. Try `Which hosts can you access $cc-cli` or `$cc-cli Check disk space on Akita`. External providers such as DeepSeek require confirmation before they receive a filtered request, anonymous host references and permitted operations. Command output and chat history stay in ConsoleCrypt. Read operations return a result and run ID. Container changes produce a plan for review in the CLI access panel. The built-in skill works independently of external agent installations.
 
 ## Команды
 
@@ -75,7 +75,7 @@ consolecrypt-cli ai search | ask | ...        # ИИ: поиск, вопросы
 
 ## Доступ CLI к хостам
 
-Откройте **Доступ CLI** на правой панели. Найдите хост по имени или адресу, либо добавьте группу. Проверьте выбранные хосты, уровень доступа и срок (15 или 30 минут, 1, 2, 4, 8 или 12 часов). Состав группы фиксируется при выдаче доступа. Для каждого хоста нужны проверенный SSH-ключ и агент сессий, установленный для выбранного Linux-пользователя. Выдача профиля доступна из рабочего пространства, даже когда вкладка терминала закрыта.
+Откройте **Доступ CLI** на правой панели. Найдите хост по имени или адресу, либо добавьте группу. Проверьте выбранные хосты, уровень доступа и срок (15 или 30 минут, 1, 2, 4, 8 или 12 часов). Состав группы фиксируется при выдаче доступа. В действующем профиле нажмите «Добавить хост», выберите хосты или группу и уровень прав для них. В панели видны уровни прав по хостам. Для всех действует срок исходного профиля. Для каждого хоста нужны проверенный SSH-ключ и агент сессий, установленный для выбранного Linux-пользователя. Выдача профиля доступна из рабочего пространства, даже когда вкладка терминала закрыта.
 
 | Уровень | Что может делать инструмент |
 | --- | --- |
@@ -97,7 +97,7 @@ consolecrypt-cli ai search | ask | ...        # ИИ: поиск, вопросы
 - `$cc-cli Проверь, что занимает место на сервере.` Можно посмотреть расход Docker и системного журнала, выбрать для удаления неиспользуемый образ по ID или запустить ротацию файлов по правилам `/etc/logrotate.conf` с правами выбранного пользователя.
 - `$cc-cli Чем завершилась задача RUN?` Агент прочитает результат по исходному ID и покажет код завершения. Повторный запуск для этого не требуется.
 
-Для интеграции с другим инструментом используйте `consolecrypt-cli access info`. Ответ содержит публичный ID профиля, срок, разрешённые операции и идентификаторы хостов. Пример диагностики:
+Для интеграции с другим инструментом используйте `consolecrypt-cli access info`. Ответ содержит публичный ID профиля, срок и список хостов. У каждой записи есть `level` и `operations`. Верхнее поле `operations` перечисляет операции, общие для всех хостов. Пример диагностики:
 
 ```sh
 consolecrypt-cli access run failed_services --scope PROFILE --host HOST
@@ -159,6 +159,8 @@ Under **Settings → CLI utility**, install the CLI and the `cc-cli` skill for C
 - `$cc-cli Publish web on all IPv4 interfaces.` The replacement uses the same image and volumes. The stopped original retains its writable layer.
 - `$cc-cli Check disk usage on the test host.` Inspect Docker and journal usage, select one unused image by ID for removal, or rotate eligible log files under the server’s `/etc/logrotate.conf` policy with the SSH user's permissions.
 - `$cc-cli What happened to run RUN?` The agent reads the existing result and exit code.
+
+Use **Add host** to grant additional hosts or groups their own access level until the profile's existing expiry. The access panel shows each host's level.
 
 For integrations, call `consolecrypt-cli access info` for the public profile ID, expiry, hosts and operations. Use `access run failed_services --scope PROFILE --host HOST` for discovery, then `access result RUN --scope PROFILE --host HOST` to read the result. Inspect a service using `access run service_logs --target example.service --scope PROFILE --host HOST`. Reuse the same arguments and `--id RUN` after a lost reply. Keep the per-host task ID for the session agent history after the profile ends. If a security-sensitive SSH property changes, the CLI reports its category in `profile_host_changed`. Check the account, route or host key before granting fresh access.
 

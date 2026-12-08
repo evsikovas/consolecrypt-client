@@ -1,6 +1,7 @@
 import 'package:consolecrypt/ai/ai_chat_controller.dart';
 import 'package:consolecrypt/app/workspace_tools_controller.dart';
 import 'package:consolecrypt/core/models/models.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,30 @@ ProviderContainer _container(WidgetTester tester) =>
     ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
 
 void main() {
+  testWidgets('a skill completion inserts at the caret without sending the message', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    await pumpApp(tester, backend);
+    await tapKey(tester, 'nav-ai');
+    final field = find.byKey(const ValueKey('ai-input'));
+    final option = find.byKey(const ValueKey('ai-skill-cc-cli'));
+    await enterKey(tester, 'ai-input', r'using $c show hosts');
+    final controller = tester.widget<TextField>(field).controller!;
+    controller.selection = const TextSelection.collapsed(offset: 8);
+    await tester.pump();
+    expect(option, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(controller.text, r'using $cc-cli show hosts');
+    expect(controller.selection.extentOffset, 14);
+    expect(option, findsNothing);
+    await enterKey(tester, 'ai-input', r'$');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(option, findsNothing);
+    expect(_container(tester).read(aiChatControllerProvider).messages, isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   testWidgets('a cc-cli plan in the transcript opens its review panel', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);

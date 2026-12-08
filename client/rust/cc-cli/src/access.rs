@@ -277,14 +277,18 @@ async fn submit_plan(
     } else {
         "manage_container"
     };
+    let target = scope["hosts"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|row| row["id"] == host));
     if scope["profile"] != profile
-        || scope["level"] != "execute"
-        || !scope["hosts"]
-            .as_array()
-            .is_some_and(|rows| rows.iter().any(|row| row["id"] == host))
-        || !scope["operations"]
-            .as_array()
-            .is_some_and(|ops| ops.iter().any(|item| item == op))
+        || !target.is_some_and(|row| {
+            row.get("level").unwrap_or(&scope["level"]) == "execute"
+                && row
+                    .get("operations")
+                    .unwrap_or(&scope["operations"])
+                    .as_array()
+                    .is_some_and(|ops| ops.iter().any(|item| item == op))
+        })
     {
         return Err(CliError::Usage(format!(
             "The current desktop profile does not grant {op} on this host"

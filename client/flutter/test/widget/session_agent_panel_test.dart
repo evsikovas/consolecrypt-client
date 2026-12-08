@@ -37,6 +37,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
   DateTime? expiresAt;
   Future<Map<String, dynamic>> Function()? readProfile;
   Map<String, Object>? profileFields;
+  final additionalHosts = <Map<String, dynamic>>[];
   final plans = <Map<String, dynamic>>[];
   final approvals = <Map<String, dynamic>>[];
   final decisions = <Map<String, Object>>[];
@@ -146,8 +147,11 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
         if (level == null) return {};
         return {
           'profile': profileId,
-          'level': level,
-          'hosts': [host],
+          'level': additionalHosts.any((h) => h['level'] != level) ? 'mixed' : level,
+          'hosts': [
+            {...host, 'level': level},
+            ...additionalHosts,
+          ],
           'expires_at': (expiresAt ?? DateTime.now().add(const Duration(hours: 1))).millisecondsSinceEpoch ~/ 1000,
           'deployment_plans': plans,
           'approved_tasks': approvals,
@@ -156,10 +160,23 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
         expect(parent.value, 'workspace');
         profileFields = fields;
         level = fields['level'] as String;
+      case 'profile_add_hosts':
+        expect(parent.value, 'workspace');
+        expect(fields['profile'], profileId);
+        for (final id in fields['hosts'] as List) {
+          additionalHosts.add({
+            'id': id,
+            'name': 'Reports',
+            'address': 'reports.example',
+            'user': 'ops',
+            'level': fields['level'],
+          });
+        }
       case 'profile_revoke':
         expect(parent.value, 'workspace');
         expect(fields['profile'], profileId);
         level = null;
+        additionalHosts.clear();
       case 'profile_deploy_result':
         return {'run': fields['run'], 'state': 'finished', 'exit_code': 0};
       case 'profile_approve_deploy':
@@ -244,6 +261,33 @@ void main() {
     expect(find.byType(CliAccessForm), findsOneWidget);
     expect(scope.read(terminalTabsProvider).tabs, isEmpty);
     expect(service.operations, isNot(contains('probe')));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('add a read-only host to an active execute profile', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final reports = Host.create(name: 'Reports', address: 'reports.example');
+    final service = _Agent()..level = 'execute';
+    await pumpApp(
+      tester,
+      backend,
+      overrides: [
+        terminalServiceProvider.overrideWithValue(service),
+        hostsProvider.overrideWith((ref) => Stream.value([reports])),
+      ],
+    );
+    await tapKey(tester, 'nav-cliAccess');
+    await tap(tester, find.widgetWithText(GlassButton, 'Add host'));
+    await enterKey(tester, 'cli-access-host-search', 'reports');
+    await tap(tester, find.descendant(of: find.byType(CliAccessForm), matching: find.text('Reports')));
+    expect(find.byKey(const ValueKey('cli-access-duration')), findsNothing);
+    await tap(tester, find.text('Grant access'));
+    expect(find.byType(CliAccessForm), findsNothing);
+    expect(find.text('ops@reports.example'), findsOneWidget);
+    expect(find.text('test@staging.example.net'), findsOneWidget);
+    expect(service.additionalHosts.single['level'], 'read');
+    expect(service.level, 'execute');
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('CLI profile errors stop loading and only one read survives rebuilds and a user retry', (tester) async {
@@ -446,9 +490,18 @@ void main() {
     final service = _Agent()..level = 'execute';
     const container = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     service.plans.addAll([
-      {'host':'host-a', 'run':'web', 'name':'web', 'container_id':container, 'container_action':'rebind',
-       'bind_address':'0.0.0.0', 'host_port':14328, 'container_port':8000, 'state':'pending'},
-      {'host':'host-a', 'run':'logs', 'maintenance_action':'rotate_logs', 'state':'pending'},
+      {
+        'host': 'host-a',
+        'run': 'web',
+        'name': 'web',
+        'container_id': container,
+        'container_action': 'rebind',
+        'bind_address': '0.0.0.0',
+        'host_port': 14328,
+        'container_port': 8000,
+        'state': 'pending',
+      },
+      {'host': 'host-a', 'run': 'logs', 'maintenance_action': 'rotate_logs', 'state': 'pending'},
     ]);
     await pumpApp(tester, backend, overrides: [terminalServiceProvider.overrideWithValue(service)]);
     await tapKey(tester, 'nav-cliAccess');

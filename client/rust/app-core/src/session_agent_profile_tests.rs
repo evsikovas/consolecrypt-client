@@ -24,13 +24,21 @@ fn connection() -> ConnectionPlan {
         warnings: vec![],
     }
 }
+fn test_grant(level: &str, binding: HostBinding) -> Arc<HostGrant> {
+    Arc::new(HostGrant {
+        binding,
+        level: level.into(),
+        operations: approved(level, vec![]).unwrap(),
+    })
+}
 fn scope(level: &str) -> Scope {
     Scope {
         id: task_profiles::new_run_id(),
-        level: level.into(),
         expires_at: chrono::Utc::now().timestamp() + 3600,
-        hosts: BTreeMap::new(),
-        operations: approved(level, vec![]).unwrap(),
+        hosts: Mutex::new(BTreeMap::from([(
+            "host".into(),
+            test_grant(level, HostBinding::fixture(connection())),
+        )])),
         ledger: Mutex::default(),
         revoked: watch::channel(false).0,
         dispatch_gate: Default::default(),
@@ -218,9 +226,10 @@ async fn install_test_worker(u: &Unlocked, profile: &Arc<Scope>) {
 
 pub(crate) async fn install_chat_fixture(u: &Unlocked, host: &str, level: &str) -> ChatProfile {
     let mut profile = scope(level);
-    profile
-        .hosts
-        .insert(host.into(), HostBinding::capture(u, host).await.unwrap());
+    *profile.hosts.get_mut().unwrap() = BTreeMap::from([(
+        host.into(),
+        test_grant(level, HostBinding::capture(u, host).await.unwrap()),
+    )]);
     let profile = Arc::new(profile);
     install_test_worker(u, &profile).await;
     ChatProfile(profile)
@@ -315,7 +324,8 @@ async fn workspace_actions_and_trust_checks_do_not_require_or_create_a_terminal(
     // Keep this test independent of the platform keychain. Use a scoped
     // worker and exercise the real owner commands through the desktop facade.
     let mut limited = scope("limited");
-    limited.hosts.insert(id.clone(), bound);
+    *limited.hosts.get_mut().unwrap() =
+        BTreeMap::from([(id.clone(), test_grant("limited", bound))]);
     let limited = Arc::new(limited);
     install_test_worker(&u, &limited).await;
     let approval = json!({"action":"task_prepare","profile":limited.id,"host":id,"argv":["/usr/bin/hostname"],"cwd":"","output":false});
@@ -364,9 +374,51 @@ async fn workspace_actions_and_trust_checks_do_not_require_or_create_a_terminal(
         json!({})
     );
     let mut execute = scope("execute");
-    execute.hosts.insert(id.clone(), deploy_binding);
+    *execute.hosts.get_mut().unwrap() =
+        BTreeMap::from([(id.clone(), test_grant("execute", deploy_binding))]);
     let execute = Arc::new(execute);
     install_test_worker(&u, &execute).await;
+    let second = Host::new("Reports", "192.0.2.18");
+    let second_id = second.id.to_string();
+    u.writer.put(VaultObject::Host(second)).await.unwrap();
+    let extra = json!({"action":"profile_add_hosts","profile":execute.id,"hosts":[second_id],"level":"read"});
+    assert!(run_ui(extra.clone()).await.is_err());
+    assert_eq!(
+        execute.info(false).unwrap()["hosts"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    app.add_known_host("192.0.2.18".into(), 22, "ssh-ed25519 YWJk".into())
+        .await
+        .unwrap();
+    // The local client holding the broker ticket cannot issue a desktop grant.
+    assert!(execute.dispatch(&u, extra.clone()).await.is_err());
+    let extended = run_ui(extra.clone()).await.unwrap();
+    assert_eq!(run_ui(extra.clone()).await.unwrap(), extended);
+    assert_eq!(extended["level"], "mixed");
+    assert_eq!(extended["expires_at"], execute.expires_at);
+    let targets = extended["hosts"].as_array().unwrap();
+    assert_eq!(
+        targets.iter().find(|h| h["id"] == id).unwrap()["level"],
+        "execute"
+    );
+    assert_eq!(
+        targets.iter().find(|h| h["id"] == second_id).unwrap()["level"],
+        "read"
+    );
+    let mut escalated = extra;
+    escalated["level"] = json!("execute");
+    assert!(run_ui(escalated).await.is_err());
+    assert!(execute
+        .dispatch(
+            &u,
+            json!({"action":"plan_maintenance","host":second_id,
+        "run":task_profiles::new_run_id(),"maintenance_action":"rotate_logs"})
+        )
+        .await
+        .is_err());
     let run = task_profiles::new_run_id();
     let plan = json!({"action":"plan_deploy","host":id,"run":run,"image":format!("registry.example/org/test@sha256:{}","a".repeat(64)), "name":"demo"});
     assert_eq!(

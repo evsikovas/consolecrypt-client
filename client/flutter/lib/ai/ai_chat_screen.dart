@@ -34,6 +34,40 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
   final _scroll = ScrollController();
   final _inputFocus = FocusNode();
   TerminalSessionId? _selectionSession;
+  TextRange? _skillRange;
+
+  void _updateSkillHint() {
+    final value = _input.value;
+    TextRange? range;
+    if (!AppPlatform.isMobile &&
+        value.selection.isValid &&
+        value.selection.isCollapsed &&
+        value.composing.isCollapsed) {
+      final end = value.selection.extentOffset;
+      final prefix = value.text.substring(0, end);
+      final token = RegExp(r'(?:^|\s)(\$[a-z-]*)$').firstMatch(prefix)?.group(1);
+      if (token != null &&
+          token != r'$cc-cli' &&
+          r'$cc-cli'.startsWith(token) &&
+          (end == value.text.length || value.text[end].trim().isEmpty) &&
+          _skillContext(prefix.substring(0, end - token.length))) {
+        range = TextRange(start: end - token.length, end: end);
+      }
+    }
+    if (_skillRange != range) setState(() => _skillRange = range);
+  }
+
+  void _completeSkill() {
+    final range = _skillRange;
+    if (range == null) return;
+    final text = _input.text;
+    final suffix = range.end == text.length || text[range.end] != ' ' ? ' ' : '';
+    _input.value = TextEditingValue(
+      text: text.replaceRange(range.start, range.end, r'$cc-cli' + suffix),
+      selection: TextSelection.collapsed(offset: range.start + r'$cc-cli'.length + 1),
+    );
+    _inputFocus.requestFocus();
+  }
 
   void _focusAttachment() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (mounted && ref.read(terminalAttachmentProvider) != null) _inputFocus.requestFocus();
@@ -43,6 +77,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _input.addListener(_updateSkillHint);
     _focusAttachment();
   }
 
@@ -54,6 +89,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _input.removeListener(_updateSkillHint);
     _input.dispose();
     _scroll.dispose();
     _inputFocus.dispose();
@@ -79,7 +115,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
     if (_confirming || _input.text.trim().isEmpty || ref.read(aiChatControllerProvider).isStreaming) return;
     final prompt = _input.text;
     String? confirmedEndpoint;
-    if (RegExp(r'^\s*\$cc-cli(?:\s|$)').hasMatch(prompt)) {
+    if (_invokesSkill(prompt)) {
       AiProviderConfig? selected() {
         final items = ref.read(aiProvidersProvider).value ?? const <AiProviderConfig>[];
         final id = ref.read(aiChatControllerProvider.notifier).effectiveProviderId(items);
@@ -104,13 +140,15 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
               !ok ||
               _input.text != prompt ||
               ref.read(activeProfileProvider)?.id != profile ||
-              ref.read(vaultStatusProvider).value?.vaultId != vault)
+              ref.read(vaultStatusProvider).value?.vaultId != vault) {
             return;
+          }
           final current = selected();
           if (current?.id != provider.id ||
               current?.baseUrl != provider.baseUrl ||
-              current?.chatModel != provider.chatModel)
+              current?.chatModel != provider.chatModel) {
             return;
+          }
           confirmedEndpoint = provider.baseUrl;
         } finally {
           _confirming = false;
@@ -124,7 +162,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
         : _selectionSession == tab?.sessionId
         ? tab?.selectedText
         : null;
-    ref
+    final sending = ref
         .read(aiChatControllerProvider.notifier)
         .send(
           prompt,
@@ -140,6 +178,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
     });
+    await sending;
   }
 
   @override
@@ -256,8 +295,24 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_skillRange != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        key: const ValueKey('ai-skill-cc-cli'),
+                        icon: const Icon(Icons.terminal_rounded, size: 16),
+                        label: const Text(r'$cc-cli'),
+                        onPressed: _completeSkill,
+                      ),
+                    ),
                   CallbackShortcuts(
-                    bindings: {const SingleActivator(LogicalKeyboardKey.enter): _send},
+                    bindings: {
+                      const SingleActivator(LogicalKeyboardKey.enter): _skillRange == null ? _send : _completeSkill,
+                      if (_skillRange != null) ...{
+                        const SingleActivator(LogicalKeyboardKey.tab): _completeSkill,
+                        const SingleActivator(LogicalKeyboardKey.escape): () => setState(() => _skillRange = null),
+                      },
+                    },
                     child: TextField(
                       key: const ValueKey('ai-input'),
                       controller: _input,
@@ -420,8 +475,12 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
   }
 }
 
-bool _isCliRequest(ChatMessage message) =>
-    message.role == ChatRole.user && RegExp(r'^\s*\$cc-cli(?:\s|$)').hasMatch(message.content);
+bool _isCliRequest(ChatMessage message) => message.role == ChatRole.user && _invokesSkill(message.content);
+
+bool _skillContext(String prefix) => '`'.allMatches(prefix).length.isEven && prefix.trim() != 'echo';
+
+bool _invokesSkill(String text) =>
+    RegExp(r'(?:^|\s)\$cc-cli(?=\s|$)').allMatches(text).any((match) => _skillContext(text.substring(0, match.start)));
 
 class _OpenCliAccess extends ConsumerWidget {
   const _OpenCliAccess();
@@ -499,7 +558,13 @@ class _Bubble extends StatelessWidget {
                           SelectableText(pending.group(1)!, style: tokens.typography.mono),
                           if (!AppPlatform.isMobile)
                             const Align(alignment: AlignmentDirectional.centerStart, child: _OpenCliAccess()),
-                        ] else if (skillTurn)
+                        ] else if (skillTurn && message.content == 'CLI · select_image')
+                          SelectableText(context.l10n.cliChatImage)
+                        else if (skillTurn && message.content.startsWith('CLI · select_host\n'))
+                          SelectableText(
+                            '${context.l10n.cliChatHost}\n${message.content.substring('CLI · select_host\n'.length)}',
+                          )
+                        else if (skillTurn)
                           SelectableText(message.content)
                         else
                           AnswerView(
