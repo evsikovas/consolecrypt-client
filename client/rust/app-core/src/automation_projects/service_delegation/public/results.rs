@@ -48,6 +48,8 @@ struct Job {
     accepted_utc: String,
     updated_utc: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    started_utc: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     recap: Option<Recap>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     events: Vec<RecordedEvent>,
@@ -110,7 +112,10 @@ fn check_job(job: &Job, policy: &SignedServiceDelegation) -> AppResult<()> {
     {
         return Err(unavailable());
     }
-    for value in [&job.accepted_utc, &job.updated_utc] {
+    for value in [&job.accepted_utc, &job.updated_utc]
+        .into_iter()
+        .chain(job.started_utc.as_ref())
+    {
         if value.len() > 64
             || !value.ends_with('Z')
             || chrono::DateTime::parse_from_rfc3339(value).is_err()
@@ -147,12 +152,54 @@ fn check_job(job: &Job, policy: &SignedServiceDelegation) -> AppResult<()> {
     Ok(())
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct HistoryAction {
+    version: u8,
+    profile_id: String,
+    notification_scope_id: String,
+    runner_id: String,
+    expected_runner_revision: u64,
+    run_id: Option<String>,
+}
+
 impl AppCore {
     pub async fn automation_service_results_json(&self, input: String) -> AppResult<String> {
+        self.service_history_action(parse(&input, 4096)?, None)
+            .await
+    }
+
+    pub async fn automation_service_delete_result_json(&self, input: String) -> AppResult<String> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields, rename_all = "camelCase")]
+        struct Delete {
+            scope: HistoryAction,
+            job_id: String,
+            manifest_digest: String,
+            policy_digest: String,
+        }
+        let request: Delete = parse(&input, 4096)?;
+        let job = canonical_review(&request.job_id)?;
+        if !cc_models::automation::is_digest(&request.manifest_digest)
+            || !cc_models::automation::is_digest(&request.policy_digest)
+        {
+            return Err(unavailable());
+        }
+        self.service_history_action(
+            request.scope,
+            Some((job, request.manifest_digest, request.policy_digest)),
+        )
+        .await
+    }
+
+    async fn service_history_action(
+        &self,
+        request: HistoryAction,
+        delete: Option<(Uuid, String, String)>,
+    ) -> AppResult<String> {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
         let original_auth = crate::session_provenance::OriginalSessionAuth::capture(self)?;
         let work = async {
-            let request: Action = parse(&input, 4096)?;
             let frame = Frame::capture(
                 self,
                 request.version,
@@ -175,21 +222,32 @@ impl AppCore {
             .await?;
             let config = saved.configuration.as_ref().ok_or_else(unavailable)?;
             let (_, identity) = config.service_remote()?;
-            let ledger = Arc::new(
-                owner_ledger::OwnerLedger::capture_weak(
-                    self,
-                    frame.owner.clone(),
-                    frame.unlock.clone(),
-                )
-                .await?,
-            );
+            let parent = canonical_review(&request.runner_id)?;
+            let run = request
+                .run_id
+                .as_deref()
+                .map(canonical_review)
+                .transpose()?;
+            let ledger = owner_ledger::OwnerLedger::capture_weak(
+                self,
+                frame.owner.clone(),
+                frame.unlock.clone(),
+            )
+            .await?;
+            let ledger = Arc::new(if let Some(run) = run {
+                ledger.for_run(parent, run)?
+            } else {
+                ledger
+            });
             let owner_scope = ledger.original_owner_scope()?;
             let u = frame.unlock.upgrade().ok_or(AppError::VaultLocked)?;
             let mut shutdown = u.sharing_shutdown.subscribe();
             drop(u);
             let observed = async {
-                let snapshot = ledger.read(self).await?;
-                let service = canonical_review(&request.runner_id)?;
+                let snapshot = ledger
+                    .read_history(self, request.expected_runner_revision)
+                    .await?;
+                let service = run.unwrap_or(parent);
                 let row = snapshot
                     .records()
                     .iter()
@@ -197,9 +255,36 @@ impl AppCore {
                     .cloned()
                     .ok_or_else(unavailable)?;
                 let hash = |bytes: &[u8]| hex::encode(sha2::Sha256::digest(bytes));
-                let filter = json!({"namespace":row.node_local_profile,"service_id":row.service_id,"tenant":ledger.recorded_tenant(),
+                let mut filter = json!({"namespace":row.node_local_profile,"service_id":row.service_id,"tenant":ledger.recorded_tenant(),
             "owner_id":frame.owner.device_id(),"owner_epoch":row.owner_epoch,"owner_key_sha256":hash(&frame.owner.identity().public_keys().signing),
             "signer_sha256":row.signer_fingerprint,"recipient_sha256":row.recipient_fingerprint,"policy_digest":row.policy_digest});
+                if let Some((job, manifest, policy)) = &delete {
+                    if policy != &row.policy_digest {
+                        return Err(unavailable());
+                    }
+                    frame.current(self).await?;
+                    let u = frame.unlock.upgrade().ok_or(AppError::VaultLocked)?;
+                    let _profile = self.hold_session(&frame.owner).await?;
+                    let _unlock = frame.owner.hold_unlocked(&u).await?;
+                    frame.check(&u)?;
+                    filter["deleteOutput"] = owner_scope.with_current(&frame.owner, || {
+                        u.working()
+                            .tunnel_io_at_version(original_mutation, || {
+                                frame
+                                    .owner
+                                    .identity()
+                                    .sign_service_result_deletion(
+                                        service,
+                                        *job,
+                                        policy,
+                                        manifest,
+                                        now()?,
+                                    )
+                                    .map_err(|_| unavailable())
+                            })
+                            .ok_or_else(unavailable)?
+                    })?;
+                }
                 let raw = self
                     .automation_service_results_original(
                         frame.owner.clone(),
@@ -207,6 +292,7 @@ impl AppCore {
                         &request.runner_id,
                         request.expected_runner_revision,
                         config,
+                        run,
                         filter,
                         owner_scope.clone(),
                         deadline,
@@ -218,7 +304,7 @@ impl AppCore {
                 }
                 let namespace = ServiceLocalNamespace {
                     version: 1,
-                    identity_id: canonical_review(identity)?,
+                    identity_id: run.unwrap_or(canonical_review(identity)?),
                     key_epoch: 1,
                     namespace: reply.namespace.clone(),
                 };
@@ -257,6 +343,12 @@ impl AppCore {
                         return Err(unavailable());
                     }
                     check_job(job, policy)?;
+                    if delete
+                        .as_ref()
+                        .is_some_and(|(id, _, _)| id.to_string() == job.job_id)
+                    {
+                        return Err(unavailable());
+                    }
                 }
                 let final_snapshot = ledger.read(self).await?;
                 if final_snapshot
@@ -266,6 +358,16 @@ impl AppCore {
                     != Some(&row)
                 {
                     return Err(unavailable());
+                }
+                if delete.is_some() {
+                    ledger
+                        .remove_immediate_run(
+                            self,
+                            service,
+                            row.policy_digest.clone(),
+                            policy.body().schedule_id.clone(),
+                        )
+                        .await?;
                 }
                 frame.current(self).await?;
                 let u = frame.unlock.upgrade().ok_or(AppError::VaultLocked)?;

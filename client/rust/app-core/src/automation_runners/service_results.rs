@@ -25,6 +25,7 @@ impl AppCore {
         runner_id: &str,
         expected_revision: u64,
         configuration: &AutomationRunnerConfig,
+        run: Option<Uuid>,
         body: Value,
         owner_scope: Arc<OwnerScope>,
         deadline: tokio::time::Instant,
@@ -80,12 +81,12 @@ impl AppCore {
                 check().await?;
                 let result = prepared
                     .run(async {
-                        cc_automation_core::ServiceRemoteConfig {
-                            identity_id: identity.into(),
-                        }
-                        .results(&remote, body)
-                        .await
-                        .map_err(automation_error)
+                        let physical=cc_automation_core::ServiceRemoteConfig { identity_id:identity.into() };
+                        let response=match run {
+                            Some(id)=>physical.with_run_context(id).map_err(automation_error)?.results(&remote,body).await,
+                            None=>physical.results(&remote,body).await,
+                        };
+                        response.map_err(automation_error)
                     })
                     .await?;
                 check().await?;

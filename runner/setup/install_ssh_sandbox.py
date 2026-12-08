@@ -18,13 +18,13 @@ def prepare_el9_python():
             sys.exit(1)
 
 
-def install_sandbox(debian, el9):
+def install_sandbox(debian, el9, debian_arm):
     if os.getuid() != 0 or os.geteuid() != 0:
         return
     variant = managed_sandbox_binary()
     if variant is None:
         return
-    archive = {DEBIAN_SANDBOX: debian, EL9_SANDBOX: el9}[variant]
+    archive = {DEBIAN_SANDBOX: debian, EL9_SANDBOX: el9, DEBIAN_ARM_SANDBOX: debian_arm}[variant]
     if len(archive) > 65536 or hashlib.sha256(archive).hexdigest() != variant.archive_digest:
         raise ValueError('invalid_package')
     binary = gzip.decompress(archive)
@@ -63,7 +63,8 @@ def install_sandbox(debian, el9):
 
 try:
     os.umask(0o022)
-    install_sandbox(sys.stdin.buffer.read(DEBIAN_LENGTH), sys.stdin.buffer.read(EL9_LENGTH))
+    install_sandbox(sys.stdin.buffer.read(DEBIAN_LENGTH), sys.stdin.buffer.read(EL9_LENGTH),
+                    sys.stdin.buffer.read(DEBIAN_ARM_LENGTH))
     prepare_el9_python()
     print('{"ok":true}')
 except (OSError, ValueError, subprocess.SubprocessError):

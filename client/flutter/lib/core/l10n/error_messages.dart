@@ -58,6 +58,8 @@ String hostMetricsErrorMessage(AppLocalizations l, Object error) {
 }
 
 String errorMessage(AppLocalizations l, Object error) => switch (error) {
+  AppException(:final args) when args['field'] == 'automation_service_instance' && args['rule'] == 'already_enrolled' => l.automationBackgroundInstance,
+  AppException(:final args) when args['field'] == 'automation_runner_update' => l.automationAgentUpdateForRun,
   AppException(:final args) when args['field'] == 'automation_runner' && args['rule'] == 'setup_macos_python_missing' =>
     l.automationMacRunnerPython,
   AppException() => _reasonMessage(l, error) ?? errorCodeMessage(l, error.code, args: error.args),

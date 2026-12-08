@@ -23,6 +23,18 @@ pub struct DeviceIdentity {
 }
 
 impl DeviceIdentity {
+    pub fn sign_service_result_deletion(
+        &self,
+        service: Uuid,
+        job: Uuid,
+        policy: &str,
+        manifest: &str,
+        now: u64,
+    ) -> std::result::Result<serde_json::Value, cc_crypto_core::ServiceDelegationError> {
+        self.secret_keys()
+            .sign_service_result_deletion(service, job, policy, manifest, now)
+    }
+
     /// Purpose-specific signature. AppCore must first consume an explicit,
     /// profile-bound review of these exact inputs. This method grants no
     /// authority by itself and is never exposed as a generic bridge endpoint.

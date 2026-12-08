@@ -39,6 +39,10 @@ def verify(root=ROOT):
                 raise ValueError(f"{name} manifest or source revision mismatch")
             target = dict(manifest["target"])
             if target.get("distribution") == "portable":
+                if target["distributionVersion"] == "3" or "bootstrapSha256" in entry:
+                    with archive.extractfile("install/python-standalone.tar.gz") as runtime:
+                        if hashlib.file_digest(runtime, "sha256").hexdigest() != entry.get("bootstrapSha256"):
+                            raise ValueError(f"{name} bootstrap interpreter checksum mismatch")
                 del target["distribution"]
                 del target["distributionVersion"]
             if target != entry["target"]:

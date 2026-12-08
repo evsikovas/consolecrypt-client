@@ -186,4 +186,4 @@ mod service_owner_status;
 
 mod service_restart;
 
-pub use service_remote::{ServicePeerObservation, ServiceRemoteConfig, ServiceState};
+pub use service_remote::{ServicePeerObservation, ServiceRemoteConfig, ServiceRunRemote, ServiceState};

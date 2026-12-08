@@ -43,13 +43,13 @@ fn stamp(value: u64) -> AppResult<String> {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct ScheduleChoice {
+struct CalendarChoice {
     zone: String,
     hour: u8,
     minute: u8,
     weekdays: Vec<u8>,
 }
-impl ScheduleChoice {
+impl CalendarChoice {
     fn definition(&self) -> AppResult<Value> {
         if self.zone.is_empty()
             || self.zone.len() > 128
@@ -82,6 +82,22 @@ impl ScheduleChoice {
     }
 }
 #[derive(Deserialize)]
+#[serde(untagged)]
+enum ScheduleChoice {
+    Immediate(ImmediateChoice),
+    Calendar(CalendarChoice),
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImmediateChoice {
+    trigger: ImmediateTrigger,
+}
+#[derive(Deserialize)]
+enum ImmediateTrigger {
+    #[serde(rename = "onConfirmation")]
+    OnConfirmation,
+}
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Prepare {
     version: u8,
@@ -112,7 +128,13 @@ impl Prepare {
         {
             return Err(unavailable());
         }
-        self.schedule.definition()
+        match &self.schedule {
+            ScheduleChoice::Calendar(calendar) => calendar.definition(),
+            ScheduleChoice::Immediate(ImmediateChoice { trigger: ImmediateTrigger::OnConfirmation })
+                if self.max_jobs == 1 && self.max_per_utc_day == 1 =>
+                    Ok(json!({"trigger": "onConfirmation", "version": 2})),
+            _ => Err(unavailable()),
+        }
     }
 }
 #[derive(Deserialize)]
@@ -147,6 +169,8 @@ struct ListSchedules {
     version: u8,
     profile_id: String,
     notification_scope_id: String,
+    run_history_for: Option<String>,
+    before_run: Option<String>,
 }
 
 struct Frame {
@@ -222,7 +246,7 @@ impl PublicSetup {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(&self.runner.id)
-            .is_some_and(|r| Arc::ptr_eq(r, &self.runner));
+            .is_some_and(|r| Arc::ptr_eq(r, self.runner.registered_connection()));
         if !same
             || self.runner.peer.is_closed()
             || self.runner.remote.as_ref().is_none_or(|r| r.is_closed())
@@ -412,6 +436,13 @@ impl AppCore {
             )
             .await?,
         );
+        if let Some(parent) = request.run_history_for.as_deref() {
+            let (rows,next)=ledger.run_page(self, canonical_review(parent)?,request.before_run.as_deref().map(canonical_review).transpose()?).await?;
+            frame.current(self).await?;
+            return encode(json!({"version":1,"profileId":frame.owner.profile_id,"notificationScopeId":frame.scope,
+                "metadataOnly":true,"records":rows,"nextRun":next}));
+        }
+        if request.before_run.is_some() { return Err(unavailable()); }
         let rows = ledger.schedule_metadata(self).await?;
         frame.current(self).await?;
         encode(
@@ -467,11 +498,13 @@ async fn prepare(app: &AppCore, request: Prepare) -> AppResult<Value> {
             .await?,
     );
     let snapshot = ledger.read(app).await?;
-    let service = canonical_review(&request.run.runner_id)?;
+    let parent = canonical_review(&request.run.runner_id)?;
+    let immediate = matches!(request.schedule, ScheduleChoice::Immediate(_));
+    let service = if immediate { Uuid::now_v7() } else { parent };
     // Initial enrollment only. Unknown/revoked/existing enrollment is never
     // silently replaced, reset or renewed using local ledger observations.
     if snapshot.records().iter().any(|r| r.service_id == service) {
-        return Err(unavailable());
+        return Err(AppError::invalid("automation_service_instance", "already_enrolled"));
     }
     let saved_runner = saved(
         app,
@@ -499,9 +532,19 @@ async fn prepare(app: &AppCore, request: Prepare) -> AppResult<Value> {
         Some(request.expected_runner_revision),
     )
     .await?;
-    let observed = observe_initial(&frame, app, &runner).await?;
+    let (runner, observed) = if immediate {
+        if runner.probe.pointer("/capabilities/service_run_contexts_v1").and_then(Value::as_bool) != Some(true) {
+            return Err(AppError::invalid("automation_runner_update", "update the agent to start independent jobs"));
+        }
+        let channel = runner.create_run_channel(service).await?;
+        frame.current(app).await?;
+        channel
+    } else {
+        let observed = observe_initial(&frame, app, &runner).await?;
+        (runner, observed)
+    };
     if observed.service_state != ServiceState::Unbound || observed.original_origin.is_some() {
-        return Err(unavailable());
+        return Err(AppError::invalid("automation_service_instance", "already_enrolled"));
     }
     let schedule_id = Uuid::new_v4();
     let setup = {
@@ -579,7 +622,7 @@ async fn prepare(app: &AppCore, request: Prepare) -> AppResult<Value> {
             setup.check(&frame.owner, &u)?;
         }
         let review = app
-            .automation_prepare_service_original(request.run, &terms, context)
+            .automation_prepare_service_original(request.run, &terms, context, runner.clone())
             .await?;
         let review_id = review
             .get("review_id")
@@ -639,15 +682,18 @@ async fn prepare(app: &AppCore, request: Prepare) -> AppResult<Value> {
             }
             left as u64
         };
-        Ok(
-            json!({"version":1,"profileId":request.profile_id,"notificationScopeId":frame.scope,
+        let mut reply = json!({"version":1,"profileId":request.profile_id,"notificationScopeId":frame.scope,
             "review":review,"policy":policy,"service":{"runnerId":runner.id,"runnerRevision":runner.revision,
                 "identityId":setup.namespace.identity_id,"namespace":setup.namespace.namespace,
                 "signingFingerprint":hex::encode(sha2::Sha256::digest(hex::decode(&observed.signing).map_err(|_|unavailable())?)),
                 "recipientFingerprint":hex::encode(sha2::Sha256::digest(hex::decode(&observed.recipient).map_err(|_|unavailable())?)),
                 "keyEpoch":1,"serviceState":"pending"},"schedule":definition,"expiresUtc":stamp(policy.expires_at)?,
-                "consentRemainingMs":remaining}),
-        )
+                "consentRemainingMs":remaining});
+        if let Some(run) = runner.service_run_id() {
+            reply["service"]["runId"] = json!(run);
+            reply["service"]["installationId"] = json!(configuration.service_remote()?.1);
+        }
+        Ok(reply)
     };
     let result = work.await;
     if result.is_err() {
@@ -724,11 +770,13 @@ async fn confirm(app: &AppCore, request: Confirm) -> AppResult<Value> {
         confirmed.activate(app).await?;
         setup.pending.disarm();
         frame.current(app).await.map_err(|_| uncertain())?;
-        Ok(
-            json!({"version":1,"profileId":frame.owner.profile_id,"notificationScopeId":frame.scope,
+        let mut reply = json!({"version":1,"profileId":frame.owner.profile_id,"notificationScopeId":frame.scope,
             "runnerId":setup.runner.id,"serviceId":policy.service_id,"localState":"acknowledged","remoteState":"enrolled",
-            "policyRevision":policy.policy_revision,"revocationEpoch":policy.revocation_epoch,"expiresUtc":stamp(policy.expires_at)?}),
-        )
+            "policyRevision":policy.policy_revision,"revocationEpoch":policy.revocation_epoch,"expiresUtc":stamp(policy.expires_at)?});
+        if let Some(run) = setup.runner.service_run_id() {
+            reply["runId"] = json!(run);
+        }
+        Ok(reply)
     };
     // A replay may have observed the review before another call consumed it.
     // Only the consuming path can enroll; a losing Confirm must never close the

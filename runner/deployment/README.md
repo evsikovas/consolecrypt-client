@@ -1,26 +1,34 @@
 # Linux delegated service
 
-In ConsoleCrypt, open **Automation → Runner environments**, select **Linux
-service** and choose a saved SSH host. The installer checks the host, selects
-the matching package included in ConsoleCrypt and starts the background
-service. It can reuse a compatible installation. The same setup is available
-from **Session agent** on a connected host. Enrollment and permission to run
-jobs or schedules are separate steps.
+In ConsoleCrypt, open **Automation в†’ Automation runners**, choose the
+ConsoleCrypt agent on Linux and select a saved SSH host. The installer selects
+the package for that host. On a connected SSH tab the same installer is
+available from **ConsoleCrypt agent в†’ Agent settings в†’ Automation settings**.
+The agent can manage SSH sessions and run Ansible playbooks.
 
 The service needs Linux with systemd, a compatible GNU libc, a working
 bubblewrap sandbox and local storage for its identity. The package catalog
 records the architecture and minimum ABI and systemd versions of each build.
-The portable x86-64 build requires glibc 2.39 or later, systemd 255 or
-later, working Linux namespaces and local ext or Btrfs storage for its
-identity. On first installation the host downloads hash-checked Python
-wheels from PyPI and any missing packages from its configured system
-repositories. A root SSH
-login can install the service directly. systemd allocates the service identity
-at runtime, so the operator does not have to create a login account.
+The standard portable builds require glibc 2.39 and systemd 255 or later.
+For systemd 249 or later, compatibility packages support glibc 2.34 on
+x86-64 and glibc 2.30 on ARM64, including Ubuntu 22.04. The x86-64
+package for systemd 239 or later includes a self-contained glibc 2.17
+runtime with Ansible and both terminal programs. On CentOS 8.4 with the stock
+kernel, systemd 239 and enforcing SELinux, the installer uses this package
+without upgrading the system Python. The installer checks the architecture,
+kernel isolation and local storage before accepting jobs. CentOS 7.9 (systemd
+219) and Astra Linux 1.6 (systemd 232) fall below the packaged service minimum.
+
+On a Raspberry Pi running 64-bit Debian 13 or Raspberry Pi OS Trixie,
+ConsoleCrypt selects the ARM64 package. The packages for systemd 249 and
+later download hash-checked Python wheels from PyPI on first installation.
+Missing system packages come from the host's configured repositories.
+A root SSH login can install the service directly. systemd allocates its
+identity at runtime, so the operator does not have to create a login account.
 
 For **Linux over SSH** the helper runs for the duration of a manual job. Its
-locked Python wheels require x86-64 with glibc 2.34 and CPython 3.12–3.14,
-or ARM64 with glibc 2.17 and CPython 3.12–3.13 (newer glibc is supported).
+locked Python wheels require x86-64 with glibc 2.34 and CPython 3.12вЂ“3.14,
+or ARM64 with glibc 2.17 and CPython 3.12вЂ“3.13 (newer glibc is supported).
 It also needs venv/ensurepip, Git, an SSH client, executable private storage
 and working filesystem, PID and network isolation through bubblewrap. Root
 logins use a transient systemd unit with a dynamic identity. A regular SSH
@@ -68,6 +76,9 @@ On Debian the bundle includes bubblewrap built from the Debian source package
 with upstream support for kernels or systemd units that filter `openat2`.
 Building that bundle requires `meson`, `ninja-build`, `pkgconf`, `dpkg-dev`,
 `libcap-dev` and `libselinux1-dev`. The source archives accompany the binary.
+The portable GNU kits include a private bubblewrap build that also runs on
+hosts without a shared SELinux library. The service keeps its filesystem,
+process and network namespace checks. [GNU sandbox sources and build options](../vendor/README.md#portable-gnu-service-sandbox)
 The installed system service can run an enrolled schedule after ConsoleCrypt closes.
 `status` needs no privilege change. Other operations use the operator's
 authorized privilege escalation. Each package has a separate root-owned readonly tree at
@@ -94,12 +105,12 @@ no runtime, host feature, account or existing permission is repaired.
 
 A failed read-only observation exits with code78 and a closed diagnostic
 `service_host_or_runtime_unsupported:NN`. It never prints exception text,
-private paths, source envelopes or dependency contents. Stages01–04 check
-identity, input, privilege flags and the temporary namespace;05–08 check the
-host/runtime and source-file metadata;09–10 verify/load the source courier and
-run the original probe. Stages11–14 identify helper, dependency-file, lock and
-combined-environment fingerprint mismatches;15–16 identify dependency readiness
-and nonroot status;17–19 identify filesystem/PID/network sandbox refusal. Stage20
+private paths, source envelopes or dependency contents. Stages01вЂ“04 check
+identity, input, privilege flags and the temporary namespace;05вЂ“08 check the
+host/runtime and source-file metadata;09вЂ“10 verify/load the source courier and
+run the original probe. Stages11вЂ“14 identify helper, dependency-file, lock and
+combined-environment fingerprint mismatches;15вЂ“16 identify dependency readiness
+and nonroot status;17вЂ“19 identify filesystem/PID/network sandbox refusal. Stage20
 is result serialization;00 is an unclassified stage. A refusal still blocks all
 persistent writes; the stage number never grants permission to skip a check.
 
@@ -140,7 +151,7 @@ same keys does not undo an owner revocation.
 The generated `install/unified-agent.yml` deploys both roles. Use the same reviewed bundle digest,
 instance UUID and maintenance parameters as `service.yml`. Connect with the terminal user's
 SSH login. The session role uses that user's existing systemd user manager and linger setting.
-The Ansible role runs under the dedicated service account and retains its own private keys.
+The Ansible service retains its own private keys and runs under a separate service identity.
 The combined installer checks the session prerequisites before changing the service. Existing
 active terminal sessions survive a repeated install of the same session binary. For a changed
 binary the existing session installer checks for live sessions before replacing anything.
@@ -148,20 +159,20 @@ Use `status` and `start` from the maintenance table to start the enrolled instan
 A partial install can be inspected with `status`; use `unified-agent.yml` with the reviewed
 `start` parameters to finish the session role after a completed Runner installation.
 
-In the SSH session agent panel, choose the discovered Ansible identity and select the saved
-SSH credential for its dedicated account. In Automation select the service Runner, project,
-targets and check or apply mode. **Run in background** prepares one signed UTC slot with a
-quota of one. Review and confirm before that slot. Once acknowledged, execution belongs to
-the service even if the desktop closes. The current enrollment protocol binds an instance
-to one delegation. Use an unbound instance for another independent approval.
+In **Automation**, choose the agent, playbook, targets and check or apply mode.
+Choose **Run playbook** and confirm the review to start immediately. The agent
+runs the accepted job on the server if the SSH connection drops or ConsoleCrypt
+closes. Choose **Schedules** when a job should start at a specified time.
 The existing restrictions on production targets, vault inputs and credential lifetimes apply.
 
-After reopening the original unlocked ConsoleCrypt profile, open **Automation → Jobs** and
-select the Runner to refresh. The read uses the saved SSH route, the original owner binding and
+After reopening the original unlocked ConsoleCrypt profile, open **Automation в†’ Jobs**.
+ConsoleCrypt reconnects to an immediate job on its saved SSH route and retrieves
+its status. A refresh reads the existing job using the original owner binding and
 the signed manifest. New services return the recorded state, up to 12 recent structural events
 from the journal tail and aggregate Ansible counters when available. The read never exports
 raw module stdout, module arguments, or variables. Older service bundles return completion
-metadata. An interrupted or uncertain result is displayed as such.
+metadata. A completed job shows its execution time and can be removed from
+history. An interrupted or uncertain result is displayed as such.
 
 ## Raw artifact lifetime
 

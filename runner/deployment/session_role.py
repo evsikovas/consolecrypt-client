@@ -13,11 +13,16 @@ import lifecycle as agent
 
 def run(bundle, operation):
     account = pwd.getpwuid(os.getuid())
-    if os.getuid() == 0 or account.pw_name == 'consolecrypt-service' or Path(account.pw_dir) != agent.HOME:
-        raise ValueError('select a separate session login')
+    if account.pw_name in ('cc-bg-runner', 'consolecrypt-service') or Path(account.pw_dir) != agent.HOME:
+        raise ValueError('select the SSH login for these sessions')
     manifest = json.loads(bundle.read('manifest.json'))
     if manifest['arch'] != platform.machine() or operation not in ('check', 'install'):
         raise ValueError('unsupported session role')
+    if 'release' in manifest:
+        # Older GNU builds use separate immutable directories for the same protocol.
+        if manifest['release'] != '12291178b2b7014d':
+            raise ValueError('unknown session release')
+        agent.VERSION = manifest['release']
     env = agent.environment()
     if not env['policy']:
         raise ValueError(env['policy_reason'])

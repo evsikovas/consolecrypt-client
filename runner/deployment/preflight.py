@@ -23,12 +23,12 @@ def host(expected,observed):
  require(observed['system']==target['system']=='Linux' and observed['arch']==target['arch'] in ('x86_64','aarch64'))
  require(observed['libc']==target['libc']=='glibc' and version(observed['libcVersion'])>=version(target['minGlibc']))
  distro=(target['distribution'],target['distributionVersion'])
- if distro==('portable','1'):
-  require(target['arch']=='x86_64')
- else:
+ if distro not in (('portable','1'),('portable','2'),('portable','3')):
   require(distro==(observed['distribution'],observed['distributionVersion']))
   require(distro==('ubuntu','24.04') or (distro==('debian','13') and target['arch']=='x86_64'))
- require(type(observed['systemd'])is int and observed['systemd']>=target['minSystemd']==(257 if distro[0]=='debian' else 255))
+ floor = {'1':255, '2':249, '3':239}[distro[1]] if distro[0]=='portable' else (257 if distro[0]=='debian' else 255)
+ if distro == ('portable','3'):require(target['arch']=='x86_64')
+ require(type(observed['systemd'])is int and observed['systemd']>=target['minSystemd']==floor)
  require(observed['prefix']==runtime['prefix']=='/opt/cc-runtime' and observed['python']==runtime['python'])
 def checked_sources(raw,expected_hash,expected_manifest):
  # Read-only integrity projection, NOT a host/owner/runtime authorization.
@@ -226,15 +226,20 @@ class _MaintenanceTree:
     'mode':format(stat.S_IMODE(before.st_mode),'04o'),'size':before.st_size,'inode':before.st_ino,'dev':before.st_dev,
     'isdir':stat.S_ISDIR(before.st_mode),'isreg':stat.S_ISREG(before.st_mode),'islnk':False}
    if expected is not None:
+    allowed = {(expected['bytes'], expected['sha256'])}
+    if path == '/opt/consolecrypt/deployment/service_control.py':
+     # Released before result deletion. Keep this verified global attach/stop
+     # relay for existing units; each instance supplies its own result reader.
+     allowed.add((30372, '068c3ce8e1b689017ab31d7a6c9551671ebd3399a892108a307fd3f5f6d56841'))
     require(result['isreg'] and before.st_uid==0 and before.st_nlink==1 and result['mode']=='0444'
-     and before.st_size==expected['bytes'] and before.st_size<=64*1024*1024)
+     and any(before.st_size==size for size,_ in allowed) and before.st_size<=64*1024*1024)
     fd=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC,dir_fd=current)
     try:
      require(_maintenance_identity(before)==_maintenance_identity(os.fstat(fd)))
      digest=hashlib.sha256();count=0
      while block:=os.read(fd,65536):
-      count+=len(block);require(count<=expected['bytes']);digest.update(block)
-     require(count==expected['bytes'] and digest.hexdigest()==expected['sha256']
+      count+=len(block);require(count<=before.st_size);digest.update(block)
+     require((count,digest.hexdigest()) in allowed
       and _maintenance_identity(before)==_maintenance_identity(os.fstat(fd))
       and _maintenance_identity(before)==_maintenance_identity(os.stat(parts[-1],dir_fd=current,follow_symlinks=False)))
      result['checksum']=digest.hexdigest()

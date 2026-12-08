@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "release": "12291178b2b7014d",
+  "source_revision": "10bdc381d8c4",
+  "source_inputs_sha256": "8cd71794452689983d340ac94131d6e88b9956fc538cf17524befee81c243173",
+  "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+  "linker": "GCC 10 on manylinux2014 x86-64, GNU libc 2.17",
+  "profile": "release --offline --locked --bins; target-cpu=x86-64, strip=symbols",
+  "assets": [
+    {
+      "name": "cc-terminal-agent-pilot",
+      "path": "linux-x86_64/cc-terminal-agent-pilot",
+      "target": "x86_64-unknown-linux-gnu",
+      "sha256": "3084af943e931394ca7d7e02deb0f76caff42d990d1770cfa4dafb5102a43cb7",
+      "bytes": 955120
+    },
+    {
+      "name": "cc-terminal-control",
+      "path": "linux-x86_64/cc-terminal-control",
+      "target": "x86_64-unknown-linux-gnu",
+      "sha256": "d846dde730b781dc6a6aff5e624fe5a38ad17e03fcaa1b0bd0bf08ae1553df70",
+      "bytes": 619112
+    }
+  ]
+}

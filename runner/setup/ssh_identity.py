@@ -28,6 +28,8 @@ class SandboxBinary(NamedTuple):
 
 DEBIAN_SANDBOX = SandboxBinary('2d280a3c7d37e535a449ac2212f378582e8596248b43c403b02c1d1955dbc087',
                                98328, '5989d2ce4d73eb1b409080a9f255069f1346943c94491d999bd57d527446c848')
+DEBIAN_ARM_SANDBOX = SandboxBinary('37705d55d93654a0f3d9ea08d56a5e3f306bb10a54dadb8ef984a4881db21970',
+                                   149032, 'dbf2576173ffdabb0053da5b199aad1f12a25d828c82180fec8aa919d3b09138')
 EL9_SANDBOX = SandboxBinary('5e04422f2099f9ef98679996d60a16552afac738c3db2a1c6afd056c680be1dd',
                             95328, '30af8e107615750dbd3adf67155f574af721776ee0519d75bdfcaf0f186546ca')
 
@@ -54,7 +56,8 @@ def el9_python_packages():
 
 
 def managed_sandbox_binary():
-    if sys.platform != 'linux' or platform.machine() != 'x86_64':
+    machine = platform.machine()
+    if sys.platform != 'linux' or machine not in ('x86_64', 'aarch64') or sys.maxsize <= 2**32:
         return None
     if enterprise_linux9_x64():
         try:
@@ -69,8 +72,11 @@ def managed_sandbox_binary():
         release = platform.freedesktop_os_release()
     except (OSError, AttributeError):
         return None
-    if (release.get('ID'), release.get('VERSION_ID')) == ('debian', '13'):
-        return DEBIAN_SANDBOX
+    if release.get('VERSION_ID') == '13':
+        if machine == 'aarch64' and release.get('ID') in ('debian', 'raspbian'):
+            return DEBIAN_ARM_SANDBOX
+        if machine == 'x86_64' and release.get('ID') == 'debian':
+            return DEBIAN_SANDBOX
     return None
 
 

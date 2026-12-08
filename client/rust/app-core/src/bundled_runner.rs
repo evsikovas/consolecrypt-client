@@ -7,7 +7,11 @@ use std::{collections::BTreeMap, time::Duration};
 use uuid::Uuid;
 
 const CATALOG: &str = include_str!("../../../session-agent/bundle/services/catalog.json");
-const INSTALLER: &[u8] = include_bytes!("../../../../runner/deployment/host_install.py");
+const INSTALLER: &[u8] = concat!(
+    include_str!("../../../../runner/setup/system_packages.py"),
+    "\n",
+    include_str!("../../../../runner/deployment/host_install.py")
+).as_bytes();
 const RECEIVER: &str = include_str!("runner_package_receiver.py");
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 const PACKAGES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/service_packages.rs"));
@@ -31,9 +35,13 @@ struct Target {
 struct Entry {
     sha256: String,
     manifest_sha256: String,
+    #[serde(default)]
+    bootstrap_sha256: Option<String>,
     target: Target,
     #[serde(default)]
     fallback: bool,
+    #[serde(skip)]
+    previous_manifest: Option<&'static str>,
 }
 
 fn invalid(reason: &str) -> AppError {
@@ -58,6 +66,7 @@ fn compatible(target: &Target, host: &Value) -> bool {
     };
     host["system"] == target.system
         && host["machine"] == target.arch
+        && host["userspace_bits"].as_u64().unwrap_or(64) == 64
         && target.libc == kind
         && actual >= minimum
         && host["systemd"].as_u64().unwrap_or(0) >= target.min_systemd
@@ -80,19 +89,43 @@ fn package(host: &Value) -> AppResult<Option<(Entry, &'static [u8])>> {
         .collect::<Vec<_>>();
     // Recover an existing instance with its own immutable runtime. On fresh hosts
     // prefer the current platform package, then the portable GNU package.
-    matched.sort_by_key(|(_, entry)| {
+    matched.sort_by_key(|(name, entry)| {
         (
             recoverable(host, entry).is_none(),
+            installed_instance(host, &entry.manifest_sha256).is_none(),
+            previous_manifest(name).and_then(|pin| installed_instance(host, pin)).is_none(),
             entry.fallback,
             entry.target.distribution.is_none(),
+            std::cmp::Reverse(entry.target.min_systemd),
         )
     });
-    for (name, entry) in matched {
+    for (name, mut entry) in matched {
         if let Some((_, data)) = PACKAGES.iter().find(|(id, _)| *id == name) {
+            entry.previous_manifest = previous_manifest(&name);
             return Ok(Some((entry, data)));
         }
     }
     Ok(None)
+}
+
+// Released installation families can share a host architecture while pinning
+// different /opt/cc-runtime or bootstrap bytes.
+fn previous_manifest(package: &str) -> Option<&'static str> {
+    Some(match package {
+        "debian13-x86_64" => "4e9d416be58a8242ee994f2ab7dbc10c96340621de327d4438ea2113bdff9f39",
+        "ubuntu24-x86_64" => "0ed7c433ffdd136044d95aa866a803102f7142895db83cc0b143f788c1f66835",
+        "ubuntu24-aarch64" => "d5cfcbd49fff53bfed48dacbc974aab4ed9c1046b6bfd1a7d5a605361d341313",
+        "gnu-x86_64" => "ffd761edfe6e27a4c7480c77305955618c788ccc17b67886a819ccc1bdde75a5",
+        "gnu-legacy-x86_64" => "c6d7d1437230f8b862664740d72788d860620d003c5c101894e533ef31c5f59a",
+        _ => return None,
+    })
+}
+
+fn installed_instance(host: &Value, digest: &str) -> Option<Uuid> {
+    host["installed_packages"].as_object()?.iter()
+        .filter(|(_, manifest)| manifest.as_str() == Some(digest))
+        .filter_map(|(id, _)| Uuid::parse_str(id).ok().filter(|u| !u.is_nil()))
+        .next()
 }
 
 fn recoverable(host: &Value, entry: &Entry) -> Option<Uuid> {
@@ -110,6 +143,40 @@ fn recoverable(host: &Value, entry: &Entry) -> Option<Uuid> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn legacy_gnu_kit_stays_pinned_after_a_host_upgrade() {
+        let index: BTreeMap<String, Entry> = serde_json::from_str(CATALOG).unwrap();
+        let legacy = &index["gnu-legacy-x86_64"].manifest_sha256;
+        let mut host = json!({"system":"Linux","machine":"x86_64","libc":"glibc 2.28","systemd":239,
+            "distribution":"centos","version":"8"});
+        assert_eq!(&package(&host).unwrap().unwrap().0.manifest_sha256, legacy);
+        host["systemd"] = json!(232);
+        assert!(package(&host).unwrap().is_none());
+        host["libc"] = json!("glibc 2.35");
+        host["systemd"] = json!(249);
+        assert_eq!(package(&host).unwrap().unwrap().0.manifest_sha256, index["gnu-compat-x86_64"].manifest_sha256);
+        let id = Uuid::new_v4().to_string();
+        host["installed_packages"] = json!({id:legacy});
+        assert_eq!(&package(&host).unwrap().unwrap().0.manifest_sha256, legacy);
+    }
+
+    #[test]
+    fn jammy_uses_the_compatible_kit_and_keeps_its_installed_identity_on_upgrade() {
+        let index: BTreeMap<String, Entry> = serde_json::from_str(CATALOG).unwrap();
+        let compat = &index["gnu-compat-x86_64"].manifest_sha256;
+        let mut host = json!({"system":"Linux","machine":"x86_64","libc":"glibc 2.35",
+            "systemd":249,"distribution":"ubuntu","version":"22.04"});
+        assert_eq!(&package(&host).unwrap().unwrap().0.manifest_sha256, compat);
+        host["libc"] = json!("glibc 2.33");
+        assert!(package(&host).unwrap().is_none());
+        host["libc"] = json!("glibc 2.39");
+        host["systemd"] = json!(255);
+        host["version"] = json!("24.04");
+        let id = Uuid::new_v4().to_string();
+        host["installed_packages"] = json!({id:compat});
+        assert_eq!(&package(&host).unwrap().unwrap().0.manifest_sha256, compat);
+    }
 
     #[test]
     fn select_by_verified_platform_requirements() {
@@ -152,22 +219,96 @@ mod tests {
         let index: BTreeMap<String, Entry> = serde_json::from_str(CATALOG).unwrap();
         let classic = &index["debian13-x86_64"].manifest_sha256;
         debian["instances"] = json!([id]);
-        debian["stopped_packages"] = json!({id:classic});
+        debian["stopped_packages"] = json!({id.clone():classic});
         assert_eq!(
             package(&debian).unwrap().unwrap().0.manifest_sha256,
             *classic
         );
+        debian["stopped_packages"] = json!({});
+        debian["installed_packages"] = json!({id:previous_manifest("debian13-x86_64")});
+        assert_eq!(package(&debian).unwrap().unwrap().0.manifest_sha256, *classic);
+        let current = Uuid::new_v4().to_string();
+        let portable = &index["gnu-x86_64"].manifest_sha256;
+        debian["installed_packages"][&current] = json!(portable);
+        assert_eq!(package(&debian).unwrap().unwrap().0.manifest_sha256, *portable);
+        assert_eq!(installed_instance(&debian, portable).unwrap().to_string(), current);
+    }
+
+    #[test]
+    fn minimal_platform_report_handles_rolling_releases_and_old_systems() {
+        let arch = minimal_host("Linux\nx86_64\n64\nglibc 2.44\n258\n0\narch\n\npacman\n").unwrap();
+        assert_eq!(arch["version"], "");
+        assert_eq!(arch["packages"], "pacman");
+        assert_eq!(arch["bootstrap_python"], true);
+        let centos = minimal_host("Linux\nx86_64\n64\nglibc 2.17\n219\n0\ncentos\n7\nyum\n").unwrap();
+        assert_eq!(centos["systemd"], 219);
+        assert!(minimal_host("Linux\nx86_64\n").is_none());
+    }
+
+    #[test]
+    fn select_pi_package_by_userspace_architecture_and_abi() {
+        let pi = json!({"system":"Linux", "machine":"aarch64", "userspace_bits":64,
+                        "libc":"glibc 2.41", "systemd":257, "distribution":"debian", "version":"13"});
+        let (entry, _) = package(&pi).unwrap().unwrap();
+        assert_eq!(entry.target.arch, "aarch64");
+        assert!(entry.target.distribution.is_none());
+        let jammy = json!({"system":"Linux", "machine":"aarch64", "userspace_bits":64,
+                           "libc":"glibc 2.35", "systemd":249, "distribution":"ubuntu", "version":"22.04"});
+        let compat = package(&jammy).unwrap().unwrap().0;
+        assert!(compat.fallback);
+        assert_eq!(compat.target.min_glibc, "2.30");
+        for (field, value) in [("machine", json!("armv7l")), ("userspace_bits", json!(32)),
+                               ("libc", json!("glibc 2.29")), ("systemd", json!(248))] {
+            let mut unsupported = pi.clone();
+            unsupported[field] = value;
+            assert!(package(&unsupported).unwrap().is_none(), "{field}");
+        }
     }
 }
 
 pub(super) async fn discover(ssh: &SshSession) -> AppResult<Value> {
-    let mut host = crate::ssh_api::discover_runner_services(ssh).await?;
+    let host = match crate::ssh_api::discover_runner_services(ssh).await {
+        Ok(report) => report,
+        Err(error @ AppError::InvalidInput { .. })
+            if matches!(&error, AppError::InvalidInput { field, reason } if field == "session_agent" &&
+                matches!(reason.as_str(), "python_required" | "host_probe_failed")) =>
+        {
+            let facts = ssh.exec_bounded_input("/bin/sh -s", include_bytes!("runner_platform_probe.sh"), 4096,
+                tokio::time::sleep(Duration::from_secs(10))).await?;
+            let report = facts.filter(|out| out.exit_status == Some(0))
+                .and_then(|out| minimal_host(std::str::from_utf8(&out.stdout).ok()?));
+            report.ok_or(error)?
+        }
+        Err(error) => return Err(error),
+    };
+    discover_with_catalog(host)
+}
+
+fn discover_with_catalog(mut host: Value) -> AppResult<Value> {
     let selected = package(&host)?;
     host["bundled_installer"] = selected.is_some().into();
-    if let Some(identity) = selected.and_then(|(entry, _)| recoverable(&host, &entry)) {
-        host["repair_instance"] = identity.to_string().into();
+    if let Some((entry, _)) = selected {
+        if let Some(identity) = recoverable(&host, &entry) {
+            host["repair_instance"] = identity.to_string().into();
+        }
+        if let Some(identity) = installed_instance(&host, &entry.manifest_sha256) {
+            host["current_instance"] = identity.to_string().into();
+        } else if entry.previous_manifest.and_then(|pin| installed_instance(&host, pin)).is_some() {
+            host["agent_update_available"] = true.into();
+        }
     }
     Ok(host)
+}
+
+fn minimal_host(facts: &str) -> Option<Value> {
+    let fields = facts.strip_suffix('\n')?.split('\n').collect::<Vec<_>>();
+    let [system, machine, bits, libc, manager, uid, distro, release, packages] = fields.as_slice() else {
+        return None;
+    };
+    Some(serde_json::json!({"system":system, "machine":machine, "userspace_bits":bits.parse::<u32>().ok()?,
+        "libc":libc, "systemd":manager.parse::<u32>().ok()?, "login_uid":uid.parse::<u32>().ok()?,
+        "distribution":distro,"version":release, "instances":[], "installed_packages":{}, "stopped_packages":{},
+        "bootstrap_python":true, "packages":packages, "session_policy":"python_required"}))
 }
 
 pub(super) async fn install(
@@ -175,7 +316,31 @@ pub(super) async fn install(
     allow_ubuntu_profile: bool,
     allow_linger: bool,
 ) -> AppResult<Value> {
-    let host = discover(ssh).await?;
+    let mut host = discover(ssh).await?;
+    let mut bundled_bootstrap = None;
+    if host["bootstrap_python"] == true {
+        let (entry, _) = package(&host)?.ok_or_else(|| invalid("service_target_unsupported"))?;
+        bundled_bootstrap = entry.bootstrap_sha256;
+    }
+    if host["bootstrap_python"] == true && bundled_bootstrap.is_none() {
+        let package_command = match host["packages"].as_str() {
+            Some("pacman") => "/usr/bin/pacman -S --needed --noconfirm python",
+            Some("apt-get") => "/usr/bin/apt-get -y install python3",
+            Some("dnf") => "/usr/bin/dnf -y --setopt=gpgcheck=1 install python3",
+            Some("yum") => "/usr/bin/yum -y --setopt=gpgcheck=1 install python3",
+            _ => return Err(invalid("python_required")),
+        };
+        let admin = if host["login_uid"] == 0 { "" } else { "/usr/bin/sudo -n -- " };
+        let out = ssh.exec_bounded(&format!("{admin}{package_command} >/dev/null"), 2048,
+            tokio::time::sleep(Duration::from_secs(600))).await?;
+        if out.and_then(|out| out.exit_status) != Some(0) {
+            return Err(invalid("system_package_install_failed"));
+        }
+        // A probe performed without Python cannot inspect existing saved IDs.
+        // Re-read the real installation before selecting a package or changing a service.
+        host = crate::ssh_api::discover_runner_services(ssh).await?;
+        host = discover_with_catalog(host)?;
+    }
     let ids = host["instances"]
         .as_array()
         .ok_or_else(|| invalid("installation_failed"))?;
@@ -183,7 +348,7 @@ pub(super) async fn install(
     let repair = host["repair_instance"]
         .as_str()
         .and_then(|id| Uuid::parse_str(id).ok());
-    if ids.is_empty() || repair.is_some() {
+    if ids.is_empty() || repair.is_some() || host["agent_update_available"] == true {
         let (entry, archive) =
             package(&host)?.ok_or_else(|| invalid("service_target_unsupported"))?;
         if archive.len() > 64 * 1024 * 1024
@@ -198,7 +363,12 @@ pub(super) async fn install(
             .ok_or_else(|| invalid("installation_failed"))?
             == 0;
         if !root {
-            let auth = ssh.exec_bounded("/usr/bin/sudo -n -- /usr/bin/python3 -I -c 'import os; assert os.geteuid() == 0'",
+            let check = if entry.bootstrap_sha256.is_some() {
+                "/usr/bin/sudo -n -- /bin/sh -c 'test \"$(/usr/bin/id -u)\" = 0'"
+            } else {
+                "/usr/bin/sudo -n -- /usr/bin/python3 -I -c 'import os; assert os.geteuid() == 0'"
+            };
+            let auth = ssh.exec_bounded(check,
                 2048, tokio::time::sleep(Duration::from_secs(10))).await?;
             if auth.and_then(|out| out.exit_status) != Some(0) {
                 return Err(invalid("service_admin_required"));
@@ -209,9 +379,19 @@ pub(super) async fn install(
         frame.extend_from_slice(INSTALLER);
         frame.extend_from_slice(archive);
         let prefix = if root { "" } else { "/usr/bin/sudo -n -- " };
+        let receiver = RECEIVER.replace('\'', "'\\''");
+        let launcher = if let Some(digest) = entry.bootstrap_sha256 {
+            if digest.len() != 64 || !digest.bytes().all(|c| c.is_ascii_hexdigit()) {
+                return Err(invalid("invalid_package"));
+            }
+            let script = include_str!("runner_python_bootstrap.sh").replace('\'', "'\\''");
+            format!("/bin/sh -c '{script}' cc-bootstrap {} {} {digest} '{receiver}'",
+                frame.len(), INSTALLER.len() + 5)
+        } else {
+            format!("/usr/bin/python3 -I -c '{receiver}'")
+        };
         let command = format!(
-            "{prefix}/usr/bin/python3 -I -c '{}' {} {} {} {} {}",
-            RECEIVER.replace('\'', "'\\''"),
+            "{prefix}{launcher} {} {} {} {} {}",
             entry.sha256,
             hex::encode(Sha256::digest(INSTALLER)),
             entry.manifest_sha256,
@@ -223,7 +403,7 @@ pub(super) async fn install(
                 &command,
                 &frame,
                 32768,
-                tokio::time::sleep(Duration::from_secs(1860)),
+                tokio::time::sleep(Duration::from_secs(3660)),
             )
             .await?
             .ok_or_else(|| invalid("service_install_timeout"))?;
@@ -247,6 +427,7 @@ pub(super) async fn install(
                 Some(
                     reason @ ("service_install_busy"
                     | "service_install_failed"
+                    | "service_install_timeout"
                     | "service_not_ready"),
                 ) => reason,
                 Some(
@@ -276,12 +457,15 @@ pub(super) async fn install(
         .as_array()
         .ok_or_else(|| invalid("installation_failed"))?;
     if instances.is_empty()
-        || created.is_some_and(|id| !instances.iter().any(|entry| entry == id.as_str()))
+        || created.as_ref().is_some_and(|id| !instances.iter().any(|entry| entry == id.as_str()))
     {
         return Err(invalid("installation_failed"));
     }
     if session.is_err() {
         after["session_setup_failed"] = true.into();
+    }
+    if let Some(id) = created {
+        after["current_instance"] = id.into();
     }
     Ok(after)
 }

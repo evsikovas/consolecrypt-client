@@ -18,6 +18,8 @@ const HELPER: &[u8] = concat!(
 .as_bytes();
 const BUNDLE: &[u8] = include_bytes!("../../../session-agent/bundle/linux-agent-10bdc381d8c4.tgz");
 const MANIFEST: &str = include_str!("../../../session-agent/bundle/linux-agent-manifest.json");
+const GNU_217_BUNDLE: &[u8] = include_bytes!("../../../session-agent/bundle/linux-agent-12291178b2b7014d.tgz");
+const GNU_217_MANIFEST: &str = include_str!("../../../session-agent/bundle/linux-agent-12291178b2b7014d.json");
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
@@ -113,7 +115,7 @@ pub(super) async fn helper(ssh: &SshSession, args: &[&str]) -> AppResult<Value> 
     input.extend_from_slice(HELPER);
     let response = ssh
         .exec_bounded_input(
-            "python3 -I -",
+            concat!(include_str!("../../../../runner/setup/managed_python.sh"), "\nexec \"$cc_python\" -I -"),
             &input,
             32768,
             tokio::time::sleep(Duration::from_secs(30)),
@@ -193,10 +195,15 @@ pub(super) async fn install(ssh: &SshSession, host: &Value) -> AppResult<()> {
             "unsupported Linux architecture or user service policy",
         ));
     }
+    let (manifest, bundle) = if arch == "x86_64" && host["available_version"] == "12291178b2b7014d" {
+        (GNU_217_MANIFEST, GNU_217_BUNDLE)
+    } else {
+        (MANIFEST, BUNDLE)
+    };
     let index: Value =
-        serde_json::from_str(MANIFEST).map_err(|_| invalid("invalid bundled manifest"))?;
+        serde_json::from_str(manifest).map_err(|_| invalid("invalid bundled manifest"))?;
     let mut files = Vec::new();
-    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(BUNDLE));
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(bundle));
     for member in archive.entries()? {
         let mut member = member?;
         let path = member.path()?.to_string_lossy().into_owned();

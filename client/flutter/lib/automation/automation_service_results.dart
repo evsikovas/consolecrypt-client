@@ -3,37 +3,21 @@ import 'dart:convert';
 import 'package:consolecrypt/automation/automation_service.dart';
 import 'package:consolecrypt/automation/automation_service_delegation.dart';
 
-Never _bad() =>
-    throw const FormatException('Service results unavailable or changed');
-final _uuid = RegExp(
-  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-);
+Never _bad() => throw const FormatException('Service results unavailable or changed');
+final _uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
 final _digest = RegExp(r'^[0-9a-f]{64}$');
 String _id(Object? value) =>
-    value is String &&
-        _uuid.hasMatch(value) &&
-        value != '00000000-0000-0000-0000-000000000000'
-    ? value
-    : _bad();
-String _sha(Object? value) =>
-    value is String && _digest.hasMatch(value) ? value : _bad();
+    value is String && _uuid.hasMatch(value) && value != '00000000-0000-0000-0000-000000000000' ? value : _bad();
+String _sha(Object? value) => value is String && _digest.hasMatch(value) ? value : _bad();
 Map<String, dynamic> _closed(Object? value, Set<String> keys) =>
-    value is Map<String, dynamic> &&
-        value.length == keys.length &&
-        value.keys.every(keys.contains)
-    ? value
-    : _bad();
-String _choice(Object? value, Set<String> values) =>
-    value is String && values.contains(value) ? value : _bad();
-bool? _flag(Object? value) =>
-    value == null || value is bool ? value as bool? : _bad();
+    value is Map<String, dynamic> && value.length == keys.length && value.keys.every(keys.contains) ? value : _bad();
+String _choice(Object? value, Set<String> values) => value is String && values.contains(value) ? value : _bad();
+bool? _flag(Object? value) => value == null || value is bool ? value as bool? : _bad();
 DateTime _utc(Object? value, {bool slot = false}) {
   if (value is! String || value.length > 64) _bad();
   final pattern = slot
       ? RegExp(r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$')
-      : RegExp(
-          r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?Z$',
-        );
+      : RegExp(r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?Z$');
   final m = pattern.firstMatch(value);
   final parsed = DateTime.tryParse(slot ? '$value:00Z' : value);
   if (m == null ||
@@ -59,41 +43,24 @@ final class ServiceRecordedJob {
       manifestDigest = _sha(raw['manifestDigest']),
       scheduleId = _id(raw['scheduleId']),
       localSlot = raw['localSlot'] as String,
-      dueUtc = DateTime.fromMillisecondsSinceEpoch(
-        (raw['dueUtc'] as int) * 1000,
-        isUtc: true,
-      ),
+      dueUtc = DateTime.fromMillisecondsSinceEpoch((raw['dueUtc'] as int) * 1000, isUtc: true),
       state = _choice(raw['state'], _states),
       runnerState = _choice(raw['runnerState'], _states),
-      targetOutcome = _choice(raw['targetOutcome'], const {
-        'known',
-        'pending',
-        'uncertain',
-      }),
+      targetOutcome = _choice(raw['targetOutcome'], const {'known', 'pending', 'uncertain'}),
       partial = raw['remoteChangesMayBePartial'] as bool,
       cancelRequested = _flag(raw['cancelRequested']),
       timedOut = _flag(raw['timedOut']),
       exitCode = raw['exitCode'] as int?,
       acceptedUtc = _utc(raw['acceptedUtc']),
+      startedUtc = raw.containsKey('startedUtc') ? _utc(raw['startedUtc']) : null,
       updatedUtc = _utc(raw['updatedUtc']);
-  static const _states = {
-    'running',
-    'cancelling',
-    'succeeded',
-    'failed',
-    'cancelled',
-    'interrupted',
-    'unknown',
-  };
-  final String jobId,
-      manifestDigest,
-      scheduleId,
-      localSlot,
-      state,
-      runnerState,
-      targetOutcome;
+  static const _states = {'running', 'cancelling', 'succeeded', 'failed', 'cancelled', 'interrupted', 'unknown'};
+  final String jobId, manifestDigest, scheduleId, localSlot, state, runnerState, targetOutcome;
   final DateTime dueUtc, acceptedUtc, updatedUtc;
+  final DateTime? startedUtc;
   final bool partial;
+  bool get successful => state == 'succeeded' && runnerState == 'succeeded' &&
+      exitCode == 0 && !partial && targetOutcome == 'known' && timedOut != true && cancelRequested != true;
   final bool? cancelRequested, timedOut;
   final int? exitCode;
   final Map<String, int>? recap;
@@ -128,15 +95,7 @@ final class ServiceRecordedJob {
 
   static Map<String, int>? _recap(Object? value) {
     if (value == null) return null;
-    final counters = _closed(value, const {
-      'ok',
-      'changed',
-      'failures',
-      'dark',
-      'skipped',
-      'rescued',
-      'ignored',
-    });
+    final counters = _closed(value, const {'ok', 'changed', 'failures', 'dark', 'skipped', 'rescued', 'ignored'});
     return Map.unmodifiable(
       counters.map((key, count) {
         if (count is! int || count < 0 || count > 9007199254740991) _bad();
@@ -149,6 +108,7 @@ final class ServiceRecordedJob {
     final v = _closed(value, {
       if (value is Map && value.containsKey('recap')) 'recap',
       if (value is Map && value.containsKey('events')) 'events',
+      if (value is Map && value.containsKey('startedUtc')) 'startedUtc',
       'jobId',
       'manifestDigest',
       'scheduleId',
@@ -170,9 +130,7 @@ final class ServiceRecordedJob {
         (v['dueUtc'] as int) > 253402300799 ||
         v['remoteChangesMayBePartial'] is! bool ||
         v['exitCode'] != null &&
-            (v['exitCode'] is! int ||
-                (v['exitCode'] as int) < -2147483648 ||
-                (v['exitCode'] as int) > 2147483647)) {
+            (v['exitCode'] is! int || (v['exitCode'] as int) < -2147483648 || (v['exitCode'] as int) > 2147483647)) {
       _bad();
     }
     final result = ServiceRecordedJob._(v);
@@ -187,16 +145,11 @@ final class ServiceRecordedJob {
       }
       return result;
     }
-    final uncertain =
-        result.partial ||
-        result.targetOutcome != 'known' ||
-        result.runnerState == 'unknown';
+    final uncertain = result.partial || result.targetOutcome != 'known' || result.runnerState == 'unknown';
     if (uncertain && (result.state != 'unknown' || !result.partial) ||
         !uncertain && result.state != result.runnerState ||
         result.state == 'succeeded' &&
-            (result.exitCode != 0 ||
-                result.cancelRequested != false ||
-                result.timedOut != false)) {
+            (result.exitCode != 0 || result.cancelRequested != false || result.timedOut != false)) {
       _bad();
     }
     return result;
@@ -207,11 +160,15 @@ final class ServiceRecordedResults {
   ServiceRecordedResults._(this.policyDigest, this.jobs);
   final String policyDigest;
   final List<ServiceRecordedJob> jobs;
+  ServiceRecordedResults forSchedule(String scheduleId) =>
+      ServiceRecordedResults._(policyDigest, List.unmodifiable(jobs.where((job) => job.scheduleId == scheduleId)));
+
   static ServiceRecordedResults parse(
     AutomationJson raw,
     ServiceDelegationScope scope,
-    String runnerId,
-  ) {
+    String runnerId, {
+    String? runId,
+  }) {
     if (utf8.encode(jsonEncode(raw)).length > 65536) _bad();
     final v = _closed(raw, const {
       'version',
@@ -227,19 +184,14 @@ final class ServiceRecordedResults {
         v['version'] != 1 ||
         !scope.matches(v) ||
         _id(v['runnerId']) != runnerId ||
-        _id(v['serviceId']) != runnerId ||
+        _id(v['serviceId']) != (runId ?? runnerId) ||
         v['resultsAvailable'] != true ||
         v['jobs'] is! List ||
         (v['jobs'] as List).length > 32) {
       _bad();
     }
-    final jobs = (v['jobs'] as List)
-        .map(ServiceRecordedJob.parse)
-        .toList(growable: false);
+    final jobs = (v['jobs'] as List).map(ServiceRecordedJob.parse).toList(growable: false);
     if (jobs.map((j) => j.jobId).toSet().length != jobs.length) _bad();
-    return ServiceRecordedResults._(
-      _sha(v['policyDigest']),
-      List.unmodifiable(jobs),
-    );
+    return ServiceRecordedResults._(_sha(v['policyDigest']), List.unmodifiable(jobs));
   }
 }

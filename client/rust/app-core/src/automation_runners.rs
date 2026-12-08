@@ -310,6 +310,7 @@ pub(crate) struct RunnerConnection {
     pub peer: Arc<HelperPeer>,
     pub probe: Value,
     pub remote: Option<Arc<SshSession>>,
+    run_context: Option<(Uuid, Arc<RunnerConnection>)>,
     local: Option<HelperProcess>,
     pub authorization: tokio::sync::Mutex<Option<cc_automation_core::EnrolledJobGrant>>,
 }
@@ -384,6 +385,38 @@ fn public_probe(value: &Value) -> Value {
     value
 }
 impl RunnerConnection {
+    pub(crate) fn registered_connection(self: &Arc<Self>) -> &Arc<Self> {
+        self.run_context.as_ref().map_or(self, |(_, parent)| parent)
+    }
+
+    pub(crate) fn service_matches(&self, id: Uuid) -> bool {
+        self.run_context.as_ref().map_or_else(|| self.id == id.to_string(), |(run, _)| *run == id)
+    }
+
+    pub(crate) fn service_run_id(&self) -> Option<Uuid> {
+        self.run_context.as_ref().map(|(id, _)| *id)
+    }
+
+    /// The saved profile owns the SSH connection. Each immediate job uses its
+    /// own channel and keys on that connection, including during review.
+    pub(crate) async fn create_run_channel(self: &Arc<Self>, id: Uuid) -> AppResult<(Arc<Self>, cc_automation_core::ServicePeerObservation)> {
+        let (_, identity) = self.configuration.service_remote()?;
+        let remote = self.remote.as_ref().ok_or_else(|| AppError::invalid("service", "connection_required"))?;
+        let route = cc_automation_core::ServiceRemoteConfig { identity_id: identity.into() }
+            .with_run_context(id).map_err(automation_error)?;
+        route.create(remote).await.map_err(automation_error)?;
+        let peer = route.connect(remote).await.map_err(automation_error)?;
+        let mut probe = peer.request("probe", json!({}), Duration::from_secs(30)).await.map_err(automation_error)?;
+        let observation = route.observe(&peer, probe.clone()).await.map_err(automation_error)?;
+        let stamp = self.probe.get(SERVICE_SOURCE_FIELD).cloned().ok_or_else(|| AppError::invalid("service_owner", "service_source_changed_reconnect"))?;
+        probe.as_object_mut().ok_or_else(|| AppError::invalid("service", "invalid_probe"))?.insert(SERVICE_SOURCE_FIELD.into(), stamp);
+        Ok((Arc::new(Self {
+            id: self.id.clone(), revision: self.revision, configuration: self.configuration.clone(),
+            run_context: Some((id, self.clone())), peer, probe, remote: self.remote.clone(), local: None,
+            authorization: tokio::sync::Mutex::new(None),
+        }), observation))
+    }
+
     pub(crate) fn service_source_current(&self, u: &crate::session::Unlocked) -> AppResult<()> {
         if !matches!(
             self.configuration,
@@ -407,8 +440,10 @@ impl RunnerConnection {
         } else {
             self.peer.close().await;
         }
-        if let Some(remote) = &self.remote {
-            let _ = remote.disconnect().await;
+        if self.run_context.is_none() {
+            if let Some(remote) = &self.remote {
+                let _ = remote.disconnect().await;
+            }
         }
     }
 }
@@ -1283,21 +1318,24 @@ impl AppCore {
             .get(&id)
             .cloned();
         if let Some(existing) = existing {
-            if existing.revision == profile.revision.unwrap_or_default()
-                && !existing.peer.is_closed()
-            {
-                if matches!(configuration, AutomationRunnerConfig::ServiceRemote { .. }) {
-                    existing.service_source_current(&unlocked)?;
-                    if serde_json::to_value(&configuration).map_err(AppError::internal)?
-                        != serde_json::to_value(&existing.configuration)
-                            .map_err(AppError::internal)?
-                    {
-                        return Err(AppError::invalid(
-                            "service_owner",
-                            "service_source_changed_reconnect",
-                        ));
-                    }
+            let closed = existing.peer.is_closed();
+            let service = matches!(configuration, AutomationRunnerConfig::ServiceRemote { .. });
+            if existing.revision != profile.revision.unwrap_or_default() || (closed && !service) {
+                return Err(AppError::invalid(
+                    "automation_runner", "disconnect the previous Runner channel first",
+                ));
+            }
+            if service {
+                existing.service_source_current(&unlocked)?;
+                if serde_json::to_value(&configuration).map_err(AppError::internal)?
+                    != serde_json::to_value(&existing.configuration).map_err(AppError::internal)?
+                {
+                    return Err(AppError::invalid(
+                        "service_owner", "service_source_changed_reconnect",
+                    ));
                 }
+            }
+            if !closed {
                 let mut shutdown = unlocked.sharing_shutdown.subscribe();
                 let raw = tokio::select! {
                     biased;
@@ -1339,10 +1377,11 @@ impl AppCore {
                 }
                 return Ok((existing, probe));
             }
-            return Err(AppError::invalid(
-                "automation_runner",
-                "disconnect the previous Runner channel first",
-            ));
+            // The installed service owns submitted jobs. Replacing a closed
+            // observer under connect_gate must never resubmit or stop them.
+            owner.automation.connections.lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .remove(&id);
         }
         if owner
             .automation
@@ -1524,6 +1563,7 @@ impl AppCore {
             }
             Ok::<_, AppError>(Arc::new(RunnerConnection {
                 id: id.clone(),
+                run_context: None,
                 revision: profile.revision.unwrap_or_default(),
                 configuration: configuration.clone(),
                 peer,

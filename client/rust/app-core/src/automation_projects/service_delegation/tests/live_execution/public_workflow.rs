@@ -138,7 +138,14 @@ async fn actual_public_service_prepare_confirm_status_and_closed_desktop_executi
             .unwrap();
         let mut host = HostDto::new("Owned service proof node", address);
         host.port = Some(port);
-        host.username = Some(if address == "127.0.0.1" { runner_user } else { "runner" }.into());
+        host.username = Some(
+            if address == "127.0.0.1" {
+                runner_user
+            } else {
+                "runner"
+            }
+            .into(),
+        );
         host.credential_id = Some(credential.into());
         host.host_key_policy = HostKeyPolicy::Strict;
         hosts.push(app.save_host(host).await.unwrap());
@@ -208,6 +215,7 @@ print('SERVICE_CONTROLLER_ISOLATED')
     - name: Execute actual approved SSH task
       ansible.builtin.raw: printf 'SERVICE_CAPSULE_SSH_TASK\n'
       changed_when: false
+      check_mode: false
 "#.into()).await.unwrap();
     let before = app
         .automation_project_files(project.id.clone())
@@ -218,8 +226,16 @@ print('SERVICE_CONTROLLER_ISOLATED')
         runner_id: runner.id.clone(),
         playbook: "playbook.yml".into(),
         host_ids: vec![hosts[1].id.clone()],
-        mode: JobMode::Apply,
-        timeout_seconds: 30,
+        mode: if fixture.schedule_definition.get("trigger").is_some() {
+            JobMode::Check
+        } else {
+            JobMode::Apply
+        },
+        timeout_seconds: if fixture.schedule_definition.get("trigger").is_some() {
+            90
+        } else {
+            30
+        },
         forks: 1,
         cancel_on_lock: false,
         parameters: RunParameters {
@@ -231,7 +247,8 @@ print('SERVICE_CONTROLLER_ISOLATED')
         },
         retry_of: None,
         vault_credential_id: None,
-        vault_selection: None, deployment_environment:None,
+        vault_selection: None,
+        deployment_environment: None,
     };
     let (owner, u) = app.unlocked().await.unwrap();
     let profile_id = owner.profile_id.to_string();
@@ -239,33 +256,91 @@ print('SERVICE_CONTROLLER_ISOLATED')
     drop(u);
     let current = app.automation_project_context(&project.id).await.unwrap();
     let definition = &fixture.schedule_definition;
-    let input=json!({"version":1,"profileId":profile_id,"notificationScopeId":scope,
+    let immediate = definition.get("trigger").and_then(Value::as_str) == Some("onConfirmation");
+    let maximum = if immediate { 1 } else { 2 };
+    let choice = if immediate {
+        json!({"trigger":"onConfirmation"})
+    } else {
+        json!({"zone":definition["zone"],"hour":definition["hour"],"minute":definition["minute"],
+            "weekdays":definition["weekdays"]})
+    };
+    let input = json!({"version":1,"profileId":profile_id,"notificationScopeId":scope,
         "expectedRunnerRevision":runner.revision.unwrap(),"expectedProjectRevision":current.project.revision.unwrap(),
-        "run":request,"schedule":{"zone":definition["zone"],"hour":definition["hour"],"minute":definition["minute"],
-            "weekdays":definition["weekdays"]},"validitySeconds":600,"maxJobs":2,"maxPerUtcDay":2}).to_string();
+        "run":request,"schedule":choice,"validitySeconds":600,"maxJobs":maximum,"maxPerUtcDay":maximum});
+    let parent_action = json!({"version":1,"profileId":profile_id,"notificationScopeId":scope,"runnerId":runner.id,"expectedRunnerRevision":runner.revision.unwrap()});
+    let parent_receipt = if immediate {
+        let mut calendar = input.clone();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let minute = (now / 60 + 40) % 1440;
+        calendar["schedule"] =
+            json!({"zone":"UTC","hour":minute/60,"minute":minute%60,"weekdays":[0,1,2,3,4,5,6]});
+        let original: Value = serde_json::from_str(
+            &app.automation_service_prepare_json(calendar.to_string())
+                .await
+                .expect("prepare original calendar"),
+        )
+        .unwrap();
+        let approved = json!({"version":1,"profileId":profile_id,"notificationScopeId":scope,
+            "reviewId":original["review"]["review_id"],"policyId":original["policy"]["id"]});
+        app.automation_service_confirm_json(approved.to_string())
+            .await
+            .expect("confirm original calendar");
+        Some(
+            serde_json::from_str::<Value>(
+                &app.automation_service_status_json(parent_action.to_string())
+                    .await
+                    .unwrap(),
+            )
+            .unwrap(),
+        )
+    } else {
+        None
+    };
     let prepared: Value = serde_json::from_str(
-        &app.automation_service_prepare_json(input)
+        &app.automation_service_prepare_json(input.to_string())
             .await
             .expect("actual public prepare"),
     )
     .unwrap();
     assert_eq!(prepared["review"]["validation"]["valid"], true);
-    assert_eq!(
-        prepared["service"]["identityId"],
-        fixture.service_identity_id
-    );
-    assert_eq!(
-        prepared["service"]["signingFingerprint"],
-        hex::encode(sha2::Sha256::digest(
-            hex::decode(&fixture.service_signing).unwrap()
-        ))
-    );
-    assert_eq!(
-        prepared["service"]["recipientFingerprint"],
-        hex::encode(sha2::Sha256::digest(
-            hex::decode(&fixture.service_recipient).unwrap()
-        ))
-    );
+    if immediate {
+        assert_eq!(
+            prepared["service"]["installationId"],
+            fixture.service_identity_id
+        );
+        assert_eq!(
+            prepared["service"]["identityId"],
+            prepared["service"]["runId"]
+        );
+        assert_eq!(
+            prepared["service"]["runId"],
+            prepared["policy"]["service_id"]
+        );
+        assert_ne!(
+            prepared["service"]["identityId"],
+            fixture.service_identity_id
+        );
+    } else {
+        assert_eq!(
+            prepared["service"]["identityId"],
+            fixture.service_identity_id
+        );
+        assert_eq!(
+            prepared["service"]["signingFingerprint"],
+            hex::encode(sha2::Sha256::digest(
+                hex::decode(&fixture.service_signing).unwrap()
+            ))
+        );
+        assert_eq!(
+            prepared["service"]["recipientFingerprint"],
+            hex::encode(sha2::Sha256::digest(
+                hex::decode(&fixture.service_recipient).unwrap()
+            ))
+        );
+    }
     assert!((1..=60000).contains(&prepared["consentRemainingMs"].as_u64().unwrap()));
     let review = prepared["review"]["review_id"].as_str().unwrap().to_owned();
     let confirm=json!({"version":1,"profileId":profile_id,"notificationScopeId":scope,"reviewId":review,"policyId":prepared["policy"]["id"]}).to_string();
@@ -275,16 +350,125 @@ print('SERVICE_CONTROLLER_ISOLATED')
             .expect("actual public confirm"),
     )
     .unwrap();
-    assert_eq!(result.as_object().unwrap().len(), 10);
+    assert_eq!(
+        result.as_object().unwrap().len(),
+        if immediate { 11 } else { 10 }
+    );
     assert_eq!(result["localState"], "acknowledged");
     assert_eq!(result["remoteState"], "enrolled");
     assert!(app.automation_service_confirm_json(confirm).await.is_err());
-    let action=json!({"version":1,"profileId":profile_id,"notificationScopeId":scope,"runnerId":runner.id,"expectedRunnerRevision":runner.revision.unwrap()}).to_string();
-    let status: Value =
-        serde_json::from_str(&app.automation_service_status_json(action).await.unwrap()).unwrap();
-    assert_eq!(status["localState"], "acknowledged");
-    assert_eq!(status["remoteState"], "enrolled");
-    assert_eq!(status["expiresUtc"], result["expiresUtc"]);
+    let mut scoped_action = parent_action.clone();
+    if immediate {
+        scoped_action["runId"] = prepared["service"]["runId"].clone();
+    }
+    let action = scoped_action.to_string();
+    if !immediate {
+        let status: Value = serde_json::from_str(
+            &app.automation_service_status_json(action.clone())
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(status["localState"], "acknowledged");
+        assert_eq!(status["remoteState"], "enrolled");
+        assert_eq!(status["expiresUtc"], result["expiresUtc"]);
+    }
+    if immediate {
+        // The loopback fixture closes the desktop's SSH transport while the target task is
+        // still in flight. Its observation route stays down until that single task finishes.
+        let running: Value = tokio::time::timeout(Duration::from_secs(60), async {
+            loop {
+                if let Ok(read) = app.automation_service_results_json(action.clone()).await {
+                    let result: Value = serde_json::from_str(&read).unwrap();
+                    if let Some(job) = result["jobs"].as_array().unwrap().first() {
+                        assert_eq!(job["state"], "running");
+                        break job.clone();
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+        })
+        .await
+        .expect("observe running job before cutting SSH");
+        let job_id = running["jobId"].as_str().unwrap();
+        assert_eq!(running["scheduleId"], prepared["policy"]["schedule_id"]);
+        publish(
+            &root,
+            "live-running.json",
+            json!({"token":token,"job":job_id}),
+        );
+        assert_eq!(receive(&root, "ssh-offline.json").await["token"], token);
+        assert!(
+            app.automation_service_results_json(action.clone())
+                .await
+                .is_err()
+        );
+        publish(&root, "read-offline.json", json!({"token":token}));
+        assert_eq!(receive(&root, "ssh-restored.json").await["token"], token);
+        let job = wait_terminal(&app, &action).await;
+        assert_eq!(job["jobId"], job_id);
+        assert_eq!(job["scheduleId"], running["scheduleId"]);
+        assert_eq!(job["state"], "succeeded");
+        assert_eq!(job["exitCode"], 0);
+        let cached_parent = || owner.automation.connections.lock().unwrap()[&runner.id].clone();
+        let disconnected = cached_parent();
+        assert!(disconnected.peer.is_closed());
+        let mut apply = input;
+        apply["run"]["mode"] = json!("apply");
+        let next: Value = serde_json::from_str(
+            &app.automation_service_prepare_json(apply.to_string())
+                .await
+                .expect("prepare a second immediate run"),
+        )
+        .unwrap();
+        let reconnected = cached_parent();
+        assert!(!Arc::ptr_eq(&disconnected, &reconnected));
+        assert!(!reconnected.peer.is_closed());
+        assert_eq!(reconnected.id, disconnected.id);
+        let next_id = &next["service"]["runId"];
+        assert_ne!(next_id, &prepared["service"]["runId"]);
+        assert_eq!(next["policy"]["modes"], json!(["apply"]));
+        assert_eq!(
+            next["service"]["installationId"],
+            fixture.service_identity_id
+        );
+        let approved = json!({"version":1,"profileId":profile_id,"notificationScopeId":scope,
+            "reviewId":next["review"]["review_id"],"policyId":next["policy"]["id"]});
+        app.automation_service_confirm_json(approved.to_string())
+            .await
+            .expect("confirm subsequent apply on same installation");
+        scoped_action["runId"] = next_id.clone();
+        let applied = wait_terminal(&app, &scoped_action.to_string()).await;
+        assert_eq!(applied["state"], "succeeded");
+        assert_ne!(applied["jobId"], job["jobId"]);
+        assert_eq!(applied["scheduleId"], next["policy"]["schedule_id"]);
+        // More than the supervisor's four active slots. Every successful
+        // cancellation must release the actual staged Node for the next click.
+        let mut cancelled_runs = std::collections::BTreeSet::new();
+        for _ in 0..6 {
+            let review: Value = serde_json::from_str(
+                &app.automation_service_prepare_json(apply.to_string()).await.expect("prepare after cancelling previous review")
+            ).unwrap();
+            assert!(cancelled_runs.insert(review["service"]["runId"].as_str().unwrap().to_owned()));
+            let cancel = json!({"version":1,"profileId":profile_id,"notificationScopeId":scope,"reviewId":review["review"]["review_id"]});
+            app.automation_service_cancel_json(cancel.to_string()).await.expect("cancel original staged run");
+        }
+        let original: Value = serde_json::from_str(
+            &app.automation_service_status_json(parent_action.to_string())
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(Some(original), parent_receipt);
+        app.shutdown().await.unwrap();
+        publish(
+            &root,
+            "native-result.json",
+            json!({"token":token,"job":job_id,"state":job["state"],"exitCode":0,
+            "secondJob":applied["jobId"],"calendarStillEnrolled":true}),
+        );
+        return;
+    }
     let ledger = super::super::super::owner_ledger::OwnerLedger::capture_stale(
         &app,
         owner.clone(),
@@ -353,4 +537,24 @@ print('SERVICE_CONTROLLER_ISOLATED')
         "sameJobStore":true,"originalSlotResolved":true,"controllerIsolated":true,"actualSshTaskObserved":true,
         "originalUnchanged":true,"egressBlocked":fixture.egress_blocked}),
     );
+}
+
+async fn wait_terminal(app: &AppCore, action: &str) -> Value {
+    tokio::time::timeout(Duration::from_secs(90), async {
+        loop {
+            if let Ok(read) = app.automation_service_results_json(action.to_owned()).await {
+                let result: Value = serde_json::from_str(&read).unwrap();
+                let jobs = result["jobs"].as_array().unwrap();
+                assert!(jobs.len() <= 1);
+                if let Some(job) = jobs.first() {
+                    if job["state"] != "running" {
+                        return job.clone();
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    })
+    .await
+    .expect("read the terminal state of the original job")
 }

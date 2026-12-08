@@ -131,7 +131,7 @@ def _read_os_release(path='/etc/os-release'):
 def _environment_key():
     version = f'{sys.version_info.major}.{sys.version_info.minor}'
     machine = platform.machine()
-    if sys.platform == 'linux' and (machine == 'x86_64' and version in ('3.12', '3.13', '3.14')
+    if sys.platform == 'linux' and sys.maxsize > 2**32 and (machine == 'x86_64' and version in ('3.12', '3.13', '3.14')
                                     or machine == 'aarch64' and version in ('3.12', '3.13')):
         return f'linux-{machine}-py{sys.version_info.major}{sys.version_info.minor}'
     if sys.platform == 'darwin' and machine == 'arm64' and version in ('3.12', '3.15'):
@@ -227,9 +227,10 @@ def scan(expected_package_fingerprint=None, *, planned_account=False):
         packages = list(dict.fromkeys(el9_python_packages() + packages))
     command = None
     if packages and not planned_account:
-        prefix = ('sudo apt-get update && sudo apt-get install --no-install-recommends '
-                  if manager == 'apt' else 'sudo dnf install ')
-        command = prefix + ' '.join(packages)
+        prefixes = {'apt': 'sudo apt-get update && sudo apt-get install --no-install-recommends',
+                    'apt-rpm': 'sudo apt-get update && sudo apt-get install', 'dnf': 'sudo dnf install',
+                    'yum': 'sudo yum install', 'pacman': 'sudo pacman -S --needed'}
+        command = ' '.join([prefixes[manager], *packages])
     return {'version': 1, 'user': user.pw_name, 'users': users, 'non_root': uid != 0,
             'python': platform.python_version(), 'executable': sys.executable,
             'system': platform.system(), 'machine': machine, 'release': release,
@@ -368,19 +369,12 @@ def install(payload):
         raise ValueError('installation_failed') from None
 
 
-_PACKAGES = {
-    'apt': {'python_venv': 'python3-venv', 'bwrap': 'bubblewrap', 'git': 'git',
-            'ssh': 'openssh-client', 'systemd_nss': 'libnss-systemd'},
-    'dnf': {'python_venv': 'python3-libs', 'bwrap': 'bubblewrap', 'git': 'git',
-            'ssh': 'openssh-clients', 'systemd_nss': 'systemd-libs'},
-}
-
-
-def package_manager():
-    for name, path in (('apt', '/usr/bin/apt-get'), ('dnf', '/usr/bin/dnf')):
-        if os.access(path, os.X_OK):
-            return name
-    return None
+if 'package_commands' not in globals():
+    import runpy
+    _system_packages = runpy.run_path(str(Path(__file__).with_name('system_packages.py')))
+    _PACKAGES = _system_packages['_PACKAGES']
+    package_manager = _system_packages['package_manager']
+    package_commands = _system_packages['package_commands']
 
 
 def managed_plan(report):
@@ -395,7 +389,7 @@ def managed_plan(report):
         remaining.remove('namespaces')
     if manager in _PACKAGES:
         names = _PACKAGES[manager]
-        packages = [pkg for key, pkg in names.items() if key in remaining]
+        packages = [names[key] for key in ('python_venv', 'bwrap', 'git', 'ssh', 'systemd_nss') if key in remaining]
         remaining.difference_update(names)
         if 'supported_python' in remaining and 'el9_python_packages' in globals():
             bootstrap = el9_python_packages()
@@ -426,13 +420,8 @@ def prepare_managed_install(allow_ubuntu_bwrap_profile=False):
                             'DEBIAN_FRONTEND': 'noninteractive'}, cwd='/', stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=180)
         try:
-            if plan['package_manager'] == 'apt':
-                subprocess.run(['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30', 'update'], **options)
-                command = ['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30', 'install',
-                           '--yes', '--no-install-recommends']
-            else:
-                command = ['/usr/bin/dnf', '-y', '--setopt=install_weak_deps=False', 'install']
-            subprocess.run([*command, *plan['system_packages']], **options)
+            for command in package_commands(plan['package_manager'], plan['system_packages']):
+                subprocess.run(command, **options)
         except (OSError, subprocess.SubprocessError):
             raise ValueError('system_package_install_failed') from None
     if plan['ubuntu_bwrap_profile']:

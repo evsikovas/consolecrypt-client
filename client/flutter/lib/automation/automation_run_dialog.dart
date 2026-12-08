@@ -6,6 +6,7 @@ import 'package:consolecrypt/app/critical_notice_providers.dart';
 import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/router.dart';
+import 'package:consolecrypt/automation/automation_checked_service_runs.dart';
 import 'package:consolecrypt/automation/automation_dependency_dialog.dart' show DependencyOriginalGuard;
 import 'package:consolecrypt/automation/automation_deployment_environment_selection.dart';
 import 'package:consolecrypt/automation/automation_diff_dialog.dart';
@@ -55,6 +56,7 @@ class AutomationRunDialog extends ConsumerStatefulWidget {
     this.scheduleOnly = false,
     this.onClose,
     this.onSubmitted,
+    this.onAgentJobSubmitted,
     this.onInventoryChanged,
   });
   final ValueChanged<AutomationProject>? onInventoryChanged;
@@ -62,6 +64,7 @@ class AutomationRunDialog extends ConsumerStatefulWidget {
   final bool scheduleOnly;
   final VoidCallback? onClose;
   final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onAgentJobSubmitted;
   final AutomationScope scope;
   final AutomationJobService service;
   final AutomationProject project;
@@ -805,13 +808,21 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
     setState(() => busy = true);
     try {
       if (!original()) return;
-      await showGlassDialog<void>(
+      final dispatched = await showGlassDialog<bool>(
         context,
         builder: (_) => DependencyOriginalGuard(
           original: live,
           builder: (_) => AutomationScopeGuard(
             scope: scope,
-            builder: (_) => AutomationServiceDelegationDialog(
+            builder: (dialogContext) => AutomationServiceDelegationDialog(
+              onRunDispatched: widget.onAgentJobSubmitted == null
+                  ? null
+                  : (accepted) {
+                      if (!original()) return;
+                      ref.read(checkedServiceRunsProvider).remember(accepted);
+                      ref.invalidate(automationRunHistoryProvider);
+                      Navigator.pop(dialogContext, true);
+                    },
               singleRun: !widget.scheduleOnly,
               service: owner,
               scope: originalNative,
@@ -826,6 +837,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
           ),
         ),
       );
+      if (dispatched == true && original()) widget.onAgentJobSubmitted?.call();
     } finally {
       finished = true;
       if (identical(_retireServiceDelegation, retirement)) _retireServiceDelegation = null;
@@ -1374,13 +1386,15 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                               ),
                             ),
                         ],
-                        if (serviceSelected)
+                        if (serviceSelected) ...[
+                          const SizedBox(height: 12),
                           InfoBanner(
                             tone: BannerTone.info,
                             message: widget.service is AutomationServiceDelegationService
                                 ? (widget.scheduleOnly ? l.automationServiceUseDelegation : l.automationBackgroundHint)
                                 : l.automationServiceUnavailable,
                           ),
+                        ],
                         const SizedBox(height: 12),
                         if (widget.service case final AutomationProjectCredentialsService credentials)
                           AutomationDeploymentEnvironmentSelection(
@@ -1708,7 +1722,7 @@ class _AutomationRunDialogState extends ConsumerState<AutomationRunDialog> {
                           if (launchPasswords?.hasAny == true) Text(l.automationRunPasswordsConfigured),
                         ],
                         const SizedBox(height: 8),
-                        if (!widget.scheduleOnly) ...[
+                        if (!widget.scheduleOnly && !serviceSelected) ...[
                           optionRow(
                             value: cancelOnLock,
                             label: l.automationCancelOnLock,

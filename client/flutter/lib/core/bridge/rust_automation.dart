@@ -46,6 +46,7 @@ final class RustAutomationService
         AutomationInventoryExportService,
         AutomationRunnerPrerequisiteTerminalService,
         AutomationJobService,
+        AutomationJobHistoryService,
         AutomationProductionOwnerService,
         AutomationVaultSelectionService,
         AutomationVaultFileService,
@@ -578,6 +579,13 @@ final class RustAutomationService
   ) as AutomationJson;
   @override
   Future<AutomationJson> jobs() async => jsonDecode(await _automationGuard(native.automationJobs)) as AutomationJson;
+  @override
+  Future<void> deleteJobHistory(String id, {required bool deleteOutput}) =>
+      _automationGuard(() => native.automationDeleteJobHistory(id: id, deleteOutput: deleteOutput));
+  @override
+  Future<AutomationJson> deleteServiceJob(AutomationJson request) async => jsonDecode(
+    await _automationGuard(() => service_native.automationServiceDeleteResultJson(requestJson: jsonEncode(request))),
+  ) as AutomationJson;
   @override
   Future<void> cancelJob(String id) => _automationGuard(() => native.automationCancelJob(id: id));
   @override

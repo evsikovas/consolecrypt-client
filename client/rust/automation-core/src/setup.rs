@@ -23,6 +23,7 @@ pub(crate) fn builtin_setup_script() -> Result<String> {
     let modules = [
         include_str!("../../../../runner/setup/environment_cleanup.py"),
         include_str!("../../../../runner/setup/ubuntu_apparmor.py"),
+        include_str!("../../../../runner/setup/system_packages.py"),
         SCRIPT,
     ];
     let raw = serde_json::to_vec(&modules)
@@ -89,6 +90,13 @@ pub fn prerequisite_script(reviewed: &str) -> Result<String> {
              "/usr/bin/sudo /usr/bin/apt-get update && /usr/bin/sudo /usr/bin/apt-get install --no-install-recommends")
         } else if let Some(packages) = reviewed.strip_prefix("sudo dnf install ") {
             (packages, &["python3-libs", "bubblewrap", "git", "openssh-clients", "python3.12", "python3.12-pip"], "/usr/bin/sudo /usr/bin/dnf install")
+        } else if let Some(packages) = reviewed.strip_prefix("sudo apt-get update && sudo apt-get install ") {
+            (packages, &["python3-base", "bubblewrap", "git", "openssh-clients"],
+             "/usr/bin/sudo /usr/bin/apt-get update && /usr/bin/sudo /usr/bin/apt-get install")
+        } else if let Some(packages) = reviewed.strip_prefix("sudo yum install ") {
+            (packages, &["python3-libs", "bubblewrap", "git", "openssh-clients"], "/usr/bin/sudo /usr/bin/yum --setopt=gpgcheck=1 install")
+        } else if let Some(packages) = reviewed.strip_prefix("sudo pacman -S --needed ") {
+            (packages, &["python", "bubblewrap", "git", "openssh"], "/usr/bin/sudo /usr/bin/pacman -S --needed")
         } else {
             return Err(AutomationError::Invalid("invalid prerequisite command"));
         };
@@ -332,9 +340,13 @@ pub async fn setup_remote_environment(
     if install {
         let debian = include_bytes!("../../../../runner/vendor/bubblewrap-debian13-x86_64.gz");
         let el9 = include_bytes!("../../../../runner/vendor/bubblewrap-el9-x86_64.gz");
-        let archives = [debian.as_slice(), el9.as_slice()].concat();
-        let source = format!("{SSH_IDENTITY}\nDEBIAN_LENGTH={}\nEL9_LENGTH={}\n{}", debian.len(), el9.len(),
-            include_str!("../../../../runner/setup/install_ssh_sandbox.py"));
+        let debian_arm = include_bytes!("../../../../runner/vendor/bubblewrap-debian13-aarch64.gz");
+        let archives = [debian.as_slice(), el9.as_slice(), debian_arm.as_slice()].concat();
+        let source = format!(
+            "{SSH_IDENTITY}\nDEBIAN_LENGTH={}\nEL9_LENGTH={}\nDEBIAN_ARM_LENGTH={}\n{}",
+            debian.len(), el9.len(), debian_arm.len(),
+            include_str!("../../../../runner/setup/install_ssh_sandbox.py")
+        );
         // Keep executable bytes out of argv and out of the setup payload. The
         // receiver selects the private binary only for a matching managed root SSH worker.
         let command = format!(
@@ -400,13 +412,14 @@ mod tests {
             .read_to_end(&mut raw)
             .unwrap();
         let modules: Vec<String> = serde_json::from_slice(&raw).unwrap();
-        assert_eq!(modules.len(), 3);
+        assert_eq!(modules.len(), 4);
         assert_eq!(
             modules[0],
             include_str!("../../../../runner/setup/environment_cleanup.py")
         );
         assert_eq!(modules[1], include_str!("../../../../runner/setup/ubuntu_apparmor.py"));
-        assert_eq!(modules[2], SCRIPT);
+        assert_eq!(modules[2], include_str!("../../../../runner/setup/system_packages.py"));
+        assert_eq!(modules[3], SCRIPT);
         assert!(script.contains("dont_inherit=True"));
         let mut oversized = std::process::Command::new("owned-fixture.exe");
         oversized.arg("x".repeat(32767));
@@ -426,6 +439,21 @@ mod tests {
         assert!(prerequisite_script("sudo dnf install git openssh-clients")
             .unwrap().contains("/usr/bin/sudo /usr/bin/dnf install git openssh-clients"));
         assert!(prerequisite_script("sudo dnf install git --nogpgcheck").is_err());
+        for command in [
+            "sudo pacman -S --needed openssh bubblewrap",
+            "sudo yum install openssh-clients",
+            "sudo apt-get update && sudo apt-get install openssh-clients",
+        ] {
+            assert!(prerequisite_script(command).is_ok(), "{command}");
+        }
+        for command in [
+            "sudo pacman -S --needed --overwrite",
+            "sudo yum install git --nogpgcheck",
+            "sudo apt-get update && sudo apt-get install --allow-unauthenticated",
+        ] {
+            assert!(prerequisite_script(command).is_err(), "{command}");
+        }
+
         let prefix = "sudo apt-get update && sudo apt-get install --no-install-recommends ";
         assert!(
             prerequisite_script(&format!("{prefix}python3-venv bubblewrap"))

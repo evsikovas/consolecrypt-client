@@ -87,6 +87,27 @@ class _FirstInstall extends _Service {
   }
 }
 
+class _Upgrade extends _Service {
+  static const replacement = 'b0324a98-7120-4819-afa6-759151fdde52';
+  final created = <AutomationJson>[];
+
+  @override
+  Future<AutomationJson> setupRunner(AutomationJson target, {required String operationId, bool install = false}) async =>
+      {
+        'instances': [_identity, if (install) replacement],
+        'bundled_installer': true,
+        'agent_update_available': !install,
+        'session_active': true,
+        if (install) 'current_instance': replacement,
+      };
+
+  @override
+  Future<AutomationRunnerProfile> createRunner({required String name, required AutomationJson configuration}) async {
+    created.add(configuration);
+    return _profile;
+  }
+}
+
 Future<void> _open(WidgetTester tester, _Legacy service, {Locale locale = const Locale('en'), Host? agentHost}) async {
   await loadAutomationProofFonts(tester);
   await tester.binding.setSurfaceSize(const Size(820, 760));
@@ -112,6 +133,19 @@ Future<void> _open(WidgetTester tester, _Legacy service, {Locale locale = const 
 }
 
 void main() {
+  testWidgets('updating the agent keeps the original runner for its scheduled jobs', (tester) async {
+    final service = _Upgrade();
+    await _open(tester, service);
+    await tapKey(tester, 'automation-service-discover');
+    await tapKey(tester, 'automation-service-install');
+    expect(find.textContaining('original instance'), findsOneWidget);
+    await tapKey(tester, 'confirm-ok');
+    await tapKey(tester, 'automation-runner-save');
+    expect(service.created.single['identity_id'], _Upgrade.replacement);
+    expect(service.updates, isEmpty);
+    expect(service.disconnects, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('a fresh host installs both roles with the bundled package and can save the discovered service', (tester) async {
     final service = _FirstInstall();
     await _open(tester, service, agentHost: Host.create(name: 'Noble', address: 'example.invalid'));

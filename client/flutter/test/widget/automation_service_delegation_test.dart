@@ -37,7 +37,7 @@ final class FakeDelegation implements AutomationServiceDelegationService {
     confirms.add(request);
     if (loseConfirm) throw StateError('synthetic transport uncertainty');
     return pendingConfirm == null
-        ? serviceStatus(intent.scope)
+        ? serviceStatus(intent.scope, runId: prepares.last['schedule']?['trigger'] == 'onConfirmation' ? serviceRun : null)
         : await pendingConfirm!.future;
   }
 
@@ -123,7 +123,7 @@ Future<void> tap(WidgetTester tester, String id) async {
 }
 
 void main() {
-  testWidgets('a background run needs one explicit confirmation and no calendar setup', (tester) async {
+  testWidgets('an immediate agent run needs one explicit confirmation and no calendar setup', (tester) async {
     final service = FakeDelegation(serviceIntent());
     service.pendingPrepare = Completer();
     await tester.pumpWidget(host(service, singleRun: true));
@@ -132,17 +132,7 @@ void main() {
     await tester.ensureVisible(prepare);
     await tester.tap(prepare);
     await tester.pump();
-    final selected = service.prepares.single;
-    final response = servicePreview(service.intent);
-    final issued = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-    final expires = issued + (selected['validitySeconds'] as int);
-    (response['schedule'] as Map).addAll(selected['schedule'] as Map);
-    final policy = response['policy'] as Map;
-    policy['issued_at'] = issued;
-    policy['expires_at'] = expires;
-    (policy['access_policy'] as Map)['offline_not_after'] = expires;
-    response['expiresUtc'] = DateTime.fromMillisecondsSinceEpoch(expires * 1000, isUtc: true).toIso8601String();
-    service.pendingPrepare!.complete(response);
+    service.pendingPrepare!.complete(immediatePreview(service.intent));
     await tester.pumpAndSettle();
     expect(service.confirms, isEmpty);
     await tap(tester, 'service-confirm');

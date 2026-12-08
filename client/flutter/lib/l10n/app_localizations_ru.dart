@@ -10,6 +10,36 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String automationJobApprovedAt(String time) {
+    return 'Подтверждено $time';
+  }
+
+  @override
+  String automationJobStartedAt(String time) {
+    return 'Начато $time';
+  }
+
+  @override
+  String automationJobAcceptedAt(String time) {
+    return 'Принято $time';
+  }
+
+  @override
+  String get automationDeleteJobTitle => 'Удалить из истории заданий?';
+
+  @override
+  String get automationDeleteJobBody => 'Результат и сведения о задании будут удалены из этого профиля.';
+
+  @override
+  String get automationJobDeleteOutput => 'Также удалить вывод на агенте';
+
+  @override
+  String get automationJobDeleteAgentBody => 'Удалить вывод и итоги этого задания на агенте?';
+
+  @override
+  String get automationJobDeleteOutputError => 'Чтобы удалить сохранённый вывод, подключите или обновите агент.';
+
+  @override
   String get editorAiFolderAccess => 'Доступ к папке для этого чата';
 
   @override
@@ -74,11 +104,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get cliAccessAgentMissing =>
-      'Откройте хост в ConsoleCrypt и установите агент сессий для этого пользователя SSH.';
+      'Откройте хост в КК и включите SSH-сессии в агенте ConsoleCrypt для этой учётной записи Linux.';
 
   @override
   String get cliAccessAgentOffline =>
-      'Откройте панель «Агент сессий» на хосте и запустите службу для этого пользователя SSH.';
+      'Откройте панель «Агент ConsoleCrypt» и запустите службу SSH-сессий для этой учётной записи.';
 
   @override
   String get cliAccessHostOffline =>
@@ -198,7 +228,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String sessionAgentUserInstall(String user) {
-    return 'Агент и его сессии принадлежат пользователю Linux $user.';
+    return 'SSH-сессии принадлежат пользователю Linux $user.';
   }
 
   @override
@@ -284,7 +314,8 @@ class AppLocalizationsRu extends AppLocalizations {
       'Локальные инструменты вашей учётной записи смогут выполнять выбранные операции и читать их вывод до истечения срока или блокировки хранилища.';
 
   @override
-  String get cliProfileHostList => 'Выберите хосты Linux с агентом сессий и проверенным ключом хоста SSH.';
+  String get cliProfileHostList =>
+      'Выберите Linux-хосты с проверенным ключом SSH и включёнными SSH-сессиями агента ConsoleCrypt.';
 
   @override
   String get agentSessionList => 'Сессии';
@@ -485,7 +516,32 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentFallback => 'Для этой сессии сервер выбрал обычный режим вывода.';
 
   @override
-  String get sessionAgentTitle => 'Агент сессий';
+  String get agentUpgradeAutomation => 'Обновить автоматизацию';
+
+  @override
+  String get agentUpgradeAutomationHint =>
+      'Агент создаст экземпляр для новых заданий. Текущие задания и расписания продолжат работать в прежнем экземпляре.';
+
+  @override
+  String get agentRolesDescription => 'Агент ConsoleCrypt управляет SSH-сессиями и запускает плейбуки Ansible.';
+
+  @override
+  String get agentEnableAutomation => 'Включить автоматизацию';
+
+  @override
+  String get agentManageAutomation => 'Настроить автоматизацию';
+
+  @override
+  String get agentInstalling => 'Установка агента и зависимостей…';
+
+  @override
+  String get agentInstallTimeout => 'Истекло время установки. Перед повторной попыткой проверьте агент на хосте.';
+
+  @override
+  String get agentServiceNotReady => 'Служба автоматизации не запустилась. Проверьте её журнал systemd на этом хосте.';
+
+  @override
+  String get sessionAgentTitle => 'Агент ConsoleCrypt';
 
   @override
   String get sessionAgentIntro => 'Создайте сессию терминала, к которой можно вернуться после отключения SSH.';
@@ -520,7 +576,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentDisconnectHint => 'Вернуться в SSH и оставить сессию работающей';
 
   @override
-  String get sessionAgentPlatform => 'Агент сессий поддерживает Linux на x86-64 и ARM64.';
+  String get sessionAgentPlatform => 'Для SSH-сессий нужен Linux на x86-64 или ARM64.';
 
   @override
   String get sessionAgentSystemdMissing => 'Для запуска агента на сервере нужны systemctl и loginctl.';
@@ -542,7 +598,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Нужны Linux x86-64 или ARM64 и пользовательский systemd с разрешением работать после выхода.';
 
   @override
-  String get sessionAgentUnavailable => 'Не удалось связаться с агентом сессий';
+  String get sessionAgentUnavailable => 'Не удалось подключиться к агенту ConsoleCrypt';
 
   @override
   String get sessionAgentInstall => 'Установить агент';
@@ -581,13 +637,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentBusy => 'Для обновления или удаления агента завершите работающие сессии.';
 
   @override
-  String get sessionAgentUpdate => 'Обновить агент';
+  String get sessionAgentUpdate => 'Обновить компонент SSH-сессий';
 
   @override
   String get sessionAgentUpdateHint => 'Установить версию из комплекта КК и перезапустить службу пользователя?';
 
   @override
-  String get sessionAgentRemove => 'Удалить агент';
+  String get sessionAgentRemove => 'Удалить компонент SSH-сессий';
 
   @override
   String get sessionAgentRemoveHint =>
@@ -16622,7 +16678,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Файл изменён вне ConsoleCrypt. Ваш текст сохранён в редакторе. Сравните изменения перед повторным сохранением.';
 
   @override
-  String get automationRunners => 'Окружения Runner';
+  String get automationRunners => 'Исполнители автоматизации';
 
   @override
   String get automationRunnerDetails => 'Компоненты и изоляция';
@@ -18740,16 +18796,19 @@ class AppLocalizationsRu extends AppLocalizations {
       'Закройте инструкцию, обновите список дистрибутивов, явно выберите нужный и нажмите «Найти окружение». Отсутствующие пакеты показаны отдельно. Установите их через «Выполнить в окружении», повторите поиск и явно установите или выберите Runner.';
 
   @override
-  String get automationServiceConnectionMode => 'Служба Linux (фоновые задания и расписания)';
+  String get automationServiceConnectionMode => 'Агент ConsoleCrypt на Linux';
 
   @override
   String get automationServiceConnectionIdentity => 'Идентификатор установленной службы (UUID)';
 
   @override
-  String get automationServiceDiscover => 'Найти установленный Runner';
+  String get automationServiceDiscover => 'Проверить агент на хосте';
 
   @override
-  String get automationServiceNotInstalled => 'На этом хосте фоновый Runner не найден.';
+  String get automationServiceNeedsPython => 'КК подготовит Python для агента и проверит службу после установки.';
+
+  @override
+  String get automationServiceNotInstalled => 'На этом хосте не установлена роль автоматизации.';
 
   @override
   String get automationServicePackageHint =>
@@ -18763,14 +18822,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationBundledAgentPlan =>
-      'ConsoleCrypt установит фоновый Runner Ansible и включит SSH-сессии для выбранной учётной записи. Установщику нужен root или sudo без пароля. Могут потребоваться загрузки системных пакетов и пакетов Python.';
+      'Установить на хост агент ConsoleCrypt для SSH-сессий и автоматизации Ansible? Потребуются root или sudo без пароля. Установщик может загрузить системные пакеты и зависимости Python.';
 
   @override
   String get automationBundledSessionsOnly => 'Установить только SSH-сессии';
 
   @override
   String automationBundledServiceReady(String id) {
-    return 'Фоновый Runner · $id';
+    return 'Экземпляр автоматизации · $id';
   }
 
   @override
@@ -18778,7 +18837,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationBundledSessionIncomplete =>
-      'Фоновый Runner установлен. Откройте «Агент сессий» и проверьте установку SSH-сессий для этой учётной записи.';
+      'Автоматизация установлена. Откройте панель «Агент ConsoleCrypt», чтобы завершить настройку SSH-сессий для этой учётной записи.';
 
   @override
   String get automationServiceAdminNeeded =>
@@ -18806,7 +18865,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationServiceUnsupported =>
-      'В этой сборке нет пакета фонового Runner, совместимого с архитектурой, библиотекой C и системой управления службами этого хоста.';
+      'В этой версии нет пакета автоматизации для обнаруженной конфигурации хоста.';
 
   @override
   String get automationServiceInstallSubmitted =>
@@ -18821,7 +18880,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationServiceConnectionHint =>
-      'Выберите SSH-хост, чтобы найти или установить службу Runner. После выдачи доступа служба запускает задания по расписанию и при закрытом ConsoleCrypt.';
+      'Выберите SSH-хост. Агент ConsoleCrypt запускает на нём плейбуки Ansible и сохраняет результаты при обрыве связи.';
 
   @override
   String get automationServiceConnectionManageHint =>
@@ -18836,11 +18895,21 @@ class AppLocalizationsRu extends AppLocalizations {
       'Установите агент ConsoleCrypt, чтобы задания Ansible на этом хосте выполнялись и при закрытом приложении.';
 
   @override
-  String get automationBackgroundRun => 'Запустить в фоне';
+  String get automationAgentAwaitJob => 'Ожидаем статус задания от агента';
+
+  @override
+  String get automationAgentUpdateForRun =>
+      'Чтобы запустить плейбук сейчас, обновите агент ConsoleCrypt на этом хосте.';
+
+  @override
+  String get automationAgentAwaitReconnect => 'Связь прервалась. Проверяем статус того же задания…';
+
+  @override
+  String get automationBackgroundRun => 'Выполнить';
 
   @override
   String get automationBackgroundHint =>
-      'Агент один раз запустит плейбук в указанное время UTC. После подтверждения можно закрыть ConsoleCrypt и позже вернуться к результату.';
+      'Ход выполнения появится в «Заданиях». При обрыве связи агент продолжит работу.';
 
   @override
   String get automationServiceDelegate => 'Передать расписание сервису';

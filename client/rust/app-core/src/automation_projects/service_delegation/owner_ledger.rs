@@ -1,6 +1,6 @@
 //! Original Native owner metadata. Ledger rows never reconstruct authority.
-use super::{ConfirmedServiceDelegation, invalid, now};
-use crate::service_credential_issuer::{OwnerScope, metadata_personal_pin};
+use super::{invalid, now, ConfirmedServiceDelegation};
+use crate::service_credential_issuer::{metadata_personal_pin, OwnerScope};
 use crate::session::{Session, Unlocked};
 use crate::{AppCore, AppError, AppResult};
 use cc_storage_core::{
@@ -19,6 +19,7 @@ fn unknown() -> AppError {
 }
 
 pub(super) struct OwnerLedger {
+    run: Option<(Uuid, Uuid)>,
     owner: Arc<Session>,
     unlock: Weak<Unlocked>,
     storage: Storage,
@@ -37,6 +38,13 @@ enum WriteKind {
 pub(super) struct LocallyBlockedRemotelyUnknown;
 
 impl OwnerLedger {
+    pub(super) fn for_run(mut self, parent: Uuid, child: Uuid) -> AppResult<Self> {
+        if parent.is_nil() || child.is_nil() || parent == child {
+            return Err(invalid());
+        }
+        self.run = Some((parent, child));
+        Ok(self)
+    }
     pub(super) fn original_owner_scope(&self) -> AppResult<Arc<OwnerScope>> {
         self.fresh.clone().ok_or_else(invalid)
     }
@@ -84,6 +92,7 @@ impl OwnerLedger {
         }
         let signing = owner.identity().public_keys().signing;
         let result = Self {
+            run: None,
             storage: owner.storage()?,
             identity: ServiceOwnerIdentity {
                 profile_id: owner.profile_id,
@@ -161,13 +170,20 @@ impl OwnerLedger {
         }
     }
     pub(super) async fn read(self: &Arc<Self>, app: &AppCore) -> AppResult<ServiceOwnerSnapshot> {
-        self.read_impl(app, true).await
+        self.read_impl(app, true, None).await
+    }
+    pub(super) async fn read_history(
+        self: &Arc<Self>,
+        app: &AppCore,
+        revision: u64,
+    ) -> AppResult<ServiceOwnerSnapshot> {
+        self.read_impl(app, true, Some(revision)).await
     }
     pub(super) async fn read_stale_metadata(
         self: &Arc<Self>,
         app: &AppCore,
     ) -> AppResult<ServiceOwnerSnapshot> {
-        self.read_impl(app, false).await
+        self.read_impl(app, false, None).await
     }
     pub(super) async fn schedule_metadata(
         self: &Arc<Self>,
@@ -190,10 +206,64 @@ impl OwnerLedger {
         self.check(&u, false)?;
         Ok(rows)
     }
+    pub(super) async fn remove_immediate_run(
+        self: &Arc<Self>,
+        app: &AppCore,
+        service: Uuid,
+        policy: String,
+        schedule: String,
+    ) -> AppResult<()> {
+        let u = self.unlock.upgrade().ok_or(AppError::VaultLocked)?;
+        let _profile = app.hold_session(&self.owner).await?;
+        let _unlock = self.owner.hold_unlocked(&u).await?;
+        self.check(&u, true)?;
+        let original = self.clone();
+        self.storage
+            .write_service_owner(move |tx| -> AppResult<()> {
+                original.with_fresh(true, || {
+                    original.check_sql(tx, true)?;
+                    super::schedules::remove_immediate_run(
+                        tx,
+                        &original.identity,
+                        original.run,
+                        service,
+                        &policy,
+                        &schedule,
+                    )
+                })
+            })
+            .await
+            .map_err(|e| match e {
+                ServiceOwnerWriteError::BeforeWrite(e) => e.into(),
+                ServiceOwnerWriteError::Rejected(e) => e,
+                ServiceOwnerWriteError::Unknown => unknown(),
+            })
+    }
+
+    pub(super) async fn run_page(
+        self: &Arc<Self>,
+        app: &AppCore,
+        parent: Uuid,
+        before: Option<Uuid>,
+    ) -> AppResult<(Vec<serde_json::Value>, Option<Uuid>)> {
+        let u = self.unlock.upgrade().ok_or(AppError::VaultLocked)?;
+        let _profile = app.hold_session(&self.owner).await?;
+        let _unlock = self.owner.hold_unlocked(&u).await?;
+        self.check(&u, false)?;
+        let original = self.clone();
+        self.storage
+            .read(move |tx| -> AppResult<_> {
+                original.check_sql(tx, false)?;
+                super::schedules::run_page(tx, &original.identity, parent, before)
+            })
+            .await
+    }
+
     async fn read_impl(
         self: &Arc<Self>,
         app: &AppCore,
         fresh: bool,
+        history_revision: Option<u64>,
     ) -> AppResult<ServiceOwnerSnapshot> {
         let u = self.unlock.upgrade().ok_or(AppError::VaultLocked)?;
         let _profile = app.hold_session(&self.owner).await?;
@@ -205,7 +275,19 @@ impl OwnerLedger {
             .read(move |tx| -> AppResult<_> {
                 original.with_fresh(fresh, || {
                     original.check_sql(tx, fresh)?;
-                    Ok(tx.service_owner_snapshot(&original.identity)?)
+                    let snapshot =
+                        tx.service_run_owner_snapshot(&original.identity, original.run)?;
+                    if let (Some((parent, run)), Some(revision)) = (original.run, history_revision)
+                    {
+                        super::schedules::check_run_revision(
+                            tx,
+                            parent,
+                            run,
+                            revision,
+                            snapshot.records().first().ok_or_else(invalid)?,
+                        )?;
+                    }
+                    Ok(snapshot)
                 })
             })
             .await?;
@@ -285,7 +367,7 @@ impl OwnerLedger {
                         super::schedules::put(tx, &original.identity, schedule)?;
                     }
                     original.check_sql(tx, fresh)?;
-                    Ok(tx.service_owner_snapshot(&original.identity)?)
+                    Ok(tx.service_run_owner_snapshot(&original.identity, original.run)?)
                 })
             })
             .await;
@@ -486,16 +568,21 @@ impl PendingDelivery {
             let _unlock = t.owner.hold_unlocked(&u).await?;
             confirmed.original_held(&u)?;
         }
-        let ledger = Arc::new(
-            OwnerLedger::capture_scope(
-                app,
-                t.owner.clone(),
-                t.unlock.clone(),
-                Some(t.owner_scope.clone()),
-            )
-            .await?,
-        );
+        let ledger = OwnerLedger::capture_scope(
+            app,
+            t.owner.clone(),
+            t.unlock.clone(),
+            Some(t.owner_scope.clone()),
+        )
+        .await?;
         let p = confirmed.delegation.body();
+        let parent = Uuid::parse_str(&t.runner.id).map_err(|_| invalid())?;
+        let service = Uuid::parse_str(&p.service_id).map_err(|_| invalid())?;
+        let ledger = Arc::new(if parent == service {
+            ledger
+        } else {
+            ledger.for_run(parent, service)?
+        });
         if p.owner_id != ledger.identity.device_id.to_string()
             || p.tenant != *t.owner_scope.tenant()
             || node_namespace == ledger.identity.profile_id.to_string()
@@ -503,7 +590,6 @@ impl PendingDelivery {
             return Err(invalid());
         }
         let snapshot = ledger.read(app).await?;
-        let service = Uuid::parse_str(&p.service_id).map_err(|_| invalid())?;
         if snapshot.records().iter().any(|r| {
             r.service_id == service
                 && (r.delivery == ServiceOwnerDelivery::RevokedLocally

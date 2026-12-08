@@ -1,22 +1,40 @@
 import 'package:consolecrypt/automation/automation_service_delegation.dart';
+import 'package:consolecrypt/automation/automation_checked_service_runs.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/service_delegation_fixture.dart';
 
 void main() {
-  test('one approved slot crosses Sunday midnight without repeating', () {
+  test('one-shot review and receipt bind the child UUID to the installation and original scope', () {
     final intent = serviceIntent();
-    final slot = ServiceDelegationIntent.nextSingleRunSlot(
-      DateTime.utc(2026, 12, 6, 23, 59, 51),
-    );
-    expect(slot, DateTime.utc(2026, 12, 7, 0, 1));
-    final request = intent.prepareSingleRun(slot);
-    expect(request['schedule'], {
-      'zone': 'UTC',
-      'hour': 0,
-      'minute': 1,
-      'weekdays': [0],
-    });
+    ServiceDelegationPreview parse(Map<String, dynamic> raw) =>
+        ServiceDelegationPreview.parse(raw, intent, intent.prepareSingleRun());
+    final reviewed = parse(immediatePreview(intent));
+    expect(reviewed.runId, serviceRun);
+    final receipt = serviceStatus(intent.scope, runId: serviceRun);
+    expect(ServiceDelegationStatus.parse(receipt, intent.scope, serviceRunner, runId: serviceRun).enrollmentAcknowledged, isTrue);
+    expect(() => ServiceDelegationStatus.parse(receipt, intent.scope, serviceRunner), throwsFormatException);
+    for (final (field, replacement) in [('runId', serviceRunner), ('identityId', serviceIdentity), ('installationId', serviceOwner)]) {
+      final raw = immediatePreview(intent);
+      (raw['service'] as Map)[field] = replacement;
+      expect(() => parse(raw), throwsFormatException);
+    }
+    final raw = immediatePreview(intent);
+    (raw['policy']['execution_origin'] as Map)['service_id'] = serviceRunner;
+    expect(() => parse(raw), throwsFormatException);
+    expect(() => ServiceDelegationPreview.parse(immediatePreview(intent), intent, serviceChoices(intent)), throwsFormatException);
+    final checks = CheckedServiceRuns()..remember(reviewed);
+    ServiceDelegationIntent? read(String nonce) => checks.find(profileId: serviceProfile, nonce: nonce, runnerId: serviceRunner,
+      runId: serviceRun, runnerRevision: 3, scheduleId: serviceSchedule, projectId: serviceProject);
+    expect(read('different unlock'), isNull);
+    expect(read(intent.scope.notificationScopeId), same(intent));
+    checks.forget(serviceRun);
+    expect(read(intent.scope.notificationScopeId), isNull);
+  });
+  test('a confirmed run has one execution and no calendar slot', () {
+    final intent = serviceIntent();
+    final request = intent.prepareSingleRun();
+    expect(request['schedule'], {'trigger': 'onConfirmation'});
     expect(request['maxJobs'], 1);
     expect(request['maxPerUtcDay'], 1);
     expect(request['validitySeconds'], 600);

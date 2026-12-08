@@ -10,6 +10,36 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String automationJobApprovedAt(String time) {
+    return 'Approved $time';
+  }
+
+  @override
+  String automationJobStartedAt(String time) {
+    return 'Started $time';
+  }
+
+  @override
+  String automationJobAcceptedAt(String time) {
+    return 'Accepted $time';
+  }
+
+  @override
+  String get automationDeleteJobTitle => 'Remove from job history?';
+
+  @override
+  String get automationDeleteJobBody => 'The saved result and job details will be removed from this profile.';
+
+  @override
+  String get automationJobDeleteOutput => 'Also delete output on the agent';
+
+  @override
+  String get automationJobDeleteAgentBody => 'Delete the output and recap for this job on the agent?';
+
+  @override
+  String get automationJobDeleteOutputError => 'Connect or update the agent to delete the saved output.';
+
+  @override
   String get editorAiFolderAccess => 'Folder access for this chat';
 
   @override
@@ -73,10 +103,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cliDeployGetResult => 'Check result';
 
   @override
-  String get cliAccessAgentMissing => 'Open this host in ConsoleCrypt and install the session agent for this SSH user.';
+  String get cliAccessAgentMissing =>
+      'Open this host in ConsoleCrypt and enable SSH sessions in the ConsoleCrypt agent for this Linux account.';
 
   @override
-  String get cliAccessAgentOffline => 'Open the host’s Session agent panel and start the service for this SSH user.';
+  String get cliAccessAgentOffline =>
+      'Open the ConsoleCrypt agent panel on this host and start the SSH session service for this account.';
 
   @override
   String get cliAccessHostOffline =>
@@ -90,7 +122,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cliDeployNoPorts => 'No published ports';
 
   @override
-  String get cliDeployPorts => 'Port on host → port in container';
+  String get cliDeployPorts => 'Port on host в†’ port in container';
 
   @override
   String get cliAccessTitle => 'CLI access';
@@ -103,7 +135,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Read system diagnostics and recent service and container logs. Logs may contain application data.';
 
   @override
-  String get cliAccessWriteHint => 'Read diagnostics and logs, and save notes in the agent’s private task directory.';
+  String get cliAccessWriteHint => 'Read diagnostics and logs, and save notes in the agentвЂ™s private task directory.';
 
   @override
   String get cliAccessExecHint =>
@@ -111,7 +143,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cliAccessLimitedHint =>
-      'Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH user’s permissions.';
+      'Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH userвЂ™s permissions.';
 
   @override
   String cliAccessSelected(int count) {
@@ -171,7 +203,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cliRotatePolicy =>
-      'logrotate checks /etc/logrotate.conf and rotates the files due under the server’s policy.';
+      'logrotate checks /etc/logrotate.conf and rotates the files due under the serverвЂ™s policy.';
 
   @override
   String get cliDeployTitle => 'Docker deployment';
@@ -196,7 +228,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String sessionAgentUserInstall(String user) {
-    return 'The agent and its sessions belong to the Linux user $user.';
+    return 'SSH sessions belong to the Linux account $user.';
   }
 
   @override
@@ -283,7 +315,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Local tools under your account can perform the selected operations and read their output until expiry or vault lock.';
 
   @override
-  String get cliProfileHostList => 'Select Linux hosts with the session agent and a verified SSH host key.';
+  String get cliProfileHostList =>
+      'Select Linux hosts with the ConsoleCrypt agentвЂ™s SSH sessions enabled and a verified SSH host key.';
 
   @override
   String get agentSessionList => 'Sessions';
@@ -322,7 +355,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cliSkillsChoose => 'Choose your agent.';
 
   @override
-  String get cliSkillManager => 'Agent skill · cc-cli';
+  String get cliSkillManager => 'Agent skill В· cc-cli';
 
   @override
   String get cliUpdateAction => 'Update';
@@ -484,18 +517,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentFallback => 'The server uses standard output mode for this session.';
 
   @override
-  String get sessionAgentTitle => 'Session agent';
+  String get agentUpgradeAutomation => 'Update automation';
+
+  @override
+  String get agentUpgradeAutomationHint =>
+      'The agent will create an instance for new jobs. Existing jobs and schedules will continue on their original instance.';
+
+  @override
+  String get agentRolesDescription => 'The ConsoleCrypt agent manages SSH sessions and runs Ansible playbooks.';
+
+  @override
+  String get agentEnableAutomation => 'Enable automation';
+
+  @override
+  String get agentManageAutomation => 'Automation settings';
+
+  @override
+  String get agentInstalling => 'Installing agent and dependenciesвЂ¦';
+
+  @override
+  String get agentInstallTimeout => 'Installation timed out. Check the agent on the host before retrying.';
+
+  @override
+  String get agentServiceNotReady => 'The automation service did not start. Check its systemd journal on this host.';
+
+  @override
+  String get sessionAgentTitle => 'ConsoleCrypt agent';
 
   @override
   String get sessionAgentIntro => 'Start a terminal session that stays available after you disconnect from SSH.';
 
   @override
   String get sessionAgentLingerConfirm =>
-      'Allow this account’s services to keep running after logout? This setting also applies to its other services and stays enabled after the agent is removed.';
+      'Allow this accountвЂ™s services to keep running after logout? This setting also applies to its other services and stays enabled after the agent is removed.';
 
   @override
   String get sessionAgentLingerDenied =>
-      'An administrator must allow this account’s services to run after logout. Run the command with administrator privileges, then refresh.';
+      'An administrator must allow this accountвЂ™s services to run after logout. Run the command with administrator privileges, then refresh.';
 
   @override
   String get sessionAgentDismiss => 'Remove from list';
@@ -519,7 +577,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentDisconnectHint => 'Return to SSH and leave the session running';
 
   @override
-  String get sessionAgentPlatform => 'The session agent supports Linux on x86-64 and ARM64.';
+  String get sessionAgentPlatform => 'SSH sessions require Linux on x86-64 or ARM64.';
 
   @override
   String get sessionAgentSystemdMissing =>
@@ -540,7 +598,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Requires Linux x86-64 or ARM64 and a systemd user service allowed to run after logout.';
 
   @override
-  String get sessionAgentUnavailable => 'Unable to reach the session agent';
+  String get sessionAgentUnavailable => 'Could not connect to the ConsoleCrypt agent';
 
   @override
   String get sessionAgentInstall => 'Install agent';
@@ -579,13 +637,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentBusy => 'End running sessions before updating or removing the agent.';
 
   @override
-  String get sessionAgentUpdate => 'Update agent';
+  String get sessionAgentUpdate => 'Update SSH session support';
 
   @override
   String get sessionAgentUpdateHint => 'Install the bundled version and restart the user service?';
 
   @override
-  String get sessionAgentRemove => 'Remove agent';
+  String get sessionAgentRemove => 'Remove SSH session support';
 
   @override
   String get sessionAgentRemoveHint =>
@@ -706,13 +764,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get systemdSort => 'Sort services';
 
   @override
-  String get systemdSortName => 'Name A–Z';
+  String get systemdSortName => 'Name AвЂ“Z';
 
   @override
-  String get systemdSortReverse => 'Name Z–A';
+  String get systemdSortReverse => 'Name ZвЂ“A';
 
   @override
-  String get systemdSortState => 'State · failed first';
+  String get systemdSortState => 'State В· failed first';
 
   @override
   String get systemdUnitPath => 'Unit file';
@@ -859,7 +917,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get systemdEmpty => 'No matching services';
 
   @override
-  String get systemdJournal => 'Journal · last 200 entries';
+  String get systemdJournal => 'Journal В· last 200 entries';
 
   @override
   String get systemdFollowJournal => 'Follow journal';
@@ -917,7 +975,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get portCheckPort => 'Port or range';
 
   @override
-  String get portCheckInvalidInterval => 'Enter a port (1–65535) or a range such as 22-10000.';
+  String get portCheckInvalidInterval => 'Enter a port (1вЂ“65535) or a range such as 22-10000.';
 
   @override
   String get portCheckList => 'Show ports';
@@ -939,7 +997,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get portOwnerUnavailable => 'Process name unavailable with current permissions or system tools.';
 
   @override
-  String get portOwnerReading => 'Reading the process name…';
+  String get portOwnerReading => 'Reading the process nameвЂ¦';
 
   @override
   String get portReasonRefused =>
@@ -952,7 +1010,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get portWebsite => 'Web service';
 
   @override
-  String get portWebsiteReading => 'Reading the home page…';
+  String get portWebsiteReading => 'Reading the home pageвЂ¦';
 
   @override
   String get portWebsiteTls => 'Could not establish a trusted TLS connection.';
@@ -969,22 +1027,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get portCheckNeedsTarget =>
-      'Choose a saved SSH destination or enter this device’s address to read its socket table.';
+      'Choose a saved SSH destination or enter this deviceвЂ™s address to read its socket table.';
 
   @override
   String get portCheckChooseTarget => 'Choose destination host';
 
   @override
-  String get portCheckResolving => 'Finding the destination host…';
+  String get portCheckResolving => 'Finding the destination hostвЂ¦';
 
   @override
   String portCheckReading(String protocol) {
-    return 'Reading $protocol sockets on the destination…';
+    return 'Reading $protocol sockets on the destinationвЂ¦';
   }
 
   @override
   String portCheckChecking(int port) {
-    return 'Checking port $port…';
+    return 'Checking port $portвЂ¦';
   }
 
   @override
@@ -1011,7 +1069,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get portCheckUdpHelp => 'Sends one UDP datagram containing a zero byte and waits up to 5 seconds for a reply.';
 
   @override
-  String get portCheckRunning => 'Checking…';
+  String get portCheckRunning => 'CheckingвЂ¦';
 
   @override
   String get portCheckConnected => 'TCP connection established';
@@ -1137,13 +1195,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get captureRst => 'Resets the TCP connection';
 
   @override
-  String get captureArpQuery => 'Asks for a device’s MAC address';
+  String get captureArpQuery => 'Asks for a deviceвЂ™s MAC address';
 
   @override
-  String get captureArpReply => 'Announces the device’s MAC address';
+  String get captureArpReply => 'Announces the deviceвЂ™s MAC address';
 
   @override
-  String get capturePacketBytes => 'Captured bytes · HEX / ASCII';
+  String get capturePacketBytes => 'Captured bytes В· HEX / ASCII';
 
   @override
   String get dockerTaskCount => 'Tasks';
@@ -1174,7 +1232,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get dockerRecentLifecycle => 'Container events · last 24 hours';
+  String get dockerRecentLifecycle => 'Container events В· last 24 hours';
 
   @override
   String get dockerJournalEmpty => 'No container events in the last 24 hours';
@@ -1474,7 +1532,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get monitorDetailed => 'Switch to detailed view';
 
   @override
-  String get editorMoveTo => 'Move to folder…';
+  String get editorMoveTo => 'Move to folderвЂ¦';
 
   @override
   String get editorMoveHere => 'Move here';
@@ -1609,7 +1667,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hostMetricsTitle => 'Monitoring';
 
   @override
-  String get hostMetricsConnecting => 'Reading the first sample over SSH…';
+  String get hostMetricsConnecting => 'Reading the first sample over SSHвЂ¦';
 
   @override
   String get hostMetricsReadFailed => 'Could not read the server metrics. Check the SSH connection and try again.';
@@ -1746,7 +1804,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get externalVaultPath => 'Secret path';
 
   @override
-  String get externalVaultDeleteVersion => 'Move this version of the secret to Vault’s recoverable deleted state?';
+  String get externalVaultDeleteVersion => 'Move this version of the secret to VaultвЂ™s recoverable deleted state?';
 
   @override
   String get externalVaultDeletePermanent => 'Permanently delete this KV v1 secret?';
@@ -1850,7 +1908,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get automationProjectProfileFolder => 'Save in the local ConsoleCrypt profile';
 
   @override
-  String get automationProjectChooseFolder => 'Choose folder…';
+  String get automationProjectChooseFolder => 'Choose folderвЂ¦';
 
   @override
   String get automationProjectUseProfile => 'Use profile folder';
@@ -11183,7 +11241,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dockerRemovalResult => 'Removal result';
 
   @override
-  String get dockerRemoveContainer => 'Remove container…';
+  String get dockerRemoveContainer => 'Remove containerвЂ¦';
 
   @override
   String get dockerRemovalRemoved => 'Container removed';
@@ -11690,7 +11748,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get dockerComposeRemove => 'Remove Compose project…';
+  String get dockerComposeRemove => 'Remove Compose projectвЂ¦';
 
   @override
   String dockerComposeRemoveTitle(String project) {
@@ -16287,7 +16345,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'The file changed outside ConsoleCrypt. Your edits remain in the editor. Compare changes before saving again.';
 
   @override
-  String get automationRunners => 'Runner environments';
+  String get automationRunners => 'Automation runners';
 
   @override
   String get automationRunnerDetails => 'Components and isolation';
@@ -16331,7 +16389,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'bubblewrap could not start the sandbox. This host restricts user namespaces with AppArmor. Check the AppArmor profile for bubblewrap.';
 
   @override
-  String get automationRunnerEnableUbuntuPolicy => 'Enable Ubuntu’s AppArmor profile for bubblewrap';
+  String get automationRunnerEnableUbuntuPolicy => 'Enable UbuntuвЂ™s AppArmor profile for bubblewrap';
 
   @override
   String get automationRunnerUbuntuPolicyScope =>
@@ -16339,7 +16397,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationRunnerPolicyRescan =>
-      'The host now needs Ubuntu’s bubblewrap profile. Find the environment again to review this change.';
+      'The host now needs UbuntuвЂ™s bubblewrap profile. Find the environment again to review this change.';
 
   @override
   String get automationRunnerPolicyConflict =>
@@ -17032,7 +17090,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get automationSetupMissing => 'Prerequisites needed';
 
   @override
-  String get automationSetupPython => 'Python 3.12–3.14 on Linux x64, or 3.12–3.13 on Linux ARM64';
+  String get automationSetupPython => 'Python 3.12вЂ“3.14 on Linux x64, or 3.12вЂ“3.13 on Linux ARM64';
 
   @override
   String get automationSetupNotFound =>
@@ -17050,7 +17108,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationMacRunnerPython =>
-      'ConsoleCrypt couldn’t find Python 3.15 or 3.12 for Apple Silicon. Install either version from Homebrew or Python.org and search again.';
+      'ConsoleCrypt couldnвЂ™t find Python 3.15 or 3.12 for Apple Silicon. Install either version from Homebrew or Python.org and search again.';
 
   @override
   String get automationMacRunnerPythonUnsupported =>
@@ -17847,7 +17905,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String automationPortableContents(int files, String size) {
-    return 'Files ($files) · $size';
+    return 'Files ($files) В· $size';
   }
 
   @override
@@ -18397,16 +18455,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Close this guide, refresh the distribution list, explicitly select your distribution and choose Find environment. Missing packages are shown separately. Use Run in environment to install prerequisites, then repeat detection and explicitly install or select Runner.';
 
   @override
-  String get automationServiceConnectionMode => 'Linux service (background jobs and schedules)';
+  String get automationServiceConnectionMode => 'ConsoleCrypt agent on Linux';
 
   @override
   String get automationServiceConnectionIdentity => 'Installed service identity (UUID)';
 
   @override
-  String get automationServiceDiscover => 'Find installed Runner';
+  String get automationServiceDiscover => 'Check agent on host';
 
   @override
-  String get automationServiceNotInstalled => 'No background Runner was found on this host.';
+  String get automationServiceNeedsPython =>
+      'ConsoleCrypt will prepare Python for the agent and check the service after installation.';
+
+  @override
+  String get automationServiceNotInstalled => 'Automation is not installed on this host.';
 
   @override
   String get automationServicePackageHint =>
@@ -18420,14 +18482,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationBundledAgentPlan =>
-      'ConsoleCrypt will install the background Ansible Runner and enable SSH sessions for the selected login. Setup uses root or passwordless sudo and may download system and Python packages.';
+      'Install the ConsoleCrypt agent on this host for SSH sessions and Ansible automation? Setup requires root or passwordless sudo and may download system and Python packages.';
 
   @override
   String get automationBundledSessionsOnly => 'Install SSH sessions only';
 
   @override
   String automationBundledServiceReady(String id) {
-    return 'Background Runner · $id';
+    return 'Automation instance В· $id';
   }
 
   @override
@@ -18435,7 +18497,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationBundledSessionIncomplete =>
-      'The background Runner is installed. Open Session agent to check SSH session setup for this login.';
+      'Automation is installed. Open the ConsoleCrypt agent panel to finish setting up SSH sessions for this account.';
 
   @override
   String get automationServiceAdminNeeded =>
@@ -18462,8 +18524,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Runner could not verify its sandbox executable. The existing system files were preserved.';
 
   @override
-  String get automationServiceUnsupported =>
-      'This build has no background Runner package compatible with the host architecture, C library and service manager.';
+  String get automationServiceUnsupported => 'No automation package in this version matches the detected host.';
 
   @override
   String get automationServiceInstallSubmitted =>
@@ -18474,11 +18535,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationServiceBootstrapHint =>
-      'The installation playbook needs a Runner. Set up and save an SSH Runner on this host first. You’ll return here to install the background service.';
+      'The installation playbook needs a Runner. Set up and save an SSH Runner on this host first. YouвЂ™ll return here to install the background service.';
 
   @override
   String get automationServiceConnectionHint =>
-      'Choose a saved SSH host to find its Runner service or install one. An authorized service runs schedules when ConsoleCrypt is closed.';
+      'Select an SSH host. The ConsoleCrypt agent runs Ansible playbooks there and keeps their results if you disconnect.';
 
   @override
   String get automationServiceConnectionManageHint =>
@@ -18493,11 +18554,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Install the ConsoleCrypt agent to run Ansible jobs on this host after closing the app.';
 
   @override
-  String get automationBackgroundRun => 'Run in background';
+  String get automationAgentAwaitJob => 'Waiting for the agent to report the job';
 
   @override
-  String get automationBackgroundHint =>
-      'The agent will run this playbook once at the UTC time shown. After confirmation you can close ConsoleCrypt and return to the result.';
+  String get automationAgentUpdateForRun =>
+      'Update the ConsoleCrypt agent on this host to run the playbook immediately.';
+
+  @override
+  String get automationAgentAwaitReconnect => 'Connection interrupted. Checking the same job againвЂ¦';
+
+  @override
+  String get automationBackgroundRun => 'Run playbook';
+
+  @override
+  String get automationBackgroundHint => 'Follow this run in Jobs. The agent keeps running it if the connection drops.';
 
   @override
   String get automationServiceDelegate => 'Delegate a schedule';
@@ -18892,7 +18962,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get automationDeploymentChoose => 'Choose an access profile';
 
   @override
-  String get automationDeploymentHostCards => 'No profile · use host credentials';
+  String get automationDeploymentHostCards => 'No profile В· use host credentials';
 
   @override
   String get automationProfileNoTarget =>
@@ -18976,7 +19046,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationSettingsSyncUpdateDevices =>
-      'Update ConsoleCrypt on this account’s devices, then open sync setup again.';
+      'Update ConsoleCrypt on this accountвЂ™s devices, then open sync setup again.';
 
   @override
   String get automationSettingsSyncUnavailable =>
@@ -19207,7 +19277,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationSchedulesRunnerRequired =>
-      'Add a server Runner in Settings → Runner environments to schedule a run.';
+      'Add a server Runner in Settings в†’ Runner environments to schedule a run.';
 
   @override
   String get automationSchedulesConfigure => 'Set time and days';
@@ -19295,7 +19365,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get automationGroupUnlinkToEdit => 'Unlink the folder before renaming or deleting this group.';
 
   @override
-  String get automationDirectoryNewFile => 'New file…';
+  String get automationDirectoryNewFile => 'New fileвЂ¦';
 
   @override
   String get keepassChooseEntryIcon => 'Choose icon';
@@ -19359,7 +19429,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keepassNerdIconLoadFailed => 'Could not load icons';
 
   @override
-  String get dockerKubeDeploy => 'Deploy to Kubernetes · Experimental';
+  String get dockerKubeDeploy => 'Deploy to Kubernetes В· Experimental';
 
   @override
   String get dockerKubeIntro =>
@@ -19500,7 +19570,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String dockerPortRange(int start, int end, int total) {
-    return '$start–$end of $total';
+    return '$startвЂ“$end of $total';
   }
 
   @override
@@ -19614,7 +19684,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get wslcLookingForItemsToRemove => 'Looking for items to remove…';
+  String get wslcLookingForItemsToRemove => 'Looking for items to removeвЂ¦';
 
   @override
   String get wslcCouldNotLoadTheList => 'Could not load the list';
@@ -19696,13 +19766,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Paste docker-compose.yml to start the services as with docker compose up -d';
 
   @override
-  String get wslcOpenFile => 'Open file…';
+  String get wslcOpenFile => 'Open fileвЂ¦';
 
   @override
   String get wslcBackToFile => 'Back to file';
 
   @override
-  String get wslcStopping => 'Stopping…';
+  String get wslcStopping => 'StoppingвЂ¦';
 
   @override
   String get wslcRebuildImagesBuild => 'Rebuild images (--build)';
@@ -19729,7 +19799,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcOrOpenAFileToPreviewThePlan => 'or open a file to preview the plan before starting';
 
   @override
-  String get wslcParsingFile => 'Parsing file…';
+  String get wslcParsingFile => 'Parsing fileвЂ¦';
 
   @override
   String wslcProject(Object project) {
@@ -19755,10 +19825,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcNetworksAndVolumes => 'Networks and volumes';
 
   @override
-  String get wslcExternal => ' · external';
+  String get wslcExternal => ' В· external';
 
   @override
-  String get wslcExternalComposeDialog => ' · external';
+  String get wslcExternalComposeDialog => ' В· external';
 
   @override
   String wslcWSLcCommands(Object length) {
@@ -19767,7 +19837,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String wslcBuild(Object image) {
-    return 'build → $image';
+    return 'build в†’ $image';
   }
 
   @override
@@ -19906,7 +19976,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcOpenTerminalHere => 'Open terminal here';
 
   @override
-  String get wslcReadingEnvironment => 'Reading environment…';
+  String get wslcReadingEnvironment => 'Reading environmentвЂ¦';
 
   @override
   String get wslcCouldNotReadTheEnvironment => 'Could not read the environment';
@@ -19981,7 +20051,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcOpenTerminalInThisDirectory => 'Open terminal in this directory';
 
   @override
-  String get wslcReadingDirectory => 'Reading directory…';
+  String get wslcReadingDirectory => 'Reading directoryвЂ¦';
 
   @override
   String get wslcCouldNotReadDirectory => 'Could not read directory';
@@ -20008,7 +20078,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcDiscardEdits => 'Discard edits';
 
   @override
-  String get wslcReadingFile => 'Reading file…';
+  String get wslcReadingFile => 'Reading fileвЂ¦';
 
   @override
   String get wslcCannotOpenThisFileAsText => 'Cannot open this file as text';
@@ -20026,13 +20096,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcLinesFileEditor => 'lines';
 
   @override
-  String get wslcEditing => ' · editing';
+  String get wslcEditing => ' В· editing';
 
   @override
-  String get wslcReadOnly => ' · read-only';
+  String get wslcReadOnly => ' В· read-only';
 
   @override
-  String get wslcUnsavedChanges => ' · unsaved changes';
+  String get wslcUnsavedChanges => ' В· unsaved changes';
 
   @override
   String get wslcPowerShellCommandSettingsThatMatchTheImageCMD =>
@@ -20061,7 +20131,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcDirectoryToMount => 'Directory to mount';
 
   @override
-  String get wslcFromCompose => 'From Compose…';
+  String get wslcFromCompose => 'From ComposeвЂ¦';
 
   @override
   String get wslcNameOptional => 'Name (optional)';
@@ -20084,7 +20154,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wslcWindowsDirectoryOrNamedVolumePathInContainer =>
-      'Windows directory or named volume → path in container';
+      'Windows directory or named volume в†’ path in container';
 
   @override
   String get wslcVolumeRunWizard => 'Volume';
@@ -20124,7 +20194,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcCreateWithoutStarting => 'Create without starting';
 
   @override
-  String get wslcCreatingPullingTheImageIfItIsMissing => 'Creating… Pulling the image if it is missing locally.';
+  String get wslcCreatingPullingTheImageIfItIsMissing => 'CreatingвЂ¦ Pulling the image if it is missing locally.';
 
   @override
   String get wslcCreateAndStart => 'Create and start';
@@ -20134,7 +20204,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String wslcTemplateSaved(Object name) {
-    return 'Template “$name” saved';
+    return 'Template вЂњ$nameвЂќ saved';
   }
 
   @override
@@ -20158,7 +20228,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcTemplates => 'Templates';
 
   @override
-  String get wslcSaveAsTemplateTemplates => 'Save as template…';
+  String get wslcSaveAsTemplateTemplates => 'Save as templateвЂ¦';
 
   @override
   String get wslcTheTerminalIsAvailableWhileTheContainerIs =>
@@ -20169,7 +20239,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String wslcWslcExecItBashOrSh(Object cols, Object rows) {
-    return 'wslc exec -it · bash or sh · $cols×$rows';
+    return 'wslc exec -it В· bash or sh В· $colsГ—$rows';
   }
 
   @override
@@ -20210,7 +20280,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String wslcBuildArgumentMustUseKEYVALUE(Object t) {
-    return 'Build argument “$t” must use KEY=VALUE';
+    return 'Build argument вЂњ$tвЂќ must use KEY=VALUE';
   }
 
   @override
@@ -20242,16 +20312,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcBuildImageDialogs => 'Build';
 
   @override
-  String get wslcCreateContainer => 'Create container…';
+  String get wslcCreateContainer => 'Create containerвЂ¦';
 
   @override
-  String get wslcAddTag => 'Add tag…';
+  String get wslcAddTag => 'Add tagвЂ¦';
 
   @override
-  String get wslcPushToRegistry => 'Push to registry…';
+  String get wslcPushToRegistry => 'Push to registryвЂ¦';
 
   @override
-  String get wslcSaveAsTar => 'Save as tar…';
+  String get wslcSaveAsTar => 'Save as tarвЂ¦';
 
   @override
   String wslcNewTagFor(Object source) {
@@ -20343,10 +20413,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcImportFromArchives => 'Import from archives';
 
   @override
-  String get wslcLoadImagesFromTarLoad => 'Load images from tar (load)…';
+  String get wslcLoadImagesFromTarLoad => 'Load images from tar (load)вЂ¦';
 
   @override
-  String get wslcImportFilesystemFromTarImport => 'Import filesystem from tar (import)…';
+  String get wslcImportFilesystemFromTarImport => 'Import filesystem from tar (import)вЂ¦';
 
   @override
   String get wslcSearchByRepositoryTagOrID => 'Search by repository, tag or ID';
@@ -20486,10 +20556,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcVolumeNameEGAppData => 'Volume name, e.g. app-data';
 
   @override
-  String get wslcGuestInTheVMFilesystemDefault => 'guest — in the VM filesystem (default)';
+  String get wslcGuestInTheVMFilesystemDefault => 'guest вЂ” in the VM filesystem (default)';
 
   @override
-  String get wslcVhdSeparateVirtualDisk => 'vhd — separate virtual disk';
+  String get wslcVhdSeparateVirtualDisk => 'vhd вЂ” separate virtual disk';
 
   @override
   String get wslcDriverOptionsKEYVALUEOptional => 'Driver options KEY=VALUE (optional)';
@@ -20582,10 +20652,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Otherwise, archive files are merged into the existing volume';
 
   @override
-  String get wslcBackUpToArchive => 'Back up to archive…';
+  String get wslcBackUpToArchive => 'Back up to archiveвЂ¦';
 
   @override
-  String get wslcRestoreFromArchive => 'Restore from archive…';
+  String get wslcRestoreFromArchive => 'Restore from archiveвЂ¦';
 
   @override
   String get wslcSearchLoadedLogs => 'Search loaded logs';
@@ -20633,7 +20703,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcNoMatches => 'No matches';
 
   @override
-  String get wslcTruncated => ' … [truncated]';
+  String get wslcTruncated => ' вЂ¦ [truncated]';
 
   @override
   String wslcShown(Object length) {
@@ -20658,7 +20728,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String wslcColorSpectrum(Object value) {
-    return 'Color spectrum — $value';
+    return 'Color spectrum вЂ” $value';
   }
 
   @override
@@ -20710,10 +20780,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wslcTemplatesAreStoredInThisProfileSEncrypted =>
-      'Templates are stored in this profile’s encrypted database on this device. Adjust appearance and clipboard clearing in ConsoleCrypt’s general settings.';
+      'Templates are stored in this profileвЂ™s encrypted database on this device. Adjust appearance and clipboard clearing in ConsoleCryptвЂ™s general settings.';
 
   @override
-  String get wslcBuildingMap => 'Building map…';
+  String get wslcBuildingMap => 'Building mapвЂ¦';
 
   @override
   String get wslcCouldNotBuildMap => 'Could not build map';
@@ -20736,7 +20806,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcVolumesFoldersAndNetworks => 'Volumes, folders and networks';
 
   @override
-  String get wslcRunning => 'Running…';
+  String get wslcRunning => 'RunningвЂ¦';
 
   @override
   String wslcErrorExitCode(Object exitCode) {
@@ -20744,7 +20814,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get wslcWaitingForOutput => 'Waiting for output…';
+  String get wslcWaitingForOutput => 'Waiting for outputвЂ¦';
 
   @override
   String wslcPortIsNotPublishedOnThisComputer(Object containerPort) {
@@ -20771,7 +20841,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String wslcThisPortIsPublishedOnlyOnAndCannot(Object hostIp, Object hostPort, Object value3) {
-    return 'This port is published only on $hostIp and cannot be reached via the computer’s IP address. To allow access from the network, publish it as 0.0.0.0:$hostPort:$value3.';
+    return 'This port is published only on $hostIp and cannot be reached via the computerвЂ™s IP address. To allow access from the network, publish it as 0.0.0.0:$hostPort:$value3.';
   }
 
   @override
@@ -20793,7 +20863,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcS => '/s';
 
   @override
-  String get wslcCollectingData => 'Collecting data…';
+  String get wslcCollectingData => 'Collecting dataвЂ¦';
 
   @override
   String get wslcCopyFullID => 'Copy full ID';
@@ -20829,13 +20899,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcUnchangedAlreadyRunning => 'unchanged, already running';
 
   @override
-  String get wslcStarting => 'starting…';
+  String get wslcStarting => 'startingвЂ¦';
 
   @override
   String get wslcUnchangedStarted => 'unchanged, started';
 
   @override
-  String get wslcConfigurationChangedRecreating => 'configuration changed, recreating…';
+  String get wslcConfigurationChangedRecreating => 'configuration changed, recreatingвЂ¦';
 
   @override
   String wslcTheNameIsInUseByAContainer(Object containerName) {
@@ -20843,11 +20913,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get wslcCreating => 'creating…';
+  String get wslcCreating => 'creatingвЂ¦';
 
   @override
   String wslcConnectingTo(Object network) {
-    return 'connecting to $network…';
+    return 'connecting to $networkвЂ¦';
   }
 
   @override
@@ -20858,12 +20928,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String wslcWaitingForToBecomeHealthy(Object service) {
-    return 'waiting for $service to become healthy…';
+    return 'waiting for $service to become healthyвЂ¦';
   }
 
   @override
   String wslcWaitingForToFinish(Object service) {
-    return 'waiting for $service to finish…';
+    return 'waiting for $service to finishвЂ¦';
   }
 
   @override
@@ -21056,10 +21126,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcDetails => 'Details';
 
   @override
-  String get wslcStartupCommand => 'Startup command…';
+  String get wslcStartupCommand => 'Startup commandвЂ¦';
 
   @override
-  String get wslcExportFilesystemAsTar => 'Export filesystem as tar…';
+  String get wslcExportFilesystemAsTar => 'Export filesystem as tarвЂ¦';
 
   @override
   String get wslcCopyID => 'Copy ID';
@@ -21096,7 +21166,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wslcTheRuntimeMayHaveRemovedItWhenIt => 'The runtime may have removed it when it stopped';
 
   @override
-  String get wslcLoadingInspectData => 'Loading inspect data…';
+  String get wslcLoadingInspectData => 'Loading inspect dataвЂ¦';
 
   @override
   String get wslcCouldNotLoadInspectData => 'Could not load inspect data';
@@ -21231,7 +21301,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get captureInstall => 'Install tcpdump';
 
   @override
-  String get captureManualInstall => 'Install tcpdump with the host’s package manager, then start the capture again.';
+  String get captureManualInstall => 'Install tcpdump with the hostвЂ™s package manager, then start the capture again.';
 
   @override
   String get captureSudo => 'Retry with sudo';
@@ -21246,7 +21316,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String tmuxCounts(int windows, int clients) {
-    return 'Windows: $windows · Clients: $clients';
+    return 'Windows: $windows В· Clients: $clients';
   }
 
   @override
@@ -21268,14 +21338,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String tmuxConfirmKill(String name) {
-    return 'End “$name” and stop its processes?';
+    return 'End вЂњ$nameвЂќ and stop its processes?';
   }
 
   @override
   String get tmuxEmpty => 'No tmux sessions on this host';
 
   @override
-  String get tmuxError => 'Couldn’t complete the tmux operation. Refresh the list and try again.';
+  String get tmuxError => 'CouldnвЂ™t complete the tmux operation. Refresh the list and try again.';
 
   @override
   String get tmuxNameHint => 'Use letters, numbers, spaces, dashes or underscores.';
@@ -21564,7 +21634,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get queuesReason => 'Failure reason';
 
   @override
-  String get queuesOpening => 'Connecting…';
+  String get queuesOpening => 'ConnectingвЂ¦';
 
   @override
   String get queuesForget => 'Forget connection';
@@ -21951,7 +22021,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get queueSaveFailed => 'Could not update the saved queue connection.';
 
   @override
-  String get automationRunLimits => 'Choose up to 32 targets, a timeout of 1–3600 seconds, and 1–5 parallel tasks.';
+  String get automationRunLimits => 'Choose up to 32 targets, a timeout of 1вЂ“3600 seconds, and 1вЂ“5 parallel tasks.';
 
   @override
   String get automationInventoryFileTargets => 'Hosts from INI/YAML';
@@ -22021,7 +22091,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cliChatDemoImage =>
-      'Which Docker image should serve the test page? Give an image name, or say “any image” and specify a port.';
+      'Which Docker image should serve the test page? Give an image name, or say вЂњany imageвЂќ and specify a port.';
 
   @override
   String get cliChatBindAddress =>

@@ -53,3 +53,73 @@ final automationProjectsProvider = FutureProvider.autoDispose<AutomationProjectC
   if (!scope.unlocked || service == null) return null;
   return service.projects();
 });
+
+typedef AutomationScheduleCatalogRequest = ({
+  AutomationScheduleCatalogService service,
+  String profile,
+  String scope,
+  int epoch,
+});
+
+typedef AutomationRunHistoryRequest = ({AutomationScheduleCatalogRequest scope, String parent, String? before});
+typedef AutomationRunHistoryPage = ({List<AutomationJson> rows, String? next});
+final automationRunHistoryProvider = FutureProvider.autoDispose
+    .family<AutomationRunHistoryPage, AutomationRunHistoryRequest>((ref, request) async {
+      final s = request.scope;
+      final result = await s.service.scheduleCatalog({
+        'version': 1,
+        'profileId': s.profile,
+        'notificationScopeId': s.scope,
+        'runHistoryFor': request.parent,
+        'beforeRun': ?request.before,
+      });
+      final rows = result['records'];
+      final next = result['nextRun'];
+      if (result['version'] != 1 ||
+          result['profileId'] != s.profile ||
+          result['notificationScopeId'] != s.scope ||
+          result['metadataOnly'] != true ||
+          rows is! List ||
+          rows.length > 32 ||
+          (next != null && next is! String)) {
+        throw const FormatException('run history');
+      }
+      final ids = <String>{};
+      for (final row in rows) {
+        if (row is! AutomationJson ||
+            row['runnerId'] != request.parent ||
+            row['runId'] is! String ||
+            !ids.add(row['runId'] as String) ||
+            row['scheduleId'] is! String ||
+            row['playbook'] is! String ||
+            row['runnerRevision'] is! int ||
+            row['issuedUtc'] is! int ||
+            row['expiresUtc'] is! String ||
+            DateTime.tryParse(row['expiresUtc'] as String) == null) {
+          throw const FormatException('run history');
+        }
+      }
+      if (next != null && (rows.length != 32 || (rows.last as AutomationJson)['runId'] != next)) {
+        throw const FormatException('run history');
+      }
+      return (rows: rows.cast<AutomationJson>().toList(growable: false), next: next as String?);
+    });
+
+final automationScheduleCatalogProvider = FutureProvider.autoDispose
+    .family<List<AutomationJson>, AutomationScheduleCatalogRequest>((ref, request) async {
+      final result = await request.service.scheduleCatalog({
+        'version': 1,
+        'profileId': request.profile,
+        'notificationScopeId': request.scope,
+      });
+      final rows = result['records'];
+      if (result['version'] != 1 ||
+          result['profileId'] != request.profile ||
+          result['notificationScopeId'] != request.scope ||
+          result['metadataOnly'] != true ||
+          rows is! List ||
+          rows.length > 32) {
+        throw const FormatException('schedule catalog');
+      }
+      return rows.cast<AutomationJson>().toList(growable: false);
+    });

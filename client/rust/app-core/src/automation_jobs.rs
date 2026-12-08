@@ -860,6 +860,89 @@ impl AppCore {
         Ok(())
     }
 
+    /// Delete the saved admission, outcome and audit from this unlocked profile.
+    /// Runner-owned journals have a separate lifetime and authority.
+    pub async fn automation_delete_job_history(
+        &self,
+        id: String,
+        delete_output: bool,
+    ) -> AppResult<()> {
+        let job = Uuid::parse_str(&id).map_err(|_| invalid("invalid job identifier"))?;
+        let (owner, unlocked) = self.unlocked().await?;
+        self.automation_initialize_jobs(&owner).await?;
+        if delete_output {
+            let mut shutdown = unlocked.sharing_shutdown.subscribe();
+            let catalog: Catalog = owner
+                .storage()?
+                .setting_get(JOBS)
+                .await?
+                .unwrap_or_default();
+            let Some(row) = catalog.records.get(&job.to_string()) else {
+                return Ok(());
+            };
+            if catalog.version != 1
+                || row["version"] != 1
+                || !row["state"].as_str().is_some_and(terminal)
+            {
+                return Err(invalid("only a finished job can be deleted"));
+            }
+            let (stored_id, runner_id, _) = row_identity(row)?;
+            let digest = row["manifest_digest"]
+                .as_str()
+                .filter(|v| cc_models::automation::is_digest(v))
+                .ok_or_else(|| invalid("invalid job digest"))?;
+            if stored_id != job {
+                return Err(invalid("invalid job identifier"));
+            }
+            let runner = owner
+                .automation
+                .connections
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&runner_id.to_string())
+                .cloned()
+                .filter(|r| !r.peer.is_closed())
+                .ok_or_else(|| invalid("connect the job Runner to delete its output"))?;
+            self.automation_runner_authorization(&owner, &runner, Arc::downgrade(&unlocked))
+                .await?;
+            let request = runner.peer.request(
+                "job_delete_output",
+                json!({"job_id":job,"manifest_digest":digest}),
+                Duration::from_secs(30),
+            );
+            let response = tokio::select! { biased;
+                _=shutdown.changed()=>return Err(AppError::VaultLocked), result=request=>result.map_err(automation_error)?,
+            };
+            if response != json!({"job_id":job,"manifest_digest":digest,"deleted":true}) {
+                return Err(invalid("invalid job deletion response"));
+            }
+        }
+        let _profile = self.hold_session(&owner).await?;
+        let _epoch = owner.hold_unlocked(&unlocked).await?;
+        owner
+            .storage()?
+            .write(move |tx| {
+                let mut catalog: Catalog = tx.setting_get(JOBS)?.unwrap_or_default();
+                if catalog.version != 1 {
+                    return Err(invalid("newer job history is read-only"));
+                }
+                let id = job.to_string();
+                let Some(row) = catalog.records.get(&id) else {
+                    return Ok(());
+                };
+                if row["version"] != 1
+                    || row["job_id"] != json!(job)
+                    || !row["state"].as_str().is_some_and(terminal)
+                {
+                    return Err(invalid("only a finished job can be deleted"));
+                }
+                catalog.records.remove(&id);
+                tx.setting_set(JOBS, &catalog)?;
+                Ok(())
+            })
+            .await
+    }
+
     /// Explicit acknowledgement is deliberately separate from Cancel. The UI
     /// must show that commands may still be running and changes may be partial.
     pub async fn automation_acknowledge_unknown(
@@ -1365,6 +1448,14 @@ mod tests {
                 .all(|row| row["future_field"]["preserve"] == true)
         );
         assert_eq!(owner.automation.coordinator.unknown_jobs(), vec![active]);
+        assert!(app.automation_delete_job_history(active.to_string(), false).await.is_err());
+        app.automation_delete_job_history(queued.to_string(), false).await.unwrap();
+        app.automation_delete_job_history(queued.to_string(), false).await.unwrap();
+        let remaining = app.automation_jobs().await.unwrap();
+        let remaining = remaining["jobs"].as_array().unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0]["job_id"], json!(active));
+        assert_eq!(remaining[0]["future_field"]["preserve"], true);
         assert!(
             app.automation_acknowledge_unknown(active.to_string(), false)
                 .await

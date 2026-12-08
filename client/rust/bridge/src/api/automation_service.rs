@@ -40,3 +40,6 @@ pub async fn automation_service_results_json(request_json: String) -> Result<Str
     with_core(move |c| async move { Ok(c.automation_service_results_json(request_json).await?) })
         .await
 }
+pub async fn automation_service_delete_result_json(request_json: String) -> Result<String, BridgeError> {
+    with_core(move |c| async move { Ok(c.automation_service_delete_result_json(request_json).await?) }).await
+}

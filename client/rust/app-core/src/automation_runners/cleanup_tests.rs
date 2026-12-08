@@ -306,6 +306,7 @@ async fn unsaved_live_connection_alias_is_included_in_guest_deny_only_paths() {
     owner.automation.connections.lock().unwrap().insert(
         "unsaved".into(),
         Arc::new(RunnerConnection {
+            run_context: None,
             id: "unsaved".into(),
             revision: 0,
             configuration,

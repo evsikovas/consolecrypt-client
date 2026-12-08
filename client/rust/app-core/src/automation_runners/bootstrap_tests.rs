@@ -34,6 +34,7 @@ async fn old_helper_missing_or_false_bootstrap_denies_before_upload_target_or_jo
         });
         let (owner,unlock)=app.unlocked().await.unwrap();drop(unlock);
         owner.automation.connections.lock().unwrap().insert(runner.clone(),Arc::new(RunnerConnection{
+            run_context: None,
             id:runner.clone(),revision:1,configuration:AutomationRunnerConfig::Remote{
                 host_id:Uuid::new_v4().to_string(),helper:cc_automation_core::RemoteHelperConfig{python:"/owned/no-exec/python".into(),module_dir:"/owned/no-exec/src".into(),root:"/owned/no-exec/state".into()}},
             peer:peer.clone(),probe:Value::Null,remote:None,local:None,authorization:tokio::sync::Mutex::new(None),

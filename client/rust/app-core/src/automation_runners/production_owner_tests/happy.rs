@@ -297,6 +297,7 @@ async fn correct_password_normal_prepare_submits_exact_frozen_manifest_once() {
     owner.automation.connections.lock().unwrap().insert(
         runner_id.to_string(),
         Arc::new(RunnerConnection {
+            run_context: None,
             id: runner_id.to_string(),
             revision: 1,
             configuration: AutomationRunnerConfig::Remote {

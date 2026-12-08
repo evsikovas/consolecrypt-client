@@ -412,19 +412,33 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                 ),
                 _ => (l.sessionAgentRequirements, null),
               };
+              final canConfigure = !AppPlatform.isMobile && widget.parent.host != null && host['linux'] == true;
+              final automationActions = <Widget>[
+                if (canConfigure && instances.isEmpty)
+                  ActionListRow(
+                    title: installed ? l.agentEnableAutomation : l.automationBundledAgentInstall,
+                    onPressed: busy ? null : () => configureAnsible(null),
+                  ),
+                if (canConfigure)
+                  for (final instance in instances)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: ActionListRow(
+                        title: l.agentManageAutomation,
+                        subtitle: instances.length > 1 ? instance : null,
+                        onPressed: busy ? null : () => configureAnsible(instance),
+                      ),
+                    ),
+              ];
               return [
                 if (!widget.hasOuterTitle) Text(account),
-                if (instances.isEmpty && host['linux'] == true && widget.parent.host != null && !AppPlatform.isMobile)
-                  ActionListRow(title: l.automationBundledAgentInstall, onPressed: () => configureAnsible(null)),
-                for (final instance in instances)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: ActionListRow(
-                      title: instances.length == 1 ? 'Ansible Runner' : 'Ansible Runner · ${instance.substring(0, 8)}',
-                      onPressed: () => configureAnsible(instance),
-                    ),
-                  ),
                 const SizedBox(height: 16),
+                if (!ready && automationActions.isNotEmpty) ...[
+                  Text(l.agentRolesDescription),
+                  const SizedBox(height: 8),
+                  ...automationActions,
+                  const SizedBox(height: 16),
+                ],
                 if (failure case final AppException e when e.args['rule'] == 'linger_denied')
                   if (host['uid'] case final int uid)
                     Padding(
@@ -577,11 +591,10 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                     title: Text(l.sessionAgentSettings),
                     children: [
                       if (host['user'] case final String user) Text(l.sessionAgentUserInstall(user)),
-                      if (instances.isEmpty && host['linux'] == true)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text(l.automationAgentRoleInstall),
-                        ),
+                      if (automationActions.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        ...automationActions,
+                      ],
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(l.sessionAgentLarge),

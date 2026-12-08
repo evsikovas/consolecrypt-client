@@ -330,6 +330,44 @@ class _Events extends _Api implements AutomationEventService {
   }
 }
 
+class _DeletableHistory extends _Events implements AutomationJobHistoryService {
+  bool removed = false;
+  bool? deletedOutput;
+  @override
+  Future<AutomationJson> jobs() async {
+    if (removed) return {'jobs': <AutomationJson>[]};
+    final catalog = await super.jobs();
+    final job = (catalog['jobs'] as List).single as AutomationJson;
+    job['manifest_digest'] = 'a' * 64;
+    job['runner_result'] = {
+      'version': 1,
+      'job_id': job['job_id'],
+      'manifest_digest': job['manifest_digest'],
+      'result': {
+        'runner_execution': {
+          'version': 1,
+          'clockSource': 'runner-wall',
+          'scope': 'runner-process',
+          'spawnObservedUtc': '2026-03-15T12:15:00Z',
+          'exitObservedUtc': '2026-03-15T12:15:01Z',
+          'elapsedMonotonicMs': 1000,
+        },
+      },
+    };
+    return catalog;
+  }
+
+  @override
+  Future<void> deleteJobHistory(String id, {required bool deleteOutput}) async {
+    expect(id, 'job-fixture');
+    deletedOutput = deleteOutput;
+    removed = true;
+  }
+
+  @override
+  Future<AutomationJson> deleteServiceJob(AutomationJson request) => throw UnimplementedError();
+}
+
 const _expiredGrant = AppException(
   AppErrorCode.validation,
   'validation',
@@ -960,7 +998,8 @@ class _EnvironmentJobs extends _Api implements AutomationProjectCredentialsServi
     final row = super.review()
       ..['project_id'] = environment.projectId
       ..['project_revision'] = 1;
-    if (configured && prepared?['deployment_environment']?['environment_id'] == environment.environmentId) {
+    final selected = prepared?['deployment_environment'] as AutomationJson?;
+    if (configured && selected?['environment_id'] == environment.environmentId) {
       row['deployment_environment'] = {
         'id': environment.environmentId,
         'name': 'Staging',
@@ -1681,7 +1720,9 @@ void main() {
     expect(api.confirmations, 0);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('switching back to host cards keeps manual targets and validates without a saved profile', (tester) async {
+  testWidgets('switching back to host cards keeps manual targets and validates without a saved profile', (
+    tester,
+  ) async {
     final api = _EnvironmentJobs();
     addTearDown(api.events.dispose);
     await _open(tester, api, projectId: environment.projectId, serviceEvents: api.events);
@@ -1695,7 +1736,9 @@ void main() {
     await tester.pump();
     await tapKey(tester, 'automation-validate-run');
     expect(api.prepared!['deployment_environment'], {
-      'version': 1, 'frame': environment.frame(profile: api.profile), 'environment_id': 'host_cards',
+      'version': 1,
+      'frame': environment.frame(profile: api.profile),
+      'environment_id': 'host_cards',
     });
     expect(api.prepared!['host_ids'], [api.host.id.value]);
     expect(find.byKey(const ValueKey('automation-confirm-run')), findsOneWidget);
@@ -2051,6 +2094,29 @@ void main() {
     expect(service.confirmations, 0);
     expect(find.byKey(ValueKey('automation-target-settings-${service.host.id.value}')), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('completed job shows execution time and removes output only after confirmation', (tester) async {
+    final api = _DeletableHistory()..state = 'failed';
+    await _open(tester, api);
+    await tapKey(tester, 'automation-workspace-jobs');
+    expect(find.textContaining(RegExp(r'Started .*2026')), findsOneWidget);
+    await tapKey(tester, 'automation-delete-job-job-fixture');
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
+    expect(api.removed, isFalse);
+    await tapKey(tester, 'automation-delete-job-job-fixture');
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    expect(api.deletedOutput, isTrue);
+    expect(find.byKey(const ValueKey('automation-history-job-job-fixture')), findsNothing);
+  });
+
+  testWidgets('an unfinished job cannot be deleted from history', (tester) async {
+    await _open(tester, _DeletableHistory());
+    await tapKey(tester, 'automation-workspace-jobs');
+    expect(find.byKey(const ValueKey('automation-delete-job-job-fixture')), findsNothing);
+    expect(find.byKey(const ValueKey('automation-history-job-job-fixture')), findsOneWidget);
   });
 
   testWidgets('failed job keeps output and retry without retired metric navigation', (tester) async {

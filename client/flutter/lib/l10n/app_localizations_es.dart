@@ -10,6 +10,36 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String automationJobApprovedAt(String time) {
+    return 'Aprobado el $time';
+  }
+
+  @override
+  String automationJobStartedAt(String time) {
+    return 'Inicio: $time';
+  }
+
+  @override
+  String automationJobAcceptedAt(String time) {
+    return 'Aceptado: $time';
+  }
+
+  @override
+  String get automationDeleteJobTitle => '¿Eliminar del historial de tareas?';
+
+  @override
+  String get automationDeleteJobBody => 'El resultado y los detalles de la tarea se eliminarán de este perfil.';
+
+  @override
+  String get automationJobDeleteOutput => 'Eliminar también la salida en el agente';
+
+  @override
+  String get automationJobDeleteAgentBody => '¿Eliminar la salida y el resumen de esta tarea en el agente?';
+
+  @override
+  String get automationJobDeleteOutputError => 'Conecta o actualiza el agente para eliminar la salida guardada.';
+
+  @override
   String get editorAiFolderAccess => 'Acceso a la carpeta para este chat';
 
   @override
@@ -74,11 +104,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cliAccessAgentMissing =>
-      'Abre este host en ConsoleCrypt e instala el agente de sesiones para este usuario SSH.';
+      'Abre el host en ConsoleCrypt y activa las sesiones SSH del agente para esta cuenta de Linux.';
 
   @override
   String get cliAccessAgentOffline =>
-      'Abre el panel Agente de sesiones del host e inicia el servicio para este usuario SSH.';
+      'Abre el panel del agente de ConsoleCrypt en este host e inicia el servicio de sesiones SSH para esta cuenta.';
 
   @override
   String get cliAccessHostOffline =>
@@ -199,7 +229,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String sessionAgentUserInstall(String user) {
-    return 'El agente y sus sesiones pertenecen al usuario de Linux $user.';
+    return 'Las sesiones SSH pertenecen a la cuenta de Linux $user.';
   }
 
   @override
@@ -287,7 +317,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cliProfileHostList =>
-      'Selecciona hosts Linux con el agente de sesiones y una clave de host SSH verificada.';
+      'Selecciona hosts Linux con las sesiones SSH del agente de ConsoleCrypt activadas y una clave de host SSH verificada.';
 
   @override
   String get agentSessionList => 'Sesiones';
@@ -489,7 +519,34 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentFallback => 'El servidor usa el modo de salida estándar para esta sesión.';
 
   @override
-  String get sessionAgentTitle => 'Agente de sesiones';
+  String get agentUpgradeAutomation => 'Actualizar la automatización';
+
+  @override
+  String get agentUpgradeAutomationHint =>
+      'El agente creará una instancia para las tareas nuevas. Las tareas y las programaciones existentes seguirán en su instancia original.';
+
+  @override
+  String get agentRolesDescription => 'El agente de ConsoleCrypt gestiona sesiones SSH y ejecuta playbooks de Ansible.';
+
+  @override
+  String get agentEnableAutomation => 'Activar la automatización';
+
+  @override
+  String get agentManageAutomation => 'Configurar la automatización';
+
+  @override
+  String get agentInstalling => 'Instalando el agente y sus dependencias…';
+
+  @override
+  String get agentInstallTimeout =>
+      'La instalación tardó demasiado. Comprueba el agente en el host antes de reintentar.';
+
+  @override
+  String get agentServiceNotReady =>
+      'El servicio de automatización no se inició. Consulta su registro de systemd en este host.';
+
+  @override
+  String get sessionAgentTitle => 'Agente de ConsoleCrypt';
 
   @override
   String get sessionAgentIntro => 'Crea una sesión de terminal que siga disponible tras desconectar SSH.';
@@ -524,7 +581,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentDisconnectHint => 'Volver a SSH y dejar la sesión en ejecución';
 
   @override
-  String get sessionAgentPlatform => 'El agente de sesiones requiere Linux x86-64 o ARM64.';
+  String get sessionAgentPlatform => 'Las sesiones SSH requieren Linux en x86-64 o ARM64.';
 
   @override
   String get sessionAgentSystemdMissing =>
@@ -547,7 +604,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Requiere Linux x86-64 o ARM64 y un servicio de usuario de systemd que pueda seguir activo al cerrar sesión.';
 
   @override
-  String get sessionAgentUnavailable => 'No se pudo contactar con el agente de sesiones';
+  String get sessionAgentUnavailable => 'No se pudo conectar con el agente de ConsoleCrypt';
 
   @override
   String get sessionAgentInstall => 'Instalar agente';
@@ -586,13 +643,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentBusy => 'Finaliza las sesiones activas antes de actualizar o eliminar el agente.';
 
   @override
-  String get sessionAgentUpdate => 'Actualizar agente';
+  String get sessionAgentUpdate => 'Actualizar el componente de sesiones SSH';
 
   @override
   String get sessionAgentUpdateHint => '¿Instalar la versión incluida y reiniciar el servicio de usuario?';
 
   @override
-  String get sessionAgentRemove => 'Eliminar agente';
+  String get sessionAgentRemove => 'Eliminar el componente de sesiones SSH';
 
   @override
   String get sessionAgentRemoveHint =>
@@ -16425,7 +16482,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'El archivo cambió fuera ConsoleCrypt. Sus ediciones permanecen en el editor. Compare los cambios antes de guardar de nuevo.';
 
   @override
-  String get automationRunners => 'Entornos del Runner';
+  String get automationRunners => 'Ejecutores de automatización';
 
   @override
   String get automationRunnerDetails => 'Componentes y aislamiento';
@@ -18545,16 +18602,20 @@ class AppLocalizationsEs extends AppLocalizations {
       'Cierre esta guía, refresque la lista de distribución, seleccione explícitamente su distribución y elija Encontrar entorno. Los paquetes perdidos se muestran por separado. Use Run in environment to install requirements, then repeat detection and explicitly install or select Runner.';
 
   @override
-  String get automationServiceConnectionMode => 'Servicio Linux (trabajos en segundo plano y programados)';
+  String get automationServiceConnectionMode => 'Agente de ConsoleCrypt en Linux';
 
   @override
   String get automationServiceConnectionIdentity => 'Identidad de servicio instalada UUID )';
 
   @override
-  String get automationServiceDiscover => 'Buscar el Runner instalado';
+  String get automationServiceDiscover => 'Comprobar el agente en el host';
 
   @override
-  String get automationServiceNotInstalled => 'No se encontró un Runner en segundo plano en este host.';
+  String get automationServiceNeedsPython =>
+      'ConsoleCrypt preparará Python para el agente y comprobará el servicio después de instalarlo.';
+
+  @override
+  String get automationServiceNotInstalled => 'La función de automatización no está instalada en este host.';
 
   @override
   String get automationServicePackageHint =>
@@ -18568,14 +18629,14 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get automationBundledAgentPlan =>
-      'ConsoleCrypt instalará el Runner de Ansible en segundo plano y habilitará las sesiones SSH para la cuenta seleccionada. La instalación requiere root o sudo sin contraseña y puede descargar paquetes del sistema y de Python.';
+      '¿Instalar el agente de ConsoleCrypt para sesiones SSH y automatización con Ansible en este host? Se requiere root o sudo sin contraseña. El instalador puede descargar paquetes del sistema y de Python.';
 
   @override
   String get automationBundledSessionsOnly => 'Instalar solo las sesiones SSH';
 
   @override
   String automationBundledServiceReady(String id) {
-    return 'Runner en segundo plano · $id';
+    return 'Instancia de automatización · $id';
   }
 
   @override
@@ -18583,7 +18644,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get automationBundledSessionIncomplete =>
-      'El Runner en segundo plano está instalado. Abre Agente de sesiones para comprobar las sesiones SSH de esta cuenta.';
+      'La automatización está instalada. Abre el panel del agente de ConsoleCrypt para terminar de configurar las sesiones SSH de esta cuenta.';
 
   @override
   String get automationServiceAdminNeeded =>
@@ -18611,7 +18672,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get automationServiceUnsupported =>
-      'Esta compilación no incluye un paquete compatible con la arquitectura, la biblioteca C y el gestor de servicios del equipo.';
+      'Esta versión no incluye un paquete de automatización compatible con este host.';
 
   @override
   String get automationServiceInstallSubmitted =>
@@ -18626,7 +18687,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get automationServiceConnectionHint =>
-      'Seleccione un host SSH para buscar o instalar el servicio Runner. Una vez autorizado, el servicio ejecuta tareas programadas con ConsoleCrypt cerrado.';
+      'Selecciona un host SSH. El agente de ConsoleCrypt ejecuta allí los playbooks de Ansible y conserva los resultados si se corta la conexión.';
 
   @override
   String get automationServiceConnectionManageHint =>
@@ -18641,11 +18702,21 @@ class AppLocalizationsEs extends AppLocalizations {
       'Instala el agente de ConsoleCrypt para ejecutar tareas de Ansible en este equipo con la aplicación cerrada.';
 
   @override
-  String get automationBackgroundRun => 'Ejecutar en segundo plano';
+  String get automationAgentAwaitJob => 'Esperando el estado de la tarea';
+
+  @override
+  String get automationAgentUpdateForRun =>
+      'Actualiza el agente ConsoleCrypt en este host para ejecutar el playbook ahora.';
+
+  @override
+  String get automationAgentAwaitReconnect => 'Conexión interrumpida. Consultando la misma tarea…';
+
+  @override
+  String get automationBackgroundRun => 'Ejecutar playbook';
 
   @override
   String get automationBackgroundHint =>
-      'El agente ejecutará el playbook una vez a la hora UTC indicada. Tras confirmar, puedes cerrar ConsoleCrypt y volver a consultar el resultado.';
+      'Sigue la ejecución en Tareas. El agente seguirá trabajando si se corta la conexión.';
 
   @override
   String get automationServiceDelegate => 'Delegar un horario';

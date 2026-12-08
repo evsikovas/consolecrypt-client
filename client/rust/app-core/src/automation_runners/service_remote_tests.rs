@@ -63,6 +63,7 @@ async fn ordinary_prepare_service_remote_denies_before_probe_or_target_or_enroll
     owner.automation.connections.lock().unwrap().insert(
         runner.clone(),
         Arc::new(RunnerConnection {
+            run_context: None,
             id: runner.clone(),
             revision: 1,
             configuration: AutomationRunnerConfig::ServiceRemote {
@@ -163,7 +164,7 @@ async fn captured_service_plan_equal_revision_mutation_denies_before_probe_and_s
     let (native,helper)=tokio::io::duplex(65536);let (read,write)=tokio::io::split(native);let peer=HelperPeer::connect(read,write);let calls=Arc::new(AtomicUsize::new(0));let count=calls.clone();
     let server=tokio::spawn(async move {let (read,_write)=tokio::io::split(helper);let mut read=BufReader::new(read);while let Ok(Some(_))=cc_automation_core::read_frame(&mut read).await {count.fetch_add(1,Ordering::SeqCst);}});
     let probe=json!({SERVICE_SOURCE_FIELD:serde_json::to_value(&stamp).unwrap()});
-    let connection=Arc::new(RunnerConnection {id:runner.id.clone(),revision:1,configuration:config.clone(),peer:peer.clone(),probe,remote:None,local:None,authorization:tokio::sync::Mutex::new(None)});
+    let connection=Arc::new(RunnerConnection {run_context: None, id:runner.id.clone(),revision:1,configuration:config.clone(),peer:peer.clone(),probe,remote:None,local:None,authorization:tokio::sync::Mutex::new(None)});
     owner.automation.connections.lock().unwrap().insert(runner.id.clone(),connection);
     let result=app.automation_service_connect_original(owner.clone(),Arc::downgrade(&u),&runner.id,1,&config).await;
     assert!(matches!(result,Err(AppError::InvalidInput{field,reason}) if field=="service_owner" && reason=="service_source_changed_reconnect"));assert_eq!(calls.load(Ordering::SeqCst),0);

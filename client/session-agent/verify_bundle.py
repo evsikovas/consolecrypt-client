@@ -56,5 +56,28 @@ def verify():
     print(f"Verified {len(sources.splitlines())} sources and {len(seen)} Linux binaries")
 
 
+def verify_compat():
+    release = '12291178b2b7014d'
+    name = 'linux-agent-' + release
+    compat = BUNDLE / (name + '.tgz')
+    expected = '443028b4472320ffbbee23e85590a4d60acd1e0eb2a3b8fed9ae8b692cbcc43b'
+    require(digest(compat.read_bytes()) == expected, 'compatibility archive checksum mismatch')
+    with tarfile.open(compat) as archive:
+        raw = archive.extractfile('manifest.json').read()
+        require(raw == (BUNDLE / (name + '.json')).read_bytes(), 'compatibility manifest mismatch')
+        metadata = json.loads(raw)
+        originals = json.loads((BUNDLE / 'linux-agent-manifest.json').read_bytes())
+        require(metadata['source_inputs_sha256'] == originals['source_inputs_sha256'] and
+                metadata['source_revision'] == originals['source_revision'] and metadata['release'] == release,
+                'compatibility source or release mismatch')
+        for item in metadata['assets']:
+            data = archive.extractfile(item['path']).read()
+            require(item['bytes'] == len(data) and item['sha256'] == digest(data) and
+                    item['target'] == 'x86_64-unknown-linux-gnu' and data[:6] == b'\x7fELF\x02\x01' and
+                    int.from_bytes(data[18:20], 'little') == 62, 'invalid GNU 2.17 binary')
+    print('Verified both GNU 2.17 terminal binaries')
+
+
 if __name__ == "__main__":
     verify()
+    verify_compat()

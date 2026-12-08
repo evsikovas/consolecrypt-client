@@ -50,6 +50,7 @@ if __name__ == '__main__':
     receipt = io.StringIO()
     with contextlib.redirect_stdout(receipt):
         bundle.build(output)
+    shutil.copyfile(Path(__file__).resolve().parents[1] / 'setup/system_packages.py', output / 'install/system_packages.py')
     lines = receipt.getvalue().splitlines()
     for line in lines[:-1]:
         print(line)

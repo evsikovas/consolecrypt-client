@@ -14,6 +14,8 @@ bool _id(Object? value) =>
     value != '00000000-0000-0000-0000-000000000000';
 bool _revision(Object? value) =>
     value is int && value > 0 && value <= 9007199254740991;
+bool _runId(Object? value) =>
+    value is String && _id(value) && value[14] == '7' && '89ab'.contains(value[19]);
 Never _invalid() =>
     throw const FormatException('Service context unavailable or changed');
 AutomationJson _map(Object? value) =>
@@ -135,21 +137,16 @@ final class ServiceDelegationIntent {
   final int runnerRevision, projectRevision;
   final AutomationJson run;
 
-  /// Uses the existing signed scheduler with one eligible UTC slot and one job.
-  static DateTime nextSingleRunSlot(DateTime now) {
-    final utc = now.toUtc();
-    return DateTime.utc(utc.year, utc.month, utc.day, utc.hour, utc.minute + 2);
-  }
-
-  AutomationJson prepareSingleRun(DateTime slot) => prepare(
-    zone: 'UTC',
-    hour: slot.hour,
-    minute: slot.minute,
-    weekdays: [slot.weekday - DateTime.monday],
-    validitySeconds: ((run['timeout_seconds'] as int) + 300).clamp(600, 86400),
-    maxJobs: 1,
-    maxPerUtcDay: 1,
-  );
+  AutomationJson prepareSingleRun() => {
+    ...scope.frame,
+    'expectedRunnerRevision': runnerRevision,
+    'expectedProjectRevision': projectRevision,
+    'run': run,
+    'schedule': {'trigger': 'onConfirmation'},
+    'validitySeconds': ((run['timeout_seconds'] as int) + 300).clamp(600, 86400),
+    'maxJobs': 1,
+    'maxPerUtcDay': 1,
+  };
 
   AutomationJson prepare({
     required String zone,
@@ -215,6 +212,17 @@ final class ServiceDelegationPreview {
         policy = _map(value['policy']),
         service = _map(value['service']),
         schedule = _map(value['schedule']);
+    final chosen = _map(selected['schedule']);
+    final immediate = chosen['trigger'] == 'onConfirmation';
+    final runId = service['runId'];
+    if (immediate &&
+        (!_runId(runId) ||
+            runId == intent.runnerId ||
+            runId == intent.identityId ||
+            service['installationId'] != intent.identityId)) {
+      _invalid();
+    }
+    final serviceId = immediate ? runId : intent.runnerId;
     final remaining = value['consentRemainingMs'];
     if (remaining is! int ||
         remaining < 1 ||
@@ -265,7 +273,9 @@ final class ServiceDelegationPreview {
         !_revision(policy['owner_epoch']) ||
         !_revision(policy['policy_revision']) ||
         !_revision(policy['revocation_epoch']) ||
-        policy['service_id'] != intent.runnerId ||
+        policy['service_id'] != serviceId ||
+        !_id(policy['schedule_id']) ||
+        policy['schedule_id'] == serviceId ||
         policy['project_id'] != intent.run['project_id'] ||
         policy['project_revision'] != intent.projectRevision ||
         policy['playbook'] != intent.run['playbook'] ||
@@ -288,7 +298,7 @@ final class ServiceDelegationPreview {
         !_id(tenant['id']) ||
         tenant['kind'] == 'localProfile' &&
             tenant['id'] != intent.scope.profileId ||
-        origin['service_id'] != intent.runnerId ||
+        origin['service_id'] != serviceId ||
         origin['runner_revision'] != intent.runnerRevision ||
         origin['backend'] != 'linuxNativeSsh' ||
         origin['network'] != 'serviceLocal' ||
@@ -326,6 +336,8 @@ final class ServiceDelegationPreview {
           'runnerId',
           'runnerRevision',
           'identityId',
+          if (immediate) 'runId',
+          if (immediate) 'installationId',
           'namespace',
           'signingFingerprint',
           'recipientFingerprint',
@@ -334,7 +346,7 @@ final class ServiceDelegationPreview {
         }) ||
         service['runnerId'] != intent.runnerId ||
         service['runnerRevision'] != intent.runnerRevision ||
-        service['identityId'] != intent.identityId ||
+        service['identityId'] != (immediate ? runId : intent.identityId) ||
         service['serviceState'] != 'pending' ||
         service['keyEpoch'] != 1 ||
         service['namespace'] is! String ||
@@ -374,42 +386,45 @@ final class ServiceDelegationPreview {
         _invalid();
       }
     }
-    if (!_keys(schedule, {
-          'version',
-          'zone',
-          'hour',
-          'minute',
-          'weekdays',
-          'graceSeconds',
-          'gapPolicy',
-          'foldPolicy',
-          'missedPolicy',
-        }) ||
-        schedule['version'] != 1 ||
-        schedule['graceSeconds'] != 60 ||
-        schedule['gapPolicy'] != 'skip' ||
-        schedule['foldPolicy'] != 'first' ||
-        schedule['missedPolicy'] != 'skip') {
-      _invalid();
-    }
-    _text(schedule['zone'], 128);
-    final days = schedule['weekdays'];
-    if (schedule['hour'] is! int ||
-        (schedule['hour'] as int) < 0 ||
-        (schedule['hour'] as int) > 23 ||
-        schedule['minute'] is! int ||
-        (schedule['minute'] as int) < 0 ||
-        (schedule['minute'] as int) > 59 ||
-        days is! List ||
-        days.isEmpty ||
-        days.length > 7 ||
-        days.toSet().length != days.length ||
-        days.any((v) => v is! int || v < 0 || v > 6)) {
-      _invalid();
-    }
-    final chosen = _map(selected['schedule']);
-    for (final key in ['zone', 'hour', 'minute', 'weekdays']) {
-      if (!_same(schedule[key], chosen[key])) _invalid();
+    if (immediate) {
+      if (!_same(schedule, {'version': 2, 'trigger': 'onConfirmation'})) _invalid();
+    } else {
+      if (!_keys(schedule, {
+            'version',
+            'zone',
+            'hour',
+            'minute',
+            'weekdays',
+            'graceSeconds',
+            'gapPolicy',
+            'foldPolicy',
+            'missedPolicy',
+          }) ||
+          schedule['version'] != 1 ||
+          schedule['graceSeconds'] != 60 ||
+          schedule['gapPolicy'] != 'skip' ||
+          schedule['foldPolicy'] != 'first' ||
+          schedule['missedPolicy'] != 'skip') {
+        _invalid();
+      }
+      _text(schedule['zone'], 128);
+      final days = schedule['weekdays'];
+      if (schedule['hour'] is! int ||
+          (schedule['hour'] as int) < 0 ||
+          (schedule['hour'] as int) > 23 ||
+          schedule['minute'] is! int ||
+          (schedule['minute'] as int) < 0 ||
+          (schedule['minute'] as int) > 59 ||
+          days is! List ||
+          days.isEmpty ||
+          days.length > 7 ||
+          days.toSet().length != days.length ||
+          days.any((v) => v is! int || v < 0 || v > 6)) {
+        _invalid();
+      }
+      for (final key in ['zone', 'hour', 'minute', 'weekdays']) {
+        if (!_same(schedule[key], chosen[key])) _invalid();
+      }
     }
     final quotas = _map(policy['quotas']);
     if (quotas['max_concurrent'] != 1 ||
@@ -443,6 +458,7 @@ final class ServiceDelegationPreview {
   final int consentRemainingMs;
   String get reviewId => review['review_id'] as String;
   String get policyId => policy['id'] as String;
+  String? get runId => service['runId'] as String?;
   AutomationJson get confirmation => {
     ...intent.scope.frame,
     'reviewId': reviewId,
@@ -465,8 +481,9 @@ final class ServiceDelegationStatus {
   factory ServiceDelegationStatus.parse(
     AutomationJson raw,
     ServiceDelegationScope scope,
-    String runnerId,
-  ) {
+    String runnerId, {
+    String? runId,
+  }) {
     final value = _snapshot(raw);
     if (!_keys(value, {
           'version',
@@ -474,6 +491,7 @@ final class ServiceDelegationStatus {
           'notificationScopeId',
           'runnerId',
           'serviceId',
+          if (runId != null) 'runId',
           'localState',
           'remoteState',
           'policyRevision',
@@ -482,7 +500,8 @@ final class ServiceDelegationStatus {
         }) ||
         !scope.matches(value) ||
         value['runnerId'] != runnerId ||
-        value['serviceId'] != runnerId ||
+        value['serviceId'] != (runId ?? runnerId) ||
+        runId != null && (!_runId(runId) || runId == runnerId || value['runId'] != runId) ||
         !{
           'absent',
           'pendingEnrollment',

@@ -9,6 +9,7 @@ import pwd
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -20,7 +21,19 @@ if "task_action" not in globals():
     exec(Path(__file__).with_name("session_agent_tasks.py").read_bytes(), globals())
 
 
-VERSION = "10bdc381d8c4"
+def preferred_version():
+    if platform.machine() == "x86_64":
+        try:
+            libc = os.confstr("CS_GNU_LIBC_VERSION") or ""
+        except (ValueError, OSError):
+            libc = ""
+        version = re.fullmatch(r"glibc (\d+)\.(\d+)(?:\.\d+)?", libc)
+        if version and (2, 17) <= tuple(map(int, version.groups())) < (2, 30):
+            return "12291178b2b7014d"
+    return "10bdc381d8c4"
+
+
+VERSION = preferred_version()
 UNIT = "consolecrypt-session-agent.service"
 MARKER = "# Managed by ConsoleCrypt Session Agent\n"
 HOME = Path.home()
@@ -64,16 +77,17 @@ def policy_reason(linux, arch):
     if not shutil.which("systemctl") or not shutil.which("loginctl"):
         return "systemd_missing"
     try:
-        linger = subprocess.run(["loginctl", "show-user", str(os.getuid()), "--property=Linger", "--value"],
+        linger = subprocess.run(["loginctl", "show-user", str(os.getuid()), "--property=Linger"],
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
     except (OSError, subprocess.TimeoutExpired):
         return "loginctl_failed"
-    if linger.returncode or linger.stdout.strip() not in ("yes", "no"):
+    value = linger.stdout.strip()
+    if linger.returncode or value not in ("Linger=yes", "Linger=no"):
         return "loginctl_failed"
-    if linger.stdout.strip() == "no":
+    if value == "Linger=no":
         return "linger_disabled"
     try:
-        if systemctl("show", "--property=Version", "--value", check=False, timeout=3).returncode == 0:
+        if systemctl("show", "--property=Version", check=False, timeout=3).returncode == 0:
             return None
     except (OSError, subprocess.TimeoutExpired):
         pass
@@ -284,6 +298,10 @@ def dispatch(op, args):
         stopped = {}
         if pointers:
             units = {"consolecrypt-service@" + key + ".service": key for key in pointers}
+            for key, digest in pointers.items():
+                if digest and (Path("/opt/consolecrypt/service-bundles") / digest /
+                               "runner/consolecrypt_runner/service/run_contexts.py").is_file():
+                    units["consolecrypt-runs-" + key + ".service"] = key
             try:
                 status = subprocess.run(["/usr/bin/systemctl", "show", "-p", "Id", "-p", "ActiveState", *units],
                                         check=True, capture_output=True, text=True, timeout=5)
@@ -294,13 +312,13 @@ def dispatch(op, args):
                         stopped[key] = pointers[key]
             except (OSError, subprocess.SubprocessError):
                 pass
-        return {"instances": sorted(pointers), "stopped_packages": stopped,
+        return {"instances": sorted(pointers), "installed_packages": pointers, "stopped_packages": stopped,
                 "system": platform.system(), "libc": libc,
                 "systemd": version, "login_uid": os.getuid(),
                 "session_installed": session["installed"], "session_active": session["active"],
                 "session_policy": session["policy_reason"],
                 "distribution": release.get("ID", ""), "version": release.get("VERSION_ID", ""),
-                "machine": platform.machine()}
+                "machine": platform.machine(), "userspace_bits": struct.calcsize("P") * 8}
     if op == "probe":
         env = environment()
         if not args:

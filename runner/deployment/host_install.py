@@ -8,6 +8,7 @@ import platform
 import re
 import runpy
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -31,15 +32,16 @@ def version(value):
 
 
 def inspect_target(target):
-    require(sys.platform == 'linux' and platform.machine() == target['arch'], 'unsupported_architecture')
+    require(sys.platform == 'linux' and platform.machine() == target['arch']
+            and struct.calcsize('P') == 8, 'unsupported_architecture')
     require(Path('/run/systemd/system').is_dir() and Path('/usr/bin/systemctl').is_file(), 'systemd_required')
     try:
         libc, abi = os.confstr('CS_GNU_LIBC_VERSION').split()
     except (AttributeError, OSError, TypeError, ValueError):
         raise InstallationError('unsupported_libc') from None
     require(libc == 'glibc' and version(abi) >= version(target['minGlibc']), 'unsupported_libc')
-    release = platform.freedesktop_os_release()
     if target['distribution'] != 'portable':
+        release = platform.freedesktop_os_release()
         require((release.get('ID'), release.get('VERSION_ID')) ==
                 (target['distribution'], target['distributionVersion']), 'incompatible_package')
     manager = subprocess.check_output(['/usr/bin/systemctl', '--version'], text=True, timeout=5)
@@ -82,12 +84,13 @@ def current_pointer(identity, expected, verifier):
     return hashlib.sha256(raw).hexdigest()
 
 
-def active(identity):
-    unit = 'consolecrypt-service@' + identity + '.service'
+def active(identity, supervisor=False):
+    unit = ('consolecrypt-runs-' if supervisor else 'consolecrypt-service@') + identity + '.service'
     result = subprocess.run(['/usr/bin/systemctl', 'is-active', '--quiet', unit], timeout=10)
     if result.returncode:
         return False
-    endpoint = Path('/run/consolecrypt-service') / identity / 'control.sock'
+    base = '/run/consolecrypt-runs' if supervisor else '/run/consolecrypt-service'
+    endpoint = Path(base) / identity / 'control.sock'
     try:
         info = endpoint.lstat()
     except FileNotFoundError:
@@ -112,6 +115,7 @@ def restricted_ubuntu_sandbox(kit):
 def install_local(kit, request, verifier):
     identity = request['identityId']
     manifest = request['manifestSha256']
+    has_supervisor = (kit / 'bundle/runner/consolecrypt_runner/service/run_contexts.py').is_file()
     fd = os.open('/run/consolecrypt-runner-installer.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
         try:
@@ -136,8 +140,9 @@ def install_local(kit, request, verifier):
                         except InstallationError:
                             continue
                         if compatible and active(other):
-                            return other
-        if pointer and active(identity):
+                            identity, pointer = other, compatible
+                            break
+        if pointer and active(identity) and (not has_supervisor or active(identity, supervisor=True)):
             return identity
         with tempfile.TemporaryDirectory(prefix='cc-local-controller-', dir='/run') as work:
             config_file = Path(work) / 'ansible.cfg'
@@ -152,19 +157,25 @@ def install_local(kit, request, verifier):
                 result = subprocess.run(argv, env=env, cwd=work, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout)
                 require(result.returncode == 0, code)
-            controller = '/usr/bin/ansible-playbook'
-            if not os.access(controller, os.X_OK):
-                if Path('/usr/bin/apt-get').is_file():
-                    execute(['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=120', 'update'],
-                            'package_manager_failed', 600)
-                    packages = ['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=120', '-y',
-                                '--no-install-recommends', 'install', 'ansible-core']
-                elif Path('/usr/bin/dnf').is_file():
-                    packages = ['/usr/bin/dnf', '-y', 'install', 'ansible-core']
-                else:
-                    raise InstallationError('controller_package_required')
-                execute(packages, 'package_manager_failed', 900)
-            variables = dict(ansible_python_interpreter='/usr/bin/python3',
+            controller = ['/usr/bin/ansible-playbook']
+            interpreter = '/usr/bin/python3'
+            if Path(sys.prefix) == kit.parent / 'python' or os.environ.get('CC_PRIVATE_CONTROLLER') == '1':
+                # The receiver extracted this private controller from the desktop's
+                # authenticated archive. Old system Python/Ansible stay usable.
+                interpreter = sys.executable
+                if not (Path(sys.prefix) / 'bin/ansible-playbook').is_file():
+                    lock = kit / ('requirements-linux-' + platform.machine() + '-py313.lock')
+                    execute([interpreter, '-I', '-m', 'pip', '--isolated', '--disable-pip-version-check',
+                             'install', '--no-input', '--no-deps', '--only-binary=:all:', '--require-hashes',
+                             '--index-url', 'https://pypi.org/simple', '-r', str(lock)], 'locked_packages_failed', 600)
+                controller = [interpreter, '-I', '-m', 'ansible.cli.playbook']
+            elif not os.access(controller[0], os.X_OK):
+                native = globals() if 'package_manager' in globals() else runpy.run_path(str(kit / 'system_packages.py'))
+                manager = native['package_manager']()
+                require(manager, 'controller_package_required')
+                for argv in native['package_commands'](manager, [native['_PACKAGES'][manager]['controller']]):
+                    execute(argv, 'package_manager_failed', 900)
+            variables = dict(ansible_python_interpreter=interpreter,
                              service_operation='start' if pointer else 'install',
                              service_identity_id=identity, service_bundle_sha256=manifest)
             if pointer:
@@ -173,14 +184,15 @@ def install_local(kit, request, verifier):
                 variables.update(service_start_after_install=True,
                                  allow_ubuntu_bwrap_profile=request['allowUbuntuBwrapProfile'])
             try:
-                execute([controller, '-i', 'localhost,', '-c', 'local', '--extra-vars',
-                         json.dumps(variables), str(kit / 'service.yml')], 'service_install_failed', 1200)
+                execute([*controller, '-i', 'localhost,', '-c', 'local', '--extra-vars',
+                         json.dumps(variables), str(kit / 'service.yml')], 'service_install_failed',
+                        2700 if platform.machine() == 'aarch64' else 1200)
             except InstallationError:
                 if not pointer and not request['allowUbuntuBwrapProfile'] and restricted_ubuntu_sandbox(kit):
                     raise InstallationError('namespaces_apparmor') from None
                 raise
         for _ in range(25):
-            if active(identity):
+            if active(identity) and (not has_supervisor or active(identity, supervisor=True)):
                 return identity
             time.sleep(.2)
         raise InstallationError('service_not_ready')
@@ -235,6 +247,8 @@ if __name__ == '__main__':
         response = {'version': 1, 'ok': False, 'error': str(error)}
     except (ValueError, KeyError, TypeError, AttributeError):
         response = {'version': 1, 'ok': False, 'error': 'invalid_request'}
+    except subprocess.TimeoutExpired:
+        response = {'version': 1, 'ok': False, 'error': 'service_install_timeout'}
     except (OSError, subprocess.SubprocessError):
         response = {'version': 1, 'ok': False, 'error': 'service_install_failed'}
     print(json.dumps(response, separators=(',', ':')), flush=True)

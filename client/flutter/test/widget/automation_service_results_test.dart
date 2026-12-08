@@ -42,6 +42,18 @@ final class ResultsService implements AutomationServiceDelegationService, Automa
   Future<AutomationJson> revokeServiceDelegation(AutomationJson request) => delegate.revokeServiceDelegation(request);
 }
 
+final class _DeletableResults extends ResultsService implements AutomationJobHistoryService {
+  final deleted = <AutomationJson>[];
+  @override
+  Future<AutomationJson> deleteServiceJob(AutomationJson request) async {
+    deleted.add(request);
+    return reply = recordedServiceResults()..['jobs'] = <Object>[];
+  }
+
+  @override
+  Future<void> deleteJobHistory(String id, {required bool deleteOutput}) => throw UnimplementedError();
+}
+
 // Only the existing generated endpoint is mocked; the production Dart facade
 // and strict production parser render untouched bytes from a real Native query.
 final class _RecordedResultsApi implements RustLibApi {
@@ -152,6 +164,42 @@ void main() {
     expect(s.delegate.confirms, isEmpty);
     expect(s.delegate.prepares, isEmpty);
   });
+  testWidgets('known completed service result shows start and deletes only the selected run', (t) async {
+    final service = _DeletableResults();
+    final result = recordedServiceResults();
+    ((result['jobs'] as List).single as AutomationJson).addAll({
+      'state': 'succeeded',
+      'runnerState': 'succeeded',
+      'targetOutcome': 'known',
+      'remoteChangesMayBePartial': false,
+      'cancelRequested': false,
+      'timedOut': false,
+      'exitCode': 0,
+      'startedUtc': '2026-11-14T12:00:02Z',
+    });
+    service.reply = result;
+    await t.pumpWidget(host(service));
+    await tap(t, 'service-results-read');
+    expect(find.textContaining(RegExp(r'Started .*2026')), findsOneWidget);
+    await tap(t, 'service-result-$resultJob');
+    final remove = find.text('Delete');
+    await t.ensureVisible(remove);
+    await t.tap(remove);
+    await t.pumpAndSettle();
+    expect(service.deleted, isEmpty);
+    await t.tap(find.byKey(const ValueKey('confirm-delete-service-result')));
+    await t.pumpAndSettle();
+    expect(service.deleted.single, {
+      'scope': {...scope.frame, 'runnerId': serviceRunner, 'expectedRunnerRevision': 3},
+      'jobId': resultJob,
+      'manifestDigest': 'b' * 64,
+      'policyDigest': 'a' * 64,
+    });
+    expect(find.byKey(const ValueKey('service-result-$resultJob')), findsNothing);
+    await tap(t, 'service-results-read');
+    expect(find.byKey(const ValueKey('service-result-$resultJob')), findsNothing);
+  });
+
   testWidgets('unavailable result does not retry and explicit empty reply stays honest', (t) async {
     final s = ResultsService()..fail = true;
     await t.pumpWidget(host(s));

@@ -3,6 +3,24 @@ from pathlib import Path
 from unittest.mock import patch
 spec=importlib.util.spec_from_file_location('service_bundle',Path(__file__).with_name('bundle.py'));bundle=importlib.util.module_from_spec(spec);spec.loader.exec_module(bundle)
 class BundleTests(unittest.TestCase):
+ def test_existing_portable_verifier_is_unchanged_and_arm_schema_rejects_mismatches(self):
+  from build_portable import generate_verifier
+  import hashlib
+  deployment=Path(__file__).parent
+  original=generate_verifier(deployment,'x86_64')
+  self.assertEqual(hashlib.sha256(original).hexdigest(),
+                   '5c40e02891151ee9a674d9f660252e709234126fbca903380944331ba1618fc8')
+  namespace={'__name__':'portable_verifier'}
+  exec(generate_verifier(deployment,'aarch64'),namespace)
+  with tempfile.TemporaryDirectory() as work:
+   metadata,_=self.fixture(Path(work))
+   metadata['target'].update(arch='aarch64',distribution='portable',distributionVersion='1')
+   metadata['runtime']['python']='3.13.18'
+   parse=namespace['read_metadata']
+   self.assertEqual(parse(json.dumps(metadata).encode()),metadata)
+   for change in (dict(arch='armv7l'),dict(arch='arm64'),dict(minSystemd=250),dict(system='Darwin')):
+    bad=dict(metadata,target=metadata['target']|change)
+    with self.subTest(change=change):self.assertRaises(ValueError,parse,json.dumps(bad).encode())
  def test_ubuntu_managed_install_pins_deps_and_keeps_immutable_verifier(self):
   from build_service import managed_ubuntu
   with tempfile.TemporaryDirectory() as own:

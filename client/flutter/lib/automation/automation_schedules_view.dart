@@ -7,26 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-typedef _CatalogRequest = ({AutomationScheduleCatalogService service, String profile, String scope, int epoch});
-
-final _catalog = FutureProvider.autoDispose.family<List<AutomationJson>, _CatalogRequest>((ref, request) async {
-  final result = await request.service.scheduleCatalog({
-    'version': 1,
-    'profileId': request.profile,
-    'notificationScopeId': request.scope,
-  });
-  final rows = result['records'];
-  if (result['version'] != 1 ||
-      result['profileId'] != request.profile ||
-      result['notificationScopeId'] != request.scope ||
-      result['metadataOnly'] != true ||
-      rows is! List ||
-      rows.length > 32) {
-    throw const FormatException('schedule catalog');
-  }
-  return rows.cast<AutomationJson>().toList(growable: false);
-});
-
 class AutomationSchedulesView extends ConsumerStatefulWidget {
   const AutomationSchedulesView({
     super.key,
@@ -140,7 +120,8 @@ class _AutomationSchedulesViewState extends ConsumerState<AutomationSchedulesVie
             epoch: frame.epoch,
           )
         : null;
-    final records = request == null ? null : ref.watch(_catalog(request));
+    final records = request == null ? null : ref.watch(automationScheduleCatalogProvider(request));
+    final schedules = records?.value?.where((row) => row['schedule']?['trigger'] != 'onConfirmation').toList();
     final projects = ref.watch(automationProjectsProvider).value?.projects ?? const <AutomationProject>[];
     final runners = ref.watch(automationRunnersProvider).value?.runners ?? const <AutomationRunnerProfile>[];
     final projectNames = {
@@ -201,7 +182,7 @@ class _AutomationSchedulesViewState extends ConsumerState<AutomationSchedulesVie
               size: GlassControlSize.md.height,
               iconSize: 16,
               tooltip: l.commonRetry,
-              onPressed: request == null || records?.isLoading == true ? null : () => ref.invalidate(_catalog(request)),
+              onPressed: request == null || records?.isLoading == true ? null : () => ref.invalidate(automationScheduleCatalogProvider(request)),
             ),
           ],
         ),
@@ -210,10 +191,10 @@ class _AutomationSchedulesViewState extends ConsumerState<AutomationSchedulesVie
           const LinearProgressIndicator(minHeight: 2)
         else if (records == null || records.hasError)
           Text(l.automationSchedulesUnavailable)
-        else if (records.value!.isEmpty)
+        else if (schedules!.isEmpty)
           Text(l.automationSchedulesEmpty)
         else
-          for (final row in records.value!) _scheduleCard(context, row, projectNames, runnerNames),
+          for (final row in schedules) _scheduleCard(context, row, projectNames, runnerNames),
       ],
     );
   }

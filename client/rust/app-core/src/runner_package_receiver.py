@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path, PurePosixPath
+import runpy
 import shutil
 import subprocess
 import sys
@@ -52,11 +53,18 @@ def receive():
         entry.write_bytes(installer)
         request = dict(version=1, action="install", identityId=identity,
                        manifestSha256=manifest_sha, allowUbuntuBwrapProfile=policy == "1")
+        python = sys.executable
+        if sys.version_info < (3, 11) and (directory / "python-standalone.tar.gz").is_file():
+            helper = runpy.run_path(str(directory / "portable_runtime.py"))
+            python = str(helper["extract_python"](directory / "python-standalone.tar.gz", root) / "bin/python")
         # All staged files, including the executable and its imports, are root-owned.
-        completed = subprocess.run(["/usr/bin/python3", "-I", str(entry)], input=json.dumps(request).encode(),
-                                   cwd=directory, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root",
-                                                       "LANG": "C.UTF-8", "DEBIAN_FRONTEND": "noninteractive"},
-                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=1800)
+        environment = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root",
+                       "LANG": "C.UTF-8", "DEBIAN_FRONTEND": "noninteractive"}
+        if os.environ.get("CC_PRIVATE_CONTROLLER") == "1":
+            environment["CC_PRIVATE_CONTROLLER"] = "1"
+        completed = subprocess.run([python, "-I", str(entry)], input=json.dumps(request).encode(),
+                                   cwd=str(directory), env=environment,
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=3600)
         if len(completed.stdout) > 32768:
             raise ValueError("installation_failed")
         result = json.loads(completed.stdout)
@@ -67,6 +75,9 @@ def receive():
 
 try:
     print(json.dumps(receive()))
+except subprocess.TimeoutExpired:
+    print(json.dumps({"version": 1, "ok": False, "error": "service_install_timeout"}))
+    sys.exit(1)
 except (OSError, ValueError, EOFError, tarfile.TarError, subprocess.SubprocessError) as error:
     reason = str(error) if str(error) in ("invalid_package", "service_admin_required") else "installation_failed"
     print(json.dumps({"version": 1, "ok": False, "error": reason}))

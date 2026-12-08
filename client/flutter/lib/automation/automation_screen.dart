@@ -247,6 +247,10 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
         playbooks: paths,
         initialPlaybook: !scheduleOnly && paths.contains(file?.path) ? file?.path : null,
         scheduleOnly: scheduleOnly,
+        onAgentJobSubmitted: () => setState(() {
+          runComposer = null;
+          workspacePage = 1;
+        }),
         initialExtraVars: initialExtraVars,
         retryOf: scheduleOnly ? null : repairForCurrent,
         embedded: true,
@@ -2346,6 +2350,10 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                               reviewEpoch: jobsReviewEpoch,
                               onClose: _showProjects,
                               onJobSelected: _openExecution,
+                              onJobDeleted: (id) => setState(() {
+                                if (executionJob == id) executionJob = null;
+                                if (lastCheckParameters?.$1 == id) lastCheckParameters = null;
+                              }),
                               onJobSubmitted: _acceptedJob,
                               onCheckSubmitted: _rememberCheck,
                               onApplyCheck: _applyCheckedJob,

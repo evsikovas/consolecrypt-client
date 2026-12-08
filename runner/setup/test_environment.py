@@ -1,4 +1,6 @@
 import importlib.util
+import gzip
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
@@ -11,6 +13,25 @@ spec.loader.exec_module(setup)
 
 
 class SetupTests(unittest.TestCase):
+    def test_debian_arm_sandbox_matches_its_pinned_archive_and_userspace(self):
+        import ssh_identity as identity
+        archive = Path(__file__).resolve().parents[1] / 'vendor/bubblewrap-debian13-aarch64.gz'
+        data = archive.read_bytes()
+        binary = gzip.decompress(data)
+        expected = identity.DEBIAN_ARM_SANDBOX
+        self.assertEqual((len(binary), hashlib.sha256(binary).hexdigest(),
+                          hashlib.sha256(data).hexdigest()), (expected.size, expected.digest, expected.archive_digest))
+        self.assertEqual(int.from_bytes(binary[18:20], 'little'), 183)  # ELF EM_AARCH64
+        for distro in ('debian', 'raspbian'):
+            with self.subTest(distro=distro), patch.object(identity.platform, 'machine', return_value='aarch64'), \
+                    patch.object(identity.platform, 'freedesktop_os_release', return_value={'ID': distro, 'VERSION_ID': '13'}), \
+                    patch.object(identity.sys, 'platform', 'linux'):
+                with patch.object(identity.sys, 'maxsize', 2**63 - 1):
+                    self.assertEqual(identity.managed_sandbox_binary(), expected)
+                with patch.object(identity.sys, 'maxsize', 2**31 - 1):
+                    self.assertIsNone(identity.managed_sandbox_binary())
+                    self.assertIsNone(setup._environment_key())
+
     def test_namespace_hint_only_names_apparmor_when_restriction_is_enabled(self):
         for value, expected in [('0\n', 'namespaces'), ('1\n', 'namespaces_apparmor')]:
             with self.subTest(value=value), patch.object(Path, 'read_text', return_value=value):
@@ -46,8 +67,8 @@ class SetupTests(unittest.TestCase):
         with patch.object(setup, 'scan', return_value=observed), patch.object(setup.subprocess, 'run') as run:
             setup.prepare_managed_install()
         self.assertEqual(len(run.call_args_list), 2)
-        self.assertEqual(run.call_args.args[0], ['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=30',
-                         'install', '--yes', '--no-install-recommends', 'python3-venv', 'bubblewrap', 'libnss-systemd'])
+        self.assertEqual(run.call_args.args[0], ['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=120',
+                         '-y', '--no-install-recommends', 'install', 'python3-venv', 'bubblewrap', 'libnss-systemd'])
         observed['missing'].append('unsupported_python')
         with patch.object(setup, 'scan', return_value=observed), patch.object(setup.subprocess, 'run') as run:
             with self.assertRaisesRegex(ValueError, 'prerequisites_missing'):
@@ -77,9 +98,21 @@ class SetupTests(unittest.TestCase):
         with patch.object(setup, 'scan', return_value=observed), patch.object(setup.subprocess, 'run') as run:
             setup.prepare_managed_install()
         self.assertEqual(run.call_args.args[0],
-                         ['/usr/bin/dnf', '-y', '--setopt=install_weak_deps=False', 'install',
+                         ['/usr/bin/dnf', '-y', '--setopt=gpgcheck=1', '--setopt=install_weak_deps=False', 'install',
                           'bubblewrap', 'openssh-clients'])
         self.assertFalse(setup.managed_plan({**observed, 'package_manager': None})['install_supported'])
+
+    def test_package_plan_uses_the_native_manager_for_rolling_and_rpm_hosts(self):
+        for manager, distro, argv in (
+            ('pacman', 'arch', ['/usr/bin/pacman', '-S', '--needed', '--noconfirm', 'bubblewrap', 'openssh']),
+            ('pacman', 'manjaro', ['/usr/bin/pacman', '-S', '--needed', '--noconfirm', 'bubblewrap', 'openssh']),
+            ('apt-rpm', 'altlinux', ['/usr/bin/apt-get', '-y', 'install', 'bubblewrap', 'openssh-clients']),
+            ('yum', 'centos', ['/usr/bin/yum', '-y', '--setopt=gpgcheck=1', 'install', 'bubblewrap', 'openssh-clients']),
+        ):
+            observed = {'missing': ['bwrap', 'ssh'], 'package_manager': manager, 'os_release': {'id': distro}}
+            with self.subTest(distro=distro), patch.object(setup, 'scan', return_value=observed), patch.object(setup.subprocess, 'run') as command:
+                setup.prepare_managed_install()
+                self.assertEqual(command.call_args.args[0], argv)
 
     def test_enterprise_linux_can_prepare_the_supported_interpreter(self):
         observed = {'missing': ['supported_python', 'bwrap'], 'package_manager': 'dnf', 'os_release': {'id': 'rocky'}}

@@ -472,6 +472,29 @@ impl std::fmt::Debug for SignedServiceDelegation {
     }
 }
 impl DeviceSecretKeys {
+    /// A one-job, short-lived receipt for erasing output. Never signs a command.
+    pub fn sign_service_result_deletion(
+        &self,
+        service: Uuid,
+        job: Uuid,
+        policy: &str,
+        manifest: &str,
+        now: u64,
+    ) -> Result<Value> {
+        require(
+            !service.is_nil()
+                && !job.is_nil()
+                && digest(policy)
+                && digest(manifest)
+                && (1..MAX_TIME - 60).contains(&now),
+        )?;
+        let body = canonical(serde_json::json!({"serviceId":service,"jobId":job,
+            "policyDigest":policy,"manifestDigest":manifest,"expiresAt":now+60}));
+        let mut bytes = b"ConsoleCrypt Delete Job Output v1\0".to_vec();
+        bytes.extend(serde_json::to_vec(&body).map_err(|_| ServiceDelegationError::Invalid)?);
+        Ok(serde_json::json!({"body":body,"signature":STANDARD.encode(self.sign_message(&bytes))}))
+    }
+
     /// Fixed v4 purpose only; Native must consume the actual reviewed policy.
     pub fn sign_service_delegation(
         &self,

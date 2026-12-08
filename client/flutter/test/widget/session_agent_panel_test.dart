@@ -42,6 +42,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
   final approvals = <Map<String, dynamic>>[];
   final decisions = <Map<String, Object>>[];
   bool installed = false;
+  final automationInstances = <String>[];
   final tasks = <Map<String, dynamic>>[];
   String? policyReason;
   bool denyLinger = false;
@@ -118,6 +119,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
           'user': 'test',
           'uid': 1000,
           'installed': installed,
+          'ansibleInstances': automationInstances,
           'ready': installed,
           'tasks': tasks,
           'large': large,
@@ -815,6 +817,7 @@ void main() {
     await backend.debugSignInDemoAndUnlock();
     final service = _Agent()
       ..installed = true
+      ..automationInstances.add('fd6afef1-3dc9-449c-8d8b-dcaa37477dda')
       ..sessionName = 'Production database migration from the weekend backup';
     await pumpApp(
       tester,
@@ -858,9 +861,13 @@ void main() {
     expect(bounds.bottom, lessThan(tester.getRect(ended).top));
     expect(find.descendant(of: ended, matching: find.text('Remove from list')), findsOneWidget);
     await tapKey(tester, 'agent-tasks-view');
+    expect(find.text('Ansible Runner'), findsNothing);
+    expect(find.text('Automation settings'), findsNothing);
     expect(find.text('AI proposals'), findsNothing);
     expect(find.text('Authorize a CLI task'), findsNothing);
     expect(find.text('Find a task by ID'), findsOneWidget);
+    await tap(tester, find.text('Agent settings'));
+    expect(find.text('Automation settings'), findsOneWidget);
     expect(tester.takeException(), isNull);
     navigator.pop();
     await settle(tester);
@@ -949,7 +956,7 @@ void main() {
     expect(selectedSurface.color, isNot(endedSurface.color));
     expect(tester.widget<Semantics>(selectedCard).properties.selected, isTrue);
     await tapText('Agent settings');
-    final remove = tester.widget<TextButton>(find.widgetWithText(TextButton, 'Remove agent'));
+    final remove = tester.widget<TextButton>(find.widgetWithText(TextButton, 'Remove SSH session support'));
     expect(remove.onPressed, isNull);
     await tapText('Leave running');
     expect(container.read(terminalTabsProvider).active, same(root));

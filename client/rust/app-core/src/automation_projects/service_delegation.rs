@@ -58,6 +58,7 @@ pub(crate) struct ServiceOriginSelection {
     pub(crate) service_id: Uuid,
     signer: String,
     recipient: String,
+    pub(crate) selected_runner: Option<Arc<crate::automation_runners::RunnerConnection>>,
 }
 impl ServiceOriginSelection {
     pub(crate) fn from_terms(terms: &NativeServiceTerms) -> AppResult<Self> {
@@ -76,6 +77,7 @@ impl ServiceOriginSelection {
         }
         Ok(Self {
             service_id: terms.service_id,
+            selected_runner: None,
             signer: key_hash(&terms.signer.public_key)?,
             recipient: key_hash(&terms.recipient.public_key)?,
         })
@@ -466,7 +468,8 @@ fn initial_review(
         // Short-lived per-job Vault purpose is not a service resolver.
         || prepared.vault_session.is_some()
         || prepared.request.parameters.vault.is_some()
-        || prepared.request.runner_id != terms.service_id.to_string()
+        || prepared.request.runner_id != prepared.runner.id
+        || !prepared.runner.service_matches(terms.service_id)
         || !prepared.policy.strict_isolation
         || prepared.policy.production
     {
@@ -672,26 +675,14 @@ impl AppCore {
             {
                 return Err(invalid());
             }
-            let runner = owner
-                .automation
-                .connections
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .get(&terms.service_id.to_string())
-                .cloned()
-                .filter(|r| !r.peer.is_closed())
-                .ok_or_else(invalid)?;
-            if !matches!(
-                runner.configuration,
-                crate::automation_runners::AutomationRunnerConfig::Remote { .. }
-                    | crate::automation_runners::AutomationRunnerConfig::ServiceRemote { .. }
-            ) {
-                return Err(invalid());
-            }
-            if expected_runner
-                .as_ref()
-                .is_some_and(|expected| !Arc::ptr_eq(expected, &runner))
-            {
+            let lookup = expected_runner.as_ref().map(|r| r.id.clone()).unwrap_or_else(|| terms.service_id.to_string());
+            let registered = owner.automation.connections.lock().unwrap_or_else(|e| e.into_inner())
+                .get(&lookup).cloned().ok_or_else(invalid)?;
+            let runner = expected_runner.clone().unwrap_or_else(|| registered.clone());
+            if !Arc::ptr_eq(runner.registered_connection(), &registered) || !runner.service_matches(terms.service_id)
+                || runner.peer.is_closed() || registered.peer.is_closed()
+                || !matches!(runner.configuration, crate::automation_runners::AutomationRunnerConfig::Remote { .. }
+                    | crate::automation_runners::AutomationRunnerConfig::ServiceRemote { .. }) {
                 return Err(invalid());
             }
             let selected = ServiceOriginSelection::from_terms(terms)?;
@@ -735,7 +726,8 @@ impl AppCore {
         {
             return Err(invalid());
         }
-        if definition.get("graceSeconds").and_then(Value::as_u64) != Some(60) {
+        if definition != serde_json::json!({"version":2,"trigger":"onConfirmation"})
+            && definition.get("graceSeconds").and_then(Value::as_u64) != Some(60) {
             return Err(invalid());
         }
         if hex::encode(sha2::Sha256::digest(
@@ -765,7 +757,7 @@ impl AppCore {
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .get(&runner.id)
-                    .is_some_and(|current| Arc::ptr_eq(expected, current))
+                    .is_some_and(|current| Arc::ptr_eq(expected.registered_connection(), current))
             }) {
                 return Err(invalid());
             }

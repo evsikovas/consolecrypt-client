@@ -29,6 +29,7 @@ class AutomationServiceDelegationDialog extends StatefulWidget {
     required this.runnerName,
     required this.original,
     this.singleRun = false,
+    this.onRunDispatched,
     this.originalLive,
     this.intent,
   });
@@ -40,6 +41,7 @@ class AutomationServiceDelegationDialog extends StatefulWidget {
   final int runnerRevision;
   final ServiceDelegationIntent? intent;
   final bool singleRun;
+  final ValueChanged<ServiceDelegationPreview>? onRunDispatched;
   final bool Function() original;
   @override
   State<AutomationServiceDelegationDialog> createState() =>
@@ -67,7 +69,6 @@ class _AutomationServiceDelegationDialogState
   ServiceRecordedResults? results;
   bool resultsUnavailable = false;
   String? cancelledReview;
-  DateTime? singleRunSlot;
   Stopwatch? consentClock;
   String? diffReviewedDigest;
   bool get current => mounted && !retired && widget.original();
@@ -77,6 +78,11 @@ class _AutomationServiceDelegationDialogState
     super.initState();
     for (final controller in [zone, hour, minute, maxJobs, maxDaily]) {
       controller.addListener(changed);
+    }
+    if (widget.singleRun && widget.onRunDispatched != null && widget.intent != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (current) unawaited(prepare());
+      });
     }
   }
 
@@ -147,6 +153,7 @@ class _AutomationServiceDelegationDialogState
     ...widget.scope.frame,
     'runnerId': widget.runnerId,
     'expectedRunnerRevision': widget.runnerRevision,
+    'runId': ?preview?.runId,
   };
 
   Future<void> prepare() async {
@@ -176,11 +183,8 @@ class _AutomationServiceDelegationDialogState
       setState(() => error = FormatException(context.l10n.automationRunFields));
       return;
     }
-    singleRunSlot = widget.singleRun
-        ? ServiceDelegationIntent.nextSingleRunSlot(DateTime.now())
-        : null;
     final selected = widget.singleRun
-        ? intent.prepareSingleRun(singleRunSlot!)
+        ? intent.prepareSingleRun()
         : intent.prepare(
             zone: zone.text,
             hour: chosenHour,
@@ -206,22 +210,6 @@ class _AutomationServiceDelegationDialogState
           attempt != generation) {
         await discard(accepted, owner);
         return;
-      }
-      if (singleRunSlot case final slot?) {
-        final due = slot.millisecondsSinceEpoch ~/ 1000;
-        if (due <= (accepted.policy['issued_at'] as int) ||
-            !slot.isBefore(accepted.expiresUtc) ||
-            !DateTime.now().toUtc().isBefore(slot)) {
-          await discard(accepted, owner);
-          if (current) {
-            setState(
-              () => error = FormatException(
-                context.l10n.automationServiceReviewExpired,
-              ),
-            );
-          }
-          return;
-        }
       }
       setState(() {
         preview = accepted;
@@ -249,8 +237,7 @@ class _AutomationServiceDelegationDialogState
                 (accepted.review['revision'] as Map)['digest']) {
       return;
     }
-    if (widget.singleRun && !DateTime.now().toUtc().isBefore(singleRunSlot!) ||
-        (consentClock?.elapsedMilliseconds ?? 60001) >=
+    if ((consentClock?.elapsedMilliseconds ?? 60001) >=
             accepted.consentRemainingMs) {
       setState(
         () => error = FormatException(
@@ -272,6 +259,7 @@ class _AutomationServiceDelegationDialogState
         raw,
         accepted.intent.scope,
         accepted.intent.runnerId,
+        runId: accepted.runId,
       );
       if (!result.enrollmentAcknowledged) {
         throw const FormatException('Service acknowledgement unavailable');
@@ -287,7 +275,10 @@ class _AutomationServiceDelegationDialogState
         });
       }
     } finally {
-      if (current) setState(() => busy = false);
+      if (current) {
+        setState(() => busy = false);
+        if (widget.singleRun && identical(owner, widget.service)) widget.onRunDispatched?.call(accepted);
+      }
     }
   }
 
@@ -350,7 +341,7 @@ class _AutomationServiceDelegationDialogState
     try {
       final raw = await (owner as AutomationServiceResultsService)
           .serviceDelegationResults(request);
-      final accepted = ServiceRecordedResults.parse(raw, scope, runner);
+      final accepted = ServiceRecordedResults.parse(raw, scope, runner, runId: request['runId'] as String?);
       if (current &&
           identical(owner, widget.service) &&
           attempt == generation) {
@@ -375,7 +366,7 @@ class _AutomationServiceDelegationDialogState
   }
 
   Future<void> observe({bool revoke = false}) async {
-    if (busy || !current) return;
+    if (busy || !current || widget.singleRun) return;
     results = null;
     resultsUnavailable = false;
     final owner = widget.service,
@@ -485,11 +476,8 @@ class _AutomationServiceDelegationDialogState
             children: [
               Text(widget.runnerName),
               const SizedBox(height: 12),
-              InfoBanner(
-                tone: BannerTone.warning,
-                message: l.automationServiceContinuationDisclosure,
-              ),
-              if (widget.singleRun) Text(l.automationBackgroundInstance),
+              if (!widget.singleRun)
+                InfoBanner(tone: BannerTone.warning, message: l.automationServiceContinuationDisclosure),
               if (widget.intent == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -549,6 +537,7 @@ class _AutomationServiceDelegationDialogState
                     observed.expiresUtc!.toIso8601String(),
                   ),
               ],
+              if (!widget.singleRun)
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
@@ -568,7 +557,7 @@ class _AutomationServiceDelegationDialogState
                   ),
                 ],
               ),
-              if (widget.service is AutomationServiceResultsService)
+              if (widget.service is AutomationServiceResultsService && (!widget.singleRun || existing || attempted))
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(
@@ -584,7 +573,28 @@ class _AutomationServiceDelegationDialogState
                   message: l.automationServiceResultsUnavailable,
                 ),
               if (results case final recorded?)
-                AutomationRecordedJobs(recorded: recorded),
+                AutomationRecordedJobs(
+                  recorded: recorded,
+                  onDelete: widget.service is! AutomationJobHistoryService ? null : (job) async {
+                    if (!current || busy || results != recorded) return;
+                    final attempt = generation;
+                    setState(() => busy = true);
+                    try {
+                      final raw = await (widget.service as AutomationJobHistoryService).deleteServiceJob({
+                        'scope': statusRequest,
+                        'policyDigest': recorded.policyDigest,
+                        'jobId': job.jobId,
+                        'manifestDigest': job.manifestDigest,
+                      });
+                      if (current && generation == attempt) {
+                        final updated = ServiceRecordedResults.parse(raw, widget.scope, widget.runnerId, runId: accepted?.runId);
+                        setState(() => results = updated);
+                      }
+                    } finally {
+                      if (current && generation == attempt) setState(() => busy = false);
+                    }
+                  },
+                ),
               if (revokeReviewed) ...[
                 InfoBanner(
                   tone: BannerTone.warning,
@@ -693,13 +703,12 @@ class _AutomationServiceDelegationDialogState
                   l.automationServiceExpiry,
                   accepted.expiresUtc.toIso8601String(),
                 ),
-                if (widget.singleRun && singleRunSlot != null)
-                  fact('UTC', singleRunSlot!.toIso8601String()),
                 Text(
                   l.automationServiceConsentWindow(
                     (accepted.consentRemainingMs ~/ 1000).toString(),
                   ),
                 ),
+                if (!widget.singleRun) ...[
                 fact(
                   l.automationServiceZone,
                   '${accepted.schedule['zone']} · ${accepted.schedule['hour']}:${accepted.schedule['minute'].toString().padLeft(2, '0')}',
@@ -723,8 +732,8 @@ class _AutomationServiceDelegationDialogState
                   (accepted.policy['quotas'] as Map)['max_per_utc_day']
                       .toString(),
                 ),
-                if (!widget.singleRun)
-                  Text(l.automationServiceScheduleSemantics),
+                Text(l.automationServiceScheduleSemantics),
+                ],
                 fact(
                   l.automationServiceCredentials,
                   (accepted.policy['credentials'] as List).length.toString(),
@@ -794,7 +803,7 @@ class _AutomationServiceDelegationDialogState
                             (accepted.review['revision'] as Map)['digest']
                 ? null
                 : confirm,
-            child: Text(l.automationServiceConfirm),
+            child: Text(widget.singleRun ? l.automationBackgroundRun : l.automationServiceConfirm),
           ),
       ],
     );

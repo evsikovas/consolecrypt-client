@@ -233,6 +233,7 @@ fn retirement(raw: &Value) -> Value {
                         | "service_policy_expired"
                         | "service_revoked"
                         | "service_quiescent"
+                        | "owner_deleted"
                 )
             }),
             _ => false,

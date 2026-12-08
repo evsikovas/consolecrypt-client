@@ -483,21 +483,23 @@ impl AppCore {
         request: AutomationRunRequest,
         terms: &crate::automation_projects::service_delegation::NativeServiceTerms,
         context: AutomationProjectContext,
+        runner: Arc<RunnerConnection>,
     ) -> AppResult<Value> {
         request.validate()?;
-        let selection =
+        let mut selection =
             crate::automation_projects::service_delegation::ServiceOriginSelection::from_terms(
                 terms,
             )?;
         if request.project_id != context.project.id
             || terms.access_mode != cc_crypto_core::ServiceAccessMode::BoundedOffline
-            || request.runner_id != terms.service_id.to_string()
+            || runner.id != request.runner_id || !runner.service_matches(terms.service_id)
             || request.retry_of.is_some()
             || request.vault_credential_id.is_some()
             || request.vault_selection.is_some()
         {
             return Err(invalid("service preparation unavailable"));
         }
+        selection.selected_runner = Some(runner);
         context.check_after_io(self).await?;
         self.automation_prepare_context_purpose(
             context,
@@ -639,6 +641,11 @@ impl AppCore {
             .cloned()
             .filter(|runner| !runner.peer.is_closed())
             .ok_or_else(|| invalid("connect the selected Runner first"))?;
+        let runner = match service.as_ref().and_then(|s| s.selected_runner.as_ref()) {
+            Some(selected) if Arc::ptr_eq(selected.registered_connection(), &runner) && !selected.peer.is_closed() => selected.clone(),
+            Some(_) => return Err(invalid("service connection changed")),
+            None => runner,
+        };
         if service.is_none()
             && matches!(
                 runner.configuration,
@@ -727,7 +734,7 @@ impl AppCore {
                 AutomationRunnerConfig::Remote { .. }
                     | AutomationRunnerConfig::ServiceRemote { .. }
             ) || probe.system != "Linux"
-                || request.runner_id != service.service_id.to_string()
+                || runner.id != request.runner_id || !runner.service_matches(service.service_id)
             {
                 return Err(invalid("service-local Linux Runner required"));
             }

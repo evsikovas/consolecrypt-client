@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:consolecrypt/automation/automation_background_history.dart';
 
 import 'package:consolecrypt/automation/automation_event_view.dart';
+import 'package:consolecrypt/automation/automation_history_time.dart';
 import 'package:consolecrypt/automation/automation_job_admission_audit.dart';
 import 'package:consolecrypt/automation/automation_job_result.dart';
 import 'package:consolecrypt/automation/automation_providers.dart';
@@ -27,6 +28,7 @@ class AutomationJobsDialog extends ConsumerStatefulWidget {
     this.active = true,
     this.reviewEpoch = 0,
     this.onJobSelected,
+    this.onJobDeleted,
     this.onJobSubmitted,
     this.onRepairRequested,
     this.onApplyCheck,
@@ -34,7 +36,7 @@ class AutomationJobsDialog extends ConsumerStatefulWidget {
   });
   final bool embedded, active;
   final int reviewEpoch;
-  final ValueChanged<String>? onJobSelected, onJobSubmitted;
+  final ValueChanged<String>? onJobSelected, onJobSubmitted, onJobDeleted;
   final VoidCallback? onClose;
   final ValueChanged<AutomationJson>? onRepairRequested;
   final ValueChanged<AutomationJson>? onApplyCheck;
@@ -53,6 +55,8 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
   Widget? retryComposer;
   Object? error;
   bool busy = false;
+  int historyEpoch = 0;
+  final deleting = <String>{};
   bool retryBusy = false;
   bool readOnly = false;
   Timer? timer;
@@ -98,13 +102,14 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
   Future<void> reload() async {
     if (busy || !current || !widget.active || !visible) return;
     busy = true;
+    final epoch = historyEpoch;
     try {
       final result = await widget.service.jobs();
-      if (current) {
+      if (current && epoch == historyEpoch) {
         setState(() {
           readOnly = result['read_only'] == true;
           jobs = [for (final value in result['jobs'] as List) value as AutomationJson]
-            ..sort((a, b) => (b['accepted_at'] as int).compareTo(a['accepted_at'] as int));
+            ..sort((a, b) => (b['accepted_at'] as int? ?? 0).compareTo(a['accepted_at'] as int? ?? 0));
           error = null;
         });
       }
@@ -160,6 +165,70 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
       await reload();
     } catch (e) {
       if (current) setState(() => error = e);
+    }
+  }
+
+  Future<void> deleteHistory(AutomationJson job) async {
+    final service = widget.service;
+    final id = job['job_id'] as String;
+    if (service is! AutomationJobHistoryService || deleting.contains(id) || !current) return;
+    final remote = job['runner_result'];
+    final canDeleteOutput = remote is AutomationJson && remote['job_id'] == id && job['state'] != 'acknowledged';
+    var deleteOutput = canDeleteOutput;
+    final yes = await showGlassDialog<bool>(
+      context,
+      builder: (_) => AutomationScopeGuard(
+        scope: widget.scope,
+        builder: (context) => AlertDialog(
+          title: Text(context.l10n.automationDeleteJobTitle),
+          content: StatefulBuilder(
+            builder: (_, update) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(context.l10n.automationDeleteJobBody),
+                if (canDeleteOutput)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: deleteOutput,
+                    title: Text(context.l10n.automationJobDeleteOutput),
+                    onChanged: (value) => update(() => deleteOutput = value == true),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(context.l10n.commonCancel)),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: Text(context.l10n.commonDelete)),
+          ],
+        ),
+      ),
+    );
+    if (yes != true || !current || deleting.contains(id)) return;
+    setState(() => deleting.add(id));
+    try {
+      await (service as AutomationJobHistoryService).deleteJobHistory(id, deleteOutput: deleteOutput);
+      if (!current) return;
+      setState(() {
+        historyEpoch++;
+        jobs.removeWhere((row) => row['job_id'] == id);
+        resultStates.remove(id);
+        expandedJobs.remove(id);
+        if (eventJob == id) {
+          eventJob = null;
+          events = [];
+          cursor = 0;
+          eventError = null;
+        }
+        error = null;
+      });
+      widget.onJobDeleted?.call(id);
+    } catch (e) {
+      if (current) {
+        setState(() => error = deleteOutput ? FormatException(context.l10n.automationJobDeleteOutputError) : e);
+      }
+    } finally {
+      if (current) setState(() => deleting.remove(id));
     }
   }
 
@@ -298,7 +367,10 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
           const SizedBox(height: 12),
           if (jobs.isEmpty && error == null) Text(l.automationNoJobs),
           if (error != null)
-            Text(errorMessage(l, error!), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(
+              error is FormatException ? (error as FormatException).message : errorMessage(l, error!),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           if (eventJob != null) ...[
             const Divider(),
             Text(l.automationEvents),
@@ -376,6 +448,7 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
                     const SizedBox(height: 6),
                     Text(
                       [
+                        ?automationHistoryTime(context, job),
                         (job['manifest'] as AutomationJson?)?['mode'] == 'apply'
                             ? l.automationApplyMode
                             : l.automationCheckMode,
@@ -432,6 +505,21 @@ class _AutomationJobsDialogState extends ConsumerState<AutomationJobsDialog> {
                           }),
                           child: Text(l.automationJobDetails),
                         ),
+                        if (!readOnly &&
+                            widget.service is AutomationJobHistoryService &&
+                            const {
+                              'succeeded',
+                              'failed',
+                              'cancelled',
+                              'interrupted',
+                              'acknowledged',
+                            }.contains(job['state']))
+                          IconButton(
+                            key: ValueKey('automation-delete-job-${job['job_id']}'),
+                            tooltip: l.automationDeleteJobTitle,
+                            icon: const Icon(Icons.delete_outline, size: 18),
+                            onPressed: deleting.contains(job['job_id']) ? null : () => deleteHistory(job),
+                          ),
                       ],
                     ),
                     if (job['state'] == 'unknown') ...[

@@ -94,6 +94,54 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('es'), Locale('ru'), Locale('zh')];
 
+  /// When the owner approved the run
+  ///
+  /// In en, this message translates to:
+  /// **'Approved {time}'**
+  String automationJobApprovedAt(String time);
+
+  /// Started {time}
+  ///
+  /// In en, this message translates to:
+  /// **'Started {time}'**
+  String automationJobStartedAt(String time);
+
+  /// Accepted {time}
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted {time}'**
+  String automationJobAcceptedAt(String time);
+
+  /// Remove from job history?
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from job history?'**
+  String get automationDeleteJobTitle;
+
+  /// The saved result and job details will be removed from this profile.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved result and job details will be removed from this profile.'**
+  String get automationDeleteJobBody;
+
+  /// Also delete output on the agent
+  ///
+  /// In en, this message translates to:
+  /// **'Also delete output on the agent'**
+  String get automationJobDeleteOutput;
+
+  /// Delete the output and recap for this job on the agent?
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the output and recap for this job on the agent?'**
+  String get automationJobDeleteAgentBody;
+
+  /// Connect or update the agent to delete the saved output.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect or update the agent to delete the saved output.'**
+  String get automationJobDeleteOutputError;
+
   /// Folder access for this chat
   ///
   /// In en, this message translates to:
@@ -193,13 +241,13 @@ abstract class AppLocalizations {
   /// Open this host in ConsoleCrypt and install the session agent for this SSH user.
   ///
   /// In en, this message translates to:
-  /// **'Open this host in ConsoleCrypt and install the session agent for this SSH user.'**
+  /// **'Open this host in ConsoleCrypt and enable SSH sessions in the ConsoleCrypt agent for this Linux account.'**
   String get cliAccessAgentMissing;
 
-  /// Open the host’s Session agent panel and start the service for this SSH user.
+  /// Open the hostвЂ™s Session agent panel and start the service for this SSH user.
   ///
   /// In en, this message translates to:
-  /// **'Open the host’s Session agent panel and start the service for this SSH user.'**
+  /// **'Open the ConsoleCrypt agent panel on this host and start the SSH session service for this account.'**
   String get cliAccessAgentOffline;
 
   /// Could not reach the host over SSH. Check its address and connection settings, then retry.
@@ -220,10 +268,10 @@ abstract class AppLocalizations {
   /// **'No published ports'**
   String get cliDeployNoPorts;
 
-  /// Port on host → port in container
+  /// Port on host в†’ port in container
   ///
   /// In en, this message translates to:
-  /// **'Port on host → port in container'**
+  /// **'Port on host в†’ port in container'**
   String get cliDeployPorts;
 
   /// CLI access
@@ -244,10 +292,10 @@ abstract class AppLocalizations {
   /// **'Read system diagnostics and recent service and container logs. Logs may contain application data.'**
   String get cliAccessReadHint;
 
-  /// Read diagnostics and logs, and save notes in the agent’s private task directory.
+  /// Read diagnostics and logs, and save notes in the agentвЂ™s private task directory.
   ///
   /// In en, this message translates to:
-  /// **'Read diagnostics and logs, and save notes in the agent’s private task directory.'**
+  /// **'Read diagnostics and logs, and save notes in the agentвЂ™s private task directory.'**
   String get cliAccessWriteHint;
 
   /// Summary of the execute profile in the CLI access panel.
@@ -256,10 +304,10 @@ abstract class AppLocalizations {
   /// **'Read diagnostics and logs, save notes, and review Docker changes, image cleanup and log rotation.'**
   String get cliAccessExecHint;
 
-  /// Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH user’s permissions.
+  /// Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH userвЂ™s permissions.
   ///
   /// In en, this message translates to:
-  /// **'Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH user’s permissions.'**
+  /// **'Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH userвЂ™s permissions.'**
   String get cliAccessLimitedHint;
 
   /// Selected hosts ({count})
@@ -367,7 +415,7 @@ abstract class AppLocalizations {
   /// logrotate checks /etc/logrotate.conf and rotates the files due under the server’s policy.
   ///
   /// In en, this message translates to:
-  /// **'logrotate checks /etc/logrotate.conf and rotates the files due under the server’s policy.'**
+  /// **'logrotate checks /etc/logrotate.conf and rotates the files due under the serverвЂ™s policy.'**
   String get cliRotatePolicy;
 
   /// Docker deployment
@@ -415,7 +463,7 @@ abstract class AppLocalizations {
   /// The agent and its sessions belong to the Linux user {user}.
   ///
   /// In en, this message translates to:
-  /// **'The agent and its sessions belong to the Linux user {user}.'**
+  /// **'SSH sessions belong to the Linux account {user}.'**
   String sessionAgentUserInstall(String user);
 
   /// Open or revoke an active temporary CLI profile.
@@ -571,7 +619,7 @@ abstract class AppLocalizations {
   /// Temporary CLI access profile: host list.
   ///
   /// In en, this message translates to:
-  /// **'Select Linux hosts with the session agent and a verified SSH host key.'**
+  /// **'Select Linux hosts with the ConsoleCrypt agentвЂ™s SSH sessions enabled and a verified SSH host key.'**
   String get cliProfileHostList;
 
   /// SSH session agent panel: Sessions
@@ -646,10 +694,10 @@ abstract class AppLocalizations {
   /// **'Choose your agent.'**
   String get cliSkillsChoose;
 
-  /// CLI settings. Agent skill · cc-cli
+  /// CLI settings. Agent skill В· cc-cli
   ///
   /// In en, this message translates to:
-  /// **'Agent skill · cc-cli'**
+  /// **'Agent skill В· cc-cli'**
   String get cliSkillManager;
 
   /// CLI settings. Update
@@ -940,10 +988,58 @@ abstract class AppLocalizations {
   /// **'The server uses standard output mode for this session.'**
   String get sessionAgentFallback;
 
+  /// Upgrade automation for new runs
+  ///
+  /// In en, this message translates to:
+  /// **'Update automation'**
+  String get agentUpgradeAutomation;
+
+  /// Existing service identities stay available after an upgrade
+  ///
+  /// In en, this message translates to:
+  /// **'The agent will create an instance for new jobs. Existing jobs and schedules will continue on their original instance.'**
+  String get agentUpgradeAutomationHint;
+
+  /// The ConsoleCrypt agent manages SSH sessions and runs Ansible playbooks.
+  ///
+  /// In en, this message translates to:
+  /// **'The ConsoleCrypt agent manages SSH sessions and runs Ansible playbooks.'**
+  String get agentRolesDescription;
+
+  /// Enable automation
+  ///
+  /// In en, this message translates to:
+  /// **'Enable automation'**
+  String get agentEnableAutomation;
+
+  /// Automation settings
+  ///
+  /// In en, this message translates to:
+  /// **'Automation settings'**
+  String get agentManageAutomation;
+
+  /// Installing agent and dependenciesвЂ¦
+  ///
+  /// In en, this message translates to:
+  /// **'Installing agent and dependenciesвЂ¦'**
+  String get agentInstalling;
+
+  /// Installation timed out. Check the agent on the host before retrying.
+  ///
+  /// In en, this message translates to:
+  /// **'Installation timed out. Check the agent on the host before retrying.'**
+  String get agentInstallTimeout;
+
+  /// The automation service did not start. Check its systemd journal on this host.
+  ///
+  /// In en, this message translates to:
+  /// **'The automation service did not start. Check its systemd journal on this host.'**
+  String get agentServiceNotReady;
+
   /// Session agent panel: Session agent
   ///
   /// In en, this message translates to:
-  /// **'Session agent'**
+  /// **'ConsoleCrypt agent'**
   String get sessionAgentTitle;
 
   /// Session agent panel: Start a terminal session that stays available after you disconnect from SSH.
@@ -955,13 +1051,13 @@ abstract class AppLocalizations {
   /// Session agent panel
   ///
   /// In en, this message translates to:
-  /// **'Allow this account’s services to keep running after logout? This setting also applies to its other services and stays enabled after the agent is removed.'**
+  /// **'Allow this accountвЂ™s services to keep running after logout? This setting also applies to its other services and stays enabled after the agent is removed.'**
   String get sessionAgentLingerConfirm;
 
   /// Session agent panel
   ///
   /// In en, this message translates to:
-  /// **'An administrator must allow this account’s services to run after logout. Run the command with administrator privileges, then refresh.'**
+  /// **'An administrator must allow this accountвЂ™s services to run after logout. Run the command with administrator privileges, then refresh.'**
   String get sessionAgentLingerDenied;
 
   /// Remove a finished session from the manager list
@@ -1009,7 +1105,7 @@ abstract class AppLocalizations {
   /// Session agent installation prerequisite
   ///
   /// In en, this message translates to:
-  /// **'The session agent supports Linux on x86-64 and ARM64.'**
+  /// **'SSH sessions require Linux on x86-64 or ARM64.'**
   String get sessionAgentPlatform;
 
   /// Session agent installation prerequisite
@@ -1045,7 +1141,7 @@ abstract class AppLocalizations {
   /// Session agent panel: Unable to reach the session agent
   ///
   /// In en, this message translates to:
-  /// **'Unable to reach the session agent'**
+  /// **'Could not connect to the ConsoleCrypt agent'**
   String get sessionAgentUnavailable;
 
   /// Session agent panel: Install agent
@@ -1117,7 +1213,7 @@ abstract class AppLocalizations {
   /// Session agent panel: Update agent
   ///
   /// In en, this message translates to:
-  /// **'Update agent'**
+  /// **'Update SSH session support'**
   String get sessionAgentUpdate;
 
   /// Session agent panel: Install the bundled version and restart the user service?
@@ -1129,7 +1225,7 @@ abstract class AppLocalizations {
   /// Session agent panel: Remove agent
   ///
   /// In en, this message translates to:
-  /// **'Remove agent'**
+  /// **'Remove SSH session support'**
   String get sessionAgentRemove;
 
   /// Session agent panel: Remove the user service and installed programs? Session history stays on the server.
@@ -1345,19 +1441,19 @@ abstract class AppLocalizations {
   /// SSH systemd panel: Name A–Z
   ///
   /// In en, this message translates to:
-  /// **'Name A–Z'**
+  /// **'Name AвЂ“Z'**
   String get systemdSortName;
 
   /// SSH systemd panel: Name Z–A
   ///
   /// In en, this message translates to:
-  /// **'Name Z–A'**
+  /// **'Name ZвЂ“A'**
   String get systemdSortReverse;
 
   /// SSH systemd panel: State · failed first
   ///
   /// In en, this message translates to:
-  /// **'State · failed first'**
+  /// **'State В· failed first'**
   String get systemdSortState;
 
   /// SSH systemd panel: Unit file
@@ -1651,7 +1747,7 @@ abstract class AppLocalizations {
   /// Heading above the selected service journal
   ///
   /// In en, this message translates to:
-  /// **'Journal · last 200 entries'**
+  /// **'Journal В· last 200 entries'**
   String get systemdJournal;
 
   /// Toggle automatic updates in the systemd journal
@@ -1750,7 +1846,7 @@ abstract class AppLocalizations {
   /// **'Choose server'**
   String get portCheckChoose;
 
-  /// Single-port connectivity check: Port (1–65535)
+  /// Single-port connectivity check: Port (1вЂ“65535)
   ///
   /// In en, this message translates to:
   /// **'Port or range'**
@@ -1759,7 +1855,7 @@ abstract class AppLocalizations {
   /// Port interval validation error
   ///
   /// In en, this message translates to:
-  /// **'Enter a port (1–65535) or a range such as 22-10000.'**
+  /// **'Enter a port (1вЂ“65535) or a range such as 22-10000.'**
   String get portCheckInvalidInterval;
 
   /// Read the destination socket table
@@ -1792,10 +1888,10 @@ abstract class AppLocalizations {
   /// **'Process name unavailable with current permissions or system tools.'**
   String get portOwnerUnavailable;
 
-  /// Port details. Reading the process name…
+  /// Port details. Reading the process nameвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Reading the process name…'**
+  /// **'Reading the process nameвЂ¦'**
   String get portOwnerReading;
 
   /// Port details. The destination rejected the connection. The service may be bound to another address or a firewall may reject it.
@@ -1816,10 +1912,10 @@ abstract class AppLocalizations {
   /// **'Web service'**
   String get portWebsite;
 
-  /// Port details. Reading the home page…
+  /// Port details. Reading the home pageвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Reading the home page…'**
+  /// **'Reading the home pageвЂ¦'**
   String get portWebsiteReading;
 
   /// Port details. Could not establish a trusted TLS connection.
@@ -1849,7 +1945,7 @@ abstract class AppLocalizations {
   /// Shown when the destination has no matching SSH host
   ///
   /// In en, this message translates to:
-  /// **'Choose a saved SSH destination or enter this device’s address to read its socket table.'**
+  /// **'Choose a saved SSH destination or enter this deviceвЂ™s address to read its socket table.'**
   String get portCheckNeedsTarget;
 
   /// Choose the destination SSH host
@@ -1861,19 +1957,19 @@ abstract class AppLocalizations {
   /// Progress while locating the host for the socket table
   ///
   /// In en, this message translates to:
-  /// **'Finding the destination host…'**
+  /// **'Finding the destination hostвЂ¦'**
   String get portCheckResolving;
 
   /// Progress while waiting for the socket table
   ///
   /// In en, this message translates to:
-  /// **'Reading {protocol} sockets on the destination…'**
+  /// **'Reading {protocol} sockets on the destinationвЂ¦'**
   String portCheckReading(String protocol);
 
   /// Progress for one connectivity check
   ///
   /// In en, this message translates to:
-  /// **'Checking port {port}…'**
+  /// **'Checking port {port}вЂ¦'**
   String portCheckChecking(int port);
 
   /// Number of distinct ports tested in the current socket list
@@ -1912,10 +2008,10 @@ abstract class AppLocalizations {
   /// **'Sends one UDP datagram containing a zero byte and waits up to 5 seconds for a reply.'**
   String get portCheckUdpHelp;
 
-  /// Single-port connectivity check: Checking…
+  /// Single-port connectivity check: CheckingвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Checking…'**
+  /// **'CheckingвЂ¦'**
   String get portCheckRunning;
 
   /// Single-port connectivity check: TCP connection established
@@ -2158,22 +2254,22 @@ abstract class AppLocalizations {
   /// **'Resets the TCP connection'**
   String get captureRst;
 
-  /// Asks for a device’s MAC address
+  /// Asks for a deviceвЂ™s MAC address
   ///
   /// In en, this message translates to:
-  /// **'Asks for a device’s MAC address'**
+  /// **'Asks for a deviceвЂ™s MAC address'**
   String get captureArpQuery;
 
-  /// Announces the device’s MAC address
+  /// Announces the deviceвЂ™s MAC address
   ///
   /// In en, this message translates to:
-  /// **'Announces the device’s MAC address'**
+  /// **'Announces the deviceвЂ™s MAC address'**
   String get captureArpReply;
 
   /// Captured bytes
   ///
   /// In en, this message translates to:
-  /// **'Captured bytes · HEX / ASCII'**
+  /// **'Captured bytes В· HEX / ASCII'**
   String get capturePacketBytes;
 
   /// Number of Linux tasks reported by Docker for the container
@@ -2227,7 +2323,7 @@ abstract class AppLocalizations {
   /// Time range of the container event journal.
   ///
   /// In en, this message translates to:
-  /// **'Container events · last 24 hours'**
+  /// **'Container events В· last 24 hours'**
   String get dockerRecentLifecycle;
 
   /// Empty container event history.
@@ -2752,10 +2848,10 @@ abstract class AppLocalizations {
   /// **'Switch to detailed view'**
   String get monitorDetailed;
 
-  /// Project editor. Move to folder…
+  /// Project editor. Move to folderвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Move to folder…'**
+  /// **'Move to folderвЂ¦'**
   String get editorMoveTo;
 
   /// Project editor. Move here
@@ -3019,7 +3115,7 @@ abstract class AppLocalizations {
   /// Live SSH host metrics label.
   ///
   /// In en, this message translates to:
-  /// **'Reading the first sample over SSH…'**
+  /// **'Reading the first sample over SSHвЂ¦'**
   String get hostMetricsConnecting;
 
   /// Live SSH host metrics label.
@@ -3271,7 +3367,7 @@ abstract class AppLocalizations {
   /// Vault and OpenBao connection
   ///
   /// In en, this message translates to:
-  /// **'Move this version of the secret to Vault’s recoverable deleted state?'**
+  /// **'Move this version of the secret to VaultвЂ™s recoverable deleted state?'**
   String get externalVaultDeleteVersion;
 
   /// Vault and OpenBao connection
@@ -3457,7 +3553,7 @@ abstract class AppLocalizations {
   /// Label or help text for automationProjectChooseFolder.
   ///
   /// In en, this message translates to:
-  /// **'Choose folder…'**
+  /// **'Choose folderвЂ¦'**
   String get automationProjectChooseFolder;
 
   /// Label or help text for automationProjectUseProfile.
@@ -20245,7 +20341,7 @@ abstract class AppLocalizations {
   /// Menu and details action that opens the removal review for one Docker container
   ///
   /// In en, this message translates to:
-  /// **'Remove container…'**
+  /// **'Remove containerвЂ¦'**
   String get dockerRemoveContainer;
 
   /// Docker container removal dialog: Container removed
@@ -21124,10 +21220,10 @@ abstract class AppLocalizations {
   /// **'Restart all containers of {project}?'**
   String dockerComposeRestartAllTitle(String project);
 
-  /// Compose project removal dialog: Remove Compose project…
+  /// Compose project removal dialog: Remove Compose projectвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Remove Compose project…'**
+  /// **'Remove Compose projectвЂ¦'**
   String get dockerComposeRemove;
 
   /// Compose project removal dialog: Remove project {project}?
@@ -28813,7 +28909,7 @@ abstract class AppLocalizations {
   /// Runner configuration and explicit environment diagnostics
   ///
   /// In en, this message translates to:
-  /// **'Runner environments'**
+  /// **'Automation runners'**
   String get automationRunners;
 
   /// Automation environment and AI review interface
@@ -28891,7 +28987,7 @@ abstract class AppLocalizations {
   /// Review of the Ubuntu Runner sandbox policy
   ///
   /// In en, this message translates to:
-  /// **'Enable Ubuntu’s AppArmor profile for bubblewrap'**
+  /// **'Enable UbuntuвЂ™s AppArmor profile for bubblewrap'**
   String get automationRunnerEnableUbuntuPolicy;
 
   /// Review of the Ubuntu Runner sandbox policy
@@ -28903,7 +28999,7 @@ abstract class AppLocalizations {
   /// Review of the Ubuntu Runner sandbox policy
   ///
   /// In en, this message translates to:
-  /// **'The host now needs Ubuntu’s bubblewrap profile. Find the environment again to review this change.'**
+  /// **'The host now needs UbuntuвЂ™s bubblewrap profile. Find the environment again to review this change.'**
   String get automationRunnerPolicyRescan;
 
   /// Review of the Ubuntu Runner sandbox policy
@@ -30181,7 +30277,7 @@ abstract class AppLocalizations {
   /// Explicit local or WSL Runner setup
   ///
   /// In en, this message translates to:
-  /// **'Python 3.12–3.14 on Linux x64, or 3.12–3.13 on Linux ARM64'**
+  /// **'Python 3.12вЂ“3.14 on Linux x64, or 3.12вЂ“3.13 on Linux ARM64'**
   String get automationSetupPython;
 
   /// Explicit local or WSL Runner setup
@@ -30211,7 +30307,7 @@ abstract class AppLocalizations {
   /// Interpreter requirement for a local macOS Runner
   ///
   /// In en, this message translates to:
-  /// **'ConsoleCrypt couldn’t find Python 3.15 or 3.12 for Apple Silicon. Install either version from Homebrew or Python.org and search again.'**
+  /// **'ConsoleCrypt couldnвЂ™t find Python 3.15 or 3.12 for Apple Silicon. Install either version from Homebrew or Python.org and search again.'**
   String get automationMacRunnerPython;
 
   /// Python was found, but the native macOS Runner needs a supported version and architecture
@@ -31615,7 +31711,7 @@ abstract class AppLocalizations {
   /// Count and formatted size of project files selected for export.
   ///
   /// In en, this message translates to:
-  /// **'Files ({files}) · {size}'**
+  /// **'Files ({files}) В· {size}'**
   String automationPortableContents(int files, String size);
 
   /// Explicit portable saved-project package UI: automationPortableExport.
@@ -32599,7 +32695,7 @@ abstract class AppLocalizations {
   /// Persistent Linux service connection metadata form; never installation, activation or authority.
   ///
   /// In en, this message translates to:
-  /// **'Linux service (background jobs and schedules)'**
+  /// **'ConsoleCrypt agent on Linux'**
   String get automationServiceConnectionMode;
 
   /// Persistent Linux service connection metadata form; never installation, activation or authority.
@@ -32611,13 +32707,19 @@ abstract class AppLocalizations {
   /// Background Runner setup. Find installed Runner
   ///
   /// In en, this message translates to:
-  /// **'Find installed Runner'**
+  /// **'Check agent on host'**
   String get automationServiceDiscover;
+
+  /// Explains the Python bootstrap when the service cannot yet be discovered.
+  ///
+  /// In en, this message translates to:
+  /// **'ConsoleCrypt will prepare Python for the agent and check the service after installation.'**
+  String get automationServiceNeedsPython;
 
   /// Background Runner setup. No background Runner was found on this host.
   ///
   /// In en, this message translates to:
-  /// **'No background Runner was found on this host.'**
+  /// **'Automation is not installed on this host.'**
   String get automationServiceNotInstalled;
 
   /// Background Runner setup. Choose the install folder from the Linux service package to review the installation playbook.
@@ -32641,7 +32743,7 @@ abstract class AppLocalizations {
   /// ConsoleCrypt will install the background Ansible Runner and enable SSH sessions for the selected login. Setup uses root or passwordless sudo and may download system and Python packages.
   ///
   /// In en, this message translates to:
-  /// **'ConsoleCrypt will install the background Ansible Runner and enable SSH sessions for the selected login. Setup uses root or passwordless sudo and may download system and Python packages.'**
+  /// **'Install the ConsoleCrypt agent on this host for SSH sessions and Ansible automation? Setup requires root or passwordless sudo and may download system and Python packages.'**
   String get automationBundledAgentPlan;
 
   /// Install SSH sessions only
@@ -32650,10 +32752,10 @@ abstract class AppLocalizations {
   /// **'Install SSH sessions only'**
   String get automationBundledSessionsOnly;
 
-  /// Background Runner · {id}
+  /// Background Runner В· {id}
   ///
   /// In en, this message translates to:
-  /// **'Background Runner · {id}'**
+  /// **'Automation instance В· {id}'**
   String automationBundledServiceReady(String id);
 
   /// SSH sessions are active
@@ -32665,7 +32767,7 @@ abstract class AppLocalizations {
   /// The background Runner is installed. Open Session agent to check SSH session setup for this login.
   ///
   /// In en, this message translates to:
-  /// **'The background Runner is installed. Open Session agent to check SSH session setup for this login.'**
+  /// **'Automation is installed. Open the ConsoleCrypt agent panel to finish setting up SSH sessions for this account.'**
   String get automationBundledSessionIncomplete;
 
   /// Service installation requires root privileges. Choose a root SSH connection or an account with passwordless sudo for the installer.
@@ -32707,7 +32809,7 @@ abstract class AppLocalizations {
   /// Background Runner setup. The service package currently supports Ubuntu 24.04 on x86_64.
   ///
   /// In en, this message translates to:
-  /// **'This build has no background Runner package compatible with the host architecture, C library and service manager.'**
+  /// **'No automation package in this version matches the detected host.'**
   String get automationServiceUnsupported;
 
   /// Background Runner setup. Follow the installation in Jobs. When it finishes, search for the installed Runner.
@@ -32725,13 +32827,13 @@ abstract class AppLocalizations {
   /// How to prepare the first execution environment for installing a background Runner.
   ///
   /// In en, this message translates to:
-  /// **'The installation playbook needs a Runner. Set up and save an SSH Runner on this host first. You’ll return here to install the background service.'**
+  /// **'The installation playbook needs a Runner. Set up and save an SSH Runner on this host first. YouвЂ™ll return here to install the background service.'**
   String get automationServiceBootstrapHint;
 
   /// Persistent Linux service connection metadata form; never installation, activation or authority.
   ///
   /// In en, this message translates to:
-  /// **'Choose a saved SSH host to find its Runner service or install one. An authorized service runs schedules when ConsoleCrypt is closed.'**
+  /// **'Select an SSH host. The ConsoleCrypt agent runs Ansible playbooks there and keeps their results if you disconnect.'**
   String get automationServiceConnectionHint;
 
   /// Persistent Linux service connection metadata form; never installation, activation or authority.
@@ -32752,16 +32854,34 @@ abstract class AppLocalizations {
   /// **'Install the ConsoleCrypt agent to run Ansible jobs on this host after closing the app.'**
   String get automationAgentRoleInstall;
 
+  /// Progress shown until the agent reports an accepted job.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the agent to report the job'**
+  String get automationAgentAwaitJob;
+
+  /// Older agent lacks immediate job execution
+  ///
+  /// In en, this message translates to:
+  /// **'Update the ConsoleCrypt agent on this host to run the playbook immediately.'**
+  String get automationAgentUpdateForRun;
+
+  /// Progress while recovering the status of the original job after a disconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection interrupted. Checking the same job againвЂ¦'**
+  String get automationAgentAwaitReconnect;
+
   /// One approved Ansible playbook run on the remote service.
   ///
   /// In en, this message translates to:
-  /// **'Run in background'**
+  /// **'Run playbook'**
   String get automationBackgroundRun;
 
   /// Explains when the one-time remote run starts and how long it continues.
   ///
   /// In en, this message translates to:
-  /// **'The agent will run this playbook once at the UTC time shown. After confirmation you can close ConsoleCrypt and return to the result.'**
+  /// **'Follow this run in Jobs. The agent keeps running it if the connection drops.'**
   String get automationBackgroundHint;
 
   /// Explicit service delegation workflow: Delegate.
@@ -33463,7 +33583,7 @@ abstract class AppLocalizations {
   /// Run using the credentials saved on each target host.
   ///
   /// In en, this message translates to:
-  /// **'No profile · use host credentials'**
+  /// **'No profile В· use host credentials'**
   String get automationDeploymentHostCards;
 
   /// Empty target list after choosing an SSH profile in the run form.
@@ -33607,7 +33727,7 @@ abstract class AppLocalizations {
   /// Project settings synchronization setup
   ///
   /// In en, this message translates to:
-  /// **'Update ConsoleCrypt on this account’s devices, then open sync setup again.'**
+  /// **'Update ConsoleCrypt on this accountвЂ™s devices, then open sync setup again.'**
   String get automationSettingsSyncUpdateDevices;
 
   /// Project settings synchronization setup
@@ -34027,7 +34147,7 @@ abstract class AppLocalizations {
   /// Server Runner schedules.
   ///
   /// In en, this message translates to:
-  /// **'Add a server Runner in Settings → Runner environments to schedule a run.'**
+  /// **'Add a server Runner in Settings в†’ Runner environments to schedule a run.'**
   String get automationSchedulesRunnerRequired;
 
   /// Server Runner schedules.
@@ -34183,7 +34303,7 @@ abstract class AppLocalizations {
   /// Automation dialog action or message.
   ///
   /// In en, this message translates to:
-  /// **'New file…'**
+  /// **'New fileвЂ¦'**
   String get automationDirectoryNewFile;
 
   /// Button to choose an icon for a password entry.
@@ -34273,7 +34393,7 @@ abstract class AppLocalizations {
   /// Experimental Docker to Kubernetes deployment wizard.
   ///
   /// In en, this message translates to:
-  /// **'Deploy to Kubernetes · Experimental'**
+  /// **'Deploy to Kubernetes В· Experimental'**
   String get dockerKubeDeploy;
 
   /// Experimental Docker to Kubernetes deployment wizard.
@@ -34519,7 +34639,7 @@ abstract class AppLocalizations {
   /// Range of Docker ports currently visible and total
   ///
   /// In en, this message translates to:
-  /// **'{start}–{end} of {total}'**
+  /// **'{start}вЂ“{end} of {total}'**
   String dockerPortRange(int start, int end, int total);
 
   /// Docker to Kubernetes deployment wizard status or guidance.
@@ -34696,10 +34816,10 @@ abstract class AppLocalizations {
   /// **'Removed {removed} of {length}'**
   String wslcRemovedOf(Object removed, Object length);
 
-  /// WSLc cleanup page. Looking for items to remove…
+  /// WSLc cleanup page. Looking for items to removeвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Looking for items to remove…'**
+  /// **'Looking for items to removeвЂ¦'**
   String get wslcLookingForItemsToRemove;
 
   /// WSLc cleanup page. Could not load the list
@@ -34834,10 +34954,10 @@ abstract class AppLocalizations {
   /// **'Paste docker-compose.yml to start the services as with docker compose up -d'**
   String get wslcPasteDockerComposeYmlToStartTheServices;
 
-  /// WSLc compose dialog. Open file…
+  /// WSLc compose dialog. Open fileвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Open file…'**
+  /// **'Open fileвЂ¦'**
   String get wslcOpenFile;
 
   /// WSLc compose dialog. Back to file
@@ -34846,10 +34966,10 @@ abstract class AppLocalizations {
   /// **'Back to file'**
   String get wslcBackToFile;
 
-  /// WSLc compose dialog. Stopping…
+  /// WSLc compose dialog. StoppingвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Stopping…'**
+  /// **'StoppingвЂ¦'**
   String get wslcStopping;
 
   /// WSLc compose dialog. Rebuild images (--build)
@@ -34900,10 +35020,10 @@ abstract class AppLocalizations {
   /// **'or open a file to preview the plan before starting'**
   String get wslcOrOpenAFileToPreviewThePlan;
 
-  /// WSLc compose dialog. Parsing file…
+  /// WSLc compose dialog. Parsing fileвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Parsing file…'**
+  /// **'Parsing fileвЂ¦'**
   String get wslcParsingFile;
 
   /// WSLc compose dialog. Project {p1}
@@ -34948,16 +35068,16 @@ abstract class AppLocalizations {
   /// **'Networks and volumes'**
   String get wslcNetworksAndVolumes;
 
-  /// WSLc compose dialog. · external
+  /// WSLc compose dialog. В· external
   ///
   /// In en, this message translates to:
-  /// **' · external'**
+  /// **' В· external'**
   String get wslcExternal;
 
-  /// WSLc compose dialog. · external
+  /// WSLc compose dialog. В· external
   ///
   /// In en, this message translates to:
-  /// **' · external'**
+  /// **' В· external'**
   String get wslcExternalComposeDialog;
 
   /// WSLc compose dialog. WSLc commands ({p1})
@@ -34966,10 +35086,10 @@ abstract class AppLocalizations {
   /// **'WSLc commands ({length})'**
   String wslcWSLcCommands(Object length);
 
-  /// WSLc compose dialog. build → {p1}
+  /// WSLc compose dialog. build в†’ {p1}
   ///
   /// In en, this message translates to:
-  /// **'build → {image}'**
+  /// **'build в†’ {image}'**
   String wslcBuild(Object image);
 
   /// WSLc compose dialog. variables: {p1}
@@ -35194,10 +35314,10 @@ abstract class AppLocalizations {
   /// **'Open terminal here'**
   String get wslcOpenTerminalHere;
 
-  /// WSLc env panel. Reading environment…
+  /// WSLc env panel. Reading environmentвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Reading environment…'**
+  /// **'Reading environmentвЂ¦'**
   String get wslcReadingEnvironment;
 
   /// WSLc env panel. Could not read the environment
@@ -35326,10 +35446,10 @@ abstract class AppLocalizations {
   /// **'Open terminal in this directory'**
   String get wslcOpenTerminalInThisDirectory;
 
-  /// WSLc files panel. Reading directory…
+  /// WSLc files panel. Reading directoryвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Reading directory…'**
+  /// **'Reading directoryвЂ¦'**
   String get wslcReadingDirectory;
 
   /// WSLc files panel. Could not read directory
@@ -35380,10 +35500,10 @@ abstract class AppLocalizations {
   /// **'Discard edits'**
   String get wslcDiscardEdits;
 
-  /// WSLc file editor. Reading file…
+  /// WSLc file editor. Reading fileвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Reading file…'**
+  /// **'Reading fileвЂ¦'**
   String get wslcReadingFile;
 
   /// WSLc file editor. Cannot open this file as text
@@ -35416,22 +35536,22 @@ abstract class AppLocalizations {
   /// **'lines'**
   String get wslcLinesFileEditor;
 
-  /// WSLc file editor. · editing
+  /// WSLc file editor. В· editing
   ///
   /// In en, this message translates to:
-  /// **' · editing'**
+  /// **' В· editing'**
   String get wslcEditing;
 
-  /// WSLc file editor. · read-only
+  /// WSLc file editor. В· read-only
   ///
   /// In en, this message translates to:
-  /// **' · read-only'**
+  /// **' В· read-only'**
   String get wslcReadOnly;
 
-  /// WSLc file editor. · unsaved changes
+  /// WSLc file editor. В· unsaved changes
   ///
   /// In en, this message translates to:
-  /// **' · unsaved changes'**
+  /// **' В· unsaved changes'**
   String get wslcUnsavedChanges;
 
   /// WSLc run command dialog. PowerShell command. Settings that match the image (CMD, PATH, working directory) are omitted.
@@ -35476,10 +35596,10 @@ abstract class AppLocalizations {
   /// **'Directory to mount'**
   String get wslcDirectoryToMount;
 
-  /// WSLc run wizard. From Compose…
+  /// WSLc run wizard. From ComposeвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'From Compose…'**
+  /// **'From ComposeвЂ¦'**
   String get wslcFromCompose;
 
   /// WSLc run wizard. Name (optional)
@@ -35518,10 +35638,10 @@ abstract class AppLocalizations {
   /// **'Directories and volumes'**
   String get wslcDirectoriesAndVolumes;
 
-  /// WSLc run wizard. Windows directory or named volume → path in container
+  /// WSLc run wizard. Windows directory or named volume в†’ path in container
   ///
   /// In en, this message translates to:
-  /// **'Windows directory or named volume → path in container'**
+  /// **'Windows directory or named volume в†’ path in container'**
   String get wslcWindowsDirectoryOrNamedVolumePathInContainer;
 
   /// WSLc run wizard. Volume
@@ -35596,10 +35716,10 @@ abstract class AppLocalizations {
   /// **'Create without starting'**
   String get wslcCreateWithoutStarting;
 
-  /// WSLc run wizard. Creating… Pulling the image if it is missing locally.
+  /// WSLc run wizard. CreatingвЂ¦ Pulling the image if it is missing locally.
   ///
   /// In en, this message translates to:
-  /// **'Creating… Pulling the image if it is missing locally.'**
+  /// **'CreatingвЂ¦ Pulling the image if it is missing locally.'**
   String get wslcCreatingPullingTheImageIfItIsMissing;
 
   /// WSLc run wizard. Create and start
@@ -35614,10 +35734,10 @@ abstract class AppLocalizations {
   /// **'Remove'**
   String get wslcRemove;
 
-  /// WSLc templates. Template “{p1}” saved
+  /// WSLc templates. Template вЂњ{p1}вЂќ saved
   ///
   /// In en, this message translates to:
-  /// **'Template “{name}” saved'**
+  /// **'Template вЂњ{name}вЂќ saved'**
   String wslcTemplateSaved(Object name);
 
   /// WSLc templates. Save as template
@@ -35656,10 +35776,10 @@ abstract class AppLocalizations {
   /// **'Templates'**
   String get wslcTemplates;
 
-  /// WSLc templates. Save as template…
+  /// WSLc templates. Save as templateвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Save as template…'**
+  /// **'Save as templateвЂ¦'**
   String get wslcSaveAsTemplateTemplates;
 
   /// WSLc terminal panel. The terminal is available while the container is running
@@ -35674,10 +35794,10 @@ abstract class AppLocalizations {
   /// **'Session ended'**
   String get wslcSessionEnded;
 
-  /// WSLc terminal panel. wslc exec -it · bash or sh · {p1}×{p2}
+  /// WSLc terminal panel. wslc exec -it В· bash or sh В· {p1}Г—{p2}
   ///
   /// In en, this message translates to:
-  /// **'wslc exec -it · bash or sh · {cols}×{rows}'**
+  /// **'wslc exec -it В· bash or sh В· {cols}Г—{rows}'**
   String wslcWslcExecItBashOrSh(Object cols, Object rows);
 
   /// WSLc terminal panel. Reconnect
@@ -35746,10 +35866,10 @@ abstract class AppLocalizations {
   /// **'Build context directory'**
   String get wslcBuildContextDirectory;
 
-  /// WSLc image dialogs. Build argument “{p1}” must use KEY=VALUE
+  /// WSLc image dialogs. Build argument вЂњ{p1}вЂќ must use KEY=VALUE
   ///
   /// In en, this message translates to:
-  /// **'Build argument “{t}” must use KEY=VALUE'**
+  /// **'Build argument вЂњ{t}вЂќ must use KEY=VALUE'**
   String wslcBuildArgumentMustUseKEYVALUE(Object t);
 
   /// WSLc image dialogs. Choose the build context directory
@@ -35806,28 +35926,28 @@ abstract class AppLocalizations {
   /// **'Build'**
   String get wslcBuildImageDialogs;
 
-  /// WSLc image dialogs. Create container…
+  /// WSLc image dialogs. Create containerвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Create container…'**
+  /// **'Create containerвЂ¦'**
   String get wslcCreateContainer;
 
-  /// WSLc image dialogs. Add tag…
+  /// WSLc image dialogs. Add tagвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Add tag…'**
+  /// **'Add tagвЂ¦'**
   String get wslcAddTag;
 
-  /// WSLc image dialogs. Push to registry…
+  /// WSLc image dialogs. Push to registryвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Push to registry…'**
+  /// **'Push to registryвЂ¦'**
   String get wslcPushToRegistry;
 
-  /// WSLc image dialogs. Save as tar…
+  /// WSLc image dialogs. Save as tarвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Save as tar…'**
+  /// **'Save as tarвЂ¦'**
   String get wslcSaveAsTar;
 
   /// WSLc image dialogs. New tag for {p1}
@@ -35976,16 +36096,16 @@ abstract class AppLocalizations {
   /// **'Import from archives'**
   String get wslcImportFromArchives;
 
-  /// WSLc image dialogs. Load images from tar (load)…
+  /// WSLc image dialogs. Load images from tar (load)вЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Load images from tar (load)…'**
+  /// **'Load images from tar (load)вЂ¦'**
   String get wslcLoadImagesFromTarLoad;
 
-  /// WSLc image dialogs. Import filesystem from tar (import)…
+  /// WSLc image dialogs. Import filesystem from tar (import)вЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Import filesystem from tar (import)…'**
+  /// **'Import filesystem from tar (import)вЂ¦'**
   String get wslcImportFilesystemFromTarImport;
 
   /// WSLc inventory pages. Search by repository, tag or ID
@@ -36226,16 +36346,16 @@ abstract class AppLocalizations {
   /// **'Volume name, e.g. app-data'**
   String get wslcVolumeNameEGAppData;
 
-  /// WSLc resource dialogs. guest — in the VM filesystem (default)
+  /// WSLc resource dialogs. guest вЂ” in the VM filesystem (default)
   ///
   /// In en, this message translates to:
-  /// **'guest — in the VM filesystem (default)'**
+  /// **'guest вЂ” in the VM filesystem (default)'**
   String get wslcGuestInTheVMFilesystemDefault;
 
-  /// WSLc resource dialogs. vhd — separate virtual disk
+  /// WSLc resource dialogs. vhd вЂ” separate virtual disk
   ///
   /// In en, this message translates to:
-  /// **'vhd — separate virtual disk'**
+  /// **'vhd вЂ” separate virtual disk'**
   String get wslcVhdSeparateVirtualDisk;
 
   /// WSLc resource dialogs. Driver options KEY=VALUE (optional)
@@ -36388,16 +36508,16 @@ abstract class AppLocalizations {
   /// **'Otherwise, archive files are merged into the existing volume'**
   String get wslcOtherwiseArchiveFilesAreMergedIntoTheExisting;
 
-  /// WSLc resource dialogs. Back up to archive…
+  /// WSLc resource dialogs. Back up to archiveвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Back up to archive…'**
+  /// **'Back up to archiveвЂ¦'**
   String get wslcBackUpToArchive;
 
-  /// WSLc resource dialogs. Restore from archive…
+  /// WSLc resource dialogs. Restore from archiveвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Restore from archive…'**
+  /// **'Restore from archiveвЂ¦'**
   String get wslcRestoreFromArchive;
 
   /// WSLc log panel. Search loaded logs
@@ -36490,10 +36610,10 @@ abstract class AppLocalizations {
   /// **'No matches'**
   String get wslcNoMatches;
 
-  /// WSLc log panel. … [truncated]
+  /// WSLc log panel. вЂ¦ [truncated]
   ///
   /// In en, this message translates to:
-  /// **' … [truncated]'**
+  /// **' вЂ¦ [truncated]'**
   String get wslcTruncated;
 
   /// WSLc log panel. shown: {p1}
@@ -36526,10 +36646,10 @@ abstract class AppLocalizations {
   /// **'Enter 6 hex digits, e.g. #4B89FF'**
   String get wslcEnterHexDigitsEGBFF;
 
-  /// WSLc appearance colors. Color spectrum — {p1}
+  /// WSLc appearance colors. Color spectrum вЂ” {p1}
   ///
   /// In en, this message translates to:
-  /// **'Color spectrum — {value}'**
+  /// **'Color spectrum вЂ” {value}'**
   String wslcColorSpectrum(Object value);
 
   /// WSLc appearance colors. Hue: {p1} degrees
@@ -36604,16 +36724,16 @@ abstract class AppLocalizations {
   /// **'Saved run templates: {length}'**
   String wslcSavedRunTemplates(Object length);
 
-  /// WSLc settings page. Templates are stored in this profile’s encrypted database on this device. Adjust appearance and clipboard clearing in ConsoleCrypt’s general settings.
+  /// WSLc settings page. Templates are stored in this profileвЂ™s encrypted database on this device. Adjust appearance and clipboard clearing in ConsoleCryptвЂ™s general settings.
   ///
   /// In en, this message translates to:
-  /// **'Templates are stored in this profile’s encrypted database on this device. Adjust appearance and clipboard clearing in ConsoleCrypt’s general settings.'**
+  /// **'Templates are stored in this profileвЂ™s encrypted database on this device. Adjust appearance and clipboard clearing in ConsoleCryptвЂ™s general settings.'**
   String get wslcTemplatesAreStoredInThisProfileSEncrypted;
 
-  /// WSLc topology page. Building map…
+  /// WSLc topology page. Building mapвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Building map…'**
+  /// **'Building mapвЂ¦'**
   String get wslcBuildingMap;
 
   /// WSLc topology page. Could not build map
@@ -36652,10 +36772,10 @@ abstract class AppLocalizations {
   /// **'Volumes, folders and networks'**
   String get wslcVolumesFoldersAndNetworks;
 
-  /// WSLc job dialog. Running…
+  /// WSLc job dialog. RunningвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Running…'**
+  /// **'RunningвЂ¦'**
   String get wslcRunning;
 
   /// WSLc job dialog. Error, exit code {p1}
@@ -36664,10 +36784,10 @@ abstract class AppLocalizations {
   /// **'Error, exit code {exitCode}'**
   String wslcErrorExitCode(Object exitCode);
 
-  /// WSLc job dialog. Waiting for output…
+  /// WSLc job dialog. Waiting for outputвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Waiting for output…'**
+  /// **'Waiting for outputвЂ¦'**
   String get wslcWaitingForOutput;
 
   /// WSLc ports. {p1}: port is not published on this computer
@@ -36700,10 +36820,10 @@ abstract class AppLocalizations {
   /// **'Copy {address}:{hostPort}'**
   String wslcCopyPortsOther(Object address, Object hostPort);
 
-  /// WSLc ports. This port is published only on {p1} and cannot be reached via the computer’s IP address. To allow access from the network, publish it as 0.0.0.0:{p2}:{p3}.
+  /// WSLc ports. This port is published only on {p1} and cannot be reached via the computerвЂ™s IP address. To allow access from the network, publish it as 0.0.0.0:{p2}:{p3}.
   ///
   /// In en, this message translates to:
-  /// **'This port is published only on {hostIp} and cannot be reached via the computer’s IP address. To allow access from the network, publish it as 0.0.0.0:{hostPort}:{value3}.'**
+  /// **'This port is published only on {hostIp} and cannot be reached via the computerвЂ™s IP address. To allow access from the network, publish it as 0.0.0.0:{hostPort}:{value3}.'**
   String wslcThisPortIsPublishedOnlyOnAndCannot(Object hostIp, Object hostPort, Object value3);
 
   /// WSLc shell words. Unclosed quote
@@ -36742,10 +36862,10 @@ abstract class AppLocalizations {
   /// **'/s'**
   String get wslcS;
 
-  /// WSLc usage. Collecting data…
+  /// WSLc usage. Collecting dataвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Collecting data…'**
+  /// **'Collecting dataвЂ¦'**
   String get wslcCollectingData;
 
   /// WSLc widgets. Copy full ID
@@ -36808,10 +36928,10 @@ abstract class AppLocalizations {
   /// **'unchanged, already running'**
   String get wslcUnchangedAlreadyRunning;
 
-  /// WSLc compose runner. starting…
+  /// WSLc compose runner. startingвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'starting…'**
+  /// **'startingвЂ¦'**
   String get wslcStarting;
 
   /// WSLc compose runner. unchanged, started
@@ -36820,10 +36940,10 @@ abstract class AppLocalizations {
   /// **'unchanged, started'**
   String get wslcUnchangedStarted;
 
-  /// WSLc compose runner. configuration changed, recreating…
+  /// WSLc compose runner. configuration changed, recreatingвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'configuration changed, recreating…'**
+  /// **'configuration changed, recreatingвЂ¦'**
   String get wslcConfigurationChangedRecreating;
 
   /// WSLc compose runner. The name {p1} is in use by a container outside this project
@@ -36832,16 +36952,16 @@ abstract class AppLocalizations {
   /// **'The name {containerName} is in use by a container outside this project'**
   String wslcTheNameIsInUseByAContainer(Object containerName);
 
-  /// WSLc compose runner. creating…
+  /// WSLc compose runner. creatingвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'creating…'**
+  /// **'creatingвЂ¦'**
   String get wslcCreating;
 
-  /// WSLc compose runner. connecting to {p1}…
+  /// WSLc compose runner. connecting to {p1}вЂ¦
   ///
   /// In en, this message translates to:
-  /// **'connecting to {network}…'**
+  /// **'connecting to {network}вЂ¦'**
   String wslcConnectingTo(Object network);
 
   /// WSLc compose runner. created and started
@@ -36856,16 +36976,16 @@ abstract class AppLocalizations {
   /// **'recreated and started'**
   String get wslcRecreatedAndStarted;
 
-  /// WSLc compose runner. waiting for {p1} to become healthy…
+  /// WSLc compose runner. waiting for {p1} to become healthyвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'waiting for {service} to become healthy…'**
+  /// **'waiting for {service} to become healthyвЂ¦'**
   String wslcWaitingForToBecomeHealthy(Object service);
 
-  /// WSLc compose runner. waiting for {p1} to finish…
+  /// WSLc compose runner. waiting for {p1} to finishвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'waiting for {service} to finish…'**
+  /// **'waiting for {service} to finishвЂ¦'**
   String wslcWaitingForToFinish(Object service);
 
   /// WSLc compose runner. {p1} is unhealthy. Dependent services did not start.
@@ -37165,16 +37285,16 @@ abstract class AppLocalizations {
   /// **'Details'**
   String get wslcDetails;
 
-  /// WSLc container actions. Startup command…
+  /// WSLc container actions. Startup commandвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Startup command…'**
+  /// **'Startup commandвЂ¦'**
   String get wslcStartupCommand;
 
-  /// WSLc container actions. Export filesystem as tar…
+  /// WSLc container actions. Export filesystem as tarвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Export filesystem as tar…'**
+  /// **'Export filesystem as tarвЂ¦'**
   String get wslcExportFilesystemAsTar;
 
   /// WSLc container actions. Copy ID
@@ -37237,10 +37357,10 @@ abstract class AppLocalizations {
   /// **'The runtime may have removed it when it stopped'**
   String get wslcTheRuntimeMayHaveRemovedItWhenIt;
 
-  /// WSLc container details page. Loading inspect data…
+  /// WSLc container details page. Loading inspect dataвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Loading inspect data…'**
+  /// **'Loading inspect dataвЂ¦'**
   String get wslcLoadingInspectData;
 
   /// WSLc container details page. Could not load inspect data
@@ -37495,10 +37615,10 @@ abstract class AppLocalizations {
   /// **'Install tcpdump'**
   String get captureInstall;
 
-  /// Packet capture workspace. Install tcpdump with the host’s package manager, then start the capture again.
+  /// Packet capture workspace. Install tcpdump with the hostвЂ™s package manager, then start the capture again.
   ///
   /// In en, this message translates to:
-  /// **'Install tcpdump with the host’s package manager, then start the capture again.'**
+  /// **'Install tcpdump with the hostвЂ™s package manager, then start the capture again.'**
   String get captureManualInstall;
 
   /// Packet capture workspace. Retry with passwordless sudo
@@ -37519,10 +37639,10 @@ abstract class AppLocalizations {
   /// **'Sessions: {count}'**
   String tmuxCount(int count);
 
-  /// Terminal tmux panel: Windows: {windows} · Clients: {clients}
+  /// Terminal tmux panel: Windows: {windows} В· Clients: {clients}
   ///
   /// In en, this message translates to:
-  /// **'Windows: {windows} · Clients: {clients}'**
+  /// **'Windows: {windows} В· Clients: {clients}'**
   String tmuxCounts(int windows, int clients);
 
   /// Terminal tmux panel: Last active: {time}
@@ -37555,10 +37675,10 @@ abstract class AppLocalizations {
   /// **'End session'**
   String get tmuxKill;
 
-  /// Terminal tmux panel: End “{name}” and stop its processes?
+  /// Terminal tmux panel: End вЂњ{name}вЂќ and stop its processes?
   ///
   /// In en, this message translates to:
-  /// **'End “{name}” and stop its processes?'**
+  /// **'End вЂњ{name}вЂќ and stop its processes?'**
   String tmuxConfirmKill(String name);
 
   /// Terminal tmux panel: No tmux sessions on this host
@@ -37567,10 +37687,10 @@ abstract class AppLocalizations {
   /// **'No tmux sessions on this host'**
   String get tmuxEmpty;
 
-  /// Terminal tmux panel: Couldn’t complete the tmux operation. Refresh the list and try again.
+  /// Terminal tmux panel: CouldnвЂ™t complete the tmux operation. Refresh the list and try again.
   ///
   /// In en, this message translates to:
-  /// **'Couldn’t complete the tmux operation. Refresh the list and try again.'**
+  /// **'CouldnвЂ™t complete the tmux operation. Refresh the list and try again.'**
   String get tmuxError;
 
   /// Terminal tmux panel: Use letters, numbers, spaces, dashes or underscores.
@@ -38113,10 +38233,10 @@ abstract class AppLocalizations {
   /// **'Failure reason'**
   String get queuesReason;
 
-  /// Queue manager: Connecting…
+  /// Queue manager: ConnectingвЂ¦
   ///
   /// In en, this message translates to:
-  /// **'Connecting…'**
+  /// **'ConnectingвЂ¦'**
   String get queuesOpening;
 
   /// Queue manager: Forget connection
@@ -38872,7 +38992,7 @@ abstract class AppLocalizations {
   /// Automation job target selection and validation.
   ///
   /// In en, this message translates to:
-  /// **'Choose up to 32 targets, a timeout of 1–3600 seconds, and 1–5 parallel tasks.'**
+  /// **'Choose up to 32 targets, a timeout of 1вЂ“3600 seconds, and 1вЂ“5 parallel tasks.'**
   String get automationRunLimits;
 
   /// Open project inventory sources from the job target picker.
@@ -38998,7 +39118,7 @@ abstract class AppLocalizations {
   /// Clarification for a test HTTP deployment.
   ///
   /// In en, this message translates to:
-  /// **'Which Docker image should serve the test page? Give an image name, or say “any image” and specify a port.'**
+  /// **'Which Docker image should serve the test page? Give an image name, or say вЂњany imageвЂќ and specify a port.'**
   String get cliChatDemoImage;
 
   /// Clarify an ambiguous Docker port binding before preparing a plan.

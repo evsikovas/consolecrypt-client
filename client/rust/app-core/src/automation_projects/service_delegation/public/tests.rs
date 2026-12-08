@@ -190,7 +190,7 @@ fn fixed_choice_parsers_reject_authority_fields_unsafe_numbers_and_unknown_schem
     );
     assert!(parse::<Action>(&json!({"version":1,"profileId":"p","notificationScopeId":"s","runnerId":"r","expectedRunnerRevision":1,"approved":true}).to_string(),4096).is_err());
     assert!(parse::<Action>(&"x".repeat(4097), 4096).is_err());
-    let valid = ScheduleChoice {
+    let valid = CalendarChoice {
         zone: "Europe/Moscow".into(),
         hour: 9,
         minute: 30,
@@ -203,7 +203,7 @@ fn fixed_choice_parsers_reject_authority_fields_unsafe_numbers_and_unknown_schem
     assert_eq!(valid["foldPolicy"], "first");
     for zone in ["", "../UTC", "/UTC", "UTC\\bad", "$(command)"] {
         assert!(
-            ScheduleChoice {
+            CalendarChoice {
                 zone: zone.into(),
                 hour: 9,
                 minute: 30,
@@ -214,7 +214,7 @@ fn fixed_choice_parsers_reject_authority_fields_unsafe_numbers_and_unknown_schem
         );
     }
     assert!(
-        ScheduleChoice {
+        CalendarChoice {
             zone: "UTC".into(),
             hour: 9,
             minute: 30,

@@ -107,6 +107,7 @@ fn read_records<'de, D: serde::Deserializer<'de>>(
 /// Opaque exact-read CAS expectation. Absence is NOT an enrolled owner, and is
 /// never converted to default epochs. No Deserialize / raw-byte constructor.
 pub struct ServiceOwnerSnapshot {
+    run: Option<(Uuid, Uuid)>,
     owner: ServiceOwnerIdentity,
     raw: Option<Vec<u8>>,
     ledger: Option<Ledger>,
@@ -265,11 +266,11 @@ impl Tx<'_> {
         }
         Ok(())
     }
-    fn service_owner_bytes(&self) -> Result<Option<Vec<u8>>> {
+    fn service_owner_bytes(&self, key: &str) -> Result<Option<Vec<u8>>> {
         // SQL bounds BEFORE Rust allocation, including corrupt oversized rows.
         let row: Option<(i64, Option<Vec<u8>>)> = self.c().query_row(
             "SELECT length(CAST(value AS BLOB)), CASE WHEN length(CAST(value AS BLOB)) <= ?2 THEN CAST(value AS BLOB) ELSE NULL END FROM local_settings WHERE key=?1",
-            params![KEY, MAX_BYTES as i64], |r| Ok((r.get(0)?, r.get(1)?)),
+            params![key, MAX_BYTES as i64], |r| Ok((r.get(0)?, r.get(1)?)),
         ).optional()?;
         match row {
             None => Ok(None),
@@ -283,13 +284,33 @@ impl Tx<'_> {
         &self,
         owner: &ServiceOwnerIdentity,
     ) -> Result<ServiceOwnerSnapshot> {
+        self.service_run_owner_snapshot(owner, None)
+    }
+
+    pub fn service_run_owner_snapshot(
+        &self,
+        owner: &ServiceOwnerIdentity,
+        run: Option<(Uuid, Uuid)>,
+    ) -> Result<ServiceOwnerSnapshot> {
         self.service_owner_current(owner)?;
-        let raw = self.service_owner_bytes()?;
+        if run.is_some_and(|(parent, child)| parent.is_nil() || child.is_nil() || parent == child) {
+            return Err(invalid());
+        }
+        let key = run.map_or_else(
+            || KEY.to_owned(),
+            |(parent, child)| format!("{KEY}.run.{parent}.{child}"),
+        );
+        let raw = self.service_owner_bytes(&key)?;
         let ledger = raw
             .as_ref()
             .map(|raw| {
                 let ledger: Ledger = serde_json::from_slice(raw).map_err(|_| invalid())?;
                 validate(&ledger)?;
+                if run.is_some_and(|(_, child)| {
+                    ledger.records.len() != 1 || ledger.records[0].service_id != child
+                }) {
+                    return Err(invalid());
+                }
                 if ledger.owner != *owner {
                     return Err(invalid());
                 }
@@ -297,6 +318,7 @@ impl Tx<'_> {
             })
             .transpose()?;
         Ok(ServiceOwnerSnapshot {
+            run,
             owner: owner.clone(),
             raw,
             ledger,
@@ -311,7 +333,15 @@ impl Tx<'_> {
         records: Vec<ServiceOwnerRecord>,
     ) -> Result<()> {
         self.service_owner_current(&expected.owner)?;
-        if self.service_owner_bytes()? != expected.raw {
+        let key = expected.run.map_or_else(
+            || KEY.to_owned(),
+            |(parent, child)| format!("{KEY}.run.{parent}.{child}"),
+        );
+        if expected
+            .run
+            .is_some_and(|(_, child)| records.len() != 1 || records[0].service_id != child)
+            || self.service_owner_bytes(&key)? != expected.raw
+        {
             return Err(invalid());
         }
         let revision = expected
@@ -355,12 +385,33 @@ impl Tx<'_> {
         let value = std::str::from_utf8(&raw).map_err(|_| invalid())?;
         self.c().execute(
             "INSERT OR REPLACE INTO local_settings(key,value,updated_at) VALUES(?1,?2,?3)",
-            params![KEY, value, crate::sql::ts(&crate::sql::now())],
+            params![key, value, crate::sql::ts(&crate::sql::now())],
         )?;
-        if self.service_owner_bytes()?.as_deref() != Some(raw.as_slice()) {
+        if self.service_owner_bytes(&key)?.as_deref() != Some(raw.as_slice()) {
             return Err(invalid());
         }
         Ok(())
+    }
+
+    /// Fetch at most one page of run display IDs without scanning unrelated settings.
+    pub fn service_run_display_ids(&self, parent: Uuid, before: Option<Uuid>) -> Result<Vec<Uuid>> {
+        let prefix = format!("automation.service-run-metadata.v1.{parent}.");
+        let upper = before.map_or_else(|| format!("{prefix}~"), |id| format!("{prefix}{id}"));
+        let mut stmt = self.c().prepare(
+            "SELECT key FROM local_settings WHERE key>=?1 AND key<?2 ORDER BY key DESC LIMIT 33",
+        )?;
+        let mut rows = stmt.query(params![prefix, upper])?;
+        let mut ids = Vec::new();
+        while let Some(row) = rows.next()? {
+            let key: String = row.get(0)?;
+            let id = Uuid::parse_str(key.strip_prefix(&prefix).ok_or_else(invalid)?)
+                .map_err(|_| invalid())?;
+            if key != format!("{prefix}{id}") {
+                return Err(invalid());
+            }
+            ids.push(id);
+        }
+        Ok(ids)
     }
 }
 

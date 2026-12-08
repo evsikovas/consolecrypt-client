@@ -71,12 +71,13 @@ class ResultsTests(unittest.TestCase):
   self.f.store.close();self.temp.cleanup()
  def snapshot(self):
   return {str(p.relative_to(self.home)):hashlib.sha256(p.read_bytes()).hexdigest() for p in self.home.rglob('*')if p.is_file()and not p.is_symlink()}
- def read(self,scope=None):
-  frame={'version':1,'request_id':str(uuid.uuid4()),'operation':'service_results','body':scope or self.expected}
+ def read(self,scope=None,delete=False):
+  frame={'version':1,'request_id':str(uuid.uuid4()),'operation':'service_delete_result' if delete else 'service_results','body':scope or self.expected}
   output=io.BytesIO()
   with patch.object(control,'_RESULT_STATE',self.base),patch.object(control,'_result_software',return_value=(daemon,RUNNER/'src')),\
        patch.object(control.sys,'stdin',SimpleNamespace(buffer=io.BytesIO(encode(frame)+b'\n'))),patch.object(control.sys,'stdout',SimpleNamespace(buffer=output)):
-   control.results(self.identity)
+   with patch.object(control,'_retirement_input',return_value=encode(frame)+b'\n'):
+    control.results(self.identity,delete_result=delete)
   return output.getvalue()
  def test_closed_real_store_original_signed_unknown_has_no_mutation_or_raw_payload(self):
   before=self.snapshot();actual=os.pread;ranges=[]
@@ -105,6 +106,30 @@ class ResultsTests(unittest.TestCase):
   self.assertEqual(job['recap']['failures'],0)
   self.assertIsNone(control.recorded_recap({'summary':{'stats':{'ok':{'other':7}}}},[{'alias':'owned'}]))
   self.assertNotIn('events',decode(self.read())['result']['jobs'][0])
+
+ def test_original_owner_deletes_only_completed_bound_output_and_refresh_stays_empty(self):
+  state=decode((self.job/'state.json').read_bytes())
+  body={'serviceId':self.f.service_id,'jobId':self.job.name,'manifestDigest':state['manifest_digest'],
+        'policyDigest':self.digest,'expiresAt':int(time.time())+60}
+  def remove(key,**changes):
+   proof=decode(signed(key,b'ConsoleCrypt Delete Job Output v1\0',dict(body,**changes)))
+   return decode(self.read(dict(self.expected,deleteOutput=proof),delete=True))['result']['jobs']
+  before=self.snapshot()
+  with self.assertRaises(Exception):remove(self.f.owner)
+  self.assertEqual(self.snapshot(),before)
+  state.update(state='succeeded',result={'exit_code':0,'timed_out':False,'cancel_requested':False,
+    'remote_changes_may_be_partial':False,'summary':{'stdout':CANARY},'raw_output':CANARY})
+  atomic_json(self.job/'state.json',state)
+  start=decode((self.job/'service-start.json').read_bytes());start['targetOutcome']='known'
+  atomic_json(self.job/'service-start.json',start)
+  before=self.snapshot()
+  for key,changes in [(self.f.service,{}),(self.f.owner,{'manifestDigest':'0'*64}),(self.f.owner,{'expiresAt':int(time.time())-1})]:
+   with self.assertRaises(Exception):remove(key,**changes)
+   self.assertEqual(self.snapshot(),before)
+  self.assertEqual(remove(self.f.owner),[])
+  self.assertNotIn(CANARY.encode(),(self.job/'state.json').read_bytes())
+  self.assertEqual(decode(self.read())['result']['jobs'],[])
+  self.assertEqual(remove(self.f.owner),[])
 
  def test_in_progress_observation_is_separate_from_a_completed_verdict(self):
   state=json.loads((self.job/'state.json').read_bytes())

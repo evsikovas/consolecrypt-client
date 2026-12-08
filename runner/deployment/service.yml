@@ -4,7 +4,43 @@
   gather_facts: false
   become: false
   vars:
+    bootstrap_python: "{{ ansible_python_interpreter | default('/usr/bin/python3') }}"
     service_unit: "consolecrypt-service@{{ service_identity_id }}.service"
+    run_unit: "consolecrypt-runs-{{ service_identity_id }}.service"
+    run_unit_contents: |
+      [Unit]
+      Description=ConsoleCrypt immediate automation runs for {{ service_identity_id }}
+      After=local-fs.target
+      [Service]
+      Type=exec
+      DynamicUser={{ 'yes' if managed_runtime else 'no' }}
+      User={{ 'cc-bg-runner' if managed_runtime else 'consolecrypt-service' }}
+      Group={{ 'cc-bg-runner' if managed_runtime else 'consolecrypt-service' }}
+      Environment=CC_RUNNER_MANAGED_STATE={{ '1' if managed_runtime else '0' }}
+      StateDirectory={{ ('cc-runner-' if managed_runtime else 'consolecrypt-service/') + service_identity_id }}
+      StateDirectoryMode=0700
+      RuntimeDirectory=consolecrypt-runs/{{ service_identity_id }}
+      RuntimeDirectoryMode=0700
+      UMask=0077
+      ExecStart=/opt/cc-runtime/bin/python -I -B -c "import runpy,sys; root=runpy.run_path('/opt/consolecrypt/deployment/service_control.py')['_result_software'](sys.argv[-1])[1]; runpy.run_path(str(root/'service_control.py'),run_name='__main__')" --serve-runs {{ service_identity_id }}
+      StandardInput=null
+      StandardOutput=null
+      StandardError=journal
+      NoNewPrivileges=yes
+      PrivateTmp=yes
+      ProtectSystem=strict
+      ProtectHome=yes
+      CapabilityBoundingSet=
+      AmbientCapabilities=
+      LimitCORE=0
+      LimitNOFILE=512
+      TasksMax=256
+      MemoryMax=2G
+      TimeoutStopSec=190
+      Restart=on-failure
+      RestartSec=5
+      [Install]
+      WantedBy=multi-user.target
     retention_timer: "consolecrypt-service-retention@{{ service_identity_id }}.timer"
     retention_unit: "consolecrypt-service-retention@{{ service_identity_id }}.service"
     service_state: "/var/lib/consolecrypt-service/{{ service_identity_id }}"
@@ -90,7 +126,7 @@
       block:
         - name: Identify the installation target
           ansible.builtin.command:
-            argv: [/usr/bin/python3, -I, -c, "import json,platform; r=platform.freedesktop_os_release(); print(json.dumps([r['ID'],r['VERSION_ID'],platform.machine()]))"]
+            argv: ['{{ bootstrap_python }}', -I, -c, "import json,platform; r=platform.freedesktop_os_release(); print(json.dumps([r.get('ID',''),r.get('VERSION_ID',''),platform.machine()]))"]
           register: service_platform
           changed_when: false
         - name: Match the reviewed bundle to this host before making changes
@@ -105,7 +141,7 @@
             portable_runtime: "{{ service_operation != 'remove' and (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).target.distribution == 'portable' }}"
         - name: Check portable runtime architecture, GNU ABI and system manager
           ansible.builtin.command:
-            argv: [/usr/bin/python3, -I, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/host_install.py') }}", --inspect-target]
+            argv: ['{{ bootstrap_python }}', -I, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/host_install.py') }}", --inspect-target]
             stdin: "{{ (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).target | to_json }}"
           changed_when: false
           when: portable_runtime
@@ -120,7 +156,7 @@
             managed_runtime: "{{ installed_dynamic.stdout == 'yes' if service_operation == 'remove' else 'DynamicUser=yes' in lookup('ansible.builtin.file', bundle_root + '/consolecrypt-service@.service').splitlines() }}"
         - name: Select maintenance interpreter
           ansible.builtin.set_fact:
-            maintenance_python: "{{ '/usr/bin/python3' if managed_runtime else '/opt/cc-runtime/bin/python' }}"
+            maintenance_python: "{{ bootstrap_python if managed_runtime else '/opt/cc-runtime/bin/python' }}"
         - name: Prepare the approved background Runner installation
           when: managed_runtime and service_operation == 'install'
           block:
@@ -148,10 +184,14 @@
                     src: "{{ playbook_dir }}/{{ item }}"
                     dest: "{{ portable_stage.path }}/{{ item }}"
                     mode: '0600'
-                  loop: [portable_runtime.py, python-standalone.tar.gz, requirements-linux-x86_64-py313.lock]
+                  loop:
+                    - portable_runtime.py
+                    - system_packages.py
+                    - python-standalone.tar.gz
+                    - "requirements-linux-{{ (service_platform.stdout | from_json)[2] }}-py313.lock"
                 - name: Install the pinned interpreter and distribution prerequisites
                   ansible.builtin.command:
-                    argv: [/usr/bin/python3, -I, "{{ portable_stage.path }}/portable_runtime.py"]
+                    argv: ['{{ bootstrap_python }}', -I, "{{ portable_stage.path }}/portable_runtime.py"]
               always:
                 - name: Clean this installation's temporary runtime files
                   ansible.builtin.file:
@@ -347,9 +387,16 @@
           loop: '{{ software_parents.results }}'
           when: service_operation in ['install', 'update'] and not item.stat.exists
         - name: Refuse bootstrap replacement or adoption during ordinary maintenance
+          vars:
+            m: "{{ lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json }}"
           ansible.builtin.assert:
             that:
-              - not item.stat.exists or (item.stat.isreg and not item.stat.islnk and item.stat.uid == 0 and item.stat.nlink == 1 and item.stat.mode == '0444' and item.stat.checksum == (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).files[item.item.source].sha256)
+              - >-
+                not item.stat.exists or (item.stat.isreg and not item.stat.islnk and item.stat.uid == 0
+                and item.stat.nlink == 1 and item.stat.mode == '0444' and
+                (item.stat.checksum == m.files[item.item.source].sha256 or
+                (item.item.source == 'service_control.py' and
+                item.stat.checksum == '068c3ce8e1b689017ab31d7a6c9551671ebd3399a892108a307fd3f5f6d56841')))
               - service_operation == 'install' or item.stat.exists
           loop: '{{ bootstrap.results }}'
           when: service_operation in ['install', 'update', 'start']
@@ -476,6 +523,27 @@
             name: '{{ retention_unit }}'
             state: stopped
           when: service_operation == 'update'
+        - name: Check whether this instance has an immediate run supervisor
+          ansible.builtin.stat:
+            path: "/etc/systemd/system/{{ run_unit }}"
+            follow: false
+            checksum_algorithm: sha256
+          register: run_unit_file
+          when: service_operation in ['install','start','update','remove']
+        - name: Verify the original supervisor before managing it
+          ansible.builtin.assert:
+            that:
+              - not run_unit_file.stat.exists or
+                (run_unit_file.stat.isreg and not run_unit_file.stat.islnk and run_unit_file.stat.uid == 0
+                and run_unit_file.stat.nlink == 1 and run_unit_file.stat.mode == '0444'
+                and run_unit_file.stat.checksum == (run_unit_contents | hash('sha256')))
+          when: service_operation in ['install','start','update','remove']
+        - name: Stop this instance's immediate runs for explicit maintenance
+          ansible.builtin.systemd_service:
+            name: '{{ run_unit }}'
+            state: stopped
+            enabled: "{{ false if service_operation == 'remove' else omit }}"
+          when: service_operation in ['update', 'remove'] and run_unit_file.stat.exists
         - name: Stop and join only this selected original instance
           ansible.builtin.systemd_service:
             name: '{{ service_unit }}'
@@ -483,7 +551,7 @@
           when: service_operation in ['update', 'remove']
         - name: Require manager known join before pointer change or removal
           ansible.builtin.command:
-            argv: [systemctl, show, '{{ service_unit }}', --property=Result,MainPID, --no-pager]
+            argv: [systemctl, show, '{{ service_unit }}', '--property=Result,MainPID', --no-pager]
           changed_when: false
           register: stopped
           failed_when: stopped.rc != 0 or 'MainPID=0' not in stopped.stdout_lines or 'Result=success' not in stopped.stdout_lines
@@ -521,6 +589,12 @@
           timeout: 45
           register: classic_identity_close
           when: service_operation == 'install' and not managed_runtime
+        - name: Prepare the agent state link under the host SELinux policy
+          ansible.builtin.command:
+            argv: ['{{ maintenance_python }}', -I, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/legacy_state_label.py') }}", '{{ service_identity_id }}']
+          when:
+            - managed_runtime and service_operation in ['install','start','update'] and portable_runtime
+            - (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).target.distributionVersion == '3'
         - name: Verify the runtime and initialize a private service Runner
           ansible.builtin.command:
             argv:
@@ -570,10 +644,19 @@
             that:
               - (selected.stdout | from_json).bundle == service_bundle_sha256
           when: service_operation == 'start'
+        - name: Install the private supervisor for this Runner's immediate runs
+          ansible.builtin.copy:
+            dest: "/etc/systemd/system/{{ run_unit }}"
+            follow: false
+            owner: root
+            group: root
+            mode: '0444'
+            content: '{{ run_unit_contents }}'
+          when: service_operation in ['install','update','start'] and 'runner/consolecrypt_runner/service/run_contexts.py' in (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).files
         - name: Refresh installed manager definitions
           ansible.builtin.systemd_service:
             daemon_reload: true
-          when: service_operation == 'install'
+          when: service_operation in ['install','update','start']
         - name: Enable bounded inactive-only raw retention for this installed instance
           ansible.builtin.systemd_service:
             name: '{{ retention_timer }}'
@@ -601,6 +684,14 @@
             state: started
             enabled: true
           when: service_operation == 'start' or (service_operation == 'install' and service_start_after_install | default(false))
+        - name: Start the supervisor independently from the calendar service
+          ansible.builtin.systemd_service:
+            name: '{{ run_unit }}'
+            state: started
+            enabled: true
+          when: >-
+            (service_operation in ['start','update'] or (service_operation == 'install' and service_start_after_install | default(false)))
+            and 'runner/consolecrypt_runner/service/run_contexts.py' in (lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json).files
         - name: Remove only this manager instance, preserving state and versioned software
           ansible.builtin.systemd_service:
             name: '{{ service_unit }}'

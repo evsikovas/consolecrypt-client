@@ -10,6 +10,36 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String automationJobApprovedAt(String time) {
+    return '批准于 $time';
+  }
+
+  @override
+  String automationJobStartedAt(String time) {
+    return '开始于 $time';
+  }
+
+  @override
+  String automationJobAcceptedAt(String time) {
+    return '接受于 $time';
+  }
+
+  @override
+  String get automationDeleteJobTitle => '从任务历史记录中删除？';
+
+  @override
+  String get automationDeleteJobBody => '此配置中的任务结果和详情将被删除。';
+
+  @override
+  String get automationJobDeleteOutput => '同时删除代理上的输出';
+
+  @override
+  String get automationJobDeleteAgentBody => '删除代理上此任务的输出和执行摘要？';
+
+  @override
+  String get automationJobDeleteOutputError => '请连接或更新代理以删除已保存的输出。';
+
+  @override
   String get editorAiFolderAccess => '此聊天的文件夹权限';
 
   @override
@@ -70,10 +100,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cliDeployGetResult => '查看结果';
 
   @override
-  String get cliAccessAgentMissing => '在 ConsoleCrypt 中打开该主机，为当前 SSH 用户安装会话代理。';
+  String get cliAccessAgentMissing => '请在 ConsoleCrypt 中打开此主机，并为该 Linux 账户启用代理的 SSH 会话功能。';
 
   @override
-  String get cliAccessAgentOffline => '打开主机的会话代理面板，启动该 SSH 用户的服务。';
+  String get cliAccessAgentOffline => '打开此主机的 ConsoleCrypt 代理面板，启动该账户的 SSH 会话服务。';
 
   @override
   String get cliAccessHostOffline => '无法通过 SSH 访问主机。请检查地址和连接设置，然后重试。';
@@ -186,7 +216,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String sessionAgentUserInstall(String user) {
-    return '代理及其会话属于 Linux 用户 $user。';
+    return 'SSH 会话归 Linux 用户 $user 所有。';
   }
 
   @override
@@ -271,7 +301,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cliProfileAnyLocal => '在授权到期或保险库锁定前，此账户下的本地工具可以执行所选操作并读取输出。';
 
   @override
-  String get cliProfileHostList => '请选择已安装会话代理并已验证 SSH 主机密钥的 Linux 主机。';
+  String get cliProfileHostList => '请选择已启用 ConsoleCrypt 代理的 SSH 会话并验证过 SSH 主机密钥的 Linux 主机。';
 
   @override
   String get agentSessionList => '会话';
@@ -467,7 +497,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentFallback => '服务器在当前会话中使用标准输出模式。';
 
   @override
-  String get sessionAgentTitle => '会话代理';
+  String get agentUpgradeAutomation => '更新自动化';
+
+  @override
+  String get agentUpgradeAutomationHint => '代理将为新任务创建一个实例。现有任务和计划会继续在原实例中运行。';
+
+  @override
+  String get agentRolesDescription => 'ConsoleCrypt 代理管理 SSH 会话并运行 Ansible 剧本。';
+
+  @override
+  String get agentEnableAutomation => '启用自动化';
+
+  @override
+  String get agentManageAutomation => '配置自动化';
+
+  @override
+  String get agentInstalling => '正在安装代理和依赖项…';
+
+  @override
+  String get agentInstallTimeout => '安装超时。重试前请先检查主机上的代理。';
+
+  @override
+  String get agentServiceNotReady => '自动化服务未启动。请查看此主机上的 systemd 日志。';
+
+  @override
+  String get sessionAgentTitle => 'ConsoleCrypt 代理';
 
   @override
   String get sessionAgentIntro => '创建 SSH 断开后仍可继续使用的终端会话。';
@@ -500,7 +554,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentDisconnectHint => '返回 SSH 并保持会话运行';
 
   @override
-  String get sessionAgentPlatform => '会话代理支持 x86-64 和 ARM64 上的 Linux。';
+  String get sessionAgentPlatform => 'SSH 会话需要 x86-64 或 ARM64 的 Linux。';
 
   @override
   String get sessionAgentSystemdMissing => '服务器需要 systemctl 和 loginctl 才能将代理作为用户服务运行。';
@@ -518,7 +572,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentRequirements => '需要 Linux x86-64 或 ARM64，以及允许在注销后运行的 systemd 用户服务。';
 
   @override
-  String get sessionAgentUnavailable => '无法连接会话代理';
+  String get sessionAgentUnavailable => '无法连接到 ConsoleCrypt 代理';
 
   @override
   String get sessionAgentInstall => '安装代理';
@@ -556,13 +610,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentBusy => '请先结束运行中的会话，再更新或移除代理。';
 
   @override
-  String get sessionAgentUpdate => '更新代理';
+  String get sessionAgentUpdate => '更新 SSH 会话组件';
 
   @override
   String get sessionAgentUpdateHint => '要安装应用内置的版本并重新启动用户服务吗？';
 
   @override
-  String get sessionAgentRemove => '移除代理';
+  String get sessionAgentRemove => '移除 SSH 会话组件';
 
   @override
   String get sessionAgentRemoveHint => '要移除用户服务和已安装的程序吗？会话历史将保留在服务器上。';
@@ -15691,7 +15745,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationFileChanged => '文件在外部ConsoleCrypt 更改。您的编辑仍然保留在编辑器中。在再次保存前比较修改。';
 
   @override
-  String get automationRunners => 'Runner 环境';
+  String get automationRunners => '自动化执行器';
 
   @override
   String get automationRunnerDetails => '组件和隔离';
@@ -17647,16 +17701,19 @@ class AppLocalizationsZh extends AppLocalizations {
       '关闭此指南, 刷新分发列表, 明确选择您的分发和查找环境。丢失的软件包会单独显示。在环境中使用运行来安装先决条件, 然后重复检测并明确安装或选择 Runner。';
 
   @override
-  String get automationServiceConnectionMode => 'Linux 服务（后台作业和计划任务）';
+  String get automationServiceConnectionMode => 'Linux 上的 ConsoleCrypt 代理';
 
   @override
   String get automationServiceConnectionIdentity => '安装服务身份UUID';
 
   @override
-  String get automationServiceDiscover => '查找已安装的 Runner';
+  String get automationServiceDiscover => '检查主机上的代理';
 
   @override
-  String get automationServiceNotInstalled => '此主机上未找到后台 Runner。';
+  String get automationServiceNeedsPython => 'ConsoleCrypt 将为代理准备 Python，并在安装后检查服务。';
+
+  @override
+  String get automationServiceNotInstalled => '此主机尚未安装自动化组件。';
 
   @override
   String get automationServicePackageHint => '请选择 Linux 服务包中的 install 文件夹以检查安装 playbook。';
@@ -17669,21 +17726,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get automationBundledAgentPlan =>
-      'ConsoleCrypt 将安装后台 Ansible Runner，并为所选账户启用 SSH 会话。安装需要 root 或免密码 sudo 权限，可能需要下载系统和 Python 软件包。';
+      '在此主机上安装 ConsoleCrypt 代理以管理 SSH 会话并运行 Ansible 自动化？安装需要 root 或免密码 sudo，可能会下载系统包和 Python 依赖。';
 
   @override
   String get automationBundledSessionsOnly => '仅安装 SSH 会话';
 
   @override
   String automationBundledServiceReady(String id) {
-    return '后台 Runner · $id';
+    return '自动化实例 · $id';
   }
 
   @override
   String get automationBundledSessionReady => 'SSH 会话已启用';
 
   @override
-  String get automationBundledSessionIncomplete => '后台 Runner 已安装。请打开「会话代理」检查此账户的 SSH 会话设置。';
+  String get automationBundledSessionIncomplete => '自动化已安装。请打开 ConsoleCrypt 代理面板，完成此账户的 SSH 会话设置。';
 
   @override
   String get automationServiceAdminNeeded => '安装服务需要 root 权限。请选择 root SSH 连接或允许安装程序使用免密码 sudo 的账户。';
@@ -17704,7 +17761,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationRunnerSandboxBinaryConflict => 'Runner 无法验证其隔离程序。现有系统文件已保留。';
 
   @override
-  String get automationServiceUnsupported => '此版本没有与该主机的架构、C 库和服务管理器兼容的后台 Runner 软件包。';
+  String get automationServiceUnsupported => '此版本没有与检测到的主机配置匹配的自动化包。';
 
   @override
   String get automationServiceInstallSubmitted => '可在任务中查看安装进度，完成后请查找已安装的 Runner。';
@@ -17716,7 +17773,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationServiceBootstrapHint => '安装 playbook 需要 Runner。请先在此主机上配置并保存 SSH Runner，随后将返回此处安装后台服务。';
 
   @override
-  String get automationServiceConnectionHint => '选择 SSH 主机以查找或安装 Runner 服务。授权后，关闭 ConsoleCrypt 仍可按计划运行任务。';
+  String get automationServiceConnectionHint => '请选择 SSH 主机。ConsoleCrypt 代理在该主机上运行 Ansible 剧本，连接中断后仍会保留结果。';
 
   @override
   String get automationServiceConnectionManageHint => '准备一个预定的代表团,以便连接、检查或取消访问。';
@@ -17728,10 +17785,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationAgentRoleInstall => '安装 ConsoleCrypt 代理，即可在应用关闭后继续在此主机运行 Ansible 任务。';
 
   @override
-  String get automationBackgroundRun => '在后台运行';
+  String get automationAgentAwaitJob => '正在等待代理报告任务状态';
 
   @override
-  String get automationBackgroundHint => '代理将在所示的 UTC 时间运行一次剧本。确认后可关闭 ConsoleCrypt，稍后再查看结果。';
+  String get automationAgentUpdateForRun => '请更新此主机上的 ConsoleCrypt 代理以立即运行剧本。';
+
+  @override
+  String get automationAgentAwaitReconnect => '连接中断。正在重新查询同一任务…';
+
+  @override
+  String get automationBackgroundRun => '运行剧本';
+
+  @override
+  String get automationBackgroundHint => '在“任务”中查看进度。断开连接后，代理会继续运行。';
 
   @override
   String get automationServiceDelegate => '指定一个时间表';

@@ -68,6 +68,7 @@ def publishable(name: str) -> bool:
             'runner/requirements-darwin-arm64-py312.lock', 'runner/requirements-darwin-arm64-py315.lock',
             'runner/vendor/package_pyyaml.py', 'runner/vendor/pyyaml-6.0.3-py3-none-any.whl',
             'runner/vendor/bubblewrap-debian13-x86_64.gz',
+            'runner/vendor/bubblewrap-debian13-aarch64.gz',
             'runner/vendor/bubblewrap-el9-x86_64.gz',
             'runner/vendor/README.md',
         }

@@ -133,6 +133,7 @@ impl Fixture {
             max_job_seconds: 3600,
         };
         let runner = Arc::new(RunnerConnection {
+            run_context: None,
             id: runner_id.to_string(),
             revision: 1,
             configuration: AutomationRunnerConfig::Remote {

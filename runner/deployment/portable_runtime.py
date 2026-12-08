@@ -1,9 +1,10 @@
 """Install the pinned CPython and wheel set into Runner's reviewed prefix."""
-import fcntl
 import hashlib
 import os
 from pathlib import Path
 import platform
+import runpy
+import shutil
 import stat
 import subprocess
 import sys
@@ -11,8 +12,14 @@ import tarfile
 import tempfile
 
 # python-build-standalone 20261124, cpython-3.13.18, install_only_stripped.
-ARCHIVES = {'x86_64': 'b56ceb4fc1d8f0c49b7bd4dc91cd176bad7b86a88b9fc509bae6b10b3ee36692'}
-LOCKS = {'x86_64': '6500988cb975909cf023421f62f74ab075f696b70b0feac481788cf05d934bb0'}
+ARCHIVES = {
+    'x86_64': 'b56ceb4fc1d8f0c49b7bd4dc91cd176bad7b86a88b9fc509bae6b10b3ee36692',
+    'aarch64': '300d388cef58ff23f101e1a41512dc51db9adae136b138c61af9ae1b1d9703a7',
+}
+LOCKS = {
+    'x86_64': '6500988cb975909cf023421f62f74ab075f696b70b0feac481788cf05d934bb0',
+    'aarch64': 'a81798d292b0b411672c1a5f485d5021f44b99a5efd570a7e4fa128d26aa2297',
+}
 
 
 def require(condition):
@@ -21,28 +28,68 @@ def require(condition):
 
 
 def digest(path):
+    digest = hashlib.sha256()
     with path.open('rb') as source:
-        return hashlib.file_digest(source, 'sha256').hexdigest()
+        for block in iter(lambda: source.read(1024 * 1024), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def extract_python(archive, stage):
+    """Unpack the authenticated interpreter into a fresh private directory."""
+    require(digest(archive) == ARCHIVES.get(platform.machine()))
+    links = []
+    with tarfile.open(str(archive), 'r:gz') as package:
+        seen = set()
+        total = 0
+        for item in package:
+            path = Path(item.name)
+            total += item.size
+            require(path.parts and path.parts[0] == 'python' and '..' not in path.parts
+                    and path not in seen and len(seen) < 12000 and total <= 200 * 1024**2)
+            seen.add(path)
+            dest = stage / path
+            if item.isdir():
+                dest.mkdir(mode=0o755, parents=True, exist_ok=True)
+            elif item.isfile():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with package.extractfile(item) as source, dest.open('xb') as out:
+                    shutil.copyfileobj(source, out)
+                dest.chmod(0o755 if item.mode & 0o111 else 0o644)
+            else:
+                require(item.issym() and not os.path.isabs(item.linkname))
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                links.append((dest, item.linkname))
+        require(bool(seen))
+    # No archive-controlled link can redirect a file write. Only create links
+    # whose resolved target already exists inside this interpreter.
+    prefix = stage / 'python'
+    for dest, target in links:
+        dest.symlink_to(target)
+    for dest, _ in links:
+        require(prefix in dest.resolve().parents)
+    return prefix
 
 
 def prepare(directory):
+    import fcntl
+
     machine = platform.machine()
     require(os.geteuid() == os.getuid() == 0 and machine in ARCHIVES)
     archive = directory / 'python-standalone.tar.gz'
-    lock = directory / f'requirements-linux-{machine}-py313.lock'
+    lock = directory / ('requirements-linux-{}-py313.lock'.format(machine))
     require(digest(archive) == ARCHIVES[machine] and digest(lock) == LOCKS[machine])
-    required = ('/usr/bin/bwrap', '/usr/bin/ssh', '/usr/lib/systemd/system/dbus.socket')
-    if not all(Path(path).exists() for path in required):
-        if Path('/usr/bin/dnf').is_file():
-            packages = ['/usr/bin/dnf', '-y', 'install', 'bubblewrap', 'openssh-clients',
-                        'dbus-broker', 'ca-certificates', 'systemd-libs']
-        elif Path('/usr/bin/apt-get').is_file():
-            packages = ['/usr/bin/apt-get', '-o', 'DPkg::Lock::Timeout=120', '-y', '--no-install-recommends',
-                        'install', 'bubblewrap', 'openssh-client', 'dbus', 'ca-certificates', 'libnss-systemd']
-        else:
-            raise ValueError('install bubblewrap, OpenSSH client and a system D-Bus provider')
-        subprocess.run(packages, env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'HOME': '/root',
-                                     'DEBIAN_FRONTEND': 'noninteractive'}, check=True, timeout=600)
+    required = {'bwrap': '/usr/bin/bwrap', 'ssh': '/usr/bin/ssh', 'dbus': '/usr/lib/systemd/system/dbus.socket'}
+    missing = [key for key, path in required.items() if not Path(path).exists()]
+    if missing:
+        native = runpy.run_path(str(directory / 'system_packages.py'))
+        manager = native['package_manager']()
+        require(manager)
+        names = native['_PACKAGES'][manager]
+        packages = [names[key] for key in missing + ['certificates', 'systemd_nss']]
+        for argv in native['package_commands'](manager, packages):
+            subprocess.run(argv, env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'HOME': '/root',
+                                      'DEBIAN_FRONTEND': 'noninteractive'}, check=True, timeout=600)
     root = Path('/opt')
     prefix = root / 'cc-runtime'
     guard = root.lstat()
@@ -63,15 +110,7 @@ def prepare(directory):
         else:
             with tempfile.TemporaryDirectory(prefix='.cc-portable-', dir=root) as temp:
                 stage = Path(temp)
-                with tarfile.open(archive, 'r:gz') as package:
-                    members = package.getmembers()
-                    require(1 <= len(members) <= 12000 and sum(item.size for item in members) <= 200 * 1024**2)
-                    for item in members:
-                        parts = Path(item.name).parts
-                        require(parts and parts[0] == 'python' and '..' not in parts
-                                and (item.isfile() or item.isdir() or item.issym()))
-                    package.extractall(stage, members=members, filter='data')
-                extracted = stage / 'python'
+                extracted = extract_python(archive, stage)
                 (extracted / marker.name).write_text(ARCHIVES[machine], encoding='ascii')
                 (extracted / marker.name).chmod(0o600)
                 extracted.chmod(0o755)

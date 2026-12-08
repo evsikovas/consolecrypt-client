@@ -110,7 +110,7 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
     final l = context.l10n;
     final catalog = ref.watch(automationRunnersProvider);
     return AlertDialog(
-      title: Text(l.automationRunners),
+      title: Text(widget.agentHost == null ? l.automationRunners : l.sessionAgentTitle),
       content: SizedBox(
         width: 700,
         height: 520,
@@ -297,7 +297,6 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
                   key: const ValueKey('automation-runner-save'),
                   label: l.commonSave,
                   size: GlassControlSize.sm,
-                  busy: state.busy,
                   onPressed: state.busy || !state.canSave ? null : () => runnerFormKey.currentState?.save(),
                 ),
               if (creating) TextButton(onPressed: () => setState(() => creating = false), child: Text(l.commonBack)),
@@ -591,17 +590,19 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
     final id = host?.id.value ?? savedHostId;
     if (busy || id == null || service is! AutomationRunnerSetupService) return;
     final allowLinger = install && serviceReport?['session_policy'] == 'linger_disabled';
+    final upgrading = install && serviceReport?['agent_update_available'] == true;
     if (install) {
       final l = context.l10n;
       final accepted = await showConfirmDialog(
         context,
-        title: l.automationBundledAgentInstall,
+        title: upgrading ? l.agentUpgradeAutomation : l.automationBundledAgentInstall,
         message: [
           if (host != null) host!.name,
           l.automationBundledAgentPlan,
+          if (upgrading) l.agentUpgradeAutomationHint,
           if (allowLinger) l.sessionAgentLingerConfirm,
         ].join('\n\n'),
-        confirmLabel: l.automationBundledAgentInstall,
+        confirmLabel: upgrading ? l.agentUpgradeAutomation : l.automationBundledAgentInstall,
       );
       if (!current || !accepted || !serviceMode || (host?.id.value ?? savedHostId) != id) return;
     }
@@ -627,8 +628,13 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
       final ids = (report['instances'] as List).whereType<String>().toList();
       setState(() {
         serviceReport = report;
-        if (ids.length == 1) serviceIdentity.text = ids.single;
         if (!ids.contains(serviceIdentity.text)) serviceIdentity.clear();
+        final preferred = report['current_instance'];
+        if ((upgrading || serviceIdentity.text.isEmpty) && preferred is String && ids.contains(preferred)) {
+          serviceIdentity.text = preferred;
+        } else if (ids.length == 1) {
+          serviceIdentity.text = ids.single;
+        }
       });
     } catch (e) {
       if (current) setState(() => error = e);
@@ -899,7 +905,10 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
     });
     try {
       final initial = widget.initial;
-      if (initial == null) {
+      final previous = initial?.configuration;
+      final separateInstance = serviceMode && previous != null && previous['kind'] == 'service_remote' &&
+          previous['host_id'] == configuration['host_id'] && previous['identity_id'] != configuration['identity_id'];
+      if (initial == null || separateInstance) {
         await widget.service.createRunner(name: name.text.trim(), configuration: configuration);
       } else {
         await widget.service.disconnectRunner(initial.id);
@@ -987,8 +996,9 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                     'service_python_required' => l.automationServicePythonRequired,
                     'service_install_busy' => l.automationServiceInstallBusy,
                     'sandbox_binary_conflict' => l.automationRunnerSandboxBinaryConflict,
-                    'service_install_failed' || 'service_not_ready' || 'service_install_timeout' =>
-                      l.automationServiceInstallIncomplete,
+                    'service_not_ready' => l.agentServiceNotReady,
+                    'service_install_timeout' => l.agentInstallTimeout,
+                    'service_install_failed' => l.automationServiceInstallIncomplete,
                     'setup_bootstrap_failed' => l.automationSetupBootstrapFailed,
                     'setup_command_too_large' => l.automationSetupCommandTooLarge,
                     'setup_python_missing' => l.automationSetupPythonMissing,
@@ -1141,7 +1151,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                   ],
               ],
               if (mode == 'remote' || serviceMode) ...[
-                Text(l.automationRunnerSshRouteHint),
+                Text(serviceMode ? l.automationServiceConnectionHint : l.automationRunnerSshRouteHint),
                 const SizedBox(height: 8),
                 GlassButton(
                   key: const ValueKey('automation-runner-choose-host'),
@@ -1152,8 +1162,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                 const SizedBox(height: 12),
               ],
               if (serviceMode) ...[
-                Text(serviceCapability ? l.automationServiceConnectionHint : l.automationNewerSchema),
-                const SizedBox(height: 12),
+                if (!serviceCapability) Text(l.automationNewerSchema),
                 if (serviceCapability && (host != null || savedHostId != null)) ...[
                   GlassButton(
                     key: const ValueKey('automation-service-discover'),
@@ -1162,7 +1171,10 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                   ),
                   if (serviceReport case final report?) ...[
                     const SizedBox(height: 8),
-                    if ((report['instances'] as List).isEmpty) Text(l.automationServiceNotInstalled),
+                    if (report['bootstrap_python'] == true && report['bundled_installer'] == true)
+                      Text(l.automationServiceNeedsPython)
+                    else if (report['bootstrap_python'] != true && (report['instances'] as List).isEmpty && !installingService)
+                      Text(l.automationServiceNotInstalled),
                     if ((report['instances'] as List).length == 1)
                       SelectableText(l.automationBundledServiceReady(serviceIdentity.text)),
                     if ((report['instances'] as List).length > 1)
@@ -1177,7 +1189,8 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                     if (report['session_setup_failed'] == true)
                       InfoBanner(message: l.automationBundledSessionIncomplete, tone: BannerTone.warning),
                     if ((report['instances'] as List).isEmpty || report['session_active'] != true ||
-                        report['session_policy'] == 'linger_disabled' || report['repair_instance'] is String) ...[
+                        report['session_policy'] == 'linger_disabled' || report['repair_instance'] is String ||
+                        report['agent_update_available'] == true) ...[
                       if (report['bundled_installer'] == true || (report['instances'] as List).isNotEmpty) ...[
                         if (report['distribution'] == 'ubuntu' && report['version'] == '24.04' &&
                             (report['instances'] as List).isEmpty)
@@ -1192,11 +1205,20 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                           ),
                         GlassButton(
                           key: const ValueKey('automation-service-install'),
-                          label: l.automationBundledAgentInstall, icon: Icons.download_outlined, busy: installingService,
+                          label: installingService ? l.agentInstalling :
+                              report['agent_update_available'] == true ? l.agentUpgradeAutomation : l.automationBundledAgentInstall,
+                          icon: Icons.download_outlined, busy: installingService,
                           onPressed: busy ? null : () => discoverServices(install: true),
                         ),
-                      ] else
+                      ] else ...[
+                        const SizedBox(height: 8),
                         Text(report['systemd'] == 0 ? l.automationServiceSystemdRequired : l.automationServiceUnsupported),
+                        SelectableText([
+                          for (final key in ['distribution', 'version', 'machine', 'libc'])
+                            if (report[key] is String) nativeFact(report[key]),
+                          if (report['systemd'] case final int version when version > 0) 'systemd $version',
+                        ].join(' · ')),
+                      ],
                     ],
                   ],
                   const SizedBox(height: 12),

@@ -363,6 +363,9 @@ pub async fn automation_confirm_owner_run(
 pub async fn automation_jobs() -> Result<String, BridgeError> {
     with_core(move |c| async move { to_json(&c.automation_jobs().await?) }).await
 }
+pub async fn automation_delete_job_history(id: String, delete_output: bool) -> Result<(), BridgeError> {
+    with_core(move |c| async move { Ok(c.automation_delete_job_history(id, delete_output).await?) }).await
+}
 pub async fn automation_job_events(
     id: String,
     after: u64,

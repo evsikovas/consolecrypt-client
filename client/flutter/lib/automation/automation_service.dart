@@ -184,6 +184,11 @@ abstract interface class AutomationEventService {
   Future<AutomationJson> jobEvents(String id, {required int after, int limit = 50});
 }
 
+abstract interface class AutomationJobHistoryService {
+  Future<void> deleteJobHistory(String id, {required bool deleteOutput});
+  Future<AutomationJson> deleteServiceJob(AutomationJson request);
+}
+
 /// Only an opaque native review ID can confirm execution. The UI never signs
 /// or sends a manifest and a model proposal cannot implement this interface.
 abstract interface class AutomationJobService {

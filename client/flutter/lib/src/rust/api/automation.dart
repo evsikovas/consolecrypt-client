@@ -205,6 +205,9 @@ Future<String> automationConfirmOwnerRun({required String reviewId, Uint8List? p
 
 Future<String> automationJobs() => RustLib.instance.api.crateApiAutomationAutomationJobs();
 
+Future<void> automationDeleteJobHistory({required String id, required bool deleteOutput}) =>
+    RustLib.instance.api.crateApiAutomationAutomationDeleteJobHistory(id: id, deleteOutput: deleteOutput);
+
 Future<String> automationJobEvents({required String id, required int after, required int limit}) =>
     RustLib.instance.api.crateApiAutomationAutomationJobEvents(id: id, after: after, limit: limit);
 

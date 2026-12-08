@@ -28,3 +28,6 @@ Future<String> automationServiceRevokeJson({required String requestJson}) =>
 
 Future<String> automationServiceResultsJson({required String requestJson}) =>
     RustLib.instance.api.crateApiAutomationServiceAutomationServiceResultsJson(requestJson: requestJson);
+
+Future<String> automationServiceDeleteResultJson({required String requestJson}) =>
+    RustLib.instance.api.crateApiAutomationServiceAutomationServiceDeleteResultJson(requestJson: requestJson);

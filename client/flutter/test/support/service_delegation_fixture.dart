@@ -11,6 +11,7 @@ const servicePolicy = '70000000-0000-4000-8000-000000000007';
 const serviceCredential = '80000000-0000-4000-8000-000000000008';
 const serviceOwner = '90000000-0000-4000-8000-000000000009';
 const serviceSchedule = 'a0000000-0000-4000-8000-00000000000a';
+const serviceRun = '019f0000-0000-7000-8000-000000000001';
 
 ServiceDelegationIntent serviceIntent({AutomationJson? parameters}) =>
     ServiceDelegationIntent(
@@ -204,10 +205,12 @@ AutomationJson serviceStatus(
   ServiceDelegationScope scope, {
   String local = 'acknowledged',
   String remote = 'enrolled',
+  String? runId,
 }) => {
   ...scope.frame,
   'runnerId': serviceRunner,
-  'serviceId': serviceRunner,
+  'serviceId': runId ?? serviceRunner,
+  'runId': ?runId,
   'localState': local,
   'remoteState': remote,
   'policyRevision': local == 'absent' ? null : 1,
@@ -219,3 +222,20 @@ AutomationJson serviceStatus(
           isUtc: true,
         ).toIso8601String(),
 };
+
+AutomationJson immediatePreview(ServiceDelegationIntent intent) {
+  final value = servicePreview(intent);
+  final policy = value['policy'] as AutomationJson;
+  final service = value['service'] as AutomationJson;
+  final expires = (policy['issued_at'] as int) + (intent.prepareSingleRun()['validitySeconds'] as int);
+  value['schedule'] = {'version': 2, 'trigger': 'onConfirmation'};
+  value['expiresUtc'] = DateTime.fromMillisecondsSinceEpoch(expires * 1000, isUtc: true).toIso8601String();
+  policy['expires_at'] = expires;
+  (policy['access_policy'] as Map)['offline_not_after'] = expires;
+  policy['service_id'] = serviceRun;
+  (policy['execution_origin'] as Map)['service_id'] = serviceRun;
+  service['runId'] = serviceRun;
+  service['identityId'] = serviceRun;
+  service['installationId'] = serviceIdentity;
+  return value;
+}
