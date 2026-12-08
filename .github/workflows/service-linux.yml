@@ -1,56 +1,48 @@
-name: ARM64 Runner acceptance
+name: ARM64 background Runner installation
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  runtime:
+  package:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Measure locked Ubuntu ARM64 runtime
-        shell: bash
+      - run: python3 client/scripts/dependency-audit.py install "$RUNNER_TEMP/audit-tools" cargo-deny osv-scanner
+      - name: Build native service and audited source
+        run: PATH="$RUNNER_TEMP/audit-tools:$PATH" python3 runner/deployment/build_service.py --output "$RUNNER_TEMP/arm-service"
+      - name: Pack the install kit and source
+        run: |
+          tar -czf "$RUNNER_TEMP/ubuntu24-aarch64.tgz" -C "$RUNNER_TEMP/arm-service" install
+          tar -czf "$RUNNER_TEMP/corresponding-source.tgz" -C "$RUNNER_TEMP/arm-service" corresponding-source
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: noble-arm64-kit
+          path: ${{ runner.temp }}/ubuntu24-aarch64.tgz
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: noble-arm64-source
+          path: ${{ runner.temp }}/corresponding-source.tgz
+          compression-level: 0
+          if-no-files-found: error
+      - name: Install as root on the native host
         run: |
           set -euo pipefail
-          test "$(uname -m)" = aarch64
-          sudo apt-get -q update
-          sudo apt-get -qy install --no-install-recommends python3-venv bubblewrap
-          sudo /usr/bin/python3 -m venv /opt/cc-runtime
-          sudo /opt/cc-runtime/bin/python -I -m pip --isolated install --disable-pip-version-check --only-binary=:all: --no-input --no-deps --require-hashes -r runner/requirements-linux-aarch64-py312.lock
-          echo 'pip==24.0 --hash=sha256:ba0d021a166865d2265246961bec0152ff124de910c5cc39f1156ce3fa7c69dc' > "$RUNNER_TEMP/pip.txt"
-          sudo /opt/cc-runtime/bin/python -I -m pip --isolated install --only-binary=:all: --no-deps --force-reinstall --require-hashes -r "$RUNNER_TEMP/pip.txt"
-          PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/runner/src" /opt/cc-runtime/bin/python - <<'PY'
-          import json, os, pathlib
-          from consolecrypt_runner.probe import probe
-          actual = probe()
-          assert actual["machine"] == "aarch64" and actual["dependencies_ready"], actual
-          fields = ("system", "machine", "python", "helper_digest", "dependency_files_digest", "dependency_lock", "environment_digest")
-          pin = {key: actual[key] for key in fields}
-          print(json.dumps(pin, indent=2))
-          (pathlib.Path(os.environ["RUNNER_TEMP"]) / "ubuntu24-aarch64-runtime.json").write_text(json.dumps(pin, indent=2) + "\n")
-          PY
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: noble-arm64-runtime
-          path: ${{ runner.temp }}/ubuntu24-aarch64-runtime.json
-          if-no-files-found: error
-  native:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 55
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Build native service node
-        run: |
-          cargo build --manifest-path client/rust/Cargo.toml --release --locked -p cc-automation-core --bin cc-service-node
-          readelf -h client/rust/target/release/cc-service-node | grep AArch64
-          tar -czf "$RUNNER_TEMP/node-aarch64.tgz" -C client/rust/target/release cc-service-node
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: noble-arm64-node
-          path: ${{ runner.temp }}/node-aarch64.tgz
-          if-no-files-found: error
+          kit="$RUNNER_TEMP/arm-service/install"
+          private=$(sudo mktemp -d /var/tmp/cc-arm-test.XXXXXXXX)
+          sudo cp -a "$kit" "$private/install"
+          sudo chown -R root:root "$private"
+          sudo install -m 700 runner/deployment/host_install.py "$private/install/host_install.py"
+          identity=$(cat /proc/sys/kernel/random/uuid)
+          hash=$(sha256sum "$kit/bundle/bundle.json" | cut -d' ' -f1)
+          jq -n --arg id "$identity" --arg hash "$hash" '{version:1,action:"install",identityId:$id,manifestSha256:$hash,allowUbuntuBwrapProfile:true}' -c > "$RUNNER_TEMP/request.json"
+          sudo /usr/bin/python3 -I "$private/install/host_install.py" < "$RUNNER_TEMP/request.json" | tee "$RUNNER_TEMP/receipt.json"
+          jq -e '.ok and .state=="running"' "$RUNNER_TEMP/receipt.json"
+          sudo systemctl is-active "consolecrypt-service@$identity.service"
+          jq -c '.action="inspect"' "$RUNNER_TEMP/request.json" | sudo /usr/bin/python3 -I "$private/install/host_install.py" | jq -e '.ok and .state=="running"'
