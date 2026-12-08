@@ -144,6 +144,9 @@ def install_local(kit, request, verifier):
             config_file.write_text('[defaults]\n', encoding='ascii')
             env = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'HOME': work,
                    'LANG': 'C.UTF-8', 'ANSIBLE_CONFIG': str(config_file),
+                   # Older signed playbooks pass a decoded JSON pointer on stdin.
+                   # Ansible 2.16 otherwise reinterprets it as a Python dict.
+                   'ANSIBLE_STRING_TYPE_FILTERS': 'string,to_json,to_nice_json,to_yaml,to_nice_yaml,ppretty,json,b64decode',
                    'ANSIBLE_NOCOLOR': '1', 'DEBIAN_FRONTEND': 'noninteractive'}
             def execute(argv, code, timeout):
                 result = subprocess.run(argv, env=env, cwd=work, stdin=subprocess.DEVNULL,

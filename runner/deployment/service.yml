@@ -49,7 +49,8 @@
     - name: Preserve unknown or future pointer formats without writes
       ansible.builtin.command:
         argv: ['{{ ansible_playbook_python }}', '{{ playbook_dir }}/bundle.py', inspect-pointer]
-        stdin: '{{ pointer_record.content | b64decode }}'
+        stdin: '{{ pointer_record.content | b64decode | string }}'
+        stdin_add_newline: false
       delegate_to: localhost
       changed_when: false
       register: selected
