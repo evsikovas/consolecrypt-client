@@ -11,6 +11,7 @@ import tempfile
 import threading
 import unittest
 from contextlib import nullcontext
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import test_approval_store as fixtures
@@ -23,6 +24,21 @@ from consolecrypt_runner.store import JobStore, atomic_json
 
 
 class EphemeralJobInputTests(unittest.TestCase):
+    def test_old_python_headers_still_require_kernel_enforced_seals(self):
+        old = SimpleNamespace(fcntl=fcntl.fcntl, F_GETFD=fcntl.F_GETFD, FD_CLOEXEC=fcntl.FD_CLOEXEC)
+        with patch('consolecrypt_runner.ephemeral_input.fcntl', old):
+            with EphemeralJobInput(b'private') as owned:
+                fd = owned.inherited_fds()[0]
+                self.assertEqual(fcntl.fcntl(fd, 1034) & 15, 15)
+                with self.assertRaises(PermissionError):
+                    os.pwrite(fd, b'x', 0)
+            with patch.object(os, 'uname', return_value=SimpleNamespace(machine='unreviewed')):
+                with self.assertRaises(RunnerError):
+                    EphemeralJobInput(b'private')
+            old.fcntl = lambda fd, op, *args: 0 if op == 1034 else fcntl.fcntl(fd, op, *args)
+            with self.assertRaises(RunnerError):
+                EphemeralJobInput(b'private')
+
     def test_kernel_seals_private_mode_and_context_close(self):
         body = encode({'extra_vars': {'synthetic': 'private-execution-input'}})
         with EphemeralJobInput(body) as owned:

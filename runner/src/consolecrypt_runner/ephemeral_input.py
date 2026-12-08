@@ -15,18 +15,27 @@ TARGET = '/tool/job-input.json'
 VALIDATION_TARGET = '/tool/validation-input.json'
 
 
+def _seal_commands():
+    try:
+        seals = fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL
+        return fcntl.F_ADD_SEALS, fcntl.F_GET_SEALS, seals
+    except AttributeError:
+        # Older build headers omit these names even when the running kernel
+        # implements the Linux UAPI (include/uapi/linux/fcntl.h).
+        require(sys.platform == 'linux' and sys.maxsize > 2**32 and os.uname().machine in ('x86_64', 'aarch64'),
+                'job_input', 'Sealed private job input unavailable')
+        return 1033, 1034, 0x08 | 0x04 | 0x02 | 0x01
+
+
 class EphemeralJobInput:
     def __init__(self, body):
         self._fd = None
         self._used = False
         require(type(body) is bytes and 0 < len(body) <= MAX_INPUT_BYTES,
                 'job_input', 'Private job input exceeds its budget')
-        require(sys.platform == 'linux' and hasattr(os, 'memfd_create') and
-                all(hasattr(fcntl, name) for name in ('F_ADD_SEALS', 'F_GET_SEALS',
-                    'F_SEAL_WRITE', 'F_SEAL_GROW', 'F_SEAL_SHRINK', 'F_SEAL_SEAL')),
+        require(sys.platform == 'linux' and hasattr(os, 'memfd_create'),
                 'job_input', 'Sealed private job input unavailable')
-        self._seals = (fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW |
-                       fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL)
+        add_seals, self._get_seals, self._seals = _seal_commands()
         fd = os.memfd_create('cc-job-input', os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
         try:
             os.fchmod(fd, 0o600)
@@ -35,7 +44,7 @@ class EphemeralJobInput:
                 count = os.write(fd, body[offset:])
                 require(count > 0, 'job_input', 'Private job input write failed')
                 offset += count
-            fcntl.fcntl(fd, fcntl.F_ADD_SEALS, self._seals)
+            fcntl.fcntl(fd, add_seals, self._seals)
             info = os.fstat(fd)
             self._identity = (info.st_dev, info.st_ino)
             self._size = len(body)
@@ -52,7 +61,7 @@ class EphemeralJobInput:
         require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and
                 info.st_nlink == 0 and stat.S_IMODE(info.st_mode) == 0o600 and
                 (info.st_dev, info.st_ino) == self._identity and info.st_size == self._size and
-                fcntl.fcntl(self._fd, fcntl.F_GET_SEALS) & self._seals == self._seals and
+                fcntl.fcntl(self._fd, self._get_seals) & self._seals == self._seals and
                 fcntl.fcntl(self._fd, fcntl.F_GETFD) & fcntl.FD_CLOEXEC,
                 'job_input', 'Private job input identity or seals changed')
 
