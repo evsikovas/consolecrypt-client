@@ -24,7 +24,7 @@ concurrency:
 jobs:
   build:
     if: github.repository == 'evsikovas/consolecrypt-client' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-26-arm64"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     timeout-minutes: 180
     env:
       ANDROID_HOME: ${{ vars.ANDROID_HOME }}

@@ -215,7 +215,7 @@ jobs:
 
   android:
     needs: validate
-    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-26-arm64"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     timeout-minutes: 180
     env:
       ANDROID_HOME: ${{ vars.ANDROID_HOME }}
@@ -231,7 +231,17 @@ jobs:
         run: |
           source client/scripts/ci-macos-tools.sh
           python3 client/scripts/github-build-number.py android
-      - name: Build APK with the existing runner signer
+      - name: Prepare a disposable signer for a hosted test APK
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          signer_home="${ANDROID_USER_HOME:-$HOME/.android}"
+          mkdir -p "$signer_home"
+          if [[ ! -f "$signer_home/debug.keystore" ]]; then
+            keytool -genkeypair -v -keystore "$signer_home/debug.keystore" -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 3072 -validity 1 \
+              -dname 'CN=ConsoleCrypt Test,O=ConsoleCrypt,C=US'
+          fi
+      - name: Build APK with the candidate signer
         run: bash client/scripts/build-android.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -253,7 +263,7 @@ jobs:
   # Build and launch it in an isolated, throwaway Simulator before publishing.
   ios:
     needs: validate
-    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-26-arm64"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -368,7 +378,7 @@ jobs:
   cleanup_macos:
     needs: publish
     if: always() && needs.publish.outputs.published == 'true'
-    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-26-arm64"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     timeout-minutes: 30
     env:
       CC_RELEASE_PUBLISHED: ${{ needs.publish.outputs.published }}

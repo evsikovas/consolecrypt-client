@@ -24,10 +24,10 @@ def read_file(parent, name, limit):
     with os.fdopen(descriptor, "rb") as reader:
         info = os.fstat(reader.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
-            raise ValueError("invalid package file")
+            raise ValueError(f"invalid package file: {name}; mode={stat.S_IFMT(info.st_mode):o}; links={info.st_nlink}; bytes={info.st_size}")
         contents = reader.read(limit + 1)
     if len(contents) > limit:
-        raise ValueError("oversized package file")
+        raise ValueError(f"oversized package file: {name}")
     return contents
 
 
