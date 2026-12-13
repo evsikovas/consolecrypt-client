@@ -67,7 +67,7 @@ def export(source, destination):
             raise ValueError("unexpected package list")
         contents = {}
         for name in names:
-            data = read_file(parent, name, 200 * 1024 * 1024)
+            data = read_file(parent, name, 500 * 1024 * 1024)
             details = manifest["packages"][name]
             digest = hashlib.sha256(data).hexdigest()
             if not isinstance(details, dict) or set(details) != {"bytes", "sha256"} or details != {"bytes": len(data), "sha256": digest}:
