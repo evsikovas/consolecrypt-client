@@ -121,17 +121,14 @@ class _AutomationSchedulesViewState extends ConsumerState<AutomationSchedulesVie
           )
         : null;
     final records = request == null ? null : ref.watch(automationScheduleCatalogProvider(request));
-    final schedules = records?.value?.where((row) => row['schedule']?['trigger'] != 'onConfirmation').toList();
+    final schedules = records?.value?.where((row) {
+      final schedule = (row as Map)['schedule'];
+      return schedule is! Map || schedule['trigger'] != 'onConfirmation';
+    }).toList();
     final projects = ref.watch(automationProjectsProvider).value?.projects ?? const <AutomationProject>[];
     final runners = ref.watch(automationRunnersProvider).value?.runners ?? const <AutomationRunnerProfile>[];
-    final projectNames = {
-      for (final project in projects)
-        project.id: ?project.name,
-    };
-    final runnerNames = {
-      for (final runner in runners)
-        runner.id: ?runner.name,
-    };
+    final projectNames = {for (final project in projects) project.id: ?project.name};
+    final runnerNames = {for (final runner in runners) runner.id: ?runner.name};
     final editable = projects.where((project) => !project.readOnly).toList(growable: false);
     final selected = editable.where((project) => project.id == _projectId).firstOrNull ?? editable.firstOrNull;
     final serverAvailable = runners.any(
@@ -182,7 +179,9 @@ class _AutomationSchedulesViewState extends ConsumerState<AutomationSchedulesVie
               size: GlassControlSize.md.height,
               iconSize: 16,
               tooltip: l.commonRetry,
-              onPressed: request == null || records?.isLoading == true ? null : () => ref.invalidate(automationScheduleCatalogProvider(request)),
+              onPressed: request == null || records?.isLoading == true
+                  ? null
+                  : () => ref.invalidate(automationScheduleCatalogProvider(request)),
             ),
           ],
         ),

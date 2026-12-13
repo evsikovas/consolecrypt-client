@@ -158,8 +158,9 @@ void main() {
         environment: {'PATH': systemBin},
         platform: TargetPlatform.macOS,
         run: (file, args, {environment}) async {
-          if (file == bundled && args.single == '--version')
+          if (file == bundled && args.single == '--version') {
             return ProcessResult(0, 0, 'consolecrypt-cli 1.5.2+108079', '');
+          }
           expect(file, '/usr/bin/plutil');
           return ProcessResult(0, 0, args[1] == 'CFBundleVersion' ? previousBuild : '1.5.2', '');
         },

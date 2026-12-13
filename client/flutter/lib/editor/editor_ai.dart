@@ -24,13 +24,18 @@ class EditorChatHistory {
 
   Map<String, Object?> snapshot() => {
     'last': _lastDirectory,
-    'threads': {for (final e in _threads.entries) e.key: [for (final m in e.value) [m.user, m.text]]},
+    'threads': {
+      for (final e in _threads.entries)
+        e.key: [
+          for (final m in e.value) [m.user, m.text],
+        ],
+    },
   };
 
   void restore(Map<String, dynamic> state) {
     _lastDirectory.addAll((state['last'] as Map).cast<String, String>());
     for (final entry in (state['threads'] as Map<String, dynamic>).entries) {
-      _threads[entry.key] = [for (final m in entry.value as List) (user: m[0] as bool, text: m[1] as String)];
+      _threads[entry.key] = [for (final m in entry.value as List) (user: (m as List)[0] as bool, text: m[1] as String)];
     }
   }
 }

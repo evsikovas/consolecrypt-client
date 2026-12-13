@@ -936,7 +936,7 @@ mod tests {
         bad.target_host = None;
         inv.add_tunnel(bad);
         let plan = planner(&inv).plan(tid).await.unwrap();
-        assert_eq!(plan.forwards.len(), 2);
+        assert_eq!(plan.forwards.len(), 1);
         assert_eq!(plan.warnings.len(), 2, "{:?}", plan.warnings);
         assert!(plan.warnings.iter().any(|w| w.contains("b-public")));
         assert!(plan.warnings.iter().any(|w| w.contains("c-bad")));

@@ -107,8 +107,8 @@ def main():
         if len(sys.argv) != 3:
             raise ValueError("invalid arguments")
         export(Path(sys.argv[1]), Path(sys.argv[2]))
-    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
-        print("Safe Linux package export failed", file=sys.stderr)
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as error:
+        print(f"Safe Linux package export failed: {error}", file=sys.stderr)
         return 1
     return 0
 

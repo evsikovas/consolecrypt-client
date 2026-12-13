@@ -61,7 +61,7 @@ class _CheckedHistory extends _RunHistory implements AutomationServiceDelegation
   Future<AutomationJson> scheduleCatalog(AutomationJson request) async {
     final catalog = await super.scheduleCatalog(request);
     for (final row in catalog['records'] as List) {
-      row['projectId'] = serviceProject;
+      (row as Map)['projectId'] = serviceProject;
       row['playbook'] = 'site.yml';
     }
     return catalog;
@@ -70,7 +70,7 @@ class _CheckedHistory extends _RunHistory implements AutomationServiceDelegation
   @override
   Future<AutomationJson> serviceDelegationResults(AutomationJson request) async {
     final value = await super.serviceDelegationResults(request);
-    (value['jobs'].single as Map).addAll(<String, Object>{
+    ((value['jobs'] as List).single as Map).addAll(<String, Object>{
       'state': 'succeeded',
       'runnerState': 'succeeded',
       'exitCode': 0,
@@ -86,12 +86,12 @@ class _CheckedHistory extends _RunHistory implements AutomationServiceDelegation
   Future<AutomationJson> prepareServiceDelegation(AutomationJson request) async {
     prepares.add(request);
     final value = immediatePreview(serviceIntent());
-    value['review']['mode'] = 'apply';
-    value['policy']['modes'] = <String>['apply'];
-    value['policy']['service_id'] = next;
-    value['policy']['execution_origin']['service_id'] = next;
-    value['service']['runId'] = next;
-    value['service']['identityId'] = next;
+    (value['review'] as Map)['mode'] = 'apply';
+    (value['policy'] as Map)['modes'] = <String>['apply'];
+    (value['policy'] as Map)['service_id'] = next;
+    ((value['policy'] as Map)['execution_origin'] as Map)['service_id'] = next;
+    (value['service'] as Map)['runId'] = next;
+    (value['service'] as Map)['identityId'] = next;
     return value;
   }
 
