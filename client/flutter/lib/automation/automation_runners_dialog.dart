@@ -59,6 +59,7 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
   AutomationRunnerProfile? editing;
   final removalLines = ValueNotifier<List<String>>(const []);
   final removalScroll = ScrollController();
+  final runnersScroll = ScrollController();
   Timer? removalTimer;
   bool removalPolling = false;
   String? removingRunner;
@@ -85,6 +86,7 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
     removalTimer?.cancel();
     removalLines.dispose();
     removalScroll.dispose();
+    runnersScroll.dispose();
     formActions.dispose();
     super.dispose();
   }
@@ -236,9 +238,11 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
               )
             : Scrollbar(
                 key: const ValueKey('automation-runners-scrollbar'),
+                controller: runnersScroll,
                 thumbVisibility: true,
                 interactive: true,
                 child: ListView(
+                  controller: runnersScroll,
                   padding: const EdgeInsets.only(right: 16),
                   children: [
                     Text(AppPlatform.isMobile ? l.automationMobileRunnerRequired : l.automationRunnerHint),
@@ -286,11 +290,13 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
                                   }) ...[
                                     const SizedBox(height: 4),
                                     Text(
-                                      'ID ${identity.split('-').first} · ${runner.configuration?['agent_version'] ?? l.commonUnknown}',
+                                      'ID ${identity.split('-').first} · ${runner.configuration?['agent_version'] ?? l.commonUnknown}', // l10n-ignore: runtime agent ID and version
                                     ),
                                     if (runner.configuration?['agent_manifest_sha256'] case final String manifest
                                         when manifest.length >= 12)
-                                      SelectableText('SHA-256 ${manifest.substring(0, 12)}…'),
+                                      SelectableText(
+                                        'SHA-256 ${manifest.substring(0, 12)}…',
+                                      ), // l10n-ignore: cryptographic digest label
                                     if (runner.configuration?['agent_current'] == true)
                                       Padding(
                                         padding: const EdgeInsets.only(top: 4),
@@ -485,6 +491,7 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
                   key: const ValueKey('automation-runner-save'),
                   label: l.commonSave,
                   size: GlassControlSize.sm,
+                  busy: state.busy,
                   onPressed: state.busy || !state.canSave ? null : () => runnerFormKey.currentState?.save(),
                 ),
               if (creating) TextButton(onPressed: () => setState(() => creating = false), child: Text(l.commonBack)),
@@ -531,7 +538,7 @@ class _RunnerProbe extends StatelessWidget {
 
         for (final entry in (result['packages'] as AutomationJson).entries)
           _CheckRow(
-            label: '${entry.key}: ${(entry.value as AutomationJson)['actual'] ?? 'вЂ”'}', // l10n-ignore: package identity and recorded version
+            label: '${entry.key}: ${(entry.value as AutomationJson)['actual'] ?? '—'}', // l10n-ignore: package identity and recorded version
             ready: (entry.value as AutomationJson)['compatible'] == true,
           ),
       ],
@@ -575,7 +582,7 @@ class _RunnerProbe extends StatelessWidget {
         const SizedBox(height: 4),
         Text /* l10n-ignore: platform and package receipt */ (
           // l10n-ignore: recorded platform and package receipt
-          '${result['system']} В· ${result['machine']} В· Python ${result['python']}',
+          '${result['system']} · ${result['machine']} · Python ${result['python']}',
           style: theme.textTheme.bodySmall,
         ),
         ExpansionTile(
@@ -985,7 +992,9 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                       const SizedBox(height: 8),
                       Text(l.automationRemoteNonRootHint),
                       if (detected?['system_packages'] case final List<dynamic> packages when packages.isNotEmpty)
-                        Text('${l.automationRootPackages}: ${packages.join(', ')}'),
+                        Text(
+                          '${l.automationRootPackages}: ${packages.join(', ')}',
+                        ), // l10n-ignore: runtime package identifiers
                       if (reviewUbuntuProfile)
                         CheckboxListTile(
                           contentPadding: EdgeInsets.zero,
@@ -1675,7 +1684,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                             for (final key in ['distribution', 'version', 'machine', 'libc'])
                               if (report[key] is String) nativeFact(report[key]),
                             if (report['systemd'] case final int version when version > 0) 'systemd $version',
-                          ].join(' В· '),
+                          ].join(' · '),
                         ),
                       ],
                     ],
@@ -1704,12 +1713,12 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                 const SizedBox(height: 12),
                 if (detected case final result?) ...[
                   Text /* l10n-ignore: platform and Python version receipt */ (
-                    '${result['system']} В· ${result['machine']} В· Python ${result['python']} В· ${result['user']}',
+                    '${result['system']} · ${result['machine']} · Python ${result['python']} · ${result['user']}',
                   ), // l10n-ignore: recorded platform, Python product version and user
                   const SizedBox(height: 8),
                   Text('${l.automationAiContextKernel}: $kernel', key: const ValueKey('automation-runner-kernel')),
                   Text(
-                    '${l.automationAiContextOsVersion}: $osName В· $osVersion',
+                    '${l.automationAiContextOsVersion}: $osName · $osVersion',
                     key: const ValueKey('automation-runner-os-version'),
                   ),
                   if (mode == 'wsl')
@@ -1717,8 +1726,9 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                       _CheckRow(label: 'WSL2', ready: wsl2) // l10n-ignore: fixed WSL product major-version identifier
                     else
                       Text(
+                        // l10n-ignore: fixed product version and localized unknown
                         'WSL2: ${l.automationResultMissing}',
-                      ), // l10n-ignore: fixed product version and localized unknown
+                      ),
 
                   if (result['installed'] == true) ...[
                     if (result['probe'] case final AutomationJson probe
@@ -1734,11 +1744,14 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                   if (result['managed_runtime'] == true &&
                       result['install_supported'] == true &&
                       (result['system_packages'] as List? ?? []).isNotEmpty)
-                    Text('${l.automationRootPackages}: ${(result['system_packages'] as List).join(', ')}')
+                    Text(
+                      '${l.automationRootPackages}: ${(result['system_packages'] as List).join(', ')}',
+                    ) // l10n-ignore: runtime package identifiers
                   else if ((result['missing'] as List? ?? []).isNotEmpty)
                     Text /* l10n-ignore: localized missing label and package identifiers */ (
                       // l10n-ignore: localized missing-component label plus package identifiers
                       '${l.automationSetupMissing}: ${(result['missing'] as List).map((key) => switch (key) {
+                        // l10n-ignore: runtime package identifiers
                         'bwrap' => 'bubblewrap',
                         'macos_architecture' => l.automationMacRunnerArchitecture,
                         'supported_python' => macNative ? l.automationMacRunnerPython : l.automationSetupPython,

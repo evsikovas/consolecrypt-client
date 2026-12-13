@@ -632,7 +632,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           } else {
             final prefix = directory == project.root
                 ? ''
-                : '${project.paths.split(project.paths.relative(directory, from: project.root)).join('/')}/';
+                : '${project.paths.split(project.paths.relative(directory, from: project.root)).join('/')}/'; // l10n-ignore: runtime filesystem path
             final path = await editorDraftPath(project, '$prefix${edit.path}');
             if (!project.paths.isWithin(directory, path)) throw EditorIssue.outside;
             if (folder.findDocument(project, path) != null) throw EditorIssue.changed;

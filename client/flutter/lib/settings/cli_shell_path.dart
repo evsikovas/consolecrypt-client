@@ -16,7 +16,7 @@ final class _CliShellPath {
   final bool mac;
   final Map<String, String> environment;
   static const _limit = 128 * 1024;
-  static const _marker = '# ConsoleCrypt CLI PATH';
+  static const _marker = '# ConsoleCrypt CLI PATH'; // l10n-ignore: stable shell-profile marker
 
   // A home directory can be on a network volume. Keep metadata reads off the
   // UI isolate and always inspect the entry itself before following it.
@@ -54,10 +54,10 @@ final class _CliShellPath {
     String quote(String s) => "'${s.replaceAll("'", r"'\''")}'";
     if (_shell == 'fish') {
       final fishDir = folder.replaceAll(r'\', r'\\').replaceAll("'", r"\'");
-      return "\n$_marker\nif not contains -- '$fishDir' \$PATH\n    set -gx PATH '$fishDir' \$PATH\nend\n";
+      return "\n$_marker\nif not contains -- '$fishDir' \$PATH\n    set -gx PATH '$fishDir' \$PATH\nend\n"; // l10n-ignore: fish shell source
     }
     return '\n$_marker\ncase ":\$PATH:" in\n  *${quote(':$folder:')}*) ;;\n'
-        '  *) export PATH=${quote(folder)}\${PATH:+":\$PATH"} ;;\nesac\n';
+        '  *) export PATH=${quote(folder)}\${PATH:+":\$PATH"} ;;\nesac\n'; // l10n-ignore: POSIX shell source
   }
 
   /// Refuse links, binary files and devices (a FIFO can block indefinitely).

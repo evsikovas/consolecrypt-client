@@ -304,11 +304,7 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
                             'run': runId,
                           });
                           if (response['error'] case final String rule) {
-                            throw AppException(
-                              AppErrorCode.validation,
-                              'Deployment request failed',
-                              args: {'rule': rule},
-                            );
+                            throw AppException(AppErrorCode.validation, 'session_agent_action', args: {'rule': rule});
                           }
                           if (action == _DeploymentAction.result && mounted) {
                             setState(
@@ -335,21 +331,19 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
                             'batch': entry.key,
                           });
                           if (response['error'] case final String rule) {
-                            throw AppException(
-                              AppErrorCode.validation,
-                              'Batch request failed',
-                              args: {'rule': rule},
-                            );
+                            throw AppException(AppErrorCode.validation, 'session_agent_action', args: {'rule': rule});
                           }
                           if (action == _BatchAction.result && mounted) {
                             for (final row in (response['results'] as List? ?? []).whereType<Map<String, dynamic>>()) {
                               final host = row['host'] as String?;
                               final runId = row['run'] as String?;
                               if (host == null || runId == null) continue;
-                              setState(() => results[(profile, host, runId)] = {
-                                'state': row['state'],
-                                'exit_code': row['exit_code'],
-                              });
+                              setState(
+                                () => results[(profile, host, runId)] = {
+                                  'state': row['state'],
+                                  'exit_code': row['exit_code'],
+                                },
+                              );
                             }
                           }
                         }),
@@ -383,7 +377,10 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
                             child: Tooltip(
                               message: cliProfileLevelHint(l, h['level'] as String? ?? level),
                               child: Text(
-                                cliProfileLevel(l, h['level'] as String? ?? (level == 'mixed' ? l.commonUnknown : level)),
+                                cliProfileLevel(
+                                  l,
+                                  h['level'] as String? ?? (level == 'mixed' ? l.commonUnknown : level),
+                                ),
                                 textAlign: TextAlign.end,
                               ),
                             ),
@@ -468,7 +465,14 @@ enum _BatchAction {
 }
 
 class _BatchReview extends StatelessWidget {
-  const _BatchReview({required this.profile, required this.batch, required this.plans, required this.hosts, required this.results, required this.onAction});
+  const _BatchReview({
+    required this.profile,
+    required this.batch,
+    required this.plans,
+    required this.hosts,
+    required this.results,
+    required this.onAction,
+  });
   final String profile, batch;
   final List<Map<String, dynamic>> plans, hosts;
   final Map<(String, String, String), Map<String, dynamic>> results;
@@ -514,20 +518,17 @@ class _BatchReview extends StatelessWidget {
             if (first['path'] case final String path) SelectableText(path),
             if (first['sha256'] case final String digest) SelectableText(digest),
             if (first['content'] case final String content)
-              ExpansionTile(
-                title: Text(l.cliBatchFileContent),
-                children: [SelectableText(content)],
-              ),
+              ExpansionTile(title: Text(l.cliBatchFileContent), children: [SelectableText(content)]),
             const Divider(height: 20),
             for (final plan in plans) ...[
               Builder(
                 builder: (_) {
                   final host = hosts.where((row) => row['id'] == plan['host']).firstOrNull;
                   final result = results[(profile, plan['host'] as String, plan['run'] as String)];
-                  final state = result == null
-                      ? plan['state'] as String? ?? 'unknown'
-                      : agentTaskStatus(l, result);
-                  return SelectableText('${host?['name'] ?? plan['host']} · $state');
+                  final state = result == null ? plan['state'] as String? ?? 'unknown' : agentTaskStatus(l, result);
+                  return SelectableText(
+                    '${host?['name'] ?? plan['host']} · $state',
+                  ); // l10n-ignore: runtime host names and IDs
                 },
               ),
             ],
@@ -628,6 +629,7 @@ class _DeploymentReview extends StatelessWidget {
             if (plan['host_port'] != null && plan['container_port'] != null) ...[
               Text(l.cliDeployPorts, style: Theme.of(context).textTheme.labelSmall),
               SelectableText(
+                // l10n-ignore: runtime network endpoints
                 "$address:${plan['host_port']} → ${plan['container_port']}/tcp",
                 textDirection: TextDirection.ltr,
               ),

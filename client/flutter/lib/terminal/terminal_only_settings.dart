@@ -57,7 +57,7 @@ final class TerminalOnlySettings implements SettingsService {
     final root = Platform.isWindows
         ? env['LOCALAPPDATA']
         : Platform.isMacOS && home != null
-        ? path.join(home, 'Library', 'Application Support')
+        ? path.join(home, 'Library', 'Application Support') // l10n-ignore: platform filesystem path
         : env['XDG_CONFIG_HOME'] ?? (home == null ? null : path.join(home, '.config'));
     if (root == null || root.isEmpty) return null;
     return File(path.join(root, 'ConsoleCrypt', 'terminal-only.json'));

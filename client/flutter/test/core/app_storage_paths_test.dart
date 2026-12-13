@@ -139,10 +139,12 @@ void main() {
       final old = os == 'linux'
           ? Directory('${legacy.path}/consolecrypt')
           : Directory('${legacy.path}/consolecrypt/ConsoleCrypt/data');
-      fixture(old, 'profiles.json', os);
       final env = os == 'linux'
           ? {'HOME': root.path, 'XDG_DATA_HOME': legacy.path}
           : {'USERPROFILE': root.path, 'LOCALAPPDATA': legacy.path};
+      final fresh = await AppStoragePaths.resolve(platform: os, environment: env);
+      expect(fresh.coreRoot!.path, '${root.path}/.consolecrypt');
+      fixture(old, 'profiles.json', os);
       final paths = await AppStoragePaths.resolve(platform: os, environment: env);
       expect(paths.coreRoot!.path, '${root.path}/.consolecrypt');
       expect(File('${paths.coreRoot!.path}/profiles.json').readAsStringSync(), os);

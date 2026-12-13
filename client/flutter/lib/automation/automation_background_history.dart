@@ -185,7 +185,7 @@ class _AutomationBackgroundHistoryState extends ConsumerState<AutomationBackgrou
           if (submitted != null)
             AutomationAgentRunStatus(
               key: ValueKey((request, submitted['scheduleId'])),
-              title: '${submitted['playbook']} · ${runner.name ?? runner.id}',
+              title: '${submitted['playbook']} · ${runner.name ?? runner.id}', // l10n-ignore: runtime playbook and Runner names
               scheduleId: submitted['scheduleId'] as String,
               expires: DateTime.parse(submitted['expiresUtc'] as String),
               readResults: () => _readHistory(request),
@@ -404,7 +404,8 @@ class _RunPagesState extends ConsumerState<_RunPages> {
         0,
         AutomationAgentRunStatus(
           key: ValueKey(recentId),
-          title: '${recent.review['playbook']} · ${widget.runnerName}',
+          title:
+              '${recent.review['playbook']} · ${widget.runnerName}', // l10n-ignore: runtime playbook and Runner names
           scheduleId: recent.policy['schedule_id'] as String,
           expires: recent.expiresUtc,
           readResults: () => widget.read(recentId, recent.intent.runnerRevision),

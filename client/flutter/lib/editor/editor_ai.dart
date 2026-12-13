@@ -54,7 +54,9 @@ class EditorAiTurn {
   final String? text;
   final Future<void> Function(List<EditorFileEdit> files, bool Function() isCurrent) stage;
 
-  String prompt(String request) => path == null ? request : 'Attached file: ${jsonEncode(path)}\n$request';
+  String prompt(String request) => path == null
+      ? request
+      : 'Attached file: ${jsonEncode(path)}\n$request'; // l10n-ignore: AI protocol prompt, not UI copy
 }
 
 class EditorAiBinding extends ValueNotifier<EditorAiTarget?> {

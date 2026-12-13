@@ -111,21 +111,38 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
     final scope = ref.read(automationScopeProvider);
     if (runners == null || !scope.unlocked) return;
     final catalog = await ref.read(automationRunnersProvider.future);
-    if (!mounted || !current(tab) || !identical(widget.parent, parent) ||
-        !identical(ref.read(automationScopeProvider), scope) || catalog == null || catalog.readOnly) {
+    if (!mounted ||
+        !current(tab) ||
+        !identical(widget.parent, parent) ||
+        !identical(ref.read(automationScopeProvider), scope) ||
+        catalog == null ||
+        catalog.readOnly) {
       return;
     }
-    final existing = catalog.runners.where((r) =>
-      r.configuration?['kind'] == 'service_remote' && r.configuration?['identity_id'] == instance &&
-      r.configuration?['host_id'] == parent.host?.id.value).firstOrNull;
+    final existing = catalog.runners
+        .where(
+          (r) =>
+              r.configuration?['kind'] == 'service_remote' &&
+              r.configuration?['identity_id'] == instance &&
+              r.configuration?['host_id'] == parent.host?.id.value,
+        )
+        .firstOrNull;
     if (existing?.readOnly == true) return;
-    final alreadyRegistered = catalog.runners.any((r) =>
-      r.configuration?['kind'] == 'service_remote' && r.configuration?['identity_id'] == instance);
+    final alreadyRegistered = catalog.runners.any(
+      (r) => r.configuration?['kind'] == 'service_remote' && r.configuration?['identity_id'] == instance,
+    );
     await showGlassDialog<void>(
       context,
-      builder: (_) => AutomationScopeGuard(scope: scope, builder: (_) =>
-        AutomationRunnersDialog(scope: scope, service: runners, initialRunner: existing,
-          agentHost: parent.host, agentInstance: alreadyRegistered ? null : instance)),
+      builder: (_) => AutomationScopeGuard(
+        scope: scope,
+        builder: (_) => AutomationRunnersDialog(
+          scope: scope,
+          service: runners,
+          initialRunner: existing,
+          agentHost: parent.host,
+          agentInstance: alreadyRegistered ? null : instance,
+        ),
+      ),
     );
   });
 
@@ -405,10 +422,13 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                 'platform' => (l.sessionAgentPlatform, null),
                 'systemd_missing' => (l.sessionAgentSystemdMissing, null),
                 'linger_disabled' => (l.sessionAgentLingerDisabled, null),
-                'loginctl_failed' => (l.sessionAgentLoginctlFailed, r'loginctl show-user "$(id -u)" -p Linger'),
+                'loginctl_failed' => (
+                  l.sessionAgentLoginctlFailed,
+                  r'loginctl show-user "$(id -u)" -p Linger', // l10n-ignore: reviewed shell command
+                ),
                 'user_manager_unavailable' => (
                   l.sessionAgentManagerUnavailable,
-                  r'systemctl status "user@$(id -u).service"',
+                  r'systemctl status "user@$(id -u).service"', // l10n-ignore: reviewed shell command
                 ),
                 _ => (l.sessionAgentRequirements, null),
               };
@@ -443,7 +463,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                   if (host['uid'] case final int uid)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: SelectableText('loginctl enable-linger $uid'),
+                      child: SelectableText('loginctl enable-linger $uid'), // l10n-ignore: reviewed shell command
                     ),
                 if (!allowed && (!installed || !ready && host['active'] != true)) ...[
                   Text(reason),
@@ -462,8 +482,11 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                             enableLinger: enableLinger,
                           )
                         : null,
-                    child: Text(widget.parent.host != null && !AppPlatform.isMobile
-                        ? l.automationBundledSessionsOnly : l.sessionAgentInstall),
+                    child: Text(
+                      widget.parent.host != null && !AppPlatform.isMobile
+                          ? l.automationBundledSessionsOnly
+                          : l.sessionAgentInstall,
+                    ),
                   ),
                 ] else if (!ready) ...[
                   if (host['active'] == true || allowed)
@@ -534,7 +557,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                                   final id = (await showTextInputDialog(
                                     context,
                                     title: l.agentTaskById,
-                                    label: 'ID',
+                                    label: 'ID', // l10n-ignore: fixed technical identifier abbreviation
                                     confirmLabel: l.commonOpen,
                                   ))?.trim();
                                   if (id == null || !current(from)) return;
@@ -591,10 +614,7 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                     title: Text(l.sessionAgentSettings),
                     children: [
                       if (host['user'] case final String user) Text(l.sessionAgentUserInstall(user)),
-                      if (automationActions.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        ...automationActions,
-                      ],
+                      if (automationActions.isNotEmpty) ...[const SizedBox(height: 8), ...automationActions],
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(l.sessionAgentLarge),

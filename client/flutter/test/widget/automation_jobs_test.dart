@@ -1136,10 +1136,7 @@ Future<ProviderContainer> _open(
     await selectRunRunner(tester, selectedRunnerId);
   }
   await tester.pump();
-  if (selectTarget) {
-    await tester.ensureVisible(find.byKey(ValueKey('automation-target-${service.host.id}')));
-    await tester.tap(find.byKey(ValueKey('automation-target-${service.host.id}')));
-  }
+  if (selectTarget) await tapKey(tester, 'automation-target-${service.host.id}');
   await tester.pump();
   if (mode != null) await selectRunMode(tester, mode);
   return container;

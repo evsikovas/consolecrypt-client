@@ -1014,7 +1014,10 @@ class _SftpUploadCardState extends ConsumerState<_SftpUploadCard> {
           SelectableText('${widget.file.name} · ${widget.file.size} B'),
           SelectableText('${widget.file.path}\n→ ${plan.directory}'),
           Text(plan.hosts.map((host) => host.name).join(', ')),
-          SelectableText('SHA-256 ${plan.sha256}', style: Theme.of(context).textTheme.bodySmall),
+          SelectableText(
+            'SHA-256 ${plan.sha256}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ), // l10n-ignore: cryptographic digest label
           const SizedBox(height: 8),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -1069,7 +1072,7 @@ class _CliFileCardState extends State<_CliFileCard> {
       children: [
         Text(widget.file.name, style: Theme.of(context).textTheme.titleSmall),
         if (widget.file.host.isNotEmpty) Text(widget.file.host),
-        Text('${widget.file.bytes.length} B · SHA-256'),
+        Text('${widget.file.bytes.length} B · SHA-256'), // l10n-ignore: byte count and cryptographic digest label
         SelectableText(widget.file.sha256, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 8),
         Align(
@@ -1097,15 +1100,15 @@ bool _invokesSkill(String text) =>
 bool _automaticCliRequest(String text) {
   final question = text.toLowerCase();
   if ([
-    'только объясни',
-    'просто объясни',
-    'только расскажи',
-    'just explain',
-    'explain only',
-    'не запускай',
-    'не выполняй',
-    'do not run',
-    "don't run",
+    'только объясни', // l10n-ignore: user-command language detection
+    'просто объясни', // l10n-ignore: user-command language detection
+    'только расскажи', // l10n-ignore: user-command language detection
+    'just explain', // l10n-ignore: user-command language detection
+    'explain only', // l10n-ignore: user-command language detection
+    'не запускай', // l10n-ignore: user-command language detection
+    'не выполняй', // l10n-ignore: user-command language detection
+    'do not run', // l10n-ignore: user-command language detection
+    "don't run", // l10n-ignore: user-command language detection
   ].any(question.contains)) {
     return false;
   }
@@ -1159,7 +1162,7 @@ bool _automaticCliRequest(String text) {
     'show',
     'list',
     'check',
-    'how many',
+    'how many', // l10n-ignore: user-command language detection
     'disk',
     'cpu',
     'memory',
@@ -1283,6 +1286,7 @@ class _Bubble extends StatelessWidget {
                           SelectableText(context.l10n.cliChatImage)
                         else if (skillTurn && message.content.startsWith('CLI · select_host\n'))
                           SelectableText(
+                            // l10n-ignore: fixed internal CLI message prefix
                             '${context.l10n.cliChatHost}\n${message.content.substring('CLI · select_host\n'.length)}',
                           )
                         else if (skillTurn)

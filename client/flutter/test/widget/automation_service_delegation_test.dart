@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:consolecrypt/app/app_info.dart';
 import 'package:consolecrypt/automation/automation_providers.dart';
 import 'package:consolecrypt/automation/automation_service.dart';
 import 'package:consolecrypt/automation/automation_service_delegation.dart';
@@ -74,6 +75,9 @@ final class FakeRunnerDelegation extends FakeDelegation
   static const oldIdentity = 'fd6afef1-3dc9-449c-8d8b-dcaa37477dda';
   static const newIdentity = 'b0324a98-7120-4819-afa6-759151fdde52';
   final created = <AutomationJson>[];
+  final updateIds = <String>[];
+  final updateRevisions = <int>[];
+  final updates = <AutomationJson>[];
   final setupCalls = <bool>[];
   AutomationRunnerProfile get profile => const AutomationRunnerProfile(
     id: serviceRunner,
@@ -102,7 +106,19 @@ final class FakeRunnerDelegation extends FakeDelegation
     required int revision,
     required String name,
     required AutomationJson configuration,
-  }) async => throw UnimplementedError();
+  }) async {
+    updateIds.add(id);
+    updateRevisions.add(revision);
+    updates.add(configuration);
+    return AutomationRunnerProfile(
+      id: id,
+      name: name,
+      revision: revision + 1,
+      readOnly: false,
+      configuration: configuration,
+    );
+  }
+
   @override
   Future<AutomationJson> connectRunner(String id) async => {};
   @override
@@ -247,10 +263,19 @@ void main() {
     await tester.tap(save.hitTestable());
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(service.created, [
-      {'kind': 'service_remote', 'host_id': 'saved-host', 'identity_id': FakeRunnerDelegation.newIdentity},
+    expect(service.created, isEmpty);
+    expect(service.updateIds, [serviceRunner]);
+    expect(service.updateRevisions, [3]);
+    expect(service.updates, [
+      {
+        'kind': 'service_remote',
+        'host_id': 'saved-host',
+        'identity_id': FakeRunnerDelegation.newIdentity,
+        'agent_version': kAppFullVersion,
+        'agent_current': true,
+      },
     ]);
-    expect(updated.single.id, 'updated-runner');
+    expect(updated.single.id, serviceRunner);
     expect(updated.single.configuration?['identity_id'], FakeRunnerDelegation.newIdentity);
     expect(service.confirms, isEmpty);
     expect(tester.takeException(), isNull);

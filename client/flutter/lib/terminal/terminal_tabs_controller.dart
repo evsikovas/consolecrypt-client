@@ -550,7 +550,8 @@ class TerminalTabsController extends Notifier<TerminalTabsState> {
         }.contains(error.code);
         final waitingForViewerSlot =
             error.args['field'] == 'session_agent' &&
-            const {'another viewer is attached', 'session viewer limit reached'}.contains(error.args['rule']);
+            const {'another viewer is attached', 'session viewer limit reached'} // l10n-ignore: native validation rules
+                .contains(error.args['rule']);
         tab.agentError = offline ? null : error;
         if (!offline && !waitingForViewerSlot) tab.state = SessionConnectionState.disconnected;
       }

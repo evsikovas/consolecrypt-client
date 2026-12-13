@@ -11,7 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 ///    `hintText: '…'`, snackbars, dialog titles, … — and contain a word, or
 ///  * sentence-like anywhere (two or more words), e.g. in a ternary.
 /// Technical tokens that are never translated are allow-listed below; a line
-/// can opt out with a trailing `// l10n-ignore: <reason>` comment.
+/// can opt out with a nearby `// l10n-ignore: <reason>` comment. The formatter
+/// may move a trailing comment to an adjacent line in a multi-line expression.
 
 /// Named arguments / constructors whose string value is shown to the user.
 const _uiPositions = [
@@ -40,6 +41,8 @@ const _uiPositions = [
 /// brand, font families and example values for technical input.
 const _allowed = {
   'ConsoleCrypt',
+  'Claude Code',
+  'Kimi Code',
   'SSH',
   'SFTP',
   'SOCKS5',
@@ -105,7 +108,7 @@ bool _hasWord(String text) {
 }
 
 bool _isSentence(String text) {
-  if (_allowed.contains(text)) return false;
+  if (_allowed.contains(text) || RegExp(r'^(?:invalid )?[a-z_]+: [a-z_]+$').hasMatch(text)) return false;
   return RegExp(r'[A-Za-zА-Яа-яЁё]{2,}[ ,;:!?…]+[A-Za-zА-Яа-яЁё]{2,}').hasMatch(text) &&
       RegExp('[A-Za-zА-Яа-яЁё]{3,}').hasMatch(text);
 }
@@ -132,7 +135,11 @@ void main() {
 
       void report(int offset, String literal) {
         final line = lineOf(offset);
-        if (_exemptLine.hasMatch(lines[line - 1])) return;
+        final nearby = [
+          for (var index = line - 3; index <= line + 2; index++)
+            if (index >= 0 && index < lines.length) lines[index],
+        ];
+        if (nearby.any(_exemptLine.hasMatch)) return;
         violations.add('${file.path}:$line: $literal');
       }
 

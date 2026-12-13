@@ -281,7 +281,9 @@ class _AgentRestoreMenu extends ConsumerWidget {
           for (final entry in entries.entries)
             PopupMenuItem(
               value: entry.key,
-              child: Text('${entry.value.name} · ${entry.key.split('/').last.characters.take(8)}'),
+              child: Text(
+                '${entry.value.name} · ${entry.key.split('/').last.characters.take(8)}',
+              ), // l10n-ignore: runtime names and stable socket IDs
             ),
         ],
         child: Padding(
@@ -653,7 +655,8 @@ class _SessionToolbar extends ConsumerWidget {
           const _ServerMetricsButton(),
           const SessionToolButton(tool: WorkspaceTool.systemd, inTerminal: true),
           const SessionToolButton(tool: WorkspaceTool.scheduler, inTerminal: true),
-          if (ref.watch(sessionAgentSupportedProvider)) const SessionToolButton(tool: WorkspaceTool.agent, inTerminal: true),
+          if (ref.watch(sessionAgentSupportedProvider))
+            const SessionToolButton(tool: WorkspaceTool.agent, inTerminal: true),
         ],
         if (!minimal) ...[
           GlassIconButton(

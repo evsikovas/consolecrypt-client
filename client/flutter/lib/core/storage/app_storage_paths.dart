@@ -79,8 +79,12 @@ final class AppStoragePaths {
     if (os == 'macos') {
       final container = '$home$_macContainerSuffix';
       return [
-        Directory('$home/Library/Application Support/io.consolecrypt.ConsoleCrypt'),
-        Directory('$container/Library/Application Support/io.consolecrypt.ConsoleCrypt'),
+        Directory(
+          '$home/Library/Application Support/io.consolecrypt.ConsoleCrypt',
+        ), // l10n-ignore: platform filesystem path
+        Directory(
+          '$container/Library/Application Support/io.consolecrypt.ConsoleCrypt',
+        ), // l10n-ignore: platform filesystem path
       ];
     }
     if (os == 'windows') {
@@ -95,8 +99,10 @@ final class AppStoragePaths {
     if (os == 'macos') {
       final container = '$home$_macContainerSuffix';
       return [
-        Directory('$home/Library/Application Support/ConsoleCrypt/local-ai'),
-        Directory('$container/Library/Application Support/ConsoleCrypt/local-ai'),
+        Directory('$home/Library/Application Support/ConsoleCrypt/local-ai'), // l10n-ignore: platform filesystem path
+        Directory(
+          '$container/Library/Application Support/ConsoleCrypt/local-ai',
+        ), // l10n-ignore: platform filesystem path
       ];
     }
     if (os == 'windows') {
@@ -147,7 +153,7 @@ final class AppStoragePaths {
       }
       return false;
     } on FileSystemException catch (error) {
-      if (error.osError?.errorCode == 2) return false;
+      if (error.osError?.errorCode == 2 || Platform.isWindows && error.osError?.errorCode == 3) return false;
       throw const AppStorageException(AppStorageFailure.unavailable);
     }
   }
@@ -246,7 +252,7 @@ final class AppStoragePaths {
       final handle = await file.open();
       await handle.close();
     } on FileSystemException catch (error) {
-      if (error.osError?.errorCode != 2) {
+      if (error.osError?.errorCode != 2 && !(Platform.isWindows && error.osError?.errorCode == 3)) {
         throw const AppStorageException(AppStorageFailure.unavailable);
       }
     }
@@ -283,11 +289,12 @@ final class AppStorageException implements Exception {
   final AppStorageFailure failure;
 
   String get message => switch (failure) {
-    AppStorageFailure.homeUnavailable => 'The user home directory could not be determined.',
-    AppStorageFailure.unavailable => 'Existing ConsoleCrypt storage cannot be read. Check filesystem permissions and retry. No data was moved or deleted.',
-    AppStorageFailure.coreConflict => 'More than one ConsoleCrypt profile storage contains data. Resolve the duplicate locations before starting; no data was merged, moved or deleted.',
-    AppStorageFailure.localAiConflict => 'More than one local AI storage contains data. Resolve the duplicate locations before starting; no models were merged, moved or deleted.',
-    AppStorageFailure.migrationFailed => 'ConsoleCrypt could not verify the storage migration. The original data was preserved; no new storage will be used until the migration succeeds.',
+    AppStorageFailure.homeUnavailable =>
+      'The user home directory could not be determined.', // l10n-ignore: shown before localization loads
+    AppStorageFailure.unavailable => 'Existing ConsoleCrypt storage cannot be read. Check filesystem permissions and retry. No data was moved or deleted.', // l10n-ignore: shown before localization loads
+    AppStorageFailure.coreConflict => 'More than one ConsoleCrypt profile storage contains data. Resolve the duplicate locations before starting; no data was merged, moved or deleted.', // l10n-ignore: shown before localization loads
+    AppStorageFailure.localAiConflict => 'More than one local AI storage contains data. Resolve the duplicate locations before starting; no models were merged, moved or deleted.', // l10n-ignore: shown before localization loads
+    AppStorageFailure.migrationFailed => 'ConsoleCrypt could not verify the storage migration. The original data was preserved; no new storage will be used until the migration succeeds.', // l10n-ignore: shown before localization loads
   };
 
   @override

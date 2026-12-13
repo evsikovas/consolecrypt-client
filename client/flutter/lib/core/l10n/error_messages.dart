@@ -237,21 +237,27 @@ String? _reasonMessage(AppLocalizations l, AppException e) {
 /// Localized text for a model [ValidationError] (`field` = snake_case
 /// cc-models field name, `rule` = its English reason).
 String validationMessage(AppLocalizations l, String field, String rule) {
-  if (field == 'session_agent' && rule == 'another viewer is attached') return l.sessionAgentInUse;
-  if (field == 'session_agent' && rule == 'session viewer limit reached') return l.sessionAgentViewerLimit;
+  if (field == 'session_agent' && rule == 'another viewer is attached') {
+    return l.sessionAgentInUse;
+  } // l10n-ignore: native validation rule
+  if (field == 'session_agent' && rule == 'session viewer limit reached') {
+    return l.sessionAgentViewerLimit;
+  } // l10n-ignore: native validation rule
   if (field == 'automation_runner' && (rule.startsWith('service_remove_failed') || rule == 'service_remove_timeout')) {
     return l.automationServiceRemoveFailed;
   }
   if (field == 'automation_run') {
-    if (rule == 'service requires pinned host keys and explicit password capsules' ||
-        rule == 'service requires pinned host keys and explicit credential capsules' ||
-        rule == 'service known host keys are unavailable' ||
-        rule.startsWith('service known host key is missing for ') ||
-        rule.startsWith('service proxy is unavailable offline for ') ||
-        rule.startsWith('service host key is not strict for ') ||
-        rule.startsWith('service credential is missing for ') ||
-        rule.startsWith('service credential kind is unavailable offline for ') ||
+    if (rule ==
+            'service requires pinned host keys and explicit password capsules' || // l10n-ignore: native validation rule
+        rule == 'service requires pinned host keys and explicit credential capsules' || // l10n-ignore: native validation rule
+        rule == 'service known host keys are unavailable' || // l10n-ignore: native validation rule
+        rule.startsWith('service known host key is missing for ') || // l10n-ignore: native validation rule
+        rule.startsWith('service proxy is unavailable offline for ') || // l10n-ignore: native validation rule
+        rule.startsWith('service host key is not strict for ') || // l10n-ignore: native validation rule
+        rule.startsWith('service credential is missing for ') || // l10n-ignore: native validation rule
+        rule.startsWith('service credential kind is unavailable offline for ') || // l10n-ignore: native validation rule
         rule.startsWith('service key passphrase is not saved for ')) {
+      // l10n-ignore: native validation rule
       return l.automationServiceTargetSecurity;
     }
     return switch (rule) {

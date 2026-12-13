@@ -28,7 +28,11 @@ class StorageMigrationApp extends StatelessWidget {
                     const SizedBox(height: 12),
                     Text(l10n.storageMigrationBody),
                     const SizedBox(height: 12),
-                    const SelectableText('~/.consolecrypt', style: TextStyle(fontFamily: 'monospace')),
+                    const SelectableText(
+                      // l10n-ignore: fixed filesystem path
+                      '~/.consolecrypt',
+                      style: TextStyle(fontFamily: 'monospace'),
+                    ),
                     const SizedBox(height: 20),
                     const LinearProgressIndicator(),
                   ],
