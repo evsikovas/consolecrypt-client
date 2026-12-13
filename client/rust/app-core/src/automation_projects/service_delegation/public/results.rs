@@ -2,6 +2,13 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 
+fn unavailable_at(stage: &'static str) -> AppError {
+    AppError::invalid(
+        "service",
+        format!("service_unavailable_or_changed; stage={stage}"),
+    )
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ReadReply {
@@ -51,13 +58,25 @@ struct Job {
     started_utc: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     recap: Option<Recap>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    playbook: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    target_count: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     events: Vec<RecordedEvent>,
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum Recap {
+    Totals(RecapCounts),
+    Hosts(std::collections::BTreeMap<String, RecapCounts>),
+}
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Recap {
+struct RecapCounts {
     ok: u64,
     changed: u64,
     failures: u64,
@@ -71,8 +90,18 @@ struct Recap {
 struct RecordedEvent {
     sequence: u32,
     kind: EventKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    task: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    play: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    changed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output: Option<String>,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum EventKind {
     PlaybookOnPlayStart,
@@ -86,13 +115,76 @@ enum EventKind {
     WorkerError,
 }
 
+fn event_text(value: &Option<String>) -> bool {
+    value.as_ref().is_none_or(|text| {
+        !text.is_empty() && text.len() <= 512 && !text.chars().any(char::is_control)
+    })
+}
+
+fn check_event(event: &RecordedEvent) -> bool {
+    if !event_text(&event.task) || !event_text(&event.play) || !event_text(&event.host) {
+        return false;
+    }
+    if event.output.as_ref().is_some_and(|output| {
+        output.is_empty()
+            || output.len() > 4096
+            || output.chars().any(|c| {
+                (c.is_control() && c != '\n' && c != '\t')
+                    || ('\u{202a}'..='\u{202e}').contains(&c)
+                    || ('\u{2066}'..='\u{2069}').contains(&c)
+            })
+    }) {
+        return false;
+    }
+    match event.kind {
+        EventKind::PlaybookOnPlayStart => {
+            event.task.is_none() && event.host.is_none() && event.changed.is_none()
+        }
+        EventKind::PlaybookOnTaskStart => {
+            event.play.is_none() && event.host.is_none() && event.changed.is_none()
+        }
+        EventKind::RunnerOnOk => event.play.is_none(),
+        EventKind::RunnerOnFailed
+        | EventKind::RunnerOnUnreachable
+        | EventKind::RunnerOnSkipped => event.play.is_none() && event.changed.is_none(),
+        _ => event.task.is_none() && event.play.is_none() && event.host.is_none() && event.changed.is_none(),
+    }
+}
+
+fn check_recap(recap: &Option<Recap>) -> bool {
+    fn counts(value: &RecapCounts) -> bool {
+        [value.ok, value.changed, value.failures, value.dark, value.skipped, value.rescued, value.ignored]
+            .into_iter()
+            .all(|count| count <= 1_000_000_000)
+    }
+    match recap {
+        None => true,
+        Some(Recap::Totals(value)) => counts(value),
+        Some(Recap::Hosts(hosts)) => {
+            !hosts.is_empty()
+                && hosts.len() <= 100
+                && hosts.iter().all(|(host, value)| {
+                    !host.is_empty()
+                        && host.len() <= 512
+                        && !host.chars().any(char::is_control)
+                        && counts(value)
+                })
+        }
+    }
+}
+
 fn check_job(job: &Job, policy: &SignedServiceDelegation) -> AppResult<()> {
-    if job.events.len() > 12
+    if job.events.len() > 50
+        || job.events.iter().any(|event| !check_event(event))
         || job.events.first().is_some_and(|event| event.sequence == 0)
         || job
             .events
             .windows(2)
             .any(|pair| pair[0].sequence >= pair[1].sequence)
+        || !check_recap(&job.recap)
+        || !event_text(&job.playbook)
+        || job.mode.as_ref().is_some_and(|mode| !matches!(mode.as_str(), "apply" | "check"))
+        || job.target_count.is_some_and(|count| count > 10_000)
     {
         return Err(unavailable());
     }
@@ -246,14 +338,15 @@ impl AppCore {
             let observed = async {
                 let snapshot = ledger
                     .read_history(self, request.expected_runner_revision)
-                    .await?;
+                    .await
+                    .map_err(|_| unavailable_at("owner_history"))?;
                 let service = run.unwrap_or(parent);
                 let row = snapshot
                     .records()
                     .iter()
                     .find(|r| r.service_id == service)
                     .cloned()
-                    .ok_or_else(unavailable)?;
+                    .ok_or_else(|| unavailable_at("owner_history_record"))?;
                 let hash = |bytes: &[u8]| hex::encode(sha2::Sha256::digest(bytes));
                 let mut filter = json!({"namespace":row.node_local_profile,"service_id":row.service_id,"tenant":ledger.recorded_tenant(),
             "owner_id":frame.owner.device_id(),"owner_epoch":row.owner_epoch,"owner_key_sha256":hash(&frame.owner.identity().public_keys().signing),
@@ -298,9 +391,10 @@ impl AppCore {
                         deadline,
                     )
                     .await?;
-                let reply: ReadReply = serde_json::from_value(raw).map_err(|_| unavailable())?;
+                let reply: ReadReply = serde_json::from_value(raw)
+                    .map_err(|_| unavailable_at("reply_decode"))?;
                 if reply.version != 1 || reply.jobs.len() > 32 {
-                    return Err(unavailable());
+                    return Err(unavailable_at("reply_envelope"));
                 }
                 let namespace = ServiceLocalNamespace {
                     version: 1,
@@ -320,7 +414,7 @@ impl AppCore {
                 };
                 namespace
                     .validate_public(&public)
-                    .map_err(|_| unavailable())?;
+                    .map_err(|_| unavailable_at("namespace"))?;
                 let policy = &reply.delegation;
                 SignedServiceDelegation::verify_json(
                     &policy.to_json().map_err(|_| unavailable())?,
@@ -329,20 +423,21 @@ impl AppCore {
                     &ledger.recorded_tenant(),
                     policy.body().issued_at,
                 )
-                .map_err(|_| unavailable())?;
+                .map_err(|_| unavailable_at("delegation_signature"))?;
                 policy_metadata_matches(
                     &row,
                     &reply.namespace,
                     &reply.signing,
                     &reply.recipient,
                     policy,
-                )?;
+                )
+                .map_err(|_| unavailable_at("policy_metadata"))?;
                 let mut seen = BTreeSet::new();
                 for job in &reply.jobs {
                     if !seen.insert(&job.job_id) {
-                        return Err(unavailable());
+                        return Err(unavailable_at("duplicate_job"));
                     }
-                    check_job(job, policy)?;
+                    check_job(job, policy).map_err(|_| unavailable_at("job_validation"))?;
                     if delete
                         .as_ref()
                         .is_some_and(|(id, _, _)| id.to_string() == job.job_id)
@@ -350,14 +445,17 @@ impl AppCore {
                         return Err(unavailable());
                     }
                 }
-                let final_snapshot = ledger.read(self).await?;
+                let final_snapshot = ledger
+                    .read(self)
+                    .await
+                    .map_err(|_| unavailable_at("final_ledger"))?;
                 if final_snapshot
                     .records()
                     .iter()
                     .find(|r| r.service_id == service)
                     != Some(&row)
                 {
-                    return Err(unavailable());
+                    return Err(unavailable_at("final_ledger_record"));
                 }
                 if delete.is_some() {
                     ledger
@@ -375,7 +473,7 @@ impl AppCore {
                 let _unlock = frame.owner.hold_unlocked(&u).await?;
                 frame.check(&u)?;
                 if u.working().mutation_stamp() != original_mutation {
-                    return Err(unavailable());
+                    return Err(unavailable_at("working_set_changed"));
                 }
                 owner_scope.check(&frame.owner, &u)?;
                 if tokio::time::Instant::now() >= deadline {
@@ -408,5 +506,51 @@ impl AppCore {
             _=tokio::time::sleep_until(deadline)=>Err(unavailable()),
             result=work=>result,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn current_agent_history_shape_decodes_without_reply_rejection() {
+        let job: Job = serde_json::from_value(json!({
+            "jobId": "b0000000-0000-4000-8000-00000000000b",
+            "manifestDigest": "a".repeat(64),
+            "scheduleId": "c0000000-0000-4000-8000-00000000000c",
+            "localSlot": "2026-12-11T13:56",
+            "dueUtc": 1,
+            "state": "succeeded",
+            "runnerState": "succeeded",
+            "targetOutcome": "known",
+            "remoteChangesMayBePartial": false,
+            "cancelRequested": false,
+            "timedOut": false,
+            "exitCode": 0,
+            "acceptedUtc": "2026-12-11T13:56:00Z",
+            "updatedUtc": "2026-12-11T13:57:00Z",
+            "playbook": "playbook.yml",
+            "mode": "apply",
+            "targetCount": 4,
+            "recap": {
+                "192.0.2.10": {"ok":3,"changed":1,"failures":0,"dark":0,"skipped":0,"rescued":0,"ignored":0}
+            },
+            "events": [{
+                "sequence": 1,
+                "kind": "runner_on_ok",
+                "host": "192.0.2.10",
+                "task": "Gather facts",
+                "changed": false,
+                "output": "TASK [Gather facts]\nok: [192.0.2.10]"
+            }]
+        }))
+        .unwrap();
+        assert_eq!(job.playbook.as_deref(), Some("playbook.yml"));
+        assert_eq!(job.target_count, Some(4));
+        assert!(check_event(&job.events[0]));
+        assert!(check_recap(&job.recap));
+        let roundtrip: Job = serde_json::from_value(serde_json::to_value(job).unwrap()).unwrap();
+        assert_eq!(roundtrip.events[0].output.as_deref(), Some("TASK [Gather facts]\nok: [192.0.2.10]"));
     }
 }

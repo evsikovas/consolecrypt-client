@@ -175,6 +175,66 @@ fn reviewed_deployments_are_immutable_bound_to_host_and_id_and_never_implicitly_
 }
 
 #[test]
+fn batches_are_atomic_typed_and_bound_to_each_host_grant() {
+    let s = scope("execute");
+    s.hosts.lock().unwrap().insert(
+        "second".into(),
+        test_grant("execute", HostBinding::fixture(connection())),
+    );
+    let batch = task_profiles::new_run_id();
+    let first_run = task_profiles::new_run_id();
+    let second_run = task_profiles::new_run_id();
+    let file = ReviewPlan::File(crate::profile_operations::FilePlan {
+        path: "/tmp/cc-batch-fixture".into(),
+        content: "#!/bin/sh\necho fixture\n".into(),
+        mode: 0o700,
+    });
+    let service = ReviewPlan::Service(crate::profile_operations::ServicePlan {
+        target: "fixture.service".into(),
+    });
+    let plans = vec![
+        BatchPlan { host: "host".into(), run: first_run.clone(), plan: file.clone() },
+        BatchPlan { host: "second".into(), run: second_run.clone(), plan: file.clone() },
+    ];
+    let prepared = s.plan_batch(batch.clone(), plans).unwrap();
+    assert_eq!(prepared["plans"].as_array().unwrap().len(), 2);
+    assert!(s.reserve(&("host".into(), first_run.clone()), "write_file", "", "").is_err());
+    assert!(s.reserve(&("second".into(), second_run.clone()), "write_file", "", "").is_err());
+    let owner = s.info(true).unwrap();
+    assert_eq!(owner["deployment_plans"].as_array().unwrap().len(), 2);
+    assert!(owner["deployment_plans"].as_array().unwrap().iter().all(|plan| plan["batch"] == batch));
+    assert_eq!(s.plan_batch(batch.clone(), vec![
+        BatchPlan { host: "host".into(), run: first_run.clone(), plan: file.clone() },
+        BatchPlan { host: "second".into(), run: second_run.clone(), plan: file.clone() },
+    ]).unwrap()["plans"].as_array().unwrap().len(), 2);
+    assert!(s.plan_batch(batch.clone(), vec![
+        BatchPlan { host: "host".into(), run: first_run.clone(), plan: file.clone() },
+        BatchPlan { host: "second".into(), run: second_run.clone(), plan: service.clone() },
+    ]).is_err());
+    let ReviewPlan::File(mut changed) = file else { unreachable!() };
+    changed.content.push_str("changed\n");
+    assert!(s.plan_batch(batch, vec![
+        BatchPlan { host: "host".into(), run: first_run.clone(), plan: ReviewPlan::File(changed) },
+        BatchPlan { host: "second".into(), run: second_run.clone(), plan: service },
+    ]).is_err());
+    for (host, run, operation) in [
+        ("host", first_run, "write_file"),
+        ("second", second_run, "write_file"),
+    ] {
+        s.ledger().unwrap().deployments.get_mut(&(host.into(), run.clone())).unwrap().state = Review::Approved;
+        assert!(s.reserve(&(host.into(), run), operation, "", "").is_ok());
+    }
+    let write = scope("write");
+    let key = ("host".into(), task_profiles::new_run_id());
+    assert!(write.plan(&key, ReviewPlan::File(crate::profile_operations::FilePlan {
+        path: "/tmp/cc-write-fixture".into(), content: "fixture".into(), mode: 0o600,
+    })).is_ok());
+    assert!(write.plan(&key, ReviewPlan::Service(crate::profile_operations::ServicePlan {
+        target: "fixture.service".into(),
+    })).is_err());
+}
+
+#[test]
 fn maintenance_requires_the_exact_reviewed_action_and_image() {
     let s = scope("execute");
     let key = ("host".into(), task_profiles::new_run_id());

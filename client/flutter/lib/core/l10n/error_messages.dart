@@ -58,7 +58,14 @@ String hostMetricsErrorMessage(AppLocalizations l, Object error) {
 }
 
 String errorMessage(AppLocalizations l, Object error) => switch (error) {
-  AppException(:final args) when args['field'] == 'automation_service_instance' && args['rule'] == 'already_enrolled' => l.automationBackgroundInstance,
+  AppException(:final args) when args['field'] == 'automation_service_instance' && args['rule'] == 'already_enrolled' =>
+    l.automationBackgroundInstance,
+  AppException(:final args) when args['field'] == 'automation_runner' && args['rule'] == 'helper_unavailable' =>
+    l.automationRunnerHelperUnavailable,
+  AppException(:final args)
+      when (args['field'] == 'service' || args['field'] == 'service_activation') &&
+          args['rule'] == 'service_enrollment_unknown' =>
+    l.automationServiceEnrollmentUnknown,
   AppException(:final args) when args['field'] == 'automation_runner_update' => l.automationAgentUpdateForRun,
   AppException(:final args) when args['field'] == 'automation_runner' && args['rule'] == 'setup_macos_python_missing' =>
     l.automationMacRunnerPython,
@@ -232,7 +239,21 @@ String? _reasonMessage(AppLocalizations l, AppException e) {
 String validationMessage(AppLocalizations l, String field, String rule) {
   if (field == 'session_agent' && rule == 'another viewer is attached') return l.sessionAgentInUse;
   if (field == 'session_agent' && rule == 'session viewer limit reached') return l.sessionAgentViewerLimit;
+  if (field == 'automation_runner' && (rule.startsWith('service_remove_failed') || rule == 'service_remove_timeout')) {
+    return l.automationServiceRemoveFailed;
+  }
   if (field == 'automation_run') {
+    if (rule == 'service requires pinned host keys and explicit password capsules' ||
+        rule == 'service requires pinned host keys and explicit credential capsules' ||
+        rule == 'service known host keys are unavailable' ||
+        rule.startsWith('service known host key is missing for ') ||
+        rule.startsWith('service proxy is unavailable offline for ') ||
+        rule.startsWith('service host key is not strict for ') ||
+        rule.startsWith('service credential is missing for ') ||
+        rule.startsWith('service credential kind is unavailable offline for ') ||
+        rule.startsWith('service key passphrase is not saved for ')) {
+      return l.automationServiceTargetSecurity;
+    }
     return switch (rule) {
       AutomationValidationRule.grantExpired ||
       AutomationValidationRule.connectSelectedRunner ||

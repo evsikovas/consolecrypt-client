@@ -44,15 +44,22 @@ final class TerminalOnlySettings implements SettingsService {
 
   static File _defaultFile() {
     final env = Platform.environment;
+    final home = Platform.isWindows ? env['USERPROFILE'] ?? env['HOME'] : env['HOME'];
+    final explicit = env['CONSOLECRYPT_DATA_DIR'];
+    if (explicit != null && explicit.isNotEmpty) return File(path.join(explicit, 'terminal-only.json'));
+    if (home == null || home.isEmpty) throw const FileSystemException('No terminal settings directory');
+    return File(path.join(home, '.consolecrypt', 'terminal-only.json'));
+  }
+
+  static File? _legacyFile() {
+    final env = Platform.environment;
     final home = env['HOME'];
-    final root =
-        env['CONSOLECRYPT_DATA_DIR'] ??
-        (Platform.isWindows
-            ? env['LOCALAPPDATA']
-            : Platform.isMacOS && home != null
-            ? path.join(home, 'Library', 'Application Support') // l10n-ignore: macOS filesystem path.
-            : env['XDG_CONFIG_HOME'] ?? (home == null ? null : path.join(home, '.config')));
-    if (root == null || root.isEmpty) throw const FileSystemException('No terminal settings directory');
+    final root = Platform.isWindows
+        ? env['LOCALAPPDATA']
+        : Platform.isMacOS && home != null
+        ? path.join(home, 'Library', 'Application Support')
+        : env['XDG_CONFIG_HOME'] ?? (home == null ? null : path.join(home, '.config'));
+    if (root == null || root.isEmpty) return null;
     return File(path.join(root, 'ConsoleCrypt', 'terminal-only.json'));
   }
 
@@ -73,6 +80,18 @@ final class TerminalOnlySettings implements SettingsService {
 
   static Future<TerminalOnlySettings> open({File? file}) async {
     final target = file ?? _defaultFile();
+    if (file == null && !target.existsSync()) {
+      final legacy = _legacyFile();
+      if (legacy != null && legacy.existsSync()) {
+        target.parent.createSync(recursive: true);
+        try {
+          legacy.renameSync(target.path);
+        } on FileSystemException {
+          legacy.copySync(target.path);
+          legacy.deleteSync();
+        }
+      }
+    }
     final values = {..._display(defaults), ...await _read(target)};
     return TerminalOnlySettings._(target, localSettingsFromJson(values));
   }

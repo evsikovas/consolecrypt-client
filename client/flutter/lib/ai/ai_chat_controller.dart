@@ -130,7 +130,7 @@ class AiChatController extends Notifier<AiChatState> {
     }
   }
 
-  Future<void> send(String text, {AiContextSelection context = AiContextSelection.none}) async {
+  Future<void> send(String text, {String? displayText, AiContextSelection context = AiContextSelection.none}) async {
     final prompt = text.trim();
     final profile = ref.read(activeProfileProvider)?.id;
     final vault = ref.read(vaultStatusProvider).value;
@@ -151,7 +151,8 @@ class AiChatController extends Notifier<AiChatState> {
         ref.read(activeProfileProvider)?.id == profile &&
         ref.read(vaultStatusProvider).value?.isUnlocked == true &&
         ref.read(vaultStatusProvider).value?.vaultId == vault?.vaultId;
-    final history = [...state.messages, ChatMessage.now(ChatRole.user, prompt)];
+    final history = [...state.messages, ChatMessage.now(ChatRole.user, displayText ?? prompt)];
+    final requestHistory = [...state.messages, ChatMessage.now(ChatRole.user, prompt)];
     state = state.copyWith(
       messages: history,
       streaming: '',
@@ -166,7 +167,7 @@ class AiChatController extends Notifier<AiChatState> {
     if (!current()) return;
     _sub = ref
         .read(aiServiceProvider)
-        .chat(providerId: providerId, history: history, context: context)
+        .chat(providerId: providerId, history: requestHistory, context: context)
         .listen(
           (event) {
             if (!current()) return;

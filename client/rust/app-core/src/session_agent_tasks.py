@@ -5,17 +5,21 @@ import ipaddress
 # Run by the existing per-user session supervisor. Only this process writes
 # result.json. The launch marker is one-shot and survives lost acknowledgements.
 TASK_WORKER = r'''
-import base64, json, os, subprocess, sys, tempfile, time
+import base64, hashlib, json, os, stat, subprocess, sys, tempfile, time
 from pathlib import Path
 os.umask(0o077)
 task = Path(sys.argv[1])
 tail = bytearray()
 total = 0
+attachment = None
 
 def publish(state, code=None):
+    result = {"state":state, "exit_code":code, "bytes":total,
+              "tail":base64.b64encode(tail).decode("ascii")}
+    if attachment is not None:
+        result["attachment"] = attachment
     with tempfile.NamedTemporaryFile(mode="w", dir=task, delete=False) as out:
-        json.dump({"state":state, "exit_code":code, "bytes":total,
-                   "tail":base64.b64encode(tail).decode("ascii")}, out)
+        json.dump(result, out)
         out.flush()
         os.fsync(out.fileno())
     os.replace(out.name, task / "result.json")
@@ -39,11 +43,74 @@ try:
         total = len(tail)
         publish("finished", 0)
         sys.exit(0)
+    if spec.get("operation") == "read_file":
+        path = spec["path"]
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as source:
+            meta = os.fstat(source.fileno())
+            data = source.read(65537)
+            if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid()
+                    or meta.st_nlink != 1 or len(data) > 65536):
+                raise PermissionError("file identity changed")
+        text = data.decode("utf-8")
+        attachment = {"name": Path(path).name, "size": len(data),
+                      "sha256": hashlib.sha256(data).hexdigest(),
+                      "data": base64.b64encode(data).decode("ascii"),
+                      "mode": 448 if meta.st_mode & stat.S_IXUSR else 384}
+        excerpt = text[:3000]
+        tail[:] = json.dumps({"version": 1, "content": excerpt,
+                              "content_truncated": len(text) > len(excerpt),
+                              "mode": attachment["mode"]},
+                             ensure_ascii=False).encode("utf-8")
+        total = len(text)
+        publish("finished", 0)
+        sys.exit(0)
+    if spec.get("operation") == "write_file":
+        path = spec["path"]
+        parts = Path(path).parts
+        if not path.startswith("/") or ".." in parts or not parts[-1]:
+            raise ValueError("invalid file target")
+        filename = parts[-1]
+        parts = Path(path).parent.resolve(strict=True).parts + (filename,)
+        parent = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            for component in parts[1:-1]:
+                child = os.open(component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+                os.close(parent)
+                parent = child
+            fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                         spec["mode"], dir_fd=parent)
+            with os.fdopen(fd, "wb") as output:
+                data = spec["content"].encode("utf-8")
+                if len(data) > 65536:
+                    raise ValueError("file too large")
+                output.write(data)
+                output.flush()
+                os.fsync(output.fileno())
+        finally:
+            os.close(parent)
+        tail[:] = ("Created " + path).encode("utf-8", errors="replace")
+        total = len(tail)
+        publish("finished", 0)
+        sys.exit(0)
+    if spec.get("operation") == "run_script":
+        path = spec["path"]
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as script:
+            meta = os.fstat(script.fileno())
+            data = script.read(65537)
+            if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid()
+                    or meta.st_nlink != 1 or not meta.st_mode & stat.S_IXUSR
+                    or len(data) > 65536
+                    or hashlib.sha256(data).hexdigest() != spec["sha256"]):
+                raise PermissionError("script identity changed")
+        spec["argv"] = [path]
+        spec["cwd"] = str(Path(path).parent)
     env = os.environ.copy()
     if spec.get("operation") in ("list_containers", "container_status", "container_logs", "deploy_container", "manage_container", "docker_disk_usage", "dangling_images"):
         for key in ("DOCKER_CONTEXT", "DOCKER_HOST", "DOCKER_TLS", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
             env.pop(key, None)
-    if spec.get("operation") in ("failed_services", "service_status", "service_logs"):
+    if spec.get("operation") in ("failed_services", "service_status", "service_logs", "restart_service"):
         for key in ("DBUS_SYSTEM_BUS_ADDRESS", "SYSTEMD_BUS_ADDRESS", "SYSTEMD_HOST"):
             env.pop(key, None)
     with subprocess.Popen(spec["argv"], cwd=spec["cwd"], env=env, stdin=subprocess.DEVNULL,
@@ -150,6 +217,10 @@ def task_prepare(run, spec, operation=None):
         definition["operation"] = operation
     if operation == "save_note":
         definition["note"] = spec["note"]
+    if operation in ("write_file", "run_script", "restart_service", "read_file"):
+        for field in ("path", "content", "mode", "sha256", "target"):
+            if field in spec:
+                definition[field] = spec[field]
     task_write(path / "spec.json", definition)
     try:
         manager_call("session.create", {
@@ -184,6 +255,44 @@ def profile_docker():
     return ["/usr/bin/docker", "--host", "unix://" + socket.as_posix()]
 
 
+LIST_FILES = r'''
+import os, stat, sys
+from pathlib import Path
+path, _, raw_extensions = sys.argv[1].partition("|")
+extensions = {value.lower() for value in raw_extensions.split(",") if value}
+fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+try:
+    if not stat.S_ISDIR(os.fstat(fd).st_mode):
+        raise NotADirectoryError(path)
+    rows = []
+    for name in os.listdir(fd):
+        if name in (".", "..") or "\0" in name:
+            continue
+        if extensions and Path(name).suffix.lower().lstrip(".") not in extensions:
+            continue
+        meta = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        if stat.S_ISREG(meta.st_mode):
+            rows.append(name)
+    for name in sorted(rows, key=str.lower)[:200]:
+        print(str(Path(path) / name))
+    if len(rows) > 200:
+        print("Listing truncated to 200 files")
+finally:
+    os.close(fd)
+'''
+
+
+FILE_INFO = r'''
+import json, os, sys
+try:
+    os.lstat(sys.argv[1])
+except FileNotFoundError:
+    print(json.dumps({"state": "missing"}))
+else:
+    print(json.dumps({"state": "present"}))
+'''
+
+
 RESOURCE_USAGE = r'''
 import os
 import shutil
@@ -196,6 +305,9 @@ def cpu_sample():
     return sum(ticks), sum(ticks[3:5])
 
 first, idle_before = cpu_sample()
+logical_cpus = os.cpu_count()
+if logical_cpus:
+    print(f"Logical CPUs: {logical_cpus}")
 time.sleep(0.35)
 last, idle_after = cpu_sample()
 if last > first:
@@ -216,7 +328,7 @@ print(f"Disk /: {disk.used / 2**30:.1f} / {disk.total / 2**30:.1f} GiB ({disk.fr
 
 
 def profile_diagnostic_argv(operation, argument):
-    target = profile_target(argument, 255)
+    target = profile_target(argument, 4096 if operation in ("script_info", "read_file", "file_info", "list_files") else 255)
     summary = {
         "resource_usage": [sys.executable, "-I", "-c", RESOURCE_USAGE],
         "host_info": ["/usr/bin/uname", "-nsrm"],
@@ -238,6 +350,22 @@ def profile_diagnostic_argv(operation, argument):
         if operation == "container_status":
             return profile_docker() + ["inspect", "--type", "container", "--format", "{{.Name}} {{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} id={{.Id}} ports={{json .NetworkSettings.Ports}}", "--", target]
         return profile_docker() + ["logs", "--since", "15m", "--tail", "40", "--", target]
+    if (operation == "script_info" and target.startswith("/") and len(target) <= 4096
+            and "\0" not in target and not any(ord(c) < 32 for c in target)
+            and ".." not in Path(target).parts):
+        return ["/usr/bin/sha256sum", "--", target]
+    if operation == "file_info" and target.startswith("/") and len(target) <= 4096 \
+            and "\0" not in target and not any(ord(c) < 32 for c in target) \
+            and ".." not in Path(target).parts:
+        return [sys.executable, "-I", "-c", FILE_INFO, target]
+    if operation == "list_files":
+        path, separator, raw_extensions = target.partition("|")
+        extensions = raw_extensions.split(",") if separator else []
+        if (path.startswith("/") and len(path) <= 4096 and "\0" not in path
+                and not any(ord(c) < 32 for c in path) and ".." not in Path(path).parts
+                and len(extensions) <= 8
+                and all(re.fullmatch(r"[A-Za-z0-9]{1,16}", value) for value in extensions)):
+            return [sys.executable, "-I", "-c", LIST_FILES, target]
     fail("invalid_diagnostic_target")
 
 
@@ -314,8 +442,48 @@ def maintenance_argv(argument):
     return [sys.executable, "-I", "-c", docker_worker(), profile_docker()[2][len("unix://"):], "remove_image", target]
 
 
+def reviewed_host_spec(operation, argument):
+    if len(argument) > 140000 or not re.fullmatch(r"(?:[a-f0-9]{2})+", argument):
+        fail("invalid_host_plan")
+    try:
+        plan = json.loads(bytes.fromhex(argument))
+    except (ValueError, UnicodeError):
+        fail("invalid_host_plan")
+    if not isinstance(plan, dict):
+        fail("invalid_host_plan")
+    path = plan.get("path")
+    if operation == "write_file":
+        if set(plan) != {"path", "content", "mode"}:
+            fail("invalid_file_plan")
+        content = plan["content"]
+        if (not isinstance(path, str) or not path.startswith("/") or len(path) > 4096
+                or "\0" in path or ".." in Path(path).parts
+                or not isinstance(content, str) or len(content.encode("utf-8")) > 65536
+                or type(plan["mode"]) is not int or plan["mode"] not in (0o600, 0o700)):
+            fail("invalid_file_plan")
+        return {"argv": [sys.executable], "cwd": str(HOME),
+                "path": path, "content": content, "mode": plan["mode"]}
+    if operation == "run_script":
+        if (set(plan) != {"path", "sha256"} or not isinstance(path, str)
+                or not path.startswith("/") or len(path) > 4096 or "\0" in path
+                or ".." in Path(path).parts or not isinstance(plan["sha256"], str)
+                or not re.fullmatch(r"[a-f0-9]{64}", plan["sha256"])):
+            fail("invalid_script_plan")
+        return {"argv": [path], "cwd": str(Path(path).parent),
+                "path": path, "sha256": plan["sha256"]}
+    if operation == "restart_service":
+        target = plan.get("target")
+        if (set(plan) != {"target"} or not isinstance(target, str)
+                or not target.endswith(".service")
+                or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.@:-]{0,254}", target)):
+            fail("invalid_service_target")
+        return {"argv": ["/usr/bin/systemctl", "restart", "--", target], "cwd": str(HOME), "target": target}
+    fail("invalid_host_plan")
+
+
 def profile_submit(run, operation, argument, output):
     cwd = str(HOME)
+    extra = {}
     if operation == "save_note":
         text = bytes.fromhex(argument).decode("utf-8") if argument != "-" else ""
         if not text or len(text.encode()) > 1024 or "\0" in text:
@@ -331,6 +499,18 @@ def profile_submit(run, operation, argument, output):
         spec = json.loads(encoded)
         argv = spec["argv"]
         cwd = spec["cwd"] or cwd
+    elif operation in ("write_file", "run_script", "restart_service"):
+        extra = reviewed_host_spec(operation, argument)
+        argv = extra["argv"]
+        cwd = extra["cwd"]
+    elif operation == "read_file":
+        target = profile_target(argument, 4096)
+        if (not target.startswith("/") or len(target) > 4096 or "\0" in target
+                or any(ord(c) < 32 for c in target) or ".." in Path(target).parts):
+            fail("invalid_diagnostic_target")
+        extra = {"argv": [sys.executable], "cwd": str(HOME), "path": target}
+        argv = extra["argv"]
+        cwd = extra["cwd"]
     elif operation == "maintain_host":
         argv = maintenance_argv(argument)
     elif operation in ("deploy_container", "manage_container"):
@@ -341,6 +521,7 @@ def profile_submit(run, operation, argument, output):
         argv = profile_diagnostic_argv(operation, argument)
     path = task_path(run)
     spec = {"argv": argv, "cwd": cwd}
+    spec.update(extra)
     if operation == "save_note":
         spec["note"] = text
     if (path / "profile_revoked").exists():
@@ -424,4 +605,6 @@ def task_action(op, args):
         tail = base64.b64decode(state.get("tail", ""))
         reply["output"] = tail.decode("utf-8", errors="replace")
         reply["truncated"] = state.get("bytes", 0) > len(tail)
+        if "attachment" in state:
+            reply["attachment"] = state["attachment"]
     return reply

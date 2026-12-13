@@ -100,6 +100,10 @@ impl Fixture {
                 AutomationRunnerConfig::ServiceRemote {
                     host_id: Uuid::new_v4().to_string(),
                     identity_id: Uuid::new_v4().to_string(),
+                    agent_version: None,
+                    agent_revision: None,
+                    agent_manifest_sha256: None,
+                    agent_current: None,
                 },
             )
             .await
@@ -287,6 +291,10 @@ async fn actual_saved_runner_revision_and_old_unlock_intent_cannot_retarget_revo
             AutomationRunnerConfig::ServiceRemote {
                 host_id: Uuid::new_v4().to_string(),
                 identity_id: Uuid::new_v4().to_string(),
+                agent_version: None,
+                agent_revision: None,
+                agent_manifest_sha256: None,
+                agent_current: None,
             },
         )
         .await
@@ -401,6 +409,10 @@ async fn actual_catalog_edit_after_intent_read_is_rejected_inside_tombstone_cas(
             AutomationRunnerConfig::ServiceRemote {
                 host_id: Uuid::new_v4().to_string(),
                 identity_id: Uuid::new_v4().to_string(),
+                agent_version: None,
+                agent_revision: None,
+                agent_manifest_sha256: None,
+                agent_current: None,
             },
         )
         .await
@@ -444,6 +456,10 @@ async fn actual_explicit_status_and_revoke_stale_nonce_or_revision_never_dial_ow
             AutomationRunnerConfig::ServiceRemote {
                 host_id: host.id,
                 identity_id: Uuid::new_v4().to_string(),
+                agent_version: None,
+                agent_revision: None,
+                agent_manifest_sha256: None,
+                agent_current: None,
             },
         )
         .await

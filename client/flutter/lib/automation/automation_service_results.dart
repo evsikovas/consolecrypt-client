@@ -34,11 +34,84 @@ DateTime _utc(Object? value, {bool slot = false}) {
   return parsed;
 }
 
-/// Native verified terminal metadata only. No raw output, event or task payload.
+/// Native verified terminal metadata and bounded masked Ansible presentation output.
+final class ServiceRecordedEvent {
+  ServiceRecordedEvent._(Map<String, dynamic> value)
+    : sequence = value['sequence'] as int,
+      kind = _choice(value['kind'], const {
+        'playbook_on_play_start',
+        'playbook_on_task_start',
+        'runner_on_ok',
+        'runner_on_failed',
+        'runner_on_unreachable',
+        'runner_on_skipped',
+        'playbook_on_stats',
+        'runner_summary',
+        'worker_error',
+      }),
+      task = value.containsKey('task') ? _text(value['task']) : null,
+      play = value.containsKey('play') ? _text(value['play']) : null,
+      host = value.containsKey('host') ? _text(value['host']) : null,
+      output = value.containsKey('output') ? _output(value['output']) : null,
+      changed = value.containsKey('changed')
+          ? value['changed'] is bool
+                ? value['changed'] as bool
+                : _bad()
+          : null;
+
+  final int sequence;
+  final String kind;
+  final String? task, play, host, output;
+  final bool? changed;
+
+  static String _text(Object? value) =>
+      value is String && value.isNotEmpty && value.length <= 512 && !value.runes.any((r) => r < 32 || r == 127)
+      ? value
+      : _bad();
+
+  static String _output(Object? value) =>
+      value is String &&
+          value.isNotEmpty &&
+          value.length <= 4096 &&
+          !value.runes.any(
+            (r) =>
+                (r < 32 && r != 10 && r != 9) ||
+                r == 127 ||
+                (r >= 0x202a && r <= 0x202e) ||
+                (r >= 0x2066 && r <= 0x2069),
+          )
+      ? value
+      : _bad();
+
+  static ServiceRecordedEvent parse(Object? item) {
+    final value = _closed(item, {
+      'sequence',
+      'kind',
+      for (final key in const ['task', 'play', 'host', 'changed', 'output'])
+        if (item is Map && item.containsKey(key)) key,
+    });
+    final sequence = value['sequence'];
+    if (sequence is! int || sequence <= 0 || sequence > 0xffffffff) _bad();
+    final event = ServiceRecordedEvent._(value);
+    final valid = switch (event.kind) {
+      'playbook_on_play_start' => event.task == null && event.host == null && event.changed == null,
+      'playbook_on_task_start' => event.play == null && event.host == null && event.changed == null,
+      'runner_on_ok' => event.play == null,
+      'runner_on_failed' ||
+      'runner_on_unreachable' ||
+      'runner_on_skipped' => event.play == null && event.changed == null,
+      _ => event.task == null && event.play == null && event.host == null && event.changed == null,
+    };
+    if (!valid) _bad();
+    return event;
+  }
+}
+
 final class ServiceRecordedJob {
   ServiceRecordedJob._(Map<String, dynamic> raw)
     : events = _events(raw['events']),
       recap = _recap(raw['recap']),
+      hostRecap = _hostRecap(raw['recap']),
       jobId = _id(raw['jobId']),
       manifestDigest = _sha(raw['manifestDigest']),
       scheduleId = _id(raw['scheduleId']),
@@ -51,6 +124,9 @@ final class ServiceRecordedJob {
       cancelRequested = _flag(raw['cancelRequested']),
       timedOut = _flag(raw['timedOut']),
       exitCode = raw['exitCode'] as int?,
+      playbook = raw['playbook'] == null ? null : ServiceRecordedEvent._text(raw['playbook']),
+      mode = raw['mode'] == null ? null : _choice(raw['mode'], const {'apply', 'check'}),
+      targetCount = _targetCount(raw['targetCount']),
       acceptedUtc = _utc(raw['acceptedUtc']),
       startedUtc = raw.containsKey('startedUtc') ? _utc(raw['startedUtc']) : null,
       updatedUtc = _utc(raw['updatedUtc']);
@@ -59,49 +135,74 @@ final class ServiceRecordedJob {
   final DateTime dueUtc, acceptedUtc, updatedUtc;
   final DateTime? startedUtc;
   final bool partial;
-  bool get successful => state == 'succeeded' && runnerState == 'succeeded' &&
-      exitCode == 0 && !partial && targetOutcome == 'known' && timedOut != true && cancelRequested != true;
+  bool get successful =>
+      state == 'succeeded' &&
+      runnerState == 'succeeded' &&
+      exitCode == 0 &&
+      !partial &&
+      targetOutcome == 'known' &&
+      timedOut != true &&
+      cancelRequested != true;
   final bool? cancelRequested, timedOut;
   final int? exitCode;
+  final String? playbook, mode;
+  final int? targetCount;
   final Map<String, int>? recap;
-  final List<({int sequence, String kind})> events;
-  static List<({int sequence, String kind})> _events(Object? value) {
+  final Map<String, Map<String, int>> hostRecap;
+  final List<ServiceRecordedEvent> events;
+  static int? _targetCount(Object? value) {
+    if (value == null) return null;
+    if (value is! int || value < 0 || value > 10000) _bad();
+    return value;
+  }
+
+  static List<ServiceRecordedEvent> _events(Object? value) {
     if (value == null) return const [];
-    if (value is! List || value.length > 12) _bad();
+    if (value is! List || value.length > 50) _bad();
     var previous = 0;
     return List.unmodifiable(
       value.map((item) {
-        final event = _closed(item, const {'sequence', 'kind'});
-        final n = event['sequence'];
-        if (n is! int || n <= previous || n > 0xffffffff) _bad();
-        previous = n;
-        return (
-          sequence: n,
-          kind: _choice(event['kind'], const {
-            'playbook_on_play_start',
-            'playbook_on_task_start',
-            'runner_on_ok',
-            'runner_on_failed',
-            'runner_on_unreachable',
-            'runner_on_skipped',
-            'playbook_on_stats',
-            'runner_summary',
-            'worker_error',
-          }),
-        );
+        final event = ServiceRecordedEvent.parse(item);
+        if (event.sequence <= previous) _bad();
+        previous = event.sequence;
+        return event;
+      }),
+    );
+  }
+
+  static const _recapFields = {'ok', 'changed', 'failures', 'dark', 'skipped', 'rescued', 'ignored'};
+  static bool _legacyRecap(Object? value) =>
+      value is Map &&
+      value.length == _recapFields.length &&
+      value.keys.every(_recapFields.contains) &&
+      value.values.every((count) => count is int);
+
+  static Map<String, int> _counts(Object? value, {int maximum = 9007199254740991}) {
+    final counters = _closed(value, _recapFields);
+    return Map.unmodifiable(
+      counters.map((key, count) {
+        if (count is! int || count < 0 || count > maximum) _bad();
+        return MapEntry(key, count);
       }),
     );
   }
 
   static Map<String, int>? _recap(Object? value) {
     if (value == null) return null;
-    final counters = _closed(value, const {'ok', 'changed', 'failures', 'dark', 'skipped', 'rescued', 'ignored'});
-    return Map.unmodifiable(
-      counters.map((key, count) {
-        if (count is! int || count < 0 || count > 9007199254740991) _bad();
-        return MapEntry(key, count);
-      }),
-    );
+    if (_legacyRecap(value)) return _counts(value);
+    final hosts = _hostRecap(value);
+    return Map.unmodifiable({
+      for (final field in _recapFields) field: hosts.values.fold<int>(0, (total, counts) => total + counts[field]!),
+    });
+  }
+
+  static Map<String, Map<String, int>> _hostRecap(Object? value) {
+    if (value == null || _legacyRecap(value)) return const {};
+    if (value is! Map<String, dynamic> || value.isEmpty || value.length > 100) _bad();
+    return Map.unmodifiable({
+      for (final entry in value.entries)
+        ServiceRecordedEvent._text(entry.key): _counts(entry.value, maximum: 1000000000),
+    });
   }
 
   static ServiceRecordedJob parse(Object? value) {
@@ -109,6 +210,9 @@ final class ServiceRecordedJob {
       if (value is Map && value.containsKey('recap')) 'recap',
       if (value is Map && value.containsKey('events')) 'events',
       if (value is Map && value.containsKey('startedUtc')) 'startedUtc',
+      if (value is Map && value.containsKey('playbook')) 'playbook',
+      if (value is Map && value.containsKey('mode')) 'mode',
+      if (value is Map && value.containsKey('targetCount')) 'targetCount',
       'jobId',
       'manifestDigest',
       'scheduleId',

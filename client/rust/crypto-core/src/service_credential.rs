@@ -68,7 +68,7 @@ pub enum ServiceTenantKind {
     PersonalAccount,
     Team,
 }
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ServiceCredentialKind {
     Password,
@@ -154,6 +154,91 @@ impl fmt::Debug for SelectedServiceCredential {
             .field("value", &"[REDACTED]")
             .finish_non_exhaustive()
     }
+}
+
+const SSH_KEY_PAYLOAD_VERSION: u8 = 1;
+
+pub struct ServiceSshKeyMaterial {
+    openssh: Zeroizing<String>,
+    passphrase: Option<Zeroizing<String>>,
+    certificate: Option<String>,
+}
+impl ServiceSshKeyMaterial {
+    pub fn with_secret<R>(
+        &self,
+        use_material: impl FnOnce(&str, Option<&str>, Option<&str>) -> R,
+    ) -> R {
+        use_material(
+            self.openssh.as_str(),
+            self.passphrase.as_ref().map(|value| value.as_str()),
+            self.certificate.as_deref(),
+        )
+    }
+}
+impl fmt::Debug for ServiceSshKeyMaterial {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ServiceSshKeyMaterial")
+            .field("openssh", &"[REDACTED]")
+            .field("passphrase", &self.passphrase.as_ref().map(|_| "[REDACTED]"))
+            .field("certificate", &self.certificate.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+fn push_key_part(output: &mut Zeroizing<Vec<u8>>, value: Option<&[u8]>) -> Result<()> {
+    let length = value.map_or(0usize, |part| part.len());
+    require(length <= MAX_SECRET && value.is_none_or(|part| !part.is_empty()))?;
+    output.extend_from_slice(&(length as u32).to_be_bytes());
+    if let Some(part) = value {
+        output.extend_from_slice(part);
+    }
+    require(output.len() <= MAX_SECRET)
+}
+
+fn take_key_part(raw: &[u8], cursor: &mut usize, utf8: bool) -> Result<Option<Vec<u8>>> {
+    let end = cursor.checked_add(4).ok_or(ServiceCredentialError::Invalid)?;
+    let length = u32::from_be_bytes(raw.get(*cursor..end).ok_or(ServiceCredentialError::Invalid)?.try_into().map_err(|_| ServiceCredentialError::Invalid)?) as usize;
+    *cursor = end;
+    let end = cursor.checked_add(length).ok_or(ServiceCredentialError::Invalid)?;
+    let part = raw.get(*cursor..end).ok_or(ServiceCredentialError::Invalid)?;
+    *cursor = end;
+    if length == 0 {
+        return Ok(None);
+    }
+    if utf8 {
+        std::str::from_utf8(part).map_err(|_| ServiceCredentialError::Invalid)?;
+    }
+    Ok(Some(part.to_vec()))
+}
+
+pub fn encode_service_ssh_key(
+    openssh: Zeroizing<String>,
+    passphrase: Option<Zeroizing<String>>,
+    certificate: Option<String>,
+) -> Result<Zeroizing<Vec<u8>>> {
+    require(!openssh.is_empty() && certificate.as_ref().is_none_or(|value| !value.is_empty() && !value.contains('\0')))?;
+    let mut output = Zeroizing::new(vec![SSH_KEY_PAYLOAD_VERSION]);
+    push_key_part(&mut output, Some(openssh.as_bytes()))?;
+    push_key_part(&mut output, passphrase.as_ref().map(|value| value.as_bytes()))?;
+    push_key_part(&mut output, certificate.as_ref().map(|value| value.as_bytes()))?;
+    Ok(output)
+}
+
+pub fn decode_service_ssh_key(raw: &[u8]) -> Result<ServiceSshKeyMaterial> {
+    require(!raw.is_empty() && raw.len() <= MAX_SECRET && raw[0] == SSH_KEY_PAYLOAD_VERSION)?;
+    let mut cursor = 1;
+    let openssh = take_key_part(raw, &mut cursor, true)?.ok_or(ServiceCredentialError::Invalid)?;
+    let passphrase = take_key_part(raw, &mut cursor, true)?;
+    let certificate = take_key_part(raw, &mut cursor, true)?;
+    require(cursor == raw.len())?;
+    let openssh = String::from_utf8(openssh).map_err(|_| ServiceCredentialError::Invalid)?;
+    let passphrase = passphrase.map(String::from_utf8).transpose().map_err(|_| ServiceCredentialError::Invalid)?;
+    let certificate = certificate.map(String::from_utf8).transpose().map_err(|_| ServiceCredentialError::Invalid)?;
+    Ok(ServiceSshKeyMaterial {
+        openssh: Zeroizing::new(openssh),
+        passphrase: passphrase.map(Zeroizing::new),
+        certificate,
+    })
 }
 
 /// Ciphertext + bounded metadata only. Signature authenticates the Native
@@ -253,6 +338,9 @@ pub fn seal_service_credential(
     now: u64,
     expires_at: u64,
 ) -> Result<ServiceCredentialCapsule> {
+    if selected.binding.kind == ServiceCredentialKind::SshPrivateKey {
+        decode_service_ssh_key(&selected.value)?;
+    }
     let public = owner.public_keys();
     if selected.binding.owner_signing_key_sha256 != hash(&public.signing)
         || selected.binding.recipient_key_sha256 != hash(recipient_public)

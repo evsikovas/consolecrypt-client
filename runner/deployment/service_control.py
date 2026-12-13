@@ -201,10 +201,24 @@ EVENT_TYPES = frozenset(('playbook_on_play_start', 'playbook_on_task_start',
     'runner_on_ok', 'runner_on_failed', 'runner_on_unreachable', 'runner_on_skipped',
     'playbook_on_stats', 'runner_summary', 'worker_error'))
 
-def recorded_events(directory, job_id, last_sequence, decode):
- """Read the bounded tail under the store lock. Never return event payloads."""
+def recorded_target_labels(targets):
+ """Map approved inventory aliases/addresses to bounded display addresses."""
+ labels={}
+ for target in targets:
+  alias=target.get('alias');address=target.get('address')
+  if type(alias)is not str or not alias:continue
+  valid=type(address)is str and address and len(address)<=512 and not any(ord(c)<32 or ord(c)==127 for c in address)
+  label=address if valid else alias
+  labels[alias]=label
+  if valid:labels.setdefault(address,label)
+ return labels
+
+
+def recorded_events(directory, job_id, last_sequence, decode, targets, limit=12):
+ """Read a bounded, structured terminal projection under the store lock."""
  if not last_sequence:
   return []
+ aliases=recorded_target_labels(targets)
  try:
   fd = os.open('events.jsonl', os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=directory.fd)
  except FileNotFoundError:
@@ -219,35 +233,103 @@ def recorded_events(directory, job_id, last_sequence, decode):
   raw = stream.read(65536)
   if offset:
    raw = raw.partition(b'\n')[2]
-  lines = raw.splitlines()[-12:]
+  lines = raw.splitlines()[-limit:]
   events = []
+  current_task = None
   for sequence, line in enumerate(lines, start=last_sequence-len(lines)+1):
    event = decode(line, max_bytes=65536)
    if (event.get('job_id') != job_id or type(event.get('sequence')) is not int
        or event['sequence'] != sequence or sequence < 1 or event.get('version') != 1):
     raise ValueError('private service results unavailable')
    if event.get('type') in EVENT_TYPES:
-    events.append({'sequence': sequence, 'kind': event['type']})
+    item={'sequence':sequence,'kind':event['type']}
+    payload=event.get('payload');payload=payload if type(payload)is dict else {}
+    def text(key):
+     value=payload.get(key)
+     if type(value)is not str or not value or len(value)>512 or any(ord(c)<32 or ord(c)==127 for c in value):return None
+     return value
+    def output():
+     value=payload.get('stdout')
+     if type(value)is not str or not value:return None
+     value=value.replace('\r\n','\n').replace('\r','\n')
+     value=re.sub(r'(?:\x1b\]|\x9d)[\s\S]*?(?:\x07|\x1b\\|\x9c|$)','',value)
+     value=re.sub(r'(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]','',value)
+     value=''.join(c if c in '\n\t' or ord(c)>=32 and ord(c)!=127 else ' ' for c in value)
+     value=re.sub(r'[\u202a-\u202e\u2066-\u2069]',' ',value).rstrip()
+     if not value:return None
+     lines=value.split('\n')
+     if event['type'] in ('runner_on_ok','runner_on_failed','runner_on_unreachable','runner_on_skipped'):
+      if not any(f'[{host}]' in lines[0] for host in aliases):return None
+     elif event['type']=='playbook_on_stats':
+      filtered=[]
+      for line in lines:
+       host=line.split(':',1)[0].strip() if ':' in line else None
+       if not line.strip() or line.strip()=='PLAY RECAP' or host in aliases:filtered.append(line)
+      value='\n'.join(filtered).rstrip()
+     for alias,label in sorted(aliases.items(),key=lambda item:len(item[0]),reverse=True):
+      if alias!=label:
+       value=re.sub(r'(?<![A-Za-z0-9_])'+re.escape(alias)+r'(?![A-Za-z0-9_])',label,value)
+     return value[:4096]
+    if event['type']=='playbook_on_play_start':
+     value=text('play') or text('name') or text('pattern')
+     if value is not None:item['play']=value
+    elif event['type']=='playbook_on_task_start':
+     value=text('task') or text('name') or text('task_action')
+     current_task=value
+     if value is not None:item['task']=value
+    elif event['type'] in ('runner_on_ok','runner_on_failed','runner_on_unreachable','runner_on_skipped'):
+     value=text('task') or current_task or text('task_action')
+     if value is not None:
+      item['task']=value;current_task=value
+     value=payload.get('host') or payload.get('remote_addr')
+     if type(value)is str and value in aliases:item['host']=aliases[value]
+     result=payload.get('res')
+     if event['type']=='runner_on_ok' and type(result)is dict and type(result.get('changed'))is bool:
+      item['changed']=result['changed']
+    rendered=output()
+    if rendered is not None:item['output']=rendered
+    events.append(item)
   return events
 
 
 def recorded_recap(result, targets):
- """Project only structural counters belonging to the signed target list."""
+ """Project per-host structural counters belonging to the signed target list."""
  summary = result.get('summary')
  stats = summary.get('stats') if isinstance(summary, dict) else None
  fields = ('ok', 'changed', 'failures', 'dark', 'skipped', 'rescued', 'ignored')
  if not isinstance(stats, dict) or not any(field in stats for field in fields):
   return None
  aliases = {target['alias'] for target in targets}
- recap = {}
  for field in fields:
   values = stats.get(field, {})
   if not isinstance(values, dict) or any(
       host not in aliases or type(count) is not int or not 0 <= count <= 1000000000
       for host, count in values.items()):
    return None
-  recap[field] = sum(values.values())
- return recap
+ labels=recorded_target_labels(targets)
+ recap = {}
+ for target in targets[:100]:
+  alias=target['alias'];counts={}
+  present=False
+  for field in fields:
+   values=stats.get(field,{})
+   counts[field]=values.get(alias,0)
+   present=present or alias in values
+  if present:recap[labels[alias]]=counts
+ return recap or None
+
+def bounded_results_output(reply,result,encode):
+ output=encode(reply)+b'\n'
+ while len(output)>65536:
+  candidates=[job for job in result[:32] if job.get('events')]
+  if not candidates:break
+  selected=max(candidates,key=lambda job:len(job['events']))
+  count=max(1,len(selected['events'])//4)
+  del selected['events'][:count]
+  if not selected['events']:selected.pop('events',None)
+  output=encode(reply)+b'\n'
+ return output
+
 
 def results(identity,*,retire_raw=False,inactive_only=False,delete_result=False,run_context=None):
  # Observation-only mode. NEVER construct JobStore/Helper/Node: their normal
@@ -443,9 +525,10 @@ def results(identity,*,retire_raw=False,inactive_only=False,delete_result=False,
      result.append({'jobId':name,'manifestDigest':binding['manifestDigest'],'scheduleId':binding['scheduleId'],
        'localSlot':binding['localSlot'],'dueUtc':binding['dueUtc'],'state':observed,'runnerState':value['state'],
        'targetOutcome':start['targetOutcome'],'remoteChangesMayBePartial':uncertain,
+       'playbook':manifest['playbook'],'mode':manifest['mode'],'targetCount':len(manifest['targets']),
        'cancelRequested':cancel,'timedOut':timeout,'exitCode':code,'acceptedUtc':value['accepted_at'],'updatedUtc':value['updated_at']})
      if os.environ.get('CC_SERVICE_RECAP') == '1':
-      events = recorded_events(job, name, value['sequence'], decode)
+      events = recorded_events(job, name, value['sequence'], decode, manifest['targets'], 50 if run_context else 12)
       if events:
        result[-1]['events'] = events
       recap = recorded_recap(result_value, manifest['targets'])
@@ -467,7 +550,8 @@ def results(identity,*,retire_raw=False,inactive_only=False,delete_result=False,
    need(keydir.public_identity()==original_identity)
    reply={'version':1,'type':'response','request_id':frame['request_id'],'result':{'version':1,'namespace':namespace,
      'signing':enrollment['signing'],'recipient':enrollment['recipient'],'delegation':signed,'jobs':result[:32]},'error':None}
-   output=encode(reply)+b'\n';need(len(output)<=65536);sys.stdout.buffer.write(output);sys.stdout.buffer.flush()
+   output=bounded_results_output(reply,result,encode)
+   need(len(output)<=65536);sys.stdout.buffer.write(output);sys.stdout.buffer.flush()
   finally:os.close(lock)
  finally:
   for directory in reversed(held):directory.close()

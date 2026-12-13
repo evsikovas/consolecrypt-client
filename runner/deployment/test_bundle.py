@@ -3,6 +3,21 @@ from pathlib import Path
 from unittest.mock import patch
 spec=importlib.util.spec_from_file_location('service_bundle',Path(__file__).with_name('bundle.py'));bundle=importlib.util.module_from_spec(spec);spec.loader.exec_module(bundle)
 class BundleTests(unittest.TestCase):
+ def test_reviewed_runtime_pins_match_their_identity(self):
+  from consolecrypt_runner.probe import IDENTITY_FIELDS,PACKAGES
+  from consolecrypt_runner.protocol import encode
+  deployment=Path(__file__).parent;root=deployment.parents[1]
+  paths=[root/'client/rust/automation-core/src/vault_validation/runtime-pin-v1.json',*deployment.glob('*-runtime.json')]
+  for path in paths:
+   expected=json.loads(path.read_bytes());machine=expected['machine'];major,minor,_=expected['python'].split('.')
+   lock=json.loads((root/f'runner/src/consolecrypt_runner/environments/linux-{machine}-py{major}{minor}.json').read_bytes())
+   packages={name:{'expected':lock['packages'].get(name.lower()),'actual':lock['packages'].get(name.lower()),'compatible':name.lower() in lock['packages']} for name in PACKAGES}
+   identity={'helper':expected.get('helper','0.1.0'),'protocol':expected.get('protocol',1),'python':expected['python'],
+    'system':expected['system'],'machine':machine,'packages':packages,'installed':lock['packages'],
+    'helper_digest':expected['helper_digest'],'dependency_lock':expected['dependency_lock'],
+    'dependency_files_digest':expected['dependency_files_digest']}
+   self.assertEqual(set(identity),set(IDENTITY_FIELDS))
+   with self.subTest(path=path.name):self.assertEqual(bundle.hashlib.sha256(encode(identity)).hexdigest(),expected['environment_digest'])
  def test_existing_portable_verifier_is_unchanged_and_arm_schema_rejects_mismatches(self):
   from build_portable import generate_verifier
   import hashlib

@@ -423,8 +423,9 @@ def main():
         if (len(sys.argv) == 2 and sys.argv[1] in ('--ssh-scan', '--ssh-install', '--ssh-install-ubuntu-bwrap', '--ssh-cleanup')
                 and sys.platform == 'linux' and os.geteuid() == 0):
             check_dynamic_support()
-            # First discovery is read-only. Reopen existing state in the
-            # unit's mount namespace so its ownership is correctly mapped.
+            # Discovery and install reopen existing state in the unit's mount
+            # namespace. Cleanup runs as root and pins the transient account's
+            # actual UID from the private managed home before inspecting files.
             managed_scan = sys.argv[1] == '--ssh-scan' and (
                 not os.path.lexists(RUNNER_HOME)
                 or not has_systemd_nss() or el9_python_packages())
@@ -437,7 +438,8 @@ def main():
                         # Drain that bounded frame so the reason reaches the wizard.
                         sys.stdin.buffer.readline(4 * 1024 * 1024 + 1)
                         raise
-                launch_managed([*sys.orig_argv[:-1], '--ssh-managed'])
+                if sys.argv[1] != '--ssh-cleanup':
+                    launch_managed([*sys.orig_argv[:-1], '--ssh-managed'])
         request = json.loads(sys.stdin.buffer.readline(4 * 1024 * 1024 + 1))
         if isinstance(request, dict) and request.get('action') == 'scan' and request.keys() <= {'action', 'expected_package_fingerprint'}:
             expected = request.get('expected_package_fingerprint')

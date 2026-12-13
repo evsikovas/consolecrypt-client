@@ -31,7 +31,11 @@ pub struct VaultSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<serde_json::Value>,
     /// Opaque payload retained when saving a vault created by an older client.
-    #[serde(default, rename = "monitoring", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "monitoring",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub legacy_payload: Option<serde_json::Value>,
     #[serde(default)]
     pub password_vaults: Vec<PasswordVaultConnection>,

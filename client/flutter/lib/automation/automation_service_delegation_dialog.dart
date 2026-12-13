@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:consolecrypt/automation/automation_dependency_dialog.dart'
-    show DependencyOriginalGuard;
+import 'package:consolecrypt/automation/automation_dependency_dialog.dart' show DependencyOriginalGuard;
 import 'package:consolecrypt/automation/automation_diff_dialog.dart';
 import 'package:consolecrypt/automation/automation_providers.dart';
 import 'package:consolecrypt/automation/automation_recorded_jobs.dart';
 import 'package:consolecrypt/automation/automation_review_cards.dart';
+import 'package:consolecrypt/automation/automation_runners_dialog.dart';
 import 'package:consolecrypt/automation/automation_scope_guard.dart';
 import 'package:consolecrypt/automation/automation_service.dart';
 import 'package:consolecrypt/automation/automation_service_delegation.dart';
@@ -13,9 +13,22 @@ import 'package:consolecrypt/automation/automation_service_results.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/error_messages.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+
+bool _helperUnavailable(Object? error) =>
+    error is AppException && error.args['field'] == 'automation_runner' && error.args['rule'] == 'helper_unavailable';
+
+String _serviceFailureDetail(Object error) {
+  final text = switch (error) {
+    final AppException failure => '${failure.code.name}: ${failure.args}',
+    final FormatException failure => 'FormatException: ${failure.message}',
+    _ => '${error.runtimeType}: $error',
+  };
+  return text.length <= 1600 ? text : '${text.substring(0, 1600)}…';
+}
 
 /// A separate, explicit service purpose. Opening this dialog performs no I/O.
 class AutomationServiceDelegationDialog extends StatefulWidget {
@@ -30,6 +43,8 @@ class AutomationServiceDelegationDialog extends StatefulWidget {
     required this.original,
     this.singleRun = false,
     this.onRunDispatched,
+    this.onRunUncertain,
+    this.onRunnerUpdated,
     this.originalLive,
     this.intent,
   });
@@ -42,14 +57,14 @@ class AutomationServiceDelegationDialog extends StatefulWidget {
   final ServiceDelegationIntent? intent;
   final bool singleRun;
   final ValueChanged<ServiceDelegationPreview>? onRunDispatched;
+  final ValueChanged<ServiceDelegationPreview>? onRunUncertain;
+  final ValueChanged<AutomationRunnerProfile>? onRunnerUpdated;
   final bool Function() original;
   @override
-  State<AutomationServiceDelegationDialog> createState() =>
-      _AutomationServiceDelegationDialogState();
+  State<AutomationServiceDelegationDialog> createState() => _AutomationServiceDelegationDialogState();
 }
 
-class _AutomationServiceDelegationDialogState
-    extends State<AutomationServiceDelegationDialog> {
+class _AutomationServiceDelegationDialogState extends State<AutomationServiceDelegationDialog> {
   final zone = TextEditingController(text: 'UTC'),
       hour = TextEditingController(text: '12'),
       minute = TextEditingController(text: '00'),
@@ -57,11 +72,7 @@ class _AutomationServiceDelegationDialogState
       maxDaily = TextEditingController(text: '1');
   final weekdays = <int>{0, 1, 2, 3, 4, 5, 6};
   int validity = 3600, generation = 0;
-  bool busy = false,
-      retired = false,
-      attempted = false,
-      uncertain = false,
-      revokeReviewed = false;
+  bool busy = false, retired = false, attempted = false, uncertain = false, revokeReviewed = false;
   Object? error;
   ServiceDelegationPreview? preview;
   AutomationServiceDelegationService? previewOwner;
@@ -136,10 +147,7 @@ class _AutomationServiceDelegationDialogState
     }
   }
 
-  Future<void> discard(
-    ServiceDelegationPreview value,
-    AutomationServiceDelegationService owner,
-  ) async {
+  Future<void> discard(ServiceDelegationPreview value, AutomationServiceDelegationService owner) async {
     if (cancelledReview == value.reviewId) return;
     cancelledReview = value.reviewId;
     try {
@@ -199,15 +207,13 @@ class _AutomationServiceDelegationDialogState
       error = null;
       status = null;
     });
+    AutomationJson? raw;
     try {
       // The fixed Native operation captures/checks this frame BEFORE attaching
       // to a service. Do not preconnect via the legacy current-profile API.
-      final raw = await owner.prepareServiceDelegation(selected);
+      raw = await owner.prepareServiceDelegation(selected);
       final accepted = ServiceDelegationPreview.parse(raw, intent, selected);
-      if (!current ||
-          !identical(owner, widget.service) ||
-          !identical(widget.intent, intent) ||
-          attempt != generation) {
+      if (!current || !identical(owner, widget.service) || !identical(widget.intent, intent) || attempt != generation) {
         await discard(accepted, owner);
         return;
       }
@@ -217,7 +223,62 @@ class _AutomationServiceDelegationDialogState
         consentClock = Stopwatch()..start();
       });
     } catch (failure) {
+      final reviewId = failure is FormatException && raw?['review'] is Map
+          ? (raw!['review'] as Map)['review_id'] as Object?
+          : null;
+      if (reviewId is String && RegExp(r'^[0-9a-f-]{36}$').hasMatch(reviewId)) {
+        try {
+          await owner.cancelServiceDelegation({...intent.scope.frame, 'reviewId': reviewId});
+        } catch (_) {}
+      }
       if (current && attempt == generation) setState(() => error = failure);
+    } finally {
+      if (current) setState(() => busy = false);
+    }
+  }
+
+  Future<void> updateRunner() async {
+    final owner = widget.service;
+    if (busy || !current || owner is! AutomationRunnerService) return;
+    final runnerService = owner as AutomationRunnerService;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    AutomationRunnerProfile? saved;
+    try {
+      final catalog = await runnerService.runners();
+      final selected = catalog.runners.where((runner) => runner.id == widget.runnerId).firstOrNull;
+      if (!mounted || !current) return;
+      if (selected == null || selected.readOnly || selected.revision == null || selected.configuration == null) {
+        throw const FormatException('Runner is unavailable');
+      }
+      await showGlassDialog<void>(
+        context,
+        builder: (_) => DependencyOriginalGuard(
+          original: widget.originalLive,
+          builder: (_) => AutomationScopeGuard(
+            scope: widget.uiScope,
+            builder: (_) => AutomationRunnersDialog(
+              scope: widget.uiScope,
+              service: runnerService,
+              initialRunner: selected,
+              scanOnOpen: true,
+              onRunnerSaved: (runner) => saved = runner,
+            ),
+          ),
+        ),
+      );
+      if (saved case final runner?) {
+        if (mounted) {
+          widget.onRunnerUpdated?.call(runner);
+          if (Navigator.canPop(context)) Navigator.pop(context, false);
+        }
+      } else if (current) {
+        setState(() => error = const AutomationRunnerUpdateRequired());
+      }
+    } catch (failure) {
+      if (current) setState(() => error = failure);
     } finally {
       if (current) setState(() => busy = false);
     }
@@ -232,18 +293,11 @@ class _AutomationServiceDelegationDialogState
         revokeReviewed ||
         accepted == null ||
         owner == null ||
-        accepted.review['git_source'] is Map &&
-            diffReviewedDigest !=
-                (accepted.review['revision'] as Map)['digest']) {
+        accepted.review['git_source'] is Map && diffReviewedDigest != (accepted.review['revision'] as Map)['digest']) {
       return;
     }
-    if ((consentClock?.elapsedMilliseconds ?? 60001) >=
-            accepted.consentRemainingMs) {
-      setState(
-        () => error = FormatException(
-          context.l10n.automationServiceReviewExpired,
-        ),
-      );
+    if ((consentClock?.elapsedMilliseconds ?? 60001) >= accepted.consentRemainingMs) {
+      setState(() => error = FormatException(context.l10n.automationServiceReviewExpired));
       await edit();
       return;
     }
@@ -267,9 +321,10 @@ class _AutomationServiceDelegationDialogState
       if (current && identical(owner, widget.service)) {
         setState(() => status = result);
       }
-    } catch (_) {
+    } catch (failure) {
       if (current) {
         setState(() {
+          error = failure;
           uncertain = true;
           status = null;
         });
@@ -277,17 +332,18 @@ class _AutomationServiceDelegationDialogState
     } finally {
       if (current) {
         setState(() => busy = false);
-        if (widget.singleRun && identical(owner, widget.service)) widget.onRunDispatched?.call(accepted);
+        if (widget.singleRun && status?.enrollmentAcknowledged == true && identical(owner, widget.service)) {
+          widget.onRunDispatched?.call(accepted);
+        } else if (widget.singleRun && uncertain && identical(owner, widget.service)) {
+          widget.onRunUncertain?.call(accepted);
+        }
       }
     }
   }
 
   Future<void> reviewDiff() async {
     final accepted = preview, owner = previewOwner;
-    if (busy ||
-        !current ||
-        accepted == null ||
-        owner is! AutomationDiffService) {
+    if (busy || !current || accepted == null || owner is! AutomationDiffService) {
       return;
     }
     final digest = (accepted.review['revision'] as Map)['digest'] as String;
@@ -306,10 +362,7 @@ class _AutomationServiceDelegationDialogState
         ),
       ),
     );
-    if (current &&
-        identical(preview, accepted) &&
-        identical(previewOwner, owner) &&
-        result == true) {
+    if (current && identical(preview, accepted) && identical(previewOwner, owner) && result == true) {
       setState(() => diffReviewedDigest = digest);
     }
   }
@@ -339,27 +392,20 @@ class _AutomationServiceDelegationDialogState
       error = null;
     });
     try {
-      final raw = await (owner as AutomationServiceResultsService)
-          .serviceDelegationResults(request);
+      final raw = await (owner as AutomationServiceResultsService).serviceDelegationResults(request);
       final accepted = ServiceRecordedResults.parse(raw, scope, runner, runId: request['runId'] as String?);
-      if (current &&
-          identical(owner, widget.service) &&
-          attempt == generation) {
+      if (current && identical(owner, widget.service) && attempt == generation) {
         setState(() => results = accepted);
       }
     } catch (failure) {
-      if (current &&
-          identical(owner, widget.service) &&
-          attempt == generation) {
+      if (current && identical(owner, widget.service) && attempt == generation) {
         setState(() {
           resultsUnavailable = true;
           error = failure;
         });
       }
     } finally {
-      if (current &&
-          identical(owner, widget.service) &&
-          attempt == generation) {
+      if (current && identical(owner, widget.service) && attempt == generation) {
         setState(() => busy = false);
       }
     }
@@ -374,8 +420,7 @@ class _AutomationServiceDelegationDialogState
         runner = widget.runnerId,
         request = statusRequest,
         attempt = generation;
-    final previous = !attempted && revoke ? preview : null,
-        previousOwner = previewOwner;
+    final previous = !attempted && revoke ? preview : null, previousOwner = previewOwner;
     setState(() {
       busy = true;
       error = null;
@@ -388,21 +433,15 @@ class _AutomationServiceDelegationDialogState
           diffReviewedDigest = null;
         });
         await discard(previous, previousOwner);
-        if (!current ||
-            !identical(owner, widget.service) ||
-            attempt != generation) {
+        if (!current || !identical(owner, widget.service) || attempt != generation) {
           return;
         }
       }
       // In particular, an offline local block must NOT depend on reconnecting
       // the service or refreshing credentials first. Native owns that boundary.
-      final raw = revoke
-          ? await owner.revokeServiceDelegation(request)
-          : await owner.serviceDelegationStatus(request);
+      final raw = revoke ? await owner.revokeServiceDelegation(request) : await owner.serviceDelegationStatus(request);
       final result = ServiceDelegationStatus.parse(raw, scope, runner);
-      if (current &&
-          identical(owner, widget.service) &&
-          attempt == generation) {
+      if (current && identical(owner, widget.service) && attempt == generation) {
         setState(() {
           status = result;
           revokeReviewed = false;
@@ -425,12 +464,7 @@ class _AutomationServiceDelegationDialogState
     super.dispose();
   }
 
-  Widget input(
-    String label,
-    TextEditingController controller,
-    String key, {
-    int limit = 6,
-  }) => Padding(
+  Widget input(String label, TextEditingController controller, String key, {int limit = 6}) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: TextField(
       key: ValueKey(key),
@@ -444,31 +478,18 @@ class _AutomationServiceDelegationDialogState
   );
   Widget fact(String label, String value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [Text(label), SelectableText(value)],
-    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label), SelectableText(value)]),
   );
   @override
   Widget build(BuildContext context) {
     if (retired || !widget.original()) return const SizedBox.shrink();
     final l = context.l10n, accepted = preview, observed = status;
-    final existing =
-        observed != null &&
-        (observed.localState != 'absent' || observed.remoteState != 'unbound');
+    final existing = observed != null && (observed.localState != 'absent' || observed.remoteState != 'unbound');
     return AlertDialog(
-      title: Text(
-        widget.singleRun
-            ? l.automationBackgroundRun
-            : l.automationServiceScheduleTitle,
-      ),
+      title: Text(widget.singleRun ? l.automationBackgroundRun : l.automationServiceScheduleTitle),
       content: SizedBox(
         width: 760,
-        height:
-            (MediaQuery.sizeOf(context).height -
-                    MediaQuery.viewInsetsOf(context).bottom -
-                    240)
-                .clamp(80.0, 560.0),
+        height: (MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom - 240).clamp(80.0, 560.0),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -481,25 +502,40 @@ class _AutomationServiceDelegationDialogState
               if (widget.intent == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: InfoBanner(
-                    tone: BannerTone.info,
-                    message: l.automationServiceRunSelectionRequired,
-                  ),
+                  child: InfoBanner(tone: BannerTone.info, message: l.automationServiceRunSelectionRequired),
                 ),
-              if (busy)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: LinearProgressIndicator(),
-                ),
+              if (busy) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LinearProgressIndicator()),
               if (error != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: InfoBanner(
                     tone: BannerTone.danger,
-                    message: error is FormatException
+                    message: error is AutomationRunnerUpdateRequired
+                        ? l.automationAgentUpdateForRun
+                        : error is FormatException
                         ? l.automationServiceChanged
                         : errorMessage(l, error!),
                   ),
+                ),
+              if ((error is AutomationRunnerUpdateRequired || _helperUnavailable(error)) &&
+                  widget.service is AutomationRunnerService)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: GlassButton(
+                      key: const ValueKey('service-update-runner'),
+                      label: _helperUnavailable(error) ? l.automationConfigureRunner : l.automationUpdateRunner,
+                      icon: Icons.system_update_alt,
+                      size: GlassControlSize.sm,
+                      onPressed: busy ? null : updateRunner,
+                    ),
+                  ),
+                ),
+              if (error != null && error is! AutomationRunnerUpdateRequired)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: SelectableText(_serviceFailureDetail(error!)),
                 ),
               if (uncertain && observed?.enrollmentAcknowledged != true)
                 Padding(
@@ -532,31 +568,25 @@ class _AutomationServiceDelegationDialogState
                   _ => l.automationServiceRemoteUnknown,
                 }),
                 if (observed.expiresUtc != null)
-                  fact(
-                    l.automationServiceExpiry,
-                    observed.expiresUtc!.toIso8601String(),
-                  ),
+                  fact(l.automationServiceExpiry, observed.expiresUtc!.toIso8601String()),
               ],
               if (!widget.singleRun)
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  TextButton(
-                    key: const ValueKey('service-status-read'),
-                    onPressed: busy ? null : observe,
-                    child: Text(l.automationServiceReadStatus),
-                  ),
-                  TextButton(
-                    key: const ValueKey('service-revoke'),
-                    onPressed: busy
-                        ? null
-                        : () =>
-                              setState(() => revokeReviewed = !revokeReviewed),
-                    child: Text(l.automationServiceRevoke),
-                  ),
-                ],
-              ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    TextButton(
+                      key: const ValueKey('service-status-read'),
+                      onPressed: busy ? null : observe,
+                      child: Text(l.automationServiceReadStatus),
+                    ),
+                    TextButton(
+                      key: const ValueKey('service-revoke'),
+                      onPressed: busy ? null : () => setState(() => revokeReviewed = !revokeReviewed),
+                      child: Text(l.automationServiceRevoke),
+                    ),
+                  ],
+                ),
               if (widget.service is AutomationServiceResultsService && (!widget.singleRun || existing || attempted))
                 Align(
                   alignment: Alignment.centerLeft,
@@ -575,31 +605,35 @@ class _AutomationServiceDelegationDialogState
               if (results case final recorded?)
                 AutomationRecordedJobs(
                   recorded: recorded,
-                  onDelete: widget.service is! AutomationJobHistoryService ? null : (job) async {
-                    if (!current || busy || results != recorded) return;
-                    final attempt = generation;
-                    setState(() => busy = true);
-                    try {
-                      final raw = await (widget.service as AutomationJobHistoryService).deleteServiceJob({
-                        'scope': statusRequest,
-                        'policyDigest': recorded.policyDigest,
-                        'jobId': job.jobId,
-                        'manifestDigest': job.manifestDigest,
-                      });
-                      if (current && generation == attempt) {
-                        final updated = ServiceRecordedResults.parse(raw, widget.scope, widget.runnerId, runId: accepted?.runId);
-                        setState(() => results = updated);
-                      }
-                    } finally {
-                      if (current && generation == attempt) setState(() => busy = false);
-                    }
-                  },
+                  onDelete: widget.service is! AutomationJobHistoryService
+                      ? null
+                      : (job) async {
+                          if (!current || busy || results != recorded) return;
+                          final attempt = generation;
+                          setState(() => busy = true);
+                          try {
+                            final raw = await (widget.service as AutomationJobHistoryService).deleteServiceJob({
+                              'scope': statusRequest,
+                              'policyDigest': recorded.policyDigest,
+                              'jobId': job.jobId,
+                              'manifestDigest': job.manifestDigest,
+                            });
+                            if (current && generation == attempt) {
+                              final updated = ServiceRecordedResults.parse(
+                                raw,
+                                widget.scope,
+                                widget.runnerId,
+                                runId: accepted?.runId,
+                              );
+                              setState(() => results = updated);
+                            }
+                          } finally {
+                            if (current && generation == attempt) setState(() => busy = false);
+                          }
+                        },
                 ),
               if (revokeReviewed) ...[
-                InfoBanner(
-                  tone: BannerTone.warning,
-                  message: l.automationServiceRevokeReview(widget.runnerName),
-                ),
+                InfoBanner(tone: BannerTone.warning, message: l.automationServiceRevokeReview(widget.runnerName)),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: FilledButton(
@@ -616,31 +650,12 @@ class _AutomationServiceDelegationDialogState
                   !widget.singleRun &&
                   widget.intent != null) ...[
                 const SizedBox(height: 16),
-                input(
-                  l.automationServiceZone,
-                  zone,
-                  'service-zone',
-                  limit: 128,
-                ),
+                input(l.automationServiceZone, zone, 'service-zone', limit: 128),
                 Row(
                   children: [
-                    Expanded(
-                      child: input(
-                        l.automationServiceHour,
-                        hour,
-                        'service-hour',
-                        limit: 2,
-                      ),
-                    ),
+                    Expanded(child: input(l.automationServiceHour, hour, 'service-hour', limit: 2)),
                     const SizedBox(width: 12),
-                    Expanded(
-                      child: input(
-                        l.automationServiceMinute,
-                        minute,
-                        'service-minute',
-                        limit: 2,
-                      ),
-                    ),
+                    Expanded(child: input(l.automationServiceMinute, minute, 'service-minute', limit: 2)),
                   ],
                 ),
                 Text(l.automationServiceWeekdays),
@@ -651,17 +666,12 @@ class _AutomationServiceDelegationDialogState
                       FilterChip(
                         key: ValueKey('service-weekday-$day'),
                         selected: weekdays.contains(day),
-                        label: Text(
-                          MaterialLocalizations.of(context)
-                              .narrowWeekdays[(day + 1) % 7],
-                        ),
+                        label: Text(MaterialLocalizations.of(context).narrowWeekdays[(day + 1) % 7]),
                         onSelected: busy
                             ? null
                             : (selected) {
                                 setState(() {
-                                  selected
-                                      ? weekdays.add(day)
-                                      : weekdays.remove(day);
+                                  selected ? weekdays.add(day) : weekdays.remove(day);
                                 });
                                 changed();
                               },
@@ -677,9 +687,7 @@ class _AutomationServiceDelegationDialogState
                     for (final value in [3600, 14400, 43200, 86400])
                       GlassSelectItem(
                         value: value,
-                        label: l.automationServiceValidityHours(
-                          (value ~/ 3600).toString(),
-                        ),
+                        label: l.automationServiceValidityHours((value ~/ 3600).toString()),
                       ),
                   ],
                   onChanged: busy
@@ -691,78 +699,42 @@ class _AutomationServiceDelegationDialogState
                 ),
                 const SizedBox(height: 12),
                 input(l.automationServiceMaxJobs, maxJobs, 'service-max-jobs'),
-                input(
-                  l.automationServiceMaxDaily,
-                  maxDaily,
-                  'service-max-daily',
-                ),
+                input(l.automationServiceMaxDaily, maxDaily, 'service-max-daily'),
               ],
               if (accepted != null) ...[
                 const SizedBox(height: 16),
-                fact(
-                  l.automationServiceExpiry,
-                  accepted.expiresUtc.toIso8601String(),
-                ),
-                Text(
-                  l.automationServiceConsentWindow(
-                    (accepted.consentRemainingMs ~/ 1000).toString(),
-                  ),
-                ),
+                fact(l.automationServiceExpiry, accepted.expiresUtc.toIso8601String()),
+                Text(l.automationServiceConsentWindow((accepted.consentRemainingMs ~/ 1000).toString())),
                 if (!widget.singleRun) ...[
-                fact(
-                  l.automationServiceZone,
-                  '${accepted.schedule['zone']} · ${accepted.schedule['hour']}:${accepted.schedule['minute'].toString().padLeft(2, '0')}',
-                ),
-                fact(
-                  l.automationServiceWeekdays,
-                  (accepted.schedule['weekdays'] as List)
-                      .map(
-                        (day) =>
-                            MaterialLocalizations.of(context)
-                                .narrowWeekdays[((day as int) + 1) % 7],
-                      )
-                      .join(', '),
-                ),
-                fact(
-                  l.automationServiceMaxJobs,
-                  (accepted.policy['quotas'] as Map)['max_jobs'].toString(),
-                ),
-                fact(
-                  l.automationServiceMaxDaily,
-                  (accepted.policy['quotas'] as Map)['max_per_utc_day']
-                      .toString(),
-                ),
-                Text(l.automationServiceScheduleSemantics),
+                  fact(
+                    l.automationServiceZone,
+                    '${accepted.schedule['zone']} · ${accepted.schedule['hour']}:${accepted.schedule['minute'].toString().padLeft(2, '0')}',
+                  ),
+                  fact(
+                    l.automationServiceWeekdays,
+                    (accepted.schedule['weekdays'] as List)
+                        .map((day) => MaterialLocalizations.of(context).narrowWeekdays[((day as int) + 1) % 7])
+                        .join(', '),
+                  ),
+                  fact(l.automationServiceMaxJobs, (accepted.policy['quotas'] as Map)['max_jobs'].toString()),
+                  fact(l.automationServiceMaxDaily, (accepted.policy['quotas'] as Map)['max_per_utc_day'].toString()),
+                  Text(l.automationServiceScheduleSemantics),
                 ],
-                fact(
-                  l.automationServiceCredentials,
-                  (accepted.policy['credentials'] as List).length.toString(),
-                ),
+                fact(l.automationServiceCredentials, (accepted.policy['credentials'] as List).length.toString()),
                 const SizedBox(height: 12),
                 AutomationReviewCards(
                   review: accepted.review,
                   wrapBadges: true,
                   runnerName: widget.runnerName,
-                  diffReviewed:
-                      diffReviewedDigest ==
-                      (accepted.review['revision'] as Map)['digest'],
-                  onDiff: busy || previewOwner is! AutomationDiffService
-                      ? null
-                      : reviewDiff,
+                  diffReviewed: diffReviewedDigest == (accepted.review['revision'] as Map)['digest'],
+                  onDiff: busy || previewOwner is! AutomationDiffService ? null : reviewDiff,
                 ),
                 ExpansionTile(
                   title: Text(l.automationServiceKeys),
                   children: [
-                    fact(
-                      l.automationServiceIdentity,
-                      accepted.service['identityId'] as String,
-                    ),
-                    SelectableText(
-                      accepted.service['signingFingerprint'] as String,
-                    ),
-                    SelectableText(
-                      accepted.service['recipientFingerprint'] as String,
-                    ),
+                    fact(l.automationServiceIdentity, accepted.service['identityId'] as String),
+                    SelectableText(accepted.service['signingFingerprint'] as String),
+                    SelectableText(accepted.service['recipientFingerprint'] as String),
                   ],
                 ),
               ],
@@ -777,16 +749,8 @@ class _AutomationServiceDelegationDialogState
           child: Text(l.commonClose),
         ),
         if (accepted != null && !attempted)
-          TextButton(
-            key: const ValueKey('service-edit'),
-            onPressed: busy ? null : edit,
-            child: Text(l.commonBack),
-          ),
-        if (accepted == null &&
-            !attempted &&
-            !uncertain &&
-            !existing &&
-            widget.intent != null)
+          TextButton(key: const ValueKey('service-edit'), onPressed: busy ? null : edit, child: Text(l.commonBack)),
+        if (accepted == null && !attempted && !uncertain && !existing && widget.intent != null)
           FilledButton(
             key: const ValueKey('service-prepare'),
             onPressed: busy || revokeReviewed ? null : prepare,
@@ -799,8 +763,7 @@ class _AutomationServiceDelegationDialogState
                 busy ||
                     revokeReviewed ||
                     accepted.review['git_source'] is Map &&
-                        diffReviewedDigest !=
-                            (accepted.review['revision'] as Map)['digest']
+                        diffReviewedDigest != (accepted.review['revision'] as Map)['digest']
                 ? null
                 : confirm,
             child: Text(widget.singleRun ? l.automationBackgroundRun : l.automationServiceConfirm),

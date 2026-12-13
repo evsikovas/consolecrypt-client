@@ -279,3 +279,24 @@ fn service_capsule_purpose_confusion_and_noncanonical_metadata_never_reuse_signa
     scope.credential_id = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA".into();
     assert!(scope.validate().is_err());
 }
+
+#[test]
+fn ssh_key_payload_is_bounded_exact_and_redacted() {
+    let encoded = encode_service_ssh_key(
+        Zeroizing::new("synthetic-private-key".into()),
+        Some(Zeroizing::new("synthetic-passphrase".into())),
+        Some("ssh-ed25519-cert-v01@openssh.com synthetic".into()),
+    )
+    .unwrap();
+    let decoded = decode_service_ssh_key(&encoded).unwrap();
+    assert!(format!("{decoded:?}").contains("REDACTED"));
+    decoded.with_secret(|key, passphrase, certificate| {
+        assert_eq!(key, "synthetic-private-key");
+        assert_eq!(passphrase, Some("synthetic-passphrase"));
+        assert_eq!(certificate, Some("ssh-ed25519-cert-v01@openssh.com synthetic"));
+    });
+    let mut trailing = encoded.to_vec();
+    trailing.push(0);
+    assert!(decode_service_ssh_key(&trailing).is_err());
+    assert!(decode_service_ssh_key(&encoded[1..]).is_err());
+}

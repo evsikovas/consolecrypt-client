@@ -95,19 +95,28 @@ class PhysicalMetadataTests(unittest.TestCase):
   self.assertRaises(ValueError,self.observe);self.assertEqual(p.lstat().st_uid,10002)
  def test_checksum_change_and_hardlink_are_refused_without_repair(self):
   p=self.path(m._MAINT_BOOTSTRAP[0][1]);original=p.read_bytes();p.chmod(0o644);p.write_bytes(b'X'+original[1:]);p.chmod(0o444)
-  self.assertRaises(ValueError,self.observe);self.assertEqual(p.read_bytes(),b'X'+original[1:])
+  self.assertRaises(ValueError,self.observe,'software','start');self.assertEqual(p.read_bytes(),b'X'+original[1:])
   p.chmod(0o644);p.write_bytes(original);p.chmod(0o444);os.link(p,p.with_name('unowned-hardlink'))
   self.assertRaises(ValueError,self.observe);self.assertEqual(p.lstat().st_nlink,2)
  def test_unexpected_size_and_mode_are_refused_before_hash_read(self):
   p=self.path(m._MAINT_BOOTSTRAP[0][1]);p.chmod(0o644)
   with p.open('wb')as f:f.truncate(2*1024*1024)
-  p.chmod(0o444);self.assertRaises(ValueError,self.observe)
+  p.chmod(0o444);self.assertRaises(ValueError,self.observe,'software','start')
   p.chmod(0o644);self.assertRaises(ValueError,self.observe)
  def test_install_cannot_adopt_existing_private_instance_and_update_cannot_use_absence(self):
   self.assertRaises(ValueError,self.observe,'accountState','update')
   state=self.path('/var/lib/consolecrypt-service/'+IDENTITY);state.mkdir(mode=0o700);os.chown(state,10001,10001)
   self.assertRaises(ValueError,self.observe,'accountState','install')
   result=self.observe('accountState','update');self.assertTrue(result['privateDirectories']['results'][1]['stat']['exists'])
+ def test_install_or_update_may_replace_previous_root_owned_release_but_start_still_verifies_it(self):
+  p=self.path(m._MAINT_BOOTSTRAP[0][1]);p.chmod(0o644);p.write_bytes(b'previous local release\n');p.chmod(0o444)
+  self.assertRaises(ValueError,self.observe,'software','start')
+  before=self.snapshot()
+  for operation in ('install','update'):
+   result=self.observe('software',operation)
+   row=next(row for row in result['bootstrap']['results'] if row['item']['source']==m._MAINT_BOOTSTRAP[0][0])
+   self.assertEqual(row['stat']['checksum'],hashlib.sha256(b'previous local release\n').hexdigest())
+   self.assertEqual(before,self.snapshot())
  def test_refusal_closes_all_walk_fds_but_keeps_original_tree_fd(self):
   p=self.path(m._MAINT_BOOTSTRAP[0][1]);os.chown(p,10002,10002)
   before=set(os.listdir('/proc/self/fd'))

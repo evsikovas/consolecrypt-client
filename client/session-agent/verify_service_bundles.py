@@ -37,6 +37,43 @@ def verify(root=ROOT):
             if (hashlib.sha256(data).hexdigest() != entry["manifestSha256"]
                     or manifest["sourceRevision"] != entry["revision"]):
                 raise ValueError(f"{name} manifest or source revision mismatch")
+            runtime = manifest["runtime"]
+            helper = hashlib.sha256()
+            prefix = PurePosixPath("install/bundle/runner/consolecrypt_runner")
+            runner_sources = {
+                path: member for path, member in files.items()
+                if path.is_relative_to(prefix) and path.suffix == ".py"
+            }
+            for path in sorted(runner_sources, key=lambda item: item.as_posix()):
+                relative = path.relative_to(prefix).as_posix()
+                helper.update(relative.encode())
+                helper.update(b"\0")
+                with archive.extractfile(runner_sources[path]) as source:
+                    helper.update(source.read())
+                helper.update(b"\0")
+            if helper.hexdigest() != runtime["helperDigest"]:
+                raise ValueError(f"{name} has a stale helper digest")
+            python = "".join(runtime["python"].split(".")[:2])
+            environment_path = prefix / "environments" / f"linux-{manifest['target']['arch']}-py{python}.json"
+            with archive.extractfile(files[environment_path]) as source:
+                installed = json.loads(source.read())["packages"]
+            expected = {"ansible-core": "2.20.11", "ansible-runner": "2.4.3", "ansible-lint": "26.11.0",
+                        "cryptography": "50.0.2", "PyYAML": "6.0.3"}
+            packages = {
+                key: {"expected": value, "actual": installed.get(key.lower()),
+                      "compatible": installed.get(key.lower()) == value}
+                for key, value in expected.items()
+            }
+            identity = {
+                "helper": "0.1.0", "protocol": 1, "python": runtime["python"], "system": "Linux",
+                "machine": manifest["target"]["arch"], "packages": packages, "installed": installed,
+                "helper_digest": runtime["helperDigest"], "dependency_lock": runtime["dependencyLock"],
+                "dependency_files_digest": runtime["dependencyFilesDigest"],
+            }
+            encoded = json.dumps(identity, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+                                 allow_nan=False).encode()
+            if hashlib.sha256(encoded).hexdigest() != runtime["environmentDigest"]:
+                raise ValueError(f"{name} has a stale environment digest")
             target = dict(manifest["target"])
             runner = Path(__file__).resolve().parents[2] / "runner"
             helpers = {"system_packages.py": runner / "setup/system_packages.py",

@@ -7,6 +7,12 @@ use std::sync::Weak;
 fn unavailable() -> AppError {
     AppError::invalid("service_results", "service_results_unavailable_or_changed")
 }
+fn unavailable_at(stage: &'static str) -> AppError {
+    AppError::invalid(
+        "service_results",
+        format!("service_results_unavailable_or_changed; stage={stage}"),
+    )
+}
 struct ClosingSession(Option<Arc<SshSession>>, tokio::runtime::Handle);
 impl Drop for ClosingSession {
     fn drop(&mut self) {
@@ -49,19 +55,19 @@ impl AppCore {
                     || serde_json::to_value(saved.configuration).map_err(AppError::internal)?
                         != serde_json::to_value(configuration).map_err(AppError::internal)?
                 {
-                    return Err(unavailable());
+                    return Err(unavailable_at("runner_revision"));
                 }
                 let _profile = self.hold_session(&owner).await?;
                 let _unlock = owner.hold_unlocked(&u).await?;
                 stamp.current(&u)?;
                 owner_scope.check(&owner, &u)?;
                 if tokio::time::Instant::now() >= deadline {
-                    return Err(unavailable());
+                    return Err(unavailable_at("deadline"));
                 }
                 if owner.automation.unlocked_generation()? != generation
                     || owner.automation.stopped.is_cancelled()
                 {
-                    return Err(unavailable());
+                    return Err(unavailable_at("runner_context"));
                 }
                 Ok::<_, AppError>(())
             };
@@ -74,7 +80,7 @@ impl AppCore {
                     .run(async { Ok(Arc::new(u.ssh.connector.connect(&prepared.plan).await?)) }),
             )
             .await
-            .map_err(|_| unavailable())??;
+            .map_err(|_| unavailable_at("connect_timeout"))??;
             let mut closing =
                 ClosingSession(Some(remote.clone()), tokio::runtime::Handle::current());
             let work = async {
@@ -86,7 +92,7 @@ impl AppCore {
                             Some(id)=>physical.with_run_context(id).map_err(automation_error)?.results(&remote,body).await,
                             None=>physical.results(&remote,body).await,
                         };
-                        response.map_err(automation_error)
+                        response.map_err(|_| unavailable_at("agent_read"))
                     })
                     .await?;
                 check().await?;
@@ -94,7 +100,7 @@ impl AppCore {
             }
             .await;
             let closed = tokio::time::timeout(Duration::from_secs(5), async {
-                remote.disconnect().await.map_err(|_| unavailable())?;
+                remote.disconnect().await.map_err(|_| unavailable_at("disconnect"))?;
                 remote.closed().await;
                 Ok::<_, AppError>(())
             })
@@ -102,7 +108,7 @@ impl AppCore {
             if matches!(closed, Ok(Ok(()))) {
                 closing.0.take();
             }
-            closed.map_err(|_| unavailable())??;
+            closed.map_err(|_| unavailable_at("disconnect_timeout"))??;
             let value = work?;
             check().await?;
             Ok(value)

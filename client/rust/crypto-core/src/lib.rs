@@ -96,7 +96,7 @@ pub use portable_project::{open_portable_project, seal_portable_project, MAX_POR
 
 // Private service-purpose capsule; no protocol pin or vault-key wrapping.
 mod service_credential;
-pub use service_credential::{ServiceCredentialBinding, ServiceCredentialCapsule, ServiceCredentialError, ServiceCredentialKind, ServiceTenantKind, SelectedServiceCredential, OpenedServiceCredential, seal_service_credential, open_service_credential};
+pub use service_credential::{ServiceCredentialBinding, ServiceCredentialCapsule, ServiceCredentialError, ServiceCredentialKind, ServiceTenantKind, SelectedServiceCredential, OpenedServiceCredential, ServiceSshKeyMaterial, seal_service_credential, open_service_credential, encode_service_ssh_key, decode_service_ssh_key};
 
 mod service_delegation;
 pub use service_delegation::{ServiceDelegationPolicy, ServiceDelegationError, ServicePolicyTenant, ServicePolicyKey, ServicePolicyHostRef, ServicePolicyCredentialRef, ServicePolicyQuotas, ServiceRouteInputRef, ServiceRouteInputs, ServiceAccessMode, ServiceAccessPolicy, SignedInitialServiceStatus, SignedServiceDelegation, VerifiedServiceDelegation, SERVICE_DELEGATION_DOMAIN_V4};

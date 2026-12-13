@@ -154,25 +154,13 @@ class LocalAiRuntime {
   }
 
   static Directory _defaultDirectory() {
-    if (Platform.isLinux) {
-      final xdg = Platform.environment['XDG_DATA_HOME'];
-      final home = Platform.environment['HOME'];
-      if (xdg != null && xdg.startsWith('/')) return Directory('$xdg/ConsoleCrypt/local-ai');
-      if (home != null && home.startsWith('/')) return Directory('$home/.local/share/ConsoleCrypt/local-ai');
-      throw const LocalAiException('local_storage_unavailable');
+    if (Platform.isAndroid || Platform.isIOS) {
+      return Directory('${Directory.systemTemp.path}/consolecrypt-local-ai-unsupported');
     }
-    if (Platform.isWindows) {
-      final local = Platform.environment['LOCALAPPDATA'];
-      if (local != null && local.isNotEmpty) return Directory('$local/ConsoleCrypt/local-ai');
-    }
-    final home = Platform.environment['HOME'];
-    if (home != null && home.isNotEmpty) {
-      return Directory(
-        '$home/Library/Application Support/ConsoleCrypt/local-ai', // l10n-ignore: platform filesystem path
-      );
-    }
-    // Unsupported mobile platforms never create this directory or install.
-    return Directory('${Directory.systemTemp.path}/consolecrypt-local-ai-unsupported');
+    final env = Platform.environment;
+    final home = Platform.isWindows ? env['USERPROFILE'] ?? env['HOME'] : env['HOME'];
+    if (home != null && home.isNotEmpty) return Directory('$home/.consolecrypt/local-ai');
+    throw const LocalAiException('local_storage_unavailable');
   }
 
   void _checkUsable() {

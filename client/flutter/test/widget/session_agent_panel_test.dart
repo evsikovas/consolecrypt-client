@@ -188,6 +188,20 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
         plans.singleWhere((p) => p['run'] == fields['run'])['state'] = action == 'profile_approve_deploy'
             ? 'started'
             : 'denied';
+      case 'profile_approve_batch':
+      case 'profile_deny_batch':
+        decisions.add(fields);
+        for (final plan in plans.where((plan) => plan['batch'] == fields['batch'])) {
+          plan['state'] = action == 'profile_approve_batch' ? 'started' : 'denied';
+        }
+      case 'profile_batch_result':
+        return {
+          'batch': fields['batch'],
+          'results': [
+            for (final plan in plans.where((plan) => plan['batch'] == fields['batch']))
+              {'host': plan['host'], 'run': plan['run'], 'state': 'finished', 'exit_code': 0},
+          ],
+        };
       case 'task_prepare':
         expect(parent.value, 'workspace');
         preparedTask = fields;
@@ -492,6 +506,46 @@ void main() {
       {'profile': _Agent.profileId, 'host': 'host-a', 'run': 'metrics'},
     ]);
     expect(service.offers, isEmpty);
+    await tapKey(tester, 'workspace-tools-close');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('batch review confirms once and reads each host result', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final service = _Agent()..level = 'execute';
+    service.additionalHosts.add({
+      'id': 'host-b',
+      'name': 'Reports',
+      'address': 'reports.example',
+      'user': 'ops',
+      'level': 'execute',
+    });
+    service.plans.addAll([
+      for (final host in ['host-a', 'host-b'])
+        {
+          'host': host,
+          'run': 'run-$host',
+          'operation': 'write_file',
+          'path': '/tmp/reviewed-script',
+          'content': '#!/bin/sh\necho reviewed\n',
+          'mode': 448,
+          'state': 'pending',
+          'batch': 'batch-fixture',
+        },
+    ]);
+    await pumpApp(tester, backend, overrides: [terminalServiceProvider.overrideWithValue(service)]);
+    await tapKey(tester, 'nav-cliAccess');
+    expect(find.text('Group task · Create file'), findsOneWidget);
+    expect(find.textContaining('staging-web'), findsWidgets);
+    expect(find.textContaining('Reports'), findsWidgets);
+    expect(service.decisions, isEmpty);
+    await tap(tester, find.text('Confirm and run on the selected hosts'));
+    expect(service.decisions, [
+      {'profile': _Agent.profileId, 'batch': 'batch-fixture'},
+    ]);
+    await tap(tester, find.text('Read group results'));
+    expect(find.textContaining('Succeeded'), findsWidgets);
     await tapKey(tester, 'workspace-tools-close');
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 

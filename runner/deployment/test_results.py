@@ -102,10 +102,19 @@ class ResultsTests(unittest.TestCase):
   self.assertNotIn(CANARY.encode(),raw)
   job=decode(raw)['result']['jobs'][0]
   self.assertEqual(job['events'],[{'sequence':1,'kind':'runner_on_ok'}])
-  self.assertEqual(job['recap']['ok'],3)
-  self.assertEqual(job['recap']['failures'],0)
+  self.assertEqual(job['playbook'],'playbook.yml')
+  self.assertEqual(job['mode'],'check')
+  self.assertEqual(job['targetCount'],1)
+  self.assertEqual(job['recap']['192.0.2.10']['ok'],3)
+  self.assertEqual(job['recap']['192.0.2.10']['failures'],0)
   self.assertIsNone(control.recorded_recap({'summary':{'stats':{'ok':{'other':7}}}},[{'alias':'owned'}]))
   self.assertNotIn('events',decode(self.read())['result']['jobs'][0])
+  event['payload']={'task':'Reload configuration','host':'owned','res':{'changed':True,'stdout':CANARY},'stdout':'\x1b[32mok: [owned]\x1b[0m\r\n'}
+  path.write_bytes(encode(event)+b'\n');path.chmod(0o600)
+  with patch.dict(os.environ,{'CC_SERVICE_RECAP':'1'}):raw=self.read()
+  self.assertNotIn(CANARY.encode(),raw)
+  self.assertEqual(decode(raw)['result']['jobs'][0]['events'],[{'sequence':1,'kind':'runner_on_ok',
+   'task':'Reload configuration','host':'192.0.2.10','changed':True,'output':'ok: [owned]'}])
 
  def test_original_owner_deletes_only_completed_bound_output_and_refresh_stays_empty(self):
   state=decode((self.job/'state.json').read_bytes())

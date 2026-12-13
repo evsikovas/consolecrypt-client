@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:consolecrypt/app/app_info.dart';
 import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/router.dart';
@@ -26,12 +27,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AutomationRunnersDialog extends ConsumerStatefulWidget {
-  const AutomationRunnersDialog({super.key, required this.scope, required this.service, this.initialRunner, this.agentInstance, this.agentHost});
+  const AutomationRunnersDialog({
+    super.key,
+    required this.scope,
+    required this.service,
+    this.initialRunner,
+    this.agentInstance,
+    this.agentHost,
+    this.scanOnOpen = false,
+    this.onRunnerSaved,
+  });
   final String? agentInstance;
   final Host? agentHost;
   final AutomationScope scope;
   final AutomationRunnerService service;
   final AutomationRunnerProfile? initialRunner;
+  final bool scanOnOpen;
+  final ValueChanged<AutomationRunnerProfile>? onRunnerSaved;
   @override
   ConsumerState<AutomationRunnersDialog> createState() => _AutomationRunnersDialogState();
 }
@@ -42,14 +54,21 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
   final formActions = ValueNotifier<({bool busy, bool canSave})>((busy: false, canSave: false));
   String? checking;
   Object? error;
+  String? errorRunner;
   bool creating = false, scanOnOpen = false;
   AutomationRunnerProfile? editing;
+  final removalLines = ValueNotifier<List<String>>(const []);
+  final removalScroll = ScrollController();
+  Timer? removalTimer;
+  bool removalPolling = false;
+  String? removingRunner;
   bool get current => mounted && identical(ref.read(automationScopeProvider), widget.scope);
 
   @override
   void initState() {
     super.initState();
     creating = widget.agentInstance != null || widget.agentHost != null;
+    scanOnOpen = widget.scanOnOpen;
     final initial = widget.initialRunner;
     if (initial != null &&
         !initial.readOnly &&
@@ -63,8 +82,40 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
 
   @override
   void dispose() {
+    removalTimer?.cancel();
+    removalLines.dispose();
+    removalScroll.dispose();
     formActions.dispose();
     super.dispose();
+  }
+
+  Future<void> pollRemoval() async {
+    final id = removingRunner, service = widget.service;
+    if (removalPolling || id == null || service is! AutomationRunnerSetupOutputService) return;
+    removalPolling = true;
+    try {
+      final value = await (service as AutomationRunnerSetupOutputService).runnerSetupOutput(id);
+      if (!current || removingRunner != id) return;
+      removalLines.value = (value['lines'] as List).whereType<String>().toList();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (removalScroll.hasClients) removalScroll.jumpTo(removalScroll.position.maxScrollExtent);
+      });
+    } catch (_) {
+      // The deletion call reports the authoritative outcome.
+    } finally {
+      removalPolling = false;
+    }
+  }
+
+  void cancelRemoval(String id) {
+    final service = widget.service;
+    if (service is AutomationRunnerSetupService) {
+      unawaited(
+        (service as AutomationRunnerSetupService)
+            .cancelRunnerSetup(id)
+            .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+      );
+    }
   }
 
   Future<void> connect(AutomationRunnerProfile runner) async {
@@ -72,6 +123,7 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
     setState(() {
       checking = runner.id;
       error = null;
+      errorRunner = runner.id;
       probes.remove(runner.id);
     });
     try {
@@ -84,13 +136,55 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
     }
   }
 
+  Future<bool> confirmServiceRemoval(AutomationRunnerProfile runner) async {
+    final confirmed = await showGlassDialog<bool>(
+      context,
+      builder: (_) => AutomationScopeGuard(
+        scope: widget.scope,
+        builder: (dialog) => AlertDialog(
+          title: Text(context.l10n.automationRemoveServiceRunnerTitle),
+          content: SizedBox(
+            width: 640,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(runner.name ?? runner.id, style: Theme.of(dialog).textTheme.titleSmall),
+                const SizedBox(height: 12),
+                Text(context.l10n.automationRemoveServiceRunnerWarning),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.l10n.commonCancel)),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(context.l10n.automationDeleteServiceRunner),
+            ),
+          ],
+        ),
+      ),
+    );
+    return confirmed == true;
+  }
+
   Future<void> disconnect(AutomationRunnerProfile runner, {bool forget = false}) async {
     if (checking != null) return;
+    final removeService = forget && runner.configuration?['kind'] == 'service_remote';
+    if (removeService && !await confirmServiceRemoval(runner)) return;
+    if (!current) return;
     setState(() {
       checking = runner.id;
       error = null;
+      errorRunner = runner.id;
       probes.remove(runner.id);
     });
+    if (removeService && widget.service is AutomationRunnerSetupOutputService) {
+      removingRunner = runner.id;
+      removalLines.value = const [];
+      unawaited(pollRemoval());
+      removalTimer = Timer.periodic(const Duration(milliseconds: 500), (_) => unawaited(pollRemoval()));
+    }
     try {
       await widget.service.disconnectRunner(runner.id);
       if (!current) return;
@@ -101,6 +195,9 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
     } catch (e) {
       if (current) setState(() => error = e);
     } finally {
+      removalTimer?.cancel();
+      removalTimer = null;
+      removingRunner = null;
       if (current) setState(() => checking = null);
     }
   }
@@ -124,163 +221,254 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
                 agentInstance: widget.agentInstance,
                 agentHost: widget.agentHost,
                 scanOnOpen: scanOnOpen,
-                onCreated: () {
+                onCreated: (saved) {
                   if (current) {
                     ref.invalidate(automationRunnersProvider);
-                    setState(() => creating = false);
+                    final callback = widget.onRunnerSaved;
+                    if (callback != null) {
+                      callback(saved);
+                      Navigator.pop(context);
+                    } else {
+                      setState(() => creating = false);
+                    }
                   }
                 },
               )
-            : ListView(
-                children: [
-                  Text(AppPlatform.isMobile ? l.automationMobileRunnerRequired : l.automationRunnerHint),
-                  const SizedBox(height: 12),
-                  ...catalog.when(
-                    data: (value) => [
-                      if (value?.readOnly == true) Text(l.automationNewerSchema),
-                      if (value?.runners.isEmpty ?? false) Text(l.automationNoRunners),
-                      for (final runner in value?.runners ?? <AutomationRunnerProfile>[])
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: ContentSurface(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      const {'remote', 'service_remote'}.contains(runner.configuration?['kind'])
-                                          ? Icons.dns_outlined
-                                          : Icons.computer_outlined,
-                                      size: 20,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        runner.name ?? runner.id,
-                                        style: Theme.of(context).textTheme.titleSmall,
+            : Scrollbar(
+                key: const ValueKey('automation-runners-scrollbar'),
+                thumbVisibility: true,
+                interactive: true,
+                child: ListView(
+                  padding: const EdgeInsets.only(right: 16),
+                  children: [
+                    Text(AppPlatform.isMobile ? l.automationMobileRunnerRequired : l.automationRunnerHint),
+                    const SizedBox(height: 12),
+                    ...catalog.when(
+                      data: (value) => [
+                        if (value?.readOnly == true) Text(l.automationNewerSchema),
+                        if (value?.runners.isEmpty ?? false) Text(l.automationNoRunners),
+                        for (final runner in value?.runners ?? <AutomationRunnerProfile>[])
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: ContentSurface(
+                              key: ValueKey('automation-runner-card-${runner.id}'),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        const {'remote', 'service_remote'}.contains(runner.configuration?['kind'])
+                                            ? Icons.dns_outlined
+                                            : Icons.computer_outlined,
+                                        size: 20,
                                       ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          runner.name ?? runner.id,
+                                          style: Theme.of(context).textTheme.titleSmall,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    runner.configuration?['kind'] == 'service_remote'
+                                        ? l.automationServiceConnectionMode
+                                        : runner.configuration?['kind'] == 'remote'
+                                        ? l.automationRemoteRunner
+                                        : l.automationLocalRunner,
+                                  ),
+                                  if (runner.configuration case {
+                                    'kind': 'service_remote',
+                                    'identity_id': final String identity,
+                                  }) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'ID ${identity.split('-').first} · ${runner.configuration?['agent_version'] ?? l.commonUnknown}',
                                     ),
+                                    if (runner.configuration?['agent_manifest_sha256'] case final String manifest
+                                        when manifest.length >= 12)
+                                      SelectableText('SHA-256 ${manifest.substring(0, 12)}…'),
+                                    if (runner.configuration?['agent_current'] == true)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 4),
+                                        child: GlassBadge(label: l.agentCurrentInstance, tone: GlassTone.success),
+                                      ),
                                   ],
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  runner.configuration?['kind'] == 'service_remote'
-                                      ? l.automationServiceConnectionMode
-                                      : runner.configuration?['kind'] == 'remote'
-                                      ? l.automationRemoteRunner
-                                      : l.automationLocalRunner,
-                                ),
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    if (runner.configuration?['kind'] != 'service_remote') GlassButton(
-                                      key: ValueKey('automation-diagnose-${runner.id}'),
-                                      label: l.automationDiagnose,
-                                      size: GlassControlSize.sm,
-                                      busy: checking == runner.id,
-                                      onPressed: checking != null || runner.readOnly ? null : () => connect(runner),
-                                    ),
-                                    if (widget.service is AutomationRunnerEditingService &&
-                                        widget.service is AutomationRunnerSetupService &&
-                                        runner.configuration?['kind'] != 'service_remote' &&
-                                        runner.configuration != null)
-                                      GlassButton(
-                                        key: ValueKey('automation-update-runner-${runner.id}'),
-                                        label: l.automationUpdateRunner,
-                                        icon: Icons.system_update_alt,
-                                        size: GlassControlSize.sm,
-                                        onPressed: checking != null || runner.readOnly || value?.readOnly == true
-                                            ? null
-                                            : () => setState(() {
-                                                editing = runner;
-                                                creating = true;
-                                                scanOnOpen = true;
-                                                error = null;
-                                              }),
-                                      ),
-                                    if (widget.service is AutomationRunnerEditingService)
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      if (runner.configuration?['kind'] != 'service_remote')
+                                        GlassIconButton(
+                                          key: ValueKey('automation-diagnose-${runner.id}'),
+                                          tooltip: l.automationDiagnose,
+                                          icon: Icons.search,
+                                          size: GlassControlSize.sm.height,
+                                          iconSize: 14,
+                                          onPressed: checking != null || runner.readOnly ? null : () => connect(runner),
+                                        ),
+                                      if (widget.service is AutomationRunnerEditingService &&
+                                          widget.service is AutomationRunnerSetupService &&
+                                          runner.configuration != null)
+                                        GlassIconButton(
+                                          key: ValueKey('automation-update-runner-${runner.id}'),
+                                          tooltip: runner.configuration?['kind'] == 'service_remote'
+                                              ? l.agentUpgradeAutomation
+                                              : l.automationUpdateRunner,
+                                          icon: Icons.system_update_alt,
+                                          size: GlassControlSize.sm.height,
+                                          iconSize: 14,
+                                          onPressed: checking != null || runner.readOnly || value?.readOnly == true
+                                              ? null
+                                              : () => setState(() {
+                                                  editing = runner;
+                                                  creating = true;
+                                                  scanOnOpen = true;
+                                                  error = null;
+                                                }),
+                                        ),
+                                      if (widget.service is AutomationRunnerEditingService)
+                                        GlassIconButton(
+                                          key: ValueKey('automation-edit-runner-${runner.id}'),
+                                          tooltip: l.commonEdit,
+                                          icon: Icons.edit_outlined,
+                                          size: GlassControlSize.sm.height,
+                                          iconSize: 14,
+                                          onPressed: checking != null || runner.readOnly
+                                              ? null
+                                              : () => setState(() {
+                                                  editing = runner;
+                                                  creating = true;
+                                                  scanOnOpen = false;
+                                                  error = null;
+                                                }),
+                                        ),
                                       GlassIconButton(
-                                        key: ValueKey('automation-edit-runner-${runner.id}'),
-                                        tooltip: l.commonEdit,
-                                        icon: Icons.edit_outlined,
-                                      size: GlassControlSize.sm.height,
-                                      iconSize: 14,
+                                        tooltip: l.automationDisconnectRunner,
+                                        icon: Icons.link_off,
+                                        size: GlassControlSize.sm.height,
+                                        iconSize: 14,
                                         onPressed: checking != null || runner.readOnly
                                             ? null
-                                            : () => setState(() {
-                                                editing = runner;
-                                                creating = true;
-                                                scanOnOpen = false;
-                                                error = null;
-                                              }),
+                                            : () => disconnect(runner),
                                       ),
-                                    GlassIconButton(
-                                      tooltip: l.automationDisconnectRunner,
-                                      icon: Icons.link_off,
-                                      size: GlassControlSize.sm.height,
-                                      iconSize: 14,
-                                      onPressed: checking != null || runner.readOnly ? null : () => disconnect(runner),
-                                    ),
-                                    GlassIconButton(
-                                      tooltip: l.automationForgetRunner,
-                                      icon: Icons.delete_outline,
-                                      size: GlassControlSize.sm.height,
-                                      iconSize: 14,
-                                      onPressed: checking != null || runner.readOnly
-                                          ? null
-                                          : () => disconnect(runner, forget: true),
+                                      GlassIconButton(
+                                        key: ValueKey('automation-delete-runner-${runner.id}'),
+                                        tooltip: runner.configuration?['kind'] == 'service_remote'
+                                            ? l.automationDeleteServiceRunner
+                                            : l.automationForgetRunner,
+                                        icon: Icons.delete_outline,
+                                        size: GlassControlSize.sm.height,
+                                        iconSize: 14,
+                                        onPressed: checking != null || runner.readOnly
+                                            ? null
+                                            : () => disconnect(runner, forget: true),
+                                      ),
+                                    ],
+                                  ),
+                                  if (checking == runner.id && runner.configuration?['kind'] == 'service_remote') ...[
+                                    const SizedBox(height: 12),
+                                    Text(l.automationRemovingServiceRunner),
+                                    const SizedBox(height: 6),
+                                    const LinearProgressIndicator(),
+                                    if (removingRunner == runner.id && widget.service is AutomationRunnerSetupService)
+                                      Align(
+                                        alignment: Alignment.centerRight,
+                                        child: TextButton(
+                                          key: ValueKey('automation-cancel-removal-${runner.id}'),
+                                          onPressed: () => cancelRemoval(runner.id),
+                                          child: Text(l.commonCancel),
+                                        ),
+                                      ),
+                                    ValueListenableBuilder<List<String>>(
+                                      valueListenable: removalLines,
+                                      builder: (context, lines, _) {
+                                        if (lines.isEmpty) return const SizedBox.shrink();
+                                        return Padding(
+                                          padding: const EdgeInsets.only(top: 8),
+                                          child: SizedBox(
+                                            key: ValueKey('automation-removal-output-${runner.id}'),
+                                            width: double.infinity,
+                                            height: 180,
+                                            child: ContentSurface(
+                                              kind: ContentSurfaceKind.inset,
+                                              padding: const EdgeInsets.all(10),
+                                              child: SingleChildScrollView(
+                                                controller: removalScroll,
+                                                child: SelectableText(
+                                                  lines.join('\n'),
+                                                  style: Theme.of(context).textTheme.bodySmall
+                                                      ?.copyWith(fontFamily: 'monospace'),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ],
-                                ),
-                                if (runner.configuration?['kind'] == 'service_remote') ...[
-                                  const SizedBox(height: 6),
-                                  Text(l.automationServiceConnectionManageHint),
+                                  if (errorRunner == runner.id && error != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 12),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            errorMessage(l, error!),
+                                            style: TextStyle(color: Theme.of(context).colorScheme.error),
+                                          ),
+                                          if (error case AppException(:final args)
+                                              when args['field'] == 'automation_runner' &&
+                                                  args['rule']?.startsWith('service_remove') == true)
+                                            Padding(
+                                              padding: const EdgeInsets.only(top: 6),
+                                              child: SelectableText(
+                                                args['rule']!,
+                                                style: GlassTokens.of(context).typography.mono,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  if (probes[runner.id] case final result?) ...[
+                                    const SizedBox(height: 12),
+                                    _RunnerProbe(key: ValueKey('automation-runner-probe-${runner.id}'), result: result),
+                                  ],
                                 ],
-                                if (probes[runner.id] case final result?) ...[
-                                  const SizedBox(height: 12),
-                                  _RunnerProbe(key: ValueKey('automation-runner-probe-${runner.id}'), result: result),
-                                ],
-                              ],
+                              ),
                             ),
                           ),
+                        const SizedBox(height: 12),
+                        GlassButton(
+                          label: l.automationAddRunner,
+                          icon: Icons.add,
+                          size: GlassControlSize.sm,
+                          onPressed: checking != null || value?.readOnly == true
+                              ? null
+                              : () => setState(() {
+                                  creating = true;
+                                  editing = null;
+                                  scanOnOpen = false;
+                                  error = null;
+                                }),
                         ),
-                      const SizedBox(height: 12),
-                      GlassButton(
-                        label: l.automationAddRunner,
-                        icon: Icons.add,
-                        size: GlassControlSize.sm,
-                        onPressed: checking != null || value?.readOnly == true
-                            ? null
-                            : () => setState(() {
-                                creating = true;
-                                editing = null;
-                                scanOnOpen = false;
-                                error = null;
-                              }),
-                      ),
-                    ],
-                    error: (e, _) => [
-                      Text(errorMessage(l, e)),
-                      TextButton(
-                        onPressed: () => ref.invalidate(automationRunnersProvider),
-                        child: Text(l.commonRetry),
-                      ),
-                    ],
-                    loading: () => [const LinearProgressIndicator()],
-                  ),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Text(
-                        errorMessage(l, error!),
-                        style: TextStyle(color: Theme.of(context).colorScheme.error),
-                      ),
+                      ],
+                      error: (e, _) => [
+                        Text(errorMessage(l, e)),
+                        TextButton(
+                          onPressed: () => ref.invalidate(automationRunnersProvider),
+                          child: Text(l.commonRetry),
+                        ),
+                      ],
+                      loading: () => [const LinearProgressIndicator()],
                     ),
-                ],
+                  ],
+                ),
               ),
       ),
       actions: [
@@ -357,7 +545,10 @@ class _RunnerProbe extends StatelessWidget {
         _CheckRow(label: l.automationNonRoot, ready: result['non_root'] == true),
         _CheckRow(label: l.automationFilesystemIsolation, ready: sandbox['filesystem'] == true),
         _CheckRow(label: l.automationNetworkIsolation, ready: sandbox['network'] == true),
-        _CheckRow(label: macOS ? l.automationMacProcessIsolation : l.automationProcessIsolation, ready: processIsolation),
+        _CheckRow(
+          label: macOS ? l.automationMacProcessIsolation : l.automationProcessIsolation,
+          ready: processIsolation,
+        ),
       ],
     );
     return Column(
@@ -454,7 +645,7 @@ class _RunnerForm extends ConsumerStatefulWidget {
   });
   final AutomationScope scope;
   final AutomationRunnerService service;
-  final VoidCallback onCreated;
+  final ValueChanged<AutomationRunnerProfile> onCreated;
   final ValueNotifier<({bool busy, bool canSave})> actions;
   final AutomationRunnerProfile? initial;
   final bool scanOnOpen;
@@ -474,8 +665,9 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
   bool get serviceMode => mode == 'service_remote';
   bool get macNative => AppPlatform.isMacOS && mode == 'native';
   bool get serviceCapability => widget.service is AutomationServiceDelegationService;
-  bool get validServiceIdentity => RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
-      .hasMatch(serviceIdentity.text.trim()) && serviceIdentity.text.trim() != '00000000-0000-0000-0000-000000000000';
+  bool get validServiceIdentity =>
+      RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$').hasMatch(serviceIdentity.text.trim()) &&
+      serviceIdentity.text.trim() != '00000000-0000-0000-0000-000000000000';
   late String mode = AppPlatform.isWindows
       ? 'wsl'
       : AppPlatform.isLinux || AppPlatform.isMacOS
@@ -496,7 +688,10 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
   void publishActions() {
     if (!mounted || !actionsReady) return;
     final ready = serviceMode
-        ? serviceCapability && name.text.trim().isNotEmpty && validServiceIdentity && (host != null || savedHostId != null)
+        ? serviceCapability &&
+              name.text.trim().isNotEmpty &&
+              validServiceIdentity &&
+              (host != null || savedHostId != null)
         : ![python, module, root].any((field) => field.text.isEmpty);
     widget.actions.value = (busy: busy, canSave: ready);
   }
@@ -539,7 +734,9 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
           name.text = agentHost.name;
           host = agentHost;
           if (widget.agentInstance == null) {
-            WidgetsBinding.instance.addPostFrameCallback((_) { if (current) discoverServices(); });
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (current) discoverServices();
+            });
           }
         }
       }
@@ -547,7 +744,8 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
     }
     name.text = initial.name ?? '';
     mode = const {'remote', 'service_remote'}.contains(configuration['kind'])
-        ? configuration['kind'] as String : (configuration['launch'] as AutomationJson)['kind'] as String;
+        ? configuration['kind'] as String
+        : (configuration['launch'] as AutomationJson)['kind'] as String;
     if (serviceMode) {
       serviceIdentity.text = configuration['identity_id'] as String? ?? '';
     } else {
@@ -562,9 +760,14 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
     for (final candidate in ref.read(hostsProvider).value ?? <Host>[]) {
       if (candidate.id.value == savedHostId) host = candidate;
     }
-    if (!serviceMode && widget.scanOnOpen && widget.service is AutomationRunnerSetupService) {
+    if (widget.scanOnOpen && widget.service is AutomationRunnerSetupService) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (current) detect();
+        if (!current) return;
+        if (serviceMode) {
+          discoverServices();
+        } else {
+          detect();
+        }
       });
     }
   }
@@ -590,7 +793,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
     final id = host?.id.value ?? savedHostId;
     if (busy || id == null || service is! AutomationRunnerSetupService) return;
     final allowLinger = install && serviceReport?['session_policy'] == 'linger_disabled';
-    final upgrading = install && serviceReport?['agent_update_available'] == true;
+    final upgrading = install && (serviceReport?['instances'] as List? ?? []).isNotEmpty;
     if (install) {
       final l = context.l10n;
       final accepted = await showConfirmDialog(
@@ -614,6 +817,90 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
       setupId = op;
       if (!install) serviceReport = null;
     });
+    BuildContext? progressDialog;
+    var progressVisible = install;
+    final progressLines = ValueNotifier<List<String>>(const []);
+    final progressScroll = ScrollController();
+    Timer? progressTimer;
+    var progressPolling = false;
+    Future<void> pollProgress() async {
+      if (progressPolling || !progressVisible || service is! AutomationRunnerSetupOutputService) return;
+      progressPolling = true;
+      try {
+        final value = await (service as AutomationRunnerSetupOutputService).runnerSetupOutput(op);
+        if (!progressVisible) return;
+        final lines = (value['lines'] as List).whereType<String>().toList();
+        progressLines.value = lines;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (progressScroll.hasClients) progressScroll.jumpTo(progressScroll.position.maxScrollExtent);
+        });
+      } catch (_) {
+        // The final setup call still reports the authoritative outcome.
+      } finally {
+        progressPolling = false;
+      }
+    }
+
+    if (install && service is AutomationRunnerSetupOutputService) {
+      unawaited(pollProgress());
+      progressTimer = Timer.periodic(const Duration(milliseconds: 500), (_) => unawaited(pollProgress()));
+    }
+    if (install) {
+      if (!mounted) return;
+      unawaited(
+        showAppDialog<void>(
+          context,
+          barrierDismissible: false,
+          builder: (dialog) {
+            progressDialog = dialog;
+            return PopScope(
+              canPop: false,
+              child: AlertDialog(
+                key: const ValueKey('agent-update-progress'),
+                title: Text(
+                  upgrading ? context.l10n.agentUpgradeAutomation : context.l10n.automationBundledAgentInstall,
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const LinearProgressIndicator(),
+                    const SizedBox(height: 12),
+                    if (host case final selected?) ...[Text(selected.name), const SizedBox(height: 8)],
+                    SizedBox(
+                      key: const ValueKey('agent-update-output'),
+                      width: 650,
+                      height: 280,
+                      child: ContentSurface(
+                        kind: ContentSurfaceKind.inset,
+                        padding: const EdgeInsets.all(10),
+                        child: ValueListenableBuilder<List<String>>(
+                          valueListenable: progressLines,
+                          builder: (context, lines, _) {
+                            if (lines.isEmpty) return Text(context.l10n.agentInstalling);
+                            return ListView.builder(
+                              controller: progressScroll,
+                              itemCount: lines.length,
+                              itemBuilder: (context, index) =>
+                                  SelectableText(lines[index], style: GlassTokens.of(context).typography.mono),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    if (upgrading) ...[
+                      const SizedBox(height: 8),
+                      SizedBox(width: 650, child: Text(context.l10n.agentUpgradeAutomationHint)),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        ).whenComplete(() => progressVisible = false),
+      );
+      await WidgetsBinding.instance.endOfFrame;
+    }
     try {
       final report = await (service as AutomationRunnerSetupService).setupRunner(
         {
@@ -622,7 +909,8 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
           if (install && allowServiceUbuntuProfile) 'allow_ubuntu_bwrap_profile': true,
           if (allowLinger) 'allow_session_linger': true,
         },
-        operationId: op, install: install,
+        operationId: op,
+        install: install,
       );
       if (!current || !serviceMode || setupId != op || (host?.id.value ?? savedHostId) != id) return;
       final ids = (report['instances'] as List).whereType<String>().toList();
@@ -639,7 +927,18 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
     } catch (e) {
       if (current) setState(() => error = e);
     } finally {
-      if (current && setupId == op) setState(() { busy = false; installingService = false; setupId = null; });
+      if (progressVisible && progressDialog?.mounted == true) Navigator.of(progressDialog!).pop();
+      progressVisible = false;
+      progressTimer?.cancel();
+      progressLines.dispose();
+      progressScroll.dispose();
+      if (current && setupId == op) {
+        setState(() {
+          busy = false;
+          installingService = false;
+          setupId = null;
+        });
+      }
     }
   }
 
@@ -672,45 +971,47 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
         context,
         builder: (context) => AutomationScopeGuard(
           scope: widget.scope,
-          builder: (_) => StatefulBuilder(builder: (context, updateReview) => AlertDialog(
-            title: Text(label),
-            content: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (updating) ...[Text(l.automationRunnerUpdatePlanHint), const SizedBox(height: 12)],
-                  Text(l.automationInstallRunnerPlan),
-                  if (detected?['managed_runtime'] == true) ...[
-                    const SizedBox(height: 8),
-                    Text(l.automationRemoteNonRootHint),
-                    if (detected?['system_packages'] case final List<dynamic> packages when packages.isNotEmpty)
-                      Text('${l.automationRootPackages}: ${packages.join(', ')}'),
-                    if (reviewUbuntuProfile)
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(l.automationRunnerEnableUbuntuPolicy),
-                        subtitle: Text(l.automationRunnerUbuntuPolicyScope),
-                        value: enableUbuntuProfile,
-                        onChanged: (value) => updateReview(() => enableUbuntuProfile = value == true),
-                      ),
+          builder: (_) => StatefulBuilder(
+            builder: (context, updateReview) => AlertDialog(
+              title: Text(label),
+              content: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (updating) ...[Text(l.automationRunnerUpdatePlanHint), const SizedBox(height: 12)],
+                    Text(l.automationInstallRunnerPlan),
+                    if (detected?['managed_runtime'] == true) ...[
+                      const SizedBox(height: 8),
+                      Text(l.automationRemoteNonRootHint),
+                      if (detected?['system_packages'] case final List<dynamic> packages when packages.isNotEmpty)
+                        Text('${l.automationRootPackages}: ${packages.join(', ')}'),
+                      if (reviewUbuntuProfile)
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(l.automationRunnerEnableUbuntuPolicy),
+                          subtitle: Text(l.automationRunnerUbuntuPolicyScope),
+                          value: enableUbuntuProfile,
+                          onChanged: (value) => updateReview(() => enableUbuntuProfile = value == true),
+                        ),
+                    ],
+                    const SizedBox(height: 12),
+                    for (final package in (detected?['required_packages'] as AutomationJson? ?? {}).entries)
+                      Text('${package.key}: ${package.value}'),
+                    const SizedBox(height: 12),
+                    Text('${detected?['install_parent'] ?? ''}'), // l10n-ignore: detected installation path
                   ],
-                  const SizedBox(height: 12),
-                  for (final package in (detected?['required_packages'] as AutomationJson? ?? {}).entries)
-                    Text('${package.key}: ${package.value}'),
-                  const SizedBox(height: 12),
-                  Text('${detected?['install_parent'] ?? ''}'), // l10n-ignore: detected installation path
-                ],
+                ),
               ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l.commonCancel)),
+                GlassButton(
+                  label: label,
+                  onPressed: reviewUbuntuProfile && !enableUbuntuProfile ? null : () => Navigator.pop(context, true),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l.commonCancel)),
-              GlassButton(
-                label: label,
-                onPressed: reviewUbuntuProfile && !enableUbuntuProfile ? null : () => Navigator.pop(context, true),
-              ),
-            ],
-          )),
+          ),
         ),
       );
       if (!current || approved != true) return;
@@ -785,6 +1086,63 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
     }
   }
 
+  Future<bool> releaseCandidateRegistration(AutomationJson candidate) async {
+    final initial = widget.initial, configuration = initial?.configuration;
+    if (initial == null ||
+        configuration == null ||
+        initial.revision == null ||
+        configuration['kind'] == 'service_remote') {
+      return true;
+    }
+    final kind = configuration['kind'] == 'remote' ? 'remote' : (configuration['launch'] as AutomationJson)['kind'];
+    final saved = configuration[kind == 'remote' ? 'helper' : 'launch'] as AutomationJson;
+    if (saved['python'] != candidate['python'] ||
+        saved['module_dir'] != candidate['module_dir'] ||
+        saved['root'] != candidate['root']) {
+      return true;
+    }
+    final confirmed = await showGlassDialog<bool>(
+      context,
+      builder: (_) => AutomationScopeGuard(
+        scope: widget.scope,
+        builder: (dialog) => AlertDialog(
+          title: Text(context.l10n.automationRunnerDeleteCandidate),
+          content: Text(context.l10n.automationRunnerForgetBeforeCleanup),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.l10n.commonCancel)),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(context.l10n.automationForgetRunner),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !current) return false;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await widget.service.disconnectRunner(initial.id);
+      if (!current) return false;
+      await widget.service.forgetRunner(initial.id, revision: initial.revision!);
+      if (!current) return false;
+      ref.invalidate(automationRunnersProvider);
+      setState(() {
+        python.clear();
+        module.clear();
+        root.clear();
+      });
+      return true;
+    } catch (exception) {
+      if (current) setState(() => error = exception);
+      return false;
+    } finally {
+      if (current) setState(() => busy = false);
+    }
+  }
+
   Future<void> cleanupEnvironments({AutomationJson? candidate}) async {
     final service = widget.service;
     if (busy || service is! AutomationRunnerCleanupService) return;
@@ -795,6 +1153,8 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
       if (current) setState(() => error = e);
       return;
     }
+    if (candidate != null && !await releaseCandidateRegistration(candidate)) return;
+    if (!mounted || !current) return;
     final target = setupTarget;
     final selected = python.text.trim().isEmpty ? null : python.text.trim();
     final expected = runnerCleanupContext(target, selected);
@@ -887,8 +1247,29 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
       'module_dir': module.text.trim(),
       'root': root.text.trim(),
     };
+    final identity = serviceIdentity.text.trim();
+    final versions = serviceReport?['installed_versions'];
+    final installed = versions is Map ? versions[identity] : null;
+    final installedVersion = installed is Map ? installed['nativeVersion'] as String? : null;
+    final installedRevision = installed is Map ? installed['sourceRevision'] as String? : null;
+    final packages = serviceReport?['installed_packages'];
+    final manifest = installed is Map
+        ? installed['manifestSha256']
+        : packages is Map
+        ? packages[identity]
+        : null;
+    final currentInstance = serviceReport?['current_instance'] == identity;
     final configuration = serviceMode
-        ? <String, dynamic>{'kind': 'service_remote', 'host_id': host?.id.value ?? savedHostId, 'identity_id': serviceIdentity.text.trim()}
+        ? <String, dynamic>{
+            'kind': 'service_remote',
+            'host_id': host?.id.value ?? savedHostId,
+            'identity_id': identity,
+            if (currentInstance || installed is Map)
+              'agent_version': currentInstance ? kAppFullVersion : installedVersion,
+            'agent_revision': ?installedRevision,
+            if (manifest is String) 'agent_manifest_sha256': manifest,
+            if (currentInstance) 'agent_current': true,
+          }
         : mode == 'remote'
         ? <String, dynamic>{'kind': 'remote', 'host_id': host?.id.value ?? savedHostId, 'helper': paths}
         : <String, dynamic>{
@@ -899,28 +1280,29 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
               if (mode == 'wsl') ...{'distribution': distribution, 'user': user.text.trim()},
             },
           };
+    final baseName = name.text.trim();
+    final suffix = identity.split('-').first;
+    final displayName = serviceMode && !baseName.endsWith('· $suffix') ? '$baseName · $suffix' : baseName;
     setState(() {
       busy = true;
       error = null;
     });
     try {
       final initial = widget.initial;
-      final previous = initial?.configuration;
-      final separateInstance = serviceMode && previous != null && previous['kind'] == 'service_remote' &&
-          previous['host_id'] == configuration['host_id'] && previous['identity_id'] != configuration['identity_id'];
-      if (initial == null || separateInstance) {
-        await widget.service.createRunner(name: name.text.trim(), configuration: configuration);
+      final AutomationRunnerProfile saved;
+      if (initial == null) {
+        saved = await widget.service.createRunner(name: displayName, configuration: configuration);
       } else {
         await widget.service.disconnectRunner(initial.id);
         if (!current) return;
-        await (widget.service as AutomationRunnerEditingService).updateRunner(
+        saved = await (widget.service as AutomationRunnerEditingService).updateRunner(
           initial.id,
           revision: initial.revision!,
-          name: name.text.trim(),
+          name: displayName,
           configuration: configuration,
         );
       }
-      if (current) widget.onCreated();
+      if (current) widget.onCreated(saved);
     } catch (e) {
       if (current) setState(() => error = e);
     } finally {
@@ -946,11 +1328,16 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
     }
   }
 
-  String nativeOsFact(AutomationJson result, String key) => nativeFact(
-    result['os_release'] is Map ? (result['os_release'] as Map)[key] : null);
+  String nativeOsFact(AutomationJson result, String key) =>
+      nativeFact(result['os_release'] is Map ? (result['os_release'] as Map)[key] : null);
 
-  String nativeFact(Object? value) => value is String && value.isNotEmpty && value.runes.length <= 256 &&
-    !value.runes.any((rune) => rune < 32 || rune == 127) ? value : context.l10n.automationResultMissing;
+  String nativeFact(Object? value) =>
+      value is String &&
+          value.isNotEmpty &&
+          value.runes.length <= 256 &&
+          !value.runes.any((rune) => rune < 32 || rune == 127)
+      ? value
+      : context.l10n.automationResultMissing;
 
   @override
   Widget build(BuildContext context) {
@@ -1022,6 +1409,15 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                 : errorMessage(l, error!),
             tone: BannerTone.danger,
           ),
+        if (error is AutomationRunnerSetupFailed &&
+            (error as AutomationRunnerSetupFailed).reason.startsWith('service_install_failed;'))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: SelectableText(
+              (error as AutomationRunnerSetupFailed).reason,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         Expanded(
           child: ListView(
             children: [
@@ -1055,10 +1451,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                 ],
               ),
               const SizedBox(height: 12),
-              if (mode == 'remote') ...[
-                Text(l.automationRemoteRunnerPurpose),
-                const SizedBox(height: 8),
-              ],
+              if (mode == 'remote') ...[Text(l.automationRemoteRunnerPurpose), const SizedBox(height: 8)],
               if (mode == 'wsl') ...[
                 FutureBuilder<LocalShellProfiles>(
                   future: profiles,
@@ -1082,49 +1475,87 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                       WslDiscoveryStatus.empty => l.automationWslDiscoveryEmpty,
                       _ => l.automationWslDiscoveryUnknown,
                     };
-                    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      if (loading) const LinearProgressIndicator(key: ValueKey('automation-wsl-loading')),
-                      if (snapshot.hasError)
-                        InfoBanner(tone: BannerTone.danger, message: l.automationWslDiscoveryFailed),
-                      if (!loading && !snapshot.hasError && distros.isEmpty)
-                        InfoBanner(key: const ValueKey('automation-wsl-discovery-status'),
-                          tone: discovery == null || discovery == WslDiscoveryStatus.empty ||
-                            discovery == WslDiscoveryStatus.executableMissing || discovery == WslDiscoveryStatus.available
-                            ? BannerTone.warning : BannerTone.danger,
-                          message: discoveryMessage),
-                      GlassSelect<String?>(
-                      key: const ValueKey('automation-wsl-distribution'),
-                      value: distribution,
-                      expand: true,
-                      semanticLabel: l.automationDistribution,
-                      items: [
-                        GlassSelectItem(value: null, label: l.automationDistribution),
-                        if (distribution != null && !distros.contains(distribution))
-                          GlassSelectItem(value: distribution, label: distribution!),
-                        for (final distro in distros) GlassSelectItem(value: distro, label: distro),
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (loading) const LinearProgressIndicator(key: ValueKey('automation-wsl-loading')),
+                        if (snapshot.hasError)
+                          InfoBanner(tone: BannerTone.danger, message: l.automationWslDiscoveryFailed),
+                        if (!loading && !snapshot.hasError && distros.isEmpty)
+                          InfoBanner(
+                            key: const ValueKey('automation-wsl-discovery-status'),
+                            tone:
+                                discovery == null ||
+                                    discovery == WslDiscoveryStatus.empty ||
+                                    discovery == WslDiscoveryStatus.executableMissing ||
+                                    discovery == WslDiscoveryStatus.available
+                                ? BannerTone.warning
+                                : BannerTone.danger,
+                            message: discoveryMessage,
+                          ),
+                        GlassSelect<String?>(
+                          key: const ValueKey('automation-wsl-distribution'),
+                          value: distribution,
+                          expand: true,
+                          semanticLabel: l.automationDistribution,
+                          items: [
+                            GlassSelectItem(value: null, label: l.automationDistribution),
+                            if (distribution != null && !distros.contains(distribution))
+                              GlassSelectItem(value: distribution, label: distribution!),
+                            for (final distro in distros) GlassSelectItem(value: distro, label: distro),
+                          ],
+                          onChanged: busy || loading || snapshot.hasError
+                              ? null
+                              : (value) => setState(() {
+                                  distribution = value;
+                                  resetDetection();
+                                }),
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            key: const ValueKey('automation-wsl-refresh'),
+                            icon: const Icon(Icons.refresh),
+                            label: Text(l.automationWslRefresh),
+                            onPressed: busy || loading
+                                ? null
+                                : () => setState(() {
+                                    profiles = ref.read(terminalServiceProvider).localProfiles();
+                                  }),
+                          ),
+                        ),
+                        Text(l.automationWslDiscoveryHint),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            key: const ValueKey('automation-wsl-preparation'),
+                            icon: const Icon(Icons.build_outlined, size: 16),
+                            label: Text(l.automationWslPreparationTitle),
+                            onPressed: busy
+                                ? null
+                                : () => showAutomationWslWizard(
+                                    context: context,
+                                    ref: ref,
+                                    scope: widget.scope,
+                                    service: widget.service,
+                                    originalCurrent: () => current && mode == 'wsl',
+                                    profiles: snapshot.data,
+                                    distribution: distribution,
+                                    user: user.text,
+                                    onPrepared: (selection) {
+                                      if (!current || mode != 'wsl') return;
+                                      setState(() {
+                                        distribution = selection.distribution;
+                                        user.text = selection.user ?? '';
+                                        detected = null;
+                                        applyPaths(selection.paths);
+                                      });
+                                    },
+                                  ),
+                          ),
+                        ),
                       ],
-                      onChanged: busy || loading || snapshot.hasError
-                          ? null
-                          : (value) => setState(() {
-                              distribution = value;
-                              resetDetection();
-                            }),
-                      ),
-                      Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-                        key: const ValueKey('automation-wsl-refresh'), icon: const Icon(Icons.refresh),
-                        label: Text(l.automationWslRefresh), onPressed: busy || loading ? null : () => setState(() {
-                          profiles = ref.read(terminalServiceProvider).localProfiles();
-                        }))),
-                      Text(l.automationWslDiscoveryHint),
-                      Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-                        key: const ValueKey('automation-wsl-preparation'),
-                        icon: const Icon(Icons.build_outlined, size: 16),
-                        label: Text(l.automationWslPreparationTitle),
-                        onPressed: busy ? null : () => showAutomationWslWizard(context: context,ref: ref,scope: widget.scope,service: widget.service,originalCurrent: ()=>current&&mode=='wsl',profiles: snapshot.data,distribution: distribution,user: user.text,onPrepared: (selection){
-                          if(!current||mode!='wsl')return;setState((){distribution=selection.distribution;user.text=selection.user??'';detected=null;applyPaths(selection.paths);});
-                        }),
-                      )),
-                    ]);
+                    );
                   },
                 ),
                 const SizedBox(height: 12),
@@ -1167,33 +1598,44 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                 if (serviceCapability && (host != null || savedHostId != null)) ...[
                   GlassButton(
                     key: const ValueKey('automation-service-discover'),
-                    label: l.automationServiceDiscover, icon: Icons.search, busy: busy && !installingService,
+                    label: l.automationServiceDiscover,
+                    icon: Icons.search,
+                    busy: busy && !installingService,
                     onPressed: busy ? null : discoverServices,
                   ),
                   if (serviceReport case final report?) ...[
                     const SizedBox(height: 8),
                     if (report['bootstrap_python'] == true && report['bundled_installer'] == true)
                       Text(l.automationServiceNeedsPython)
-                    else if (report['bootstrap_python'] != true && (report['instances'] as List).isEmpty && !installingService)
+                    else if (report['bootstrap_python'] != true &&
+                        (report['instances'] as List).isEmpty &&
+                        !installingService)
                       Text(l.automationServiceNotInstalled),
                     if ((report['instances'] as List).length == 1)
                       SelectableText(l.automationBundledServiceReady(serviceIdentity.text)),
                     if ((report['instances'] as List).length > 1)
                       GlassDropdownField<String>(
-                        value: (report['instances'] as List).contains(serviceIdentity.text) ? serviceIdentity.text : null,
+                        value: (report['instances'] as List).contains(serviceIdentity.text)
+                            ? serviceIdentity.text
+                            : null,
                         label: l.automationServiceConnectionIdentity,
-                        items: [for (final id in (report['instances'] as List).cast<String>())
-                          GlassSelectItem(value: id, label: id)],
+                        items: [
+                          for (final id in (report['instances'] as List).cast<String>())
+                            GlassSelectItem(value: id, label: id),
+                        ],
                         onChanged: busy ? null : (id) => setState(() => serviceIdentity.text = id),
                       ),
                     if (report['session_active'] == true) Text(l.automationBundledSessionReady),
                     if (report['session_setup_failed'] == true)
                       InfoBanner(message: l.automationBundledSessionIncomplete, tone: BannerTone.warning),
-                    if ((report['instances'] as List).isEmpty || report['session_active'] != true ||
-                        report['session_policy'] == 'linger_disabled' || report['repair_instance'] is String ||
+                    if ((report['instances'] as List).isEmpty ||
+                        report['session_active'] != true ||
+                        report['session_policy'] == 'linger_disabled' ||
+                        report['repair_instance'] is String ||
                         report['agent_update_available'] == true) ...[
                       if (report['bundled_installer'] == true || (report['instances'] as List).isNotEmpty) ...[
-                        if (report['distribution'] == 'ubuntu' && report['version'] == '24.04' &&
+                        if (report['distribution'] == 'ubuntu' &&
+                            report['version'] == '24.04' &&
                             (report['instances'] as List).isEmpty)
                           CheckboxListTile(
                             key: const ValueKey('automation-service-ubuntu-policy'),
@@ -1202,30 +1644,48 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                             title: Text(l.automationRunnerEnableUbuntuPolicy),
                             subtitle: Text(l.automationRunnerUbuntuPolicyScope),
                             value: allowServiceUbuntuProfile,
-                            onChanged: busy ? null : (value) => setState(() => allowServiceUbuntuProfile = value == true),
+                            onChanged: busy
+                                ? null
+                                : (value) => setState(() => allowServiceUbuntuProfile = value == true),
                           ),
                         GlassButton(
                           key: const ValueKey('automation-service-install'),
-                          label: installingService ? l.agentInstalling :
-                              report['agent_update_available'] == true ? l.agentUpgradeAutomation : l.automationBundledAgentInstall,
-                          icon: Icons.download_outlined, busy: installingService,
+                          label: installingService
+                              ? l.agentInstalling
+                              : (report['instances'] as List).isEmpty
+                              ? l.agentInstallAutomation
+                              : l.agentUpgradeAutomation,
+                          icon: Icons.download_outlined,
+                          busy: installingService,
                           onPressed: busy ? null : () => discoverServices(install: true),
                         ),
+                        if (installingService) ...[
+                          const SizedBox(height: 12),
+                          const LinearProgressIndicator(),
+                          const SizedBox(height: 8),
+                          Text(l.agentInstalling),
+                        ],
                       ] else ...[
                         const SizedBox(height: 8),
-                        Text(report['systemd'] == 0 ? l.automationServiceSystemdRequired : l.automationServiceUnsupported),
-                        SelectableText([
-                          for (final key in ['distribution', 'version', 'machine', 'libc'])
-                            if (report[key] is String) nativeFact(report[key]),
-                          if (report['systemd'] case final int version when version > 0) 'systemd $version',
-                        ].join(' В· ')),
+                        Text(
+                          report['systemd'] == 0 ? l.automationServiceSystemdRequired : l.automationServiceUnsupported,
+                        ),
+                        SelectableText(
+                          [
+                            for (final key in ['distribution', 'version', 'machine', 'libc'])
+                              if (report[key] is String) nativeFact(report[key]),
+                            if (report['systemd'] case final int version when version > 0) 'systemd $version',
+                          ].join(' В· '),
+                        ),
                       ],
                     ],
                   ],
                   const SizedBox(height: 12),
                 ],
-                if (serviceReport == null && (widget.initial != null || widget.agentInstance != null ||
-                    widget.service is! AutomationRunnerSetupService))
+                if (serviceReport == null &&
+                    (widget.initial != null ||
+                        widget.agentInstance != null ||
+                        widget.service is! AutomationRunnerSetupService))
                   field(l.automationServiceConnectionIdentity, serviceIdentity),
               ],
               if (!serviceMode && widget.service is AutomationRunnerSetupService) ...[
@@ -1247,18 +1707,22 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                     '${result['system']} В· ${result['machine']} В· Python ${result['python']} В· ${result['user']}',
                   ), // l10n-ignore: recorded platform, Python product version and user
                   const SizedBox(height: 8),
-                  Text('${l.automationAiContextKernel}: $kernel',
-                    key: const ValueKey('automation-runner-kernel')),
-                  Text('${l.automationAiContextOsVersion}: $osName В· $osVersion',
-                    key: const ValueKey('automation-runner-os-version')),
+                  Text('${l.automationAiContextKernel}: $kernel', key: const ValueKey('automation-runner-kernel')),
+                  Text(
+                    '${l.automationAiContextOsVersion}: $osName В· $osVersion',
+                    key: const ValueKey('automation-runner-os-version'),
+                  ),
                   if (mode == 'wsl')
                     if (result['wsl2'] case final bool wsl2)
                       _CheckRow(label: 'WSL2', ready: wsl2) // l10n-ignore: fixed WSL product major-version identifier
                     else
-                      Text('WSL2: ${l.automationResultMissing}'), // l10n-ignore: fixed product version and localized unknown
+                      Text(
+                        'WSL2: ${l.automationResultMissing}',
+                      ), // l10n-ignore: fixed product version and localized unknown
 
                   if (result['installed'] == true) ...[
-                    if (result['probe'] case final AutomationJson probe when probe['sandbox'] is Map && probe['packages'] is Map)
+                    if (result['probe'] case final AutomationJson probe
+                        when probe['sandbox'] is Map && probe['packages'] is Map)
                       _RunnerProbe(result: probe)
                     else
                       InfoBanner(tone: BannerTone.warning, message: l.automationRunnerProbeUnavailable),
@@ -1267,7 +1731,8 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                     Text(l.automationRemoteNonRootHint),
                     const SizedBox(height: 8),
                   ],
-                  if (result['managed_runtime'] == true && result['install_supported'] == true &&
+                  if (result['managed_runtime'] == true &&
+                      result['install_supported'] == true &&
                       (result['system_packages'] as List? ?? []).isNotEmpty)
                     Text('${l.automationRootPackages}: ${(result['system_packages'] as List).join(', ')}')
                   else if ((result['missing'] as List? ?? []).isNotEmpty)
@@ -1358,7 +1823,9 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                   ],
                   if (result['install_supported'] == true &&
                       result['installed'] != true &&
-                      ((result['candidates'] as List? ?? []).isEmpty || needsUpdate || result['ubuntu_bwrap_profile'] == true)) ...[
+                      ((result['candidates'] as List? ?? []).isEmpty ||
+                          needsUpdate ||
+                          result['ubuntu_bwrap_profile'] == true)) ...[
                     const SizedBox(height: 8),
                     GlassButton(
                       key: const ValueKey('automation-install-runner'),
@@ -1387,19 +1854,20 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                 ),
                 const SizedBox(height: 12),
               ],
-              if (!serviceMode) ExpansionTile(
-                key: const ValueKey('automation-runner-advanced'),
-                title: Text(l.automationSetupManual),
-                initiallyExpanded: widget.initial != null || widget.service is! AutomationRunnerSetupService,
-                children: [
-                  Text(l.automationPreparedEnvironment),
-                  const SizedBox(height: 12),
-                  if (mode == 'wsl') field(l.automationLinuxUser, user),
-                  field(l.automationPythonPath, python, hint: '/path/to/venv/bin/python'),
-                  field(l.automationModulePath, module, hint: '/path/to/runner/src'),
-                  field(l.automationStatePath, root, hint: '/private/path/consolecrypt-runner'),
-                ],
-              ),
+              if (!serviceMode)
+                ExpansionTile(
+                  key: const ValueKey('automation-runner-advanced'),
+                  title: Text(l.automationSetupManual),
+                  initiallyExpanded: widget.initial != null || widget.service is! AutomationRunnerSetupService,
+                  children: [
+                    Text(l.automationPreparedEnvironment),
+                    const SizedBox(height: 12),
+                    if (mode == 'wsl') field(l.automationLinuxUser, user),
+                    field(l.automationPythonPath, python, hint: '/path/to/venv/bin/python'),
+                    field(l.automationModulePath, module, hint: '/path/to/runner/src'),
+                    field(l.automationStatePath, root, hint: '/private/path/consolecrypt-runner'),
+                  ],
+                ),
             ],
           ),
         ),

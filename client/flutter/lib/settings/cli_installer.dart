@@ -16,6 +16,7 @@ enum SkillClient {
   claude('Claude Code', 'https://code.claude.com/docs/en/skills'),
   codex('Codex', 'https://developers.openai.com/codex/skills/'),
   antigravity('Antigravity', 'https://antigravity.google/docs/skills/'),
+  kimi('Kimi Code', 'https://code.kimi.com/'),
   opencode('OpenCode', 'https://opencode.ai/docs/skills/');
 
   const SkillClient(this.label, this.guide);

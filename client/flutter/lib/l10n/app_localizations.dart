@@ -295,13 +295,13 @@ abstract class AppLocalizations {
   /// Read diagnostics and logs, and save notes in the agentвЂ™s private task directory.
   ///
   /// In en, this message translates to:
-  /// **'Read diagnostics and logs, and save notes in the agentвЂ™s private task directory.'**
+  /// **'Read diagnostics and logs, save notes and create reviewed files without executing them.'**
   String get cliAccessWriteHint;
 
   /// Summary of the execute profile in the CLI access panel.
   ///
   /// In en, this message translates to:
-  /// **'Read diagnostics and logs, save notes, and review Docker changes, image cleanup and log rotation.'**
+  /// **'Read, write and execute. Review Docker changes, files, script execution, services, image cleanup and log rotation.'**
   String get cliAccessExecHint;
 
   /// Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH userвЂ™s permissions.
@@ -459,6 +459,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Deployment submitted'**
   String get cliDeployStarted;
+
+  /// Group task review title
+  ///
+  /// In en, this message translates to:
+  /// **'Group task'**
+  String get cliBatchTitle;
+
+  /// Confirm and run a reviewed operation on every selected host
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm and run on the selected hosts'**
+  String get cliBatchApprove;
+
+  /// Read results of every task in a group
+  ///
+  /// In en, this message translates to:
+  /// **'Read group results'**
+  String get cliBatchResults;
+
+  /// Create a reviewed file
+  ///
+  /// In en, this message translates to:
+  /// **'Create file'**
+  String get cliBatchWriteFile;
+
+  /// Run a reviewed script
+  ///
+  /// In en, this message translates to:
+  /// **'Run script'**
+  String get cliBatchRunScript;
+
+  /// Restart a reviewed service
+  ///
+  /// In en, this message translates to:
+  /// **'Restart service'**
+  String get cliBatchRestartService;
+
+  /// Reviewed file content
+  ///
+  /// In en, this message translates to:
+  /// **'File content'**
+  String get cliBatchFileContent;
 
   /// The agent and its sessions belong to the Linux user {user}.
   ///
@@ -988,16 +1030,28 @@ abstract class AppLocalizations {
   /// **'The server uses standard output mode for this session.'**
   String get sessionAgentFallback;
 
+  /// Badge for the agent instance matching the package bundled with this client.
+  ///
+  /// In en, this message translates to:
+  /// **'Up-to-date version'**
+  String get agentCurrentInstance;
+
   /// Upgrade automation for new runs
   ///
   /// In en, this message translates to:
   /// **'Update automation'**
   String get agentUpgradeAutomation;
 
-  /// Existing service identities stay available after an upgrade
+  /// Install automation when no Agent instances remain
   ///
   /// In en, this message translates to:
-  /// **'The agent will create an instance for new jobs. Existing jobs and schedules will continue on their original instance.'**
+  /// **'Install automation'**
+  String get agentInstallAutomation;
+
+  /// An upgrade replaces the old service identity and keeps the saved Runner configuration
+  ///
+  /// In en, this message translates to:
+  /// **'The update stops active jobs, removes the old version and installs the new one. Saved jobs and schedules continue to use this Runner.'**
   String get agentUpgradeAutomationHint;
 
   /// The ConsoleCrypt agent manages SSH sessions and runs Ansible playbooks.
@@ -12615,6 +12669,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove selected text'**
   String get aiRemoveAttachment;
+
+  /// Attach local UTF-8 files to the AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach text files or scripts'**
+  String get aiChatAttachFiles;
+
+  /// Local AI chat attachment count and byte limits.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach up to eight files, 500 MiB each and 4000 MiB total. Binary and large files use reviewed SFTP uploads.'**
+  String get aiChatFileLimit;
+
+  /// Local AI chat attachment format requirements.
+  ///
+  /// In en, this message translates to:
+  /// **'Only uniquely named, readable local files can be attached.'**
+  String get aiChatFileTextOnly;
+
+  /// Reviewed binary or large-file SFTP upload from AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'SFTP upload plan'**
+  String get aiChatSftpPlan;
+
+  /// Reviewed binary or large-file SFTP upload from AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload this file through SFTP?'**
+  String get aiChatSftpReview;
+
+  /// Reviewed binary or large-file SFTP upload from AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'No upload has started. Review the exact local file, remote directory and hosts. ConsoleCrypt snapshots the file and verifies its SHA-256 before transfer.'**
+  String get aiChatSftpReviewBody;
+
+  /// Reviewed binary or large-file SFTP upload from AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Start SFTP upload'**
+  String get aiChatSftpStart;
+
+  /// Reviewed binary or large-file SFTP upload from AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload completed'**
+  String get aiChatSftpDone;
+
+  /// Reviewed binary or large-file SFTP upload from AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'The SFTP upload failed or was cancelled.'**
+  String get aiChatSftpFailed;
+
+  /// Reviewed binary or large-file SFTP upload from AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'The local file changed after it was attached. Attach it again; nothing was uploaded.'**
+  String get aiChatSftpSourceChanged;
 
   /// Screen capture privacy preference: screenCaptureTitle
   ///
@@ -27562,6 +27676,18 @@ abstract class AppLocalizations {
   /// **'Source code of your sync server:'**
   String get aboutServerSource;
 
+  /// Startup progress title while moving existing data to the home-directory storage.
+  ///
+  /// In en, this message translates to:
+  /// **'ConsoleCrypt storage migration'**
+  String get storageMigrationTitle;
+
+  /// Startup progress explanation for the automatic storage migration.
+  ///
+  /// In en, this message translates to:
+  /// **'Existing profiles, settings and local AI data are being moved to the new ConsoleCrypt storage. Do not close the app. The original data is preserved until the transfer is verified.'**
+  String get storageMigrationBody;
+
   /// Startup error screen (native core failed to load)
   ///
   /// In en, this message translates to:
@@ -29175,6 +29301,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove connection profile'**
   String get automationForgetRunner;
+
+  /// Explicit deletion of one service Runner instance
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Agent from server'**
+  String get automationDeleteServiceRunner;
+
+  /// Explicit deletion of one service Runner instance
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this Agent from the server?'**
+  String get automationRemoveServiceRunnerTitle;
+
+  /// Explicit deletion of one service Runner instance
+  ///
+  /// In en, this message translates to:
+  /// **'ConsoleCrypt will stop and completely delete this Agent instance, including its private configuration and saved job results. Other instances and shared packages are preserved. This action cannot be undone.'**
+  String get automationRemoveServiceRunnerWarning;
+
+  /// Explicit deletion of one service Runner instance
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting the Agent and its data from the server…'**
+  String get automationRemovingServiceRunner;
+
+  /// Explicit deletion of one service Runner instance
+  ///
+  /// In en, this message translates to:
+  /// **'The Agent could not be completely removed from the server. Its profile remains in ConsoleCrypt. Check SSH, non-interactive sudo and the service state, then retry the deletion.'**
+  String get automationServiceRemoveFailed;
 
   /// Runner configuration and explicit environment diagnostics
   ///
@@ -31132,6 +31288,12 @@ abstract class AppLocalizations {
   /// **'The selected environment is protected. Choose another environment or clear the selection before reviewing deletion. Saved Runner references remain protected.'**
   String get automationRunnerSelectionProtectedHint;
 
+  /// Explicitly forget a selected Runner before reviewed managed directory deletion
+  ///
+  /// In en, this message translates to:
+  /// **'First remove this saved Runner configuration. This step deletes no remote files and is blocked by active jobs. You can then review and confirm deletion of the exact managed directory.'**
+  String get automationRunnerForgetBeforeCleanup;
+
   /// Review exact managed Runner environment deletion
   ///
   /// In en, this message translates to:
@@ -32872,6 +33034,18 @@ abstract class AppLocalizations {
   /// **'Update the ConsoleCrypt agent on this host to run the playbook immediately.'**
   String get automationAgentUpdateForRun;
 
+  /// Recoverable helper channel failure before a new run is submitted.
+  ///
+  /// In en, this message translates to:
+  /// **'The agent closed the helper connection. Reconnect or update the Runner, then validate again. No new playbook run was submitted.'**
+  String get automationRunnerHelperUnavailable;
+
+  /// Lost enrollment acknowledgement must follow the original Run ID, never resubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'The agent response was lost, so delivery is unknown. Do not submit the playbook again. ConsoleCrypt will follow the same Run ID in Jobs.'**
+  String get automationServiceEnrollmentUnknown;
+
   /// Progress while recovering the status of the original job after a disconnect.
   ///
   /// In en, this message translates to:
@@ -33081,6 +33255,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The prepared context is unavailable or changed. Review it again explicitly.'**
   String get automationServiceChanged;
+
+  /// Background Agent target host-key and password-capsule requirements.
+  ///
+  /// In en, this message translates to:
+  /// **'Background Agent runs require every target and jump host to use a saved, known SSH host key in Strict mode and a saved password or SSH private-key credential. An encrypted key must have its passphrase remembered. OS or external SSH agents, interactive passwords or passphrases, and proxies are unavailable after the desktop disconnects. Close this window, configure each target\'s access and try again.'**
+  String get automationServiceTargetSecurity;
 
   /// Explicit service delegation workflow: ReviewExpired.
   ///
@@ -39150,6 +39330,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This CLI profile does not permit the requested operation.'**
   String get cliChatDenied;
+
+  /// Built-in cc-cli skill in the AI chat.
+  ///
+  /// In en, this message translates to:
+  /// **'All destination files already exist. Nothing was copied.'**
+  String get cliChatCopyNoop;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

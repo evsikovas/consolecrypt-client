@@ -66,6 +66,7 @@ enum Client {
     Codex,
     Claude,
     Antigravity,
+    Kimi,
     Opencode,
     Pi,
 }

@@ -8,6 +8,7 @@ import 'package:consolecrypt/automation/automation_service.dart';
 import 'package:consolecrypt/automation/automation_service_delegation.dart';
 import 'package:consolecrypt/automation/automation_service_results.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/services/runtime_notice_adapter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,7 +110,7 @@ Widget _jobsView(AutomationJobService service, RuntimeNoticeEventAdapter events,
       criticalNoticeScopeProvider.overrideWithValue(const CriticalNoticeScope(serviceProfile, true)),
       criticalRuntimeEventsProvider.overrideWithValue(events),
       automationJobServiceProvider.overrideWithValue(service),
-      if (checks != null) checkedServiceRunsProvider.overrideWithValue(checks),
+      if (checks != null) checkedServiceRunsProvider.overrideWith((ref) => checks),
       automationRunnersProvider.overrideWith(
         (ref) async => const AutomationRunnerCatalog(
           readOnly: false,
@@ -163,8 +164,6 @@ void main() {
       ..remember(ServiceDelegationPreview.parse(immediatePreview(intent), intent, intent.prepareSingleRun()));
     await tester.pumpWidget(_jobsView(service, _events(), checks: checks));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('service-result-$resultJob')));
-    await tester.pumpAndSettle();
     final apply = find.byKey(const ValueKey('apply-check-$resultJob'));
     await tester.ensureVisible(apply);
     await tester.tap(apply);
@@ -176,7 +175,7 @@ void main() {
     await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(service.confirms, hasLength(1));
-    expect(apply, findsNothing);
+    expect(apply, findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
     expect(service.prepares, hasLength(1));
     expect(service.confirms, hasLength(1));
@@ -221,9 +220,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.refresh));
     await tester.pump();
     expect(reads, 2);
-    await tester.tap(find.byKey(const ValueKey('service-result-$resultJob')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.byKey(const ValueKey('automation-delete-job-$resultJob')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-delete-service-result')));
     await tester.pumpAndSettle();
@@ -234,6 +231,21 @@ void main() {
     expect(find.text('deploy.yml'), findsNothing);
     expect(find.textContaining(resultJob), findsNothing);
     expect(reads, 2);
+  });
+
+  testWidgets('a just accepted run reads its Run ID before the persisted catalog catches up', (tester) async {
+    final service = _RunHistory()..runs.clear();
+    final intent = serviceIntent();
+    final checks = CheckedServiceRuns()
+      ..remember(ServiceDelegationPreview.parse(immediatePreview(intent), intent, intent.prepareSingleRun()));
+    await tester.pumpWidget(_jobsView(service, _events(), checks: checks));
+    await tester.pumpAndSettle();
+    expect(service.reads.single['runId'], serviceRun);
+    expect(find.text('${intent.run['playbook']} · Fixture'), findsOneWidget);
+    expect(find.text('Read recorded service results'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('automation-job-details-$resultJob')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(resultJob), findsOneWidget);
   });
 
   testWidgets('reopening identifies independent runs by their own ID under one agent', (tester) async {
@@ -252,6 +264,8 @@ void main() {
       'expectedRunnerRevision': 3,
       'runId': service.runs.last,
     });
+    await tester.tap(find.byKey(const ValueKey('automation-job-details-$resultJob')));
+    await tester.pumpAndSettle();
     expect(find.textContaining(resultJob), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(app);
@@ -281,35 +295,77 @@ void main() {
       'timedOut': false,
       'targetOutcome': 'known',
       'remoteChangesMayBePartial': false,
+      'events': [
+        {'sequence': 1, 'kind': 'playbook_on_play_start', 'play': 'Configure servers'},
+        {'sequence': 2, 'kind': 'playbook_on_task_start', 'task': 'Gather facts'},
+        {
+          'sequence': 3,
+          'kind': 'runner_on_ok',
+          'task': 'Gather facts',
+          'host': 'owned',
+          'changed': true,
+          'output': 'changed: [owned]',
+        },
+        {
+          'sequence': 4,
+          'kind': 'playbook_on_stats',
+          'output': 'PLAY RECAP\n192.0.2.10 : ok=3  changed=1  failed=0  unreachable=0  skipped=0',
+        },
+      ],
+      'recap': {
+        '192.0.2.10': {'ok': 3, 'changed': 1, 'failures': 0, 'dark': 0, 'skipped': 0, 'rescued': 0, 'ignored': 0},
+      },
     });
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: AutomationAgentRunStatus(
-            title: 'playbook.yml',
-            scheduleId: serviceSchedule,
-            expires: DateTime.now().add(const Duration(minutes: 10)),
-            readResults: () async {
-              reads++;
-              if (reads == 2) throw StateError('SSH disconnected');
-              return ServiceRecordedResults.parse(reads == 1 ? running : done, original, serviceRunner);
-            },
+          body: SingleChildScrollView(
+            child: AutomationAgentRunStatus(
+              title: 'playbook.yml',
+              scheduleId: serviceSchedule,
+              expires: DateTime.now().add(const Duration(minutes: 10)),
+              readResults: () async {
+                reads++;
+                if (reads == 2) {
+                  throw const AppException(
+                    AppErrorCode.validation,
+                    'SSH disconnected',
+                    reason: AppErrorReason.invalidField,
+                    args: {
+                      'field': 'service_results',
+                      'rule': 'service_results_unavailable_or_changed; stage=agent_read',
+                    },
+                  );
+                }
+                return ServiceRecordedResults.parse(reads == 1 ? running : done, original, serviceRunner);
+              },
+            ),
           ),
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('automation-job-details-$resultJob')));
     await tester.pumpAndSettle();
     expect(find.textContaining(resultJob), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
     expect(reads, 2);
     expect(find.textContaining('Connection interrupted'), findsOneWidget);
+    expect(find.textContaining('stage=agent_read'), findsOneWidget);
     expect(find.textContaining(resultJob), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
     expect(reads, 3);
+    await tester.tap(find.byKey(const ValueKey('automation-events-$resultJob')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('service-terminal-$resultJob')), findsOneWidget);
+    expect(find.text('TASK [Gather facts]'), findsOneWidget);
+    expect(find.text('changed: [owned]'), findsOneWidget);
+    expect(find.text('PLAY RECAP'), findsOneWidget);
+    expect(find.textContaining('192.0.2.10 : ok=3  changed=1  failed=0  unreachable=0  skipped=0'), findsOneWidget);
     expect(find.textContaining(resultJob), findsOneWidget);
     expect(find.textContaining('Connection interrupted'), findsNothing);
     await tester.pump(const Duration(minutes: 5));

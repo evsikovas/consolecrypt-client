@@ -35,6 +35,7 @@ pub struct OpenSshLaunch {
     agent: AgentHandle,
     dir: PathBuf,
     known_hosts_path: PathBuf,
+    global_known_hosts_path: PathBuf,
     initial_known_hosts: Vec<KnownHost>,
     /// Non-fatal notes (e.g. password hops will prompt on the TTY).
     pub warnings: Vec<String>,
@@ -84,6 +85,7 @@ impl Drop for OpenSshLaunch {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(self.dir.join("ssh_config"));
         let _ = std::fs::remove_file(&self.known_hosts_path);
+        let _ = std::fs::remove_file(&self.global_known_hosts_path);
         let _ = std::fs::remove_dir(&self.dir);
     }
 }
@@ -219,9 +221,12 @@ pub async fn prepare_openssh(
     };
     let known_hosts_path = dir.join("known_hosts");
     write_private_file(&known_hosts_path, &export_known_hosts(known_hosts))?;
+    let global_known_hosts_path = dir.join("global_known_hosts");
+    write_private_file(&global_known_hosts_path, "")?;
     let config_path = dir.join("ssh_config");
     let mut o = OpenSshOptions::new(agent.path(), &config_path);
     o.known_hosts_file = Some(known_hosts_path.clone());
+    o.global_known_hosts_file = Some(global_known_hosts_path.clone());
     o.remote_command = opts.remote_command.clone();
     o.request_tty = opts.request_tty;
     o.include_forwards = opts.include_forwards;
@@ -233,6 +238,7 @@ pub async fn prepare_openssh(
         agent,
         dir,
         known_hosts_path,
+        global_known_hosts_path,
         initial_known_hosts: known_hosts.to_vec(),
         warnings,
     })

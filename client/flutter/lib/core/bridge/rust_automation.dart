@@ -41,6 +41,7 @@ final class RustAutomationService
         AutomationRunnerService,
         AutomationRunnerEditingService,
         AutomationRunnerSetupService,
+        AutomationRunnerSetupOutputService,
         AutomationWindowsPrerequisiteService,
         AutomationRunnerCleanupService,
         AutomationInventoryExportService,
@@ -328,6 +329,10 @@ final class RustAutomationService
       () => native.automationRunnerSetup(operationId: operationId, targetJson: jsonEncode(target), install: install),
     ),
   ) as AutomationJson;
+  @override
+  Future<AutomationJson> runnerSetupOutput(String operationId) async =>
+      jsonDecode(await _automationGuard(() => native.automationRunnerSetupOutput(operationId: operationId)))
+          as AutomationJson;
   @override
   Future<void> cancelRunnerSetup(String operationId) =>
       _automationGuard(() => native.automationRunnerCancelSetup(operationId: operationId));
@@ -713,6 +718,11 @@ Future<T> _automationGuard<T>(Future<T> Function() action) async {
     }
     if (error.args['field'] == 'session_agent' && error.args['rule'] == 'python_required') {
       throw const AutomationRunnerSetupFailed('service_python_required');
+    }
+    if (error.args['field'] == 'automation_runner' &&
+        error.args['rule'] is String &&
+        (error.args['rule'] as String).startsWith('service_install_failed;')) {
+      throw AutomationRunnerSetupFailed(error.args['rule']!);
     }
     if (error.args['field'] == 'automation_runner' &&
         const {

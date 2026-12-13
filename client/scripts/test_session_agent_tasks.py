@@ -1,4 +1,6 @@
 """Linux integration test against the shipped supervisor under a private temporary HOME."""
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -42,6 +44,52 @@ class ProfileOperationTests(unittest.TestCase):
         output = subprocess.check_output(argv("resource_usage", "-"), text=True)
         for label in ["CPU:", "RAM:", "Disk /:", "Load average (1/5/15 min):"]:
             self.assertIn(label, output)
+
+    def test_file_info_and_exact_attachment_worker(self):
+        argv = self.helpers["profile_diagnostic_argv"]
+        with tempfile.TemporaryDirectory(prefix="cc-file-task-") as directory:
+            root = Path(directory)
+            source = root / "server_info.sh"
+            content = "#!/bin/sh\nprintf 'проверка\\n'\n"
+            source.write_text(content, encoding="utf-8")
+            source.chmod(0o700)
+            missing = root / "missing.sh"
+            self.assertEqual(json.loads(subprocess.check_output(
+                argv("file_info", str(source).encode().hex()), text=True)), {"state": "present"})
+            self.assertEqual(json.loads(subprocess.check_output(
+                argv("file_info", str(missing).encode().hex()), text=True)), {"state": "missing"})
+
+            def worker(run, operation, expected=0, **spec):
+                task = root / run
+                task.mkdir()
+                definition = {"argv": [sys.executable], "cwd": directory, "operation": operation, **spec}
+                (task / "spec.json").write_text(json.dumps(definition), encoding="utf-8")
+                (task / "launch").touch()
+                result = subprocess.run([sys.executable, "-I", "-c", self.helpers["TASK_WORKER"], str(task)],
+                                        capture_output=True, timeout=15)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                return json.loads((task / "result.json").read_text())
+
+            read = worker("read", "read_file", path=str(source))
+            self.assertEqual(read["state"], "finished")
+            attachment = read["attachment"]
+            raw = base64.b64decode(attachment["data"])
+            self.assertEqual(raw, content.encode())
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), attachment["sha256"])
+            self.assertEqual(attachment["mode"], 0o700)
+            excerpt = json.loads(base64.b64decode(read["tail"]))
+            self.assertIn(content, excerpt["content"])
+            self.assertFalse(excerpt["content_truncated"])
+            created = worker("write", "write_file", path=str(missing), content=content, mode=attachment["mode"])
+            self.assertEqual(created["state"], "finished")
+            self.assertEqual(missing.read_bytes(), raw)
+            self.assertEqual(missing.stat().st_mode & 0o700, 0o700)
+            duplicate = worker("duplicate", "write_file", expected=1, path=str(missing), content="changed", mode=0o600)
+            self.assertEqual(duplicate["state"], "failed")
+            self.assertEqual(missing.read_bytes(), raw)
+            source.chmod(0o600)
+            read = worker("read-private", "read_file", path=str(source))
+            self.assertEqual(read["attachment"]["mode"], 0o600)
 
     def test_docker_plan_only_starts_a_new_restricted_container(self):
         argv = self.helpers["profile_deploy_argv"]

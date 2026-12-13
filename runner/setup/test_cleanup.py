@@ -91,6 +91,18 @@ class CleanupTests(unittest.TestCase):
         self.assertTrue((other / 'state/owned-state').is_file())
         self.assertEqual(outside.read_text(), 'must survive')
 
+    def test_root_ssh_cleanup_uses_only_the_verified_dynamic_runner_uid(self):
+        root = self.environment()
+        runner = SimpleNamespace(pw_dir=str(self.home), pw_name='cc-ansible-runner', pw_gecos='Dynamic User')
+        with (patch.object(cleanup.os, 'getuid', return_value=0),
+              patch.object(cleanup.sys, 'argv', ['cleanup', '--ssh-cleanup']),
+              patch.object(cleanup, 'RUNNER_HOME', str(self.home), create=True),
+              patch.object(cleanup.pwd, 'getpwuid', return_value=runner)):
+            payload = self.plan(root)
+            result = cleanup.cleanup_delete(payload, self.control)
+        self.assertTrue(result['removed'][0]['removed'])
+        self.assertFalse(root.exists())
+
     def test_absent_managed_parent_scan_does_not_create_it(self):
         shutil.rmtree(self.parent)
         report = cleanup.cleanup_scan()

@@ -116,12 +116,15 @@ final class RustAppServices {
 
   /// Loads the native core, initializes app-core and reopens the last
   /// profile (locked). Throws [AppException] / loader errors on failure.
-  static Future<RustAppServices> open([RustCoreOptions options = const RustCoreOptions()]) async {
+  static Future<RustAppServices> open([
+    RustCoreOptions options = const RustCoreOptions(),
+    AppStoragePaths? resolvedStorage,
+  ]) async {
     final existing = _current;
     if (existing != null) return existing;
-    final storagePaths = options.dataDir == null
-        ? await AppStoragePaths.resolve()
-        : AppStoragePaths.explicit(options.dataDir!);
+    final storagePaths =
+        resolvedStorage ??
+        (options.dataDir == null ? await AppStoragePaths.resolve() : AppStoragePaths.explicit(options.dataDir!));
     await loadLibrary();
     final dataDir =
         storagePaths.coreRoot?.path ??

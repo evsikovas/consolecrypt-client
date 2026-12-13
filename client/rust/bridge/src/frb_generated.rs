@@ -4087,6 +4087,38 @@ fn wire__crate__api__automation__automation_runner_cancel_setup_impl(
         },
     )
 }
+fn wire__crate__api__automation__automation_runner_setup_output_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "automation_runner_setup_output",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_, rust_vec_len_, data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_operation_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::error::BridgeError>(
+                    (move || async move {
+                        let output_ok = crate::api::automation::automation_runner_setup_output(api_operation_id).await?;
+                        std::result::Result::Ok(output_ok)
+                    })().await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__automation__automation_runner_cleanup_commit_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -26450,6 +26482,7 @@ fn pde_ffi_dispatcher_primary_impl(
 104 => wire__crate__api__automation__automation_runner_forget_impl(port, ptr, rust_vec_len, data_len),
 105 => wire__crate__api__automation__automation_runner_prerequisite_terminal_impl(port, ptr, rust_vec_len, data_len),
 106 => wire__crate__api__automation__automation_runner_setup_impl(port, ptr, rust_vec_len, data_len),
+700 => wire__crate__api__automation__automation_runner_setup_output_impl(port, ptr, rust_vec_len, data_len),
 107 => wire__crate__api__automation__automation_runner_update_impl(port, ptr, rust_vec_len, data_len),
 108 => wire__crate__api__automation__automation_runners_impl(port, ptr, rust_vec_len, data_len),
 109 => wire__crate__api__automation_service__automation_service_cancel_json_impl(port, ptr, rust_vec_len, data_len),

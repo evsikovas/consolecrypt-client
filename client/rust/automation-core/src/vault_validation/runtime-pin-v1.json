@@ -69,10 +69,10 @@
     "cffi": "2.1.1",
     "pip": "24.0"
   },
-  "helper_digest": "332a648f0eee8a3072f78929467b82865cab0264d6b0590118592974a90fe981",
+  "helper_digest": "ebe400ede1f33dea3790dbb2be4c555b6d43b8426996bea00c51c8386259b6e9",
   "dependency_lock": "8115cf5d1fc41cd6cff80e927ab5f0bb81d2ab76f5e41889ff643ac009c4ebcd",
   "dependency_files_digest": "be5661952cdf29854419d7663715c462c139519bf9955f077488e1e9ba34656d",
-  "environment_digest": "74a66d9deb3e077770f9cd5e6fc08aa339e19c78d2842aaee354a3a89e2d7df5",
+  "environment_digest": "058b1f6e74cfd9934ebe6148975d631188a1130b6fc1ece39b82e2734bd491cc",
   "non_root": true,
   "wsl": true,
   "sandbox": {
@@ -101,7 +101,8 @@
     "execute": false,
     "strict_egress": false,
     "service": false,
-    "service_run_contexts_v1": true
+    "service_run_contexts_v1": true,
+    "service_ssh_key_capsules_v1": true
   },
   "dependencies_ready": true
 }

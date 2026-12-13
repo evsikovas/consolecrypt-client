@@ -88,6 +88,13 @@ pub async fn automation_runner_setup(
     .await
 }
 
+pub async fn automation_runner_setup_output(operation_id: String) -> Result<String, BridgeError> {
+    with_core(move |c| async move {
+        to_json(&c.automation_runner_setup_output(operation_id).await?)
+    })
+    .await
+}
+
 pub async fn automation_runner_cancel_setup(operation_id: String) -> Result<(), BridgeError> {
     with_core(move |c| async move { Ok(c.automation_runner_cancel_setup(operation_id).await?) })
         .await

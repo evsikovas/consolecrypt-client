@@ -14,9 +14,9 @@
 
 use crate::agent;
 use crate::error::SshError;
-use crate::keys::{self, KeyError, fingerprint_sha256, key_blob};
+use crate::keys::{self, fingerprint_sha256, key_blob, KeyError};
 use crate::known_hosts::{
-    HostKeyCheck, PresentedCertificate, check_host_key, new_known_host, normalize_key_type,
+    check_host_key, new_known_host, normalize_key_type, HostKeyCheck, PresentedCertificate,
 };
 use crate::planner::{ConnectionPlan, Hop};
 use crate::proxy::connect_via_proxy;
@@ -25,10 +25,10 @@ use crate::traits::{
     ResolvedCredential,
 };
 use bytes::Bytes;
-use cc_models::ObjectId;
 use cc_models::credential::{Credential, CredentialKind};
 use cc_models::host::HostKeyPolicy;
-use cc_models::known_host::{KnownHost, KnownHostSource, host_pattern};
+use cc_models::known_host::{host_pattern, KnownHost, KnownHostSource};
+use cc_models::ObjectId;
 use russh::client::{
     self, AuthResult, ChannelOpenHandle, DisconnectReason, Handle, KeyboardInteractiveAuthResponse,
     Msg,
@@ -177,7 +177,11 @@ impl Default for PtyRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShellInput {
     Data(Bytes),
-    Resize { cols: u32, rows: u32, pixels: (u32, u32) },
+    Resize {
+        cols: u32,
+        rows: u32,
+        pixels: (u32, u32),
+    },
     Eof,
     Close,
 }
@@ -217,7 +221,12 @@ impl ShellWriter {
     pub async fn resize(&self, cols: u32, rows: u32) -> Result<(), SshError> {
         self.resize_pixels(cols, rows, (0, 0)).await
     }
-    pub async fn resize_pixels(&self, cols: u32, rows: u32, pixels: (u32, u32)) -> Result<(), SshError> {
+    pub async fn resize_pixels(
+        &self,
+        cols: u32,
+        rows: u32,
+        pixels: (u32, u32),
+    ) -> Result<(), SshError> {
         self.send(ShellInput::Resize { cols, rows, pixels }).await
     }
     pub async fn eof(&self) -> Result<(), SshError> {
@@ -670,7 +679,7 @@ pub struct SshConnector {
     known_hosts: Arc<dyn KnownHostsStore>,
     prompt: Arc<dyn HostKeyPrompt>,
     options: ConnectOptions,
-    diagnostic_capture:Option<Arc<crate::DiagnosticCapture>>,
+    diagnostic_capture: Option<Arc<crate::DiagnosticCapture>>,
 }
 
 impl fmt::Debug for SshConnector {
@@ -744,20 +753,23 @@ impl SshConnector {
             known_hosts,
             prompt,
             options: ConnectOptions::default(),
-            diagnostic_capture:None,
+            diagnostic_capture: None,
         }
     }
 
     /// Automation-only transient diagnostic capture. Does not change trust,
     /// credentials, route, authentication or any session capability.
-    pub fn with_diagnostic_capture(mut self,capture:Arc<crate::DiagnosticCapture>)->Self{
-        self.diagnostic_capture=Some(capture);self
+    pub fn with_diagnostic_capture(mut self, capture: Arc<crate::DiagnosticCapture>) -> Self {
+        self.diagnostic_capture = Some(capture);
+        self
     }
-    fn observe_diagnostic(&self,value:&str){
+    fn observe_diagnostic(&self, value: &str) {
         // Privacy budgets cannot deny otherwise-authorized authentication.
         // Incomplete capture is retired; every later projection censors whole.
-        if let Some(capture)=&self.diagnostic_capture{
-            if capture.remember(value).is_err(){capture.clear();}
+        if let Some(capture) = &self.diagnostic_capture {
+            if capture.remember(value).is_err() {
+                capture.clear();
+            }
         }
     }
 
@@ -939,7 +951,7 @@ impl SshConnector {
             events,
             closed: closed_rx,
             forwards,
-            diagnostic_capture:self.diagnostic_capture.clone(),
+            diagnostic_capture: self.diagnostic_capture.clone(),
         })
     }
 
@@ -958,7 +970,9 @@ impl SshConnector {
                     } else {
                         None
                     };
-                    if let Some(password)=password.as_ref(){self.observe_diagnostic(password.expose_secret());}
+                    if let Some(password) = password.as_ref() {
+                        self.observe_diagnostic(password.expose_secret());
+                    }
                     connect_via_proxy(proxy, password.as_ref(), host, port).await
                 }
                 None => {
@@ -992,18 +1006,31 @@ impl SshConnector {
                     ));
                 }
                 let resolved = self.resolver.resolve(cred).await?;
-                if self.diagnostic_capture.is_some(){
-                    let record=|value:&str|self.observe_diagnostic(value);
-                    match &resolved{
-                        ResolvedCredential::Password(value)=>record(value.expose_secret()),
-                        ResolvedCredential::PrivateKey{openssh,passphrase,..}=>{
+                if self.diagnostic_capture.is_some() {
+                    let record = |value: &str| self.observe_diagnostic(value);
+                    match &resolved {
+                        ResolvedCredential::Password(value) => record(value.expose_secret()),
+                        ResolvedCredential::PrivateKey {
+                            openssh,
+                            passphrase,
+                            ..
+                        } => {
                             record(openssh.expose_secret());
                             // PEM lines are exact known substrings, not guessed
                             // transforms. This also covers line-wise diagnostics.
-                            for line in openssh.expose_secret().lines().map(str::trim).filter(|s|s.len()>=16){record(line);}
-                            if let Some(value)=passphrase{record(value.expose_secret());}
+                            for line in openssh
+                                .expose_secret()
+                                .lines()
+                                .map(str::trim)
+                                .filter(|s| s.len() >= 16)
+                            {
+                                record(line);
+                            }
+                            if let Some(value) = passphrase {
+                                record(value.expose_secret());
+                            }
                         }
-                        ResolvedCredential::Agent{..}=>{},
+                        ResolvedCredential::Agent { .. } => {}
                     }
                 }
                 self.auth_with(handle, user, cred, resolved).await?
@@ -1250,7 +1277,7 @@ pub struct SshSession {
     events: broadcast::Sender<SessionEvent>,
     closed: watch::Receiver<bool>,
     forwards: Arc<ForwardRegistry>,
-    diagnostic_capture:Option<Arc<crate::DiagnosticCapture>>,
+    diagnostic_capture: Option<Arc<crate::DiagnosticCapture>>,
 }
 
 impl fmt::Debug for SshSession {
@@ -1284,7 +1311,9 @@ fn map_channel_msg(msg: ChannelMsg) -> Option<ShellEvent> {
 
 impl SshSession {
     /// Opaque write/projection-only data holder; no credential/key export.
-    pub fn diagnostic_capture(&self)->Option<Arc<crate::DiagnosticCapture>>{self.diagnostic_capture.clone()}
+    pub fn diagnostic_capture(&self) -> Option<Arc<crate::DiagnosticCapture>> {
+        self.diagnostic_capture.clone()
+    }
     /// The immutable route and credential references actually used for this
     /// connection. Contains models only, never resolved secret material.
     pub fn connection_plan(&self) -> &ConnectionPlan {
@@ -1417,7 +1446,8 @@ impl SshSession {
         output_limit: usize,
         stopped: impl Future<Output = ()>,
     ) -> Result<Option<ExecOutput>, SshError> {
-        self.exec_bounded_input(command, &[], output_limit, stopped).await
+        self.exec_bounded_input(command, &[], output_limit, stopped)
+            .await
     }
 
     /// Run one cancellable command with an explicit stdin payload on its own channel.
@@ -1447,6 +1477,55 @@ impl SshSession {
                 let mut output = Self::collect_exec(&mut ch, output_limit).await?;
                 output.channel_latency = Some(latency);
                 Ok(output)
+            } => out.map(Some),
+        };
+        let _ = tokio::time::timeout(Duration::from_millis(500), ch.close()).await;
+        result
+    }
+
+    pub async fn exec_bounded_input_streaming(
+        &self,
+        command: &str,
+        input: &[u8],
+        output_limit: usize,
+        stopped: impl Future<Output = ()>,
+        mut stderr: impl FnMut(&[u8]),
+    ) -> Result<Option<ExecOutput>, SshError> {
+        self.ensure_open()?;
+        tokio::pin!(stopped);
+        let mut ch = tokio::select! { biased;
+            _ = &mut stopped => return Ok(None),
+            ch = self.target.channel_open_session() => ch?,
+        };
+        let result = tokio::select! { biased;
+            _ = &mut stopped => Ok(None),
+            out = async {
+                ch.exec(true, command).await?;
+                if !input.is_empty() { ch.data(input).await?; }
+                ch.eof().await?;
+                let mut out = ExecOutput::default();
+                while let Some(message) = ch.wait().await {
+                    match message {
+                        ChannelMsg::Data { data } => {
+                            if data.len() > output_limit.saturating_sub(out.stdout.len()) {
+                                return Err(SshError::Channel("exec output limit exceeded".into()));
+                            }
+                            out.stdout.extend_from_slice(&data);
+                        }
+                        ChannelMsg::ExtendedData { data, .. } => {
+                            stderr(&data);
+                            let remaining = output_limit.saturating_sub(out.stderr.len());
+                            let count = data.len().min(remaining);
+                            out.stderr.extend_from_slice(&data[..count]);
+                        }
+                        ChannelMsg::ExitStatus { exit_status } => out.exit_status = Some(exit_status),
+                        ChannelMsg::ExitSignal { signal_name, .. } => out.exit_signal = Some(format!("{signal_name:?}")),
+                        ChannelMsg::Failure => return Err(SshError::Channel("exec refused".into())),
+                        ChannelMsg::Close => break,
+                        _ => {}
+                    }
+                }
+                Ok(out)
             } => out.map(Some),
         };
         let _ = tokio::time::timeout(Duration::from_millis(500), ch.close()).await;
@@ -1740,7 +1819,9 @@ impl SshSession {
 
     /// Disconnect the target and every jump hop (target first).
     pub async fn disconnect(&self) -> Result<(), SshError> {
-        if let Some(capture)=&self.diagnostic_capture{capture.clear();}
+        if let Some(capture) = &self.diagnostic_capture {
+            capture.clear();
+        }
         let _ = self
             .target
             .disconnect(Disconnect::ByApplication, "bye", "en")

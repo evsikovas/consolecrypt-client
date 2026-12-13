@@ -64,14 +64,47 @@ def main():
     fixed_env['CC_NATIVE_SUDO']='1' if sudo_enabled else '0'
     (WORK / 'runner').mkdir(mode=0o700)
     stats = {}
+    observed = {}
+    current_play = ''
+    current_task = ''
     def event(event):
-        nonlocal stats
+        nonlocal stats, current_play, current_task
         kind, data = event.get('event'), event.get('event_data', {})
+        def text(key):
+            value = data.get(key)
+            return value if isinstance(value, str) and value else ''
+        if kind == 'playbook_on_play_start':
+            current_play = text('play') or text('name') or text('pattern')
+            current_task = ''
+        elif kind == 'playbook_on_task_start':
+            current_task = text('task') or text('name') or text('task_action')
+        outcomes = {'runner_on_ok': 'ok', 'runner_on_failed': 'failures',
+                    'runner_on_unreachable': 'dark', 'runner_on_skipped': 'skipped'}
+        if kind in outcomes:
+            host = text('host') or text('remote_addr')
+            if host:
+                row = observed.setdefault(host, {'ok': 0, 'changed': 0, 'failures': 0, 'dark': 0, 'skipped': 0, 'rescued': 0, 'ignored': 0})
+                row[outcomes[kind]] += 1
+                result_data = data.get('res')
+                if kind == 'runner_on_ok' and isinstance(result_data, dict) and result_data.get('changed') is True:
+                    row['changed'] += 1
         if kind == 'playbook_on_stats':
             stats = {key: data[key] for key in ('ok', 'changed', 'failures', 'dark', 'skipped', 'rescued', 'ignored') if key in data}
         if kind in ('runner_on_ok', 'runner_on_failed', 'runner_on_unreachable', 'runner_on_skipped',
                     'playbook_on_task_start', 'playbook_on_play_start', 'playbook_on_stats'):
             payload = {key: data[key] for key in ('host', 'task', 'task_uuid', 'play', 'play_uuid', 'task_action', 'res') if key in data}
+            stdout = event.get('stdout')
+            if isinstance(stdout, str) and stdout:
+                payload['stdout'] = stdout[:16 * 1024] + (' [TRUNCATED]' if len(stdout) > 16 * 1024 else '')
+            if kind == 'playbook_on_play_start':
+                payload['play'] = current_play
+            elif kind == 'playbook_on_task_start':
+                payload['task'] = current_task
+            elif kind.startswith('runner_on_'):
+                if not text('task') and current_task:
+                    payload['task'] = current_task
+                if not text('host') and text('remote_addr'):
+                    payload['host'] = text('remote_addr')
             result = payload.get('res')
             if 'res' in payload:
                 payload['res'] = diagnostic_result(result)
@@ -91,6 +124,9 @@ def main():
         envvars={'ANSIBLE_CONNECTION_PLUGINS': str(Path(__file__).resolve().parent / 'plugins/connection'), **fixed_env},
         event_handler=event, quiet=True, settings={'suppress_output_file': True})
     result = run_without_pty(runner_options) if sys.platform == 'darwin' else ansible_runner.run(**runner_options)
+    if not any(isinstance(values, dict) and values for values in stats.values()):
+        stats = {field: {host: values[field] for host, values in observed.items() if values[field]}
+                 for field in ('ok', 'changed', 'failures', 'dark', 'skipped', 'rescued', 'ignored')}
     emit('runner_summary', {'status': result.status, 'exit_code': result.rc, 'stats': stats})
     raise SystemExit(result.rc if type(result.rc) is int and 0 <= result.rc <= 255 else 70)
 

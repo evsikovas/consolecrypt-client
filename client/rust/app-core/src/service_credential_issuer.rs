@@ -5,8 +5,9 @@ use crate::working_set::VaultCredentialMetadata;
 use crate::{AppCore, AppError, AppResult};
 use cc_crypto_core::{
     ServiceCredentialBinding, ServiceCredentialCapsule, ServiceCredentialKind, ServiceTenantKind,
+    encode_service_ssh_key,
 };
-use cc_models::{ObjectId, secret::SecretKind};
+use cc_models::{ObjectId, credential::CredentialKind, secret::SecretKind};
 #[cfg(test)]
 use cc_storage_core::ProfileKind;
 mod owner_scope;
@@ -141,9 +142,44 @@ impl ServiceCredentialReview {
                 .read_secret(self.metadata.secret())
                 .await
                 .map_err(|_| invalid())?;
-            if secret.id != self.metadata.secret() || secret.kind != SecretKind::Password {
+            let expected_secret = match self.metadata.kind() {
+                CredentialKind::Password => SecretKind::Password,
+                CredentialKind::SshPrivateKey | CredentialKind::SshCertificate => SecretKind::SshPrivateKey,
+                _ => return Err(invalid()),
+            };
+            if secret.id != self.metadata.secret() || secret.kind != expected_secret {
                 return Err(invalid());
             }
+            let value = secret.value.expose_secret();
+            if value.is_empty() || value.len() > 16 * 1024 {
+                return Err(invalid());
+            }
+            let material = match self.binding.kind {
+                ServiceCredentialKind::Password => Zeroizing::new(value.as_bytes().to_vec()),
+                ServiceCredentialKind::SshPrivateKey => {
+                    let passphrase = match self.metadata.passphrase_secret() {
+                        Some(id) => {
+                            let secret = writer.read_secret(id).await.map_err(|_| invalid())?;
+                            if secret.id != id
+                                || secret.kind != SecretKind::SshKeyPassphrase
+                                || secret.value.expose_secret().is_empty()
+                                || secret.value.expose_secret().len() > 16 * 1024
+                            {
+                                return Err(invalid());
+                            }
+                            Some(Zeroizing::new(secret.value.expose_secret().to_owned()))
+                        }
+                        None => None,
+                    };
+                    encode_service_ssh_key(
+                        Zeroizing::new(value.to_owned()),
+                        passphrase,
+                        self.metadata.certificate(),
+                    )
+                    .map_err(|_| invalid())?
+                }
+                _ => return Err(invalid()),
+            };
             let u = self.unlock.upgrade().ok_or(AppError::VaultLocked)?;
             let _profile = app.hold_session(&self.owner).await?;
             let _unlock = self.owner.hold_unlocked(&u).await?;
@@ -153,16 +189,12 @@ impl ServiceCredentialReview {
             let version = u.working().version();
             self.check_held(&u)?;
             let identity = self.owner.identity();
-            let value = secret.value.expose_secret();
-            if value.is_empty() || value.len() > 16 * 1024 {
-                return Err(invalid());
-            }
             let issued = now()?;
             let capsule = self.owner_scope.with_current(&self.owner, || {
                 identity
                     .seal_service_credential(
                         self.binding.clone(),
-                        Zeroizing::new(value.as_bytes().to_vec()),
+                        material,
                         &self.recipient,
                         issued,
                         self.binding.delegation_expires_at,
@@ -276,7 +308,11 @@ impl AppCore {
             revocation_epoch: recipient.revocation_epoch,
             credential_id: explicitly_selected,
             credential_revision: revision,
-            kind: ServiceCredentialKind::Password,
+            kind: match metadata.kind() {
+                CredentialKind::Password => ServiceCredentialKind::Password,
+                CredentialKind::SshPrivateKey | CredentialKind::SshCertificate => ServiceCredentialKind::SshPrivateKey,
+                _ => return Err(invalid()),
+            },
             recipient_key_sha256: hash(&recipient.recipient_public_key),
             recipient_key_epoch: recipient.recipient_key_epoch,
             recipient_certificate_epoch: recipient.recipient_certificate_epoch,

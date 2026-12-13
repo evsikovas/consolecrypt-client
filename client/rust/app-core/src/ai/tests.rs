@@ -444,12 +444,39 @@ async fn cli_chat_keeps_inventory_and_target_clarification_on_device() {
         .as_str()
         .unwrap()
         .to_owned();
-    f.app.terminal_session_agent("workspace".into(), serde_json::json!({"action":"profile_add_hosts","profile":profile_id,"hosts":[second.id],"level":"read"}).to_string()).await.unwrap();
+    f.app.terminal_session_agent("workspace".into(), serde_json::json!({"action":"profile_add_hosts","profile":profile_id,"hosts":[second.id],"level":"write"}).to_string()).await.unwrap();
     let mut multi = ask("Какие хосты тебе доступны?\n$cc-cli").await.unwrap();
     assert!(
         matches!(multi.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text.contains("pg-main") && text.contains("fixture-db") && !text.contains("outside-grant"))
     );
     assert!(f.mock.requests().is_empty());
+
+    f.mock.push_chat(r##"{"action":"write_file_all","path":"/tmp/cc-group-fixture","content":"#!/bin/sh\necho group-fixture\n","mode":448}"##);
+    let mut group = ask("Создай скрипт на всех серверах\n$cc-cli").await.unwrap();
+    let text = match group.chunks.recv().await.unwrap() {
+        AiAskChunk::Delta { text } => text,
+        AiAskChunk::Error { message, .. } => panic!("batch failed: {message}"),
+        _ => panic!("missing batch"),
+    };
+    let batch = text.strip_prefix("CLI · batch_pending · ").unwrap();
+    assert!(cc_task_access::valid_id(batch));
+    let owner = f.app.terminal_session_agent("workspace".into(), serde_json::json!({"action":"profile_info"}).to_string()).await.unwrap();
+    let plans = owner["deployment_plans"].as_array().unwrap();
+    assert_eq!(plans.len(), 2);
+    assert!(plans.iter().all(|plan| plan["batch"] == batch && plan["state"] == "pending"));
+    assert_ne!(plans[0]["run"], plans[1]["run"]);
+    assert_eq!(plans[0]["operation"], "write_file");
+    assert_eq!(plans[1]["operation"], "write_file");
+    let batch_read = f.app.terminal_session_agent("workspace".into(), serde_json::json!({
+        "action":"profile_batch_result","profile":owner["profile"],"batch":batch,
+    }).to_string()).await.unwrap();
+    assert_eq!(batch_read["results"].as_array().unwrap().len(), 2);
+    assert!(batch_read["results"].as_array().unwrap().iter().all(|row| row["state"] == "pending"));
+    f.app.terminal_session_agent("workspace".into(), serde_json::json!({
+        "action":"profile_deny_batch","profile":owner["profile"],"batch":batch,
+    }).to_string()).await.unwrap();
+    let existing = profile.info().unwrap()["deployment_plans"].clone();
+    assert!(existing.as_array().unwrap().iter().all(|plan| plan["state"] == "denied"));
 
     f.mock.push_chat(r#"{"action":"deploy","host":1,"image":"invented-repo:latest","name":"web","host_port":1380,"container_port":80}"#);
     let mut missing = ask("разверни веб-сервер на pg-main на 1380 порту\n$cc-cli")
@@ -458,21 +485,40 @@ async fn cli_chat_keeps_inventory_and_target_clarification_on_device() {
     assert!(
         matches!(missing.chunks.recv().await, Some(AiAskChunk::Delta {text}) if text == "CLI · select_image")
     );
-    assert_eq!(
-        profile.info().unwrap()["deployment_plans"],
-        serde_json::json!([])
-    );
+    assert_eq!(profile.info().unwrap()["deployment_plans"], existing);
+    f.mock.push_chat(r#"{"action":"read_all","operation":"list_files","target":"/root|sh,txt"}"#);
+    let mut files = ask("на всех серверах в каталоге /root пришли списки файлов sh и txt").await.unwrap();
+    let files_text = match files.chunks.recv().await.unwrap() {
+        AiAskChunk::Delta { text } => text,
+        AiAskChunk::Error { message, .. } => panic!("implicit file listing failed: {message}"),
+        _ => panic!("missing implicit file listing"),
+    };
+    assert!(files_text.contains("Host: pg-main") && files_text.contains("Host: fixture-db"));
+    assert!(!files_text.starts_with("CLI · select_host"));
+
+    f.mock.push_chat(r#"{"action":"read_all","operation":"resource_usage"}"#);
+    let mut cpus = ask("какие серверы доступны нам и сколько у них ядер у процессоров?").await.unwrap();
+    let cpus_text = match cpus.chunks.recv().await.unwrap() {
+        AiAskChunk::Delta { text } => text,
+        AiAskChunk::Error { message, .. } => panic!("combined inventory/CPU request failed: {message}"),
+        _ => panic!("missing combined inventory/CPU result"),
+    };
+    assert!(cpus_text.contains("Host: pg-main") && cpus_text.contains("Host: fixture-db"));
+    assert!(!cpus_text.starts_with("CLI · select_host"));
+
     let requests = f.mock.requests();
-    assert_eq!(requests.len(), 1);
-    for private in [
-        "pg-main",
-        "fixture-db",
-        "outside-grant",
-        "10.9.8.7",
-        &hidden.id,
-        &f.host.id,
-    ] {
-        assert!(!requests[0].body.contains(private));
+    assert_eq!(requests.len(), 4);
+    for request in &requests {
+        for private in [
+            "pg-main",
+            "fixture-db",
+            "outside-grant",
+            "10.9.8.7",
+            &hidden.id,
+            &f.host.id,
+        ] {
+            assert!(!request.body.contains(private));
+        }
     }
 }
 

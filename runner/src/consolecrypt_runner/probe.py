@@ -79,6 +79,7 @@ def probe():
             "capabilities": {"project_snapshot": os.name == "posix", "validate": ready,
                              "trusted_worker_bootstrap_v1": True, "service_run_on_confirmation_v1": linux_worker,
                              "service_run_contexts_v1": linux_worker,
+                             "service_ssh_key_capsules_v1": linux_worker,
                              **({'macos_worker_sandbox_v1': ready} if sys.platform == 'darwin' else {}),
                              "vault_job_v1": linux_worker, "become_native_v1": ready,
                              "vault_ephemeral_v1": linux_worker,

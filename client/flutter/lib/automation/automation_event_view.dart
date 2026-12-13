@@ -38,6 +38,29 @@ String automationSafeEventText(Object? value) {
   return plain.length > 256 ? '${plain.substring(0, 256)}…' : plain;
 }
 
+String automationSafeEventOutput(Object? value) {
+  if (value is! String) return '';
+  final bounded = value.length > 8192 ? value.substring(0, 8192) : value;
+  final plain = bounded
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n')
+      .replaceAll(RegExp(r'(?:\x1b\]|\x9d)[\s\S]*?(?:\x07|\x1b\\|\x9c|$)'), '')
+      .replaceAll(RegExp(r'(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]'), '')
+      .replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]'), ' ');
+  return plain.trimRight();
+}
+
+String automationDisplayEventOutput(Object? value, Map<String, String> aliases) {
+  var output = automationSafeEventOutput(value);
+  final entries = aliases.entries.toList()..sort((a, b) => b.key.length.compareTo(a.key.length));
+  for (final entry in entries) {
+    if (entry.key == entry.value || entry.key.isEmpty) continue;
+    final pattern = RegExp('(^|[^A-Za-z0-9_])${RegExp.escape(entry.key)}(?![A-Za-z0-9_])', multiLine: true);
+    output = output.replaceAllMapped(pattern, (match) => '${match.group(1)}${entry.value}');
+  }
+  return output;
+}
+
 Map<String, String> automationApprovedAliases(AutomationJson? job) {
   final manifest = job?['manifest'];
   if (manifest is! Map || manifest['targets'] is! List) return {};
@@ -53,12 +76,17 @@ Map<String, String> automationApprovedAliases(AutomationJson? job) {
 Map<String, dynamic> _payload(AutomationJson event) =>
     event['payload'] is Map ? Map<String, dynamic>.from(event['payload'] as Map) : {};
 
-/// A strict display projection of native journal DTOs. Raw module stdout,
-/// stderr, msg, invocation, diff and arbitrary result fields never enter this view.
+/// A strict display projection of native journal DTOs. Ansible presentation
+/// stdout is bounded and masked; module invocation, diff and arbitrary result
+/// fields never enter this view.
 AutomationJson automationEventProjection(AutomationJson event, Map<String, String> aliases) {
   final payload = _payload(event), safe = <String, dynamic>{};
   for (final key in ['task', 'play', 'task_uuid', 'play_uuid', 'task_action']) {
     if (payload[key] is String) safe[key] = automationSafeEventText(payload[key]);
+  }
+  if (payload['stdout'] is String) {
+    final output = automationDisplayEventOutput(payload['stdout'], aliases);
+    if (output.isNotEmpty) safe['stdout'] = output;
   }
   if (payload['host'] is String && aliases.containsKey(payload['host'])) safe['host'] = payload['host'];
   if (payload['res'] is Map) {
@@ -93,6 +121,7 @@ AutomationJson automationEventProjection(AutomationJson event, Map<String, Strin
 
 List<String> automationHumanEventLines(AutomationJson event, Map<String, String> aliases) {
   final safe = automationEventProjection(event, aliases), payload = safe['payload'] as AutomationJson;
+  if (payload['stdout'] case final String output when output.isNotEmpty) return output.split('\n');
   final task = payload['task'] as String? ?? '', play = payload['play'] as String? ?? '';
   final host = aliases[payload['host']];
   final res = payload['res'] as AutomationJson? ?? {};
@@ -260,11 +289,11 @@ class AutomationHumanEvents extends StatelessWidget {
             (
               id: 'event-${event['sequence']}-$index',
               text: line,
-              kind: event['type'] == 'runner_summary' && index > 0
+              kind: (event['type'] == 'runner_summary' || event['type'] == 'playbook_on_stats') && index > 0
                   ? AutomationOutputKind.recapHost
                   : automationEventOutputKind(event),
             ),
-        if (!events.any((event) => event['type'] == 'runner_summary'))
+        if (!events.any((event) => event['type'] == 'runner_summary' || event['type'] == 'playbook_on_stats'))
           for (final (index, line) in automationJobRecapLines(job).indexed)
             (
               id: 'result-recap-$index',

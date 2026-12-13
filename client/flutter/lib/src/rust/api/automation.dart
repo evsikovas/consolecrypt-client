@@ -47,6 +47,9 @@ Future<String> automationRunnerSetup({
   install: install,
 );
 
+Future<String> automationRunnerSetupOutput({required String operationId}) =>
+    RustLib.instance.api.crateApiAutomationAutomationRunnerSetupOutput(operationId: operationId);
+
 Future<void> automationRunnerCancelSetup({required String operationId}) =>
     RustLib.instance.api.crateApiAutomationAutomationRunnerCancelSetup(operationId: operationId);
 

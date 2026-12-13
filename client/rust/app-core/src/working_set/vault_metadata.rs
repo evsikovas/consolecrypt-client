@@ -1,5 +1,5 @@
-//! One coherent metadata-only password credential projection. No plaintext,
-//! resolver, general snapshot clone, mutation hook or additional registry.
+//! One coherent metadata-only credential projection. No plaintext, resolver,
+//! general snapshot clone, mutation hook or additional registry.
 use super::*;
 use cc_models::credential::CredentialKind;
 const MAX_ENTRIES: usize = 16_384;
@@ -10,6 +10,7 @@ pub(crate) struct VaultCredentialMetadata {
     credential_revision: i64,
     secret: ObjectId,
     secret_revision: i64,
+    passphrase: Option<(ObjectId, i64)>,
 }
 impl VaultCredentialMetadata {
     pub(crate) fn secret(&self) -> ObjectId {
@@ -18,11 +19,24 @@ impl VaultCredentialMetadata {
     pub(crate) fn credential(&self) -> ObjectId {
         self.credential.id
     }
+    pub(crate) fn kind(&self) -> CredentialKind {
+        self.credential.kind
+    }
+    pub(crate) fn certificate(&self) -> Option<String> {
+        self.credential.certificate.clone()
+    }
+    pub(crate) fn passphrase_secret(&self) -> Option<ObjectId> {
+        self.passphrase.map(|value| value.0)
+    }
     pub(crate) fn fences(&self) -> BTreeMap<ObjectId, i64> {
-        BTreeMap::from([
+        let mut fences = BTreeMap::from([
             (self.credential.id, self.credential_revision),
             (self.secret, self.secret_revision),
-        ])
+        ]);
+        if let Some((id, revision)) = self.passphrase {
+            fences.insert(id, revision);
+        }
+        fences
     }
 }
 struct MetadataBudget(usize);
@@ -40,8 +54,9 @@ impl std::io::Write for MetadataBudget {
     }
 }
 impl WorkingSet {
-    /// A personal Password credential, its exact referenced personal Password
-    /// secret metadata, and absence of an inline-host owner under ONE read lock.
+    /// A personal Password or key credential, its exact referenced personal
+    /// secret metadata, optional remembered passphrase, and absence of an
+    /// inline-host owner under ONE read lock.
     /// Borrowed traversal is capped16,384 entries; only this <=64KiB credential
     /// is cloned. Oversized/unavailable/foreign/inline-owned data fails closed.
     /// Secret values never enter WorkingSet or this non-Serde projection.
@@ -65,21 +80,40 @@ fn metadata(inner: &Inner, id: ObjectId) -> Option<VaultCredentialMetadata> {
     let VaultObject::Credential(credential) = object.as_ref() else {
         return None;
     };
-    if credential.id != id || credential.kind != CredentialKind::Password {
+    if credential.id != id {
+        return None;
+    }
+    let expected_secret = match credential.kind {
+        CredentialKind::Password if credential.certificate.is_none() && !credential.key_encrypted => SecretKind::Password,
+        CredentialKind::SshPrivateKey if credential.certificate.is_none() => SecretKind::SshPrivateKey,
+        CredentialKind::SshCertificate if credential.certificate.is_some() => SecretKind::SshPrivateKey,
+        _ => return None,
+    };
+    if credential.registry.is_some() || credential.queue.is_some() || credential.storage.is_some() {
         return None;
     }
     let secret = credential.secret_id?;
     let material = inner.entries.get(&secret)?;
     if inner.origin.contains_key(&secret)
-        || !matches!(
-            material.item,
-            Item::Secret {
-                kind: SecretKind::Password
-            }
-        )
+        || !matches!(material.item, Item::Secret { kind } if kind == expected_secret)
     {
         return None;
     }
+    let passphrase = if credential.key_encrypted {
+        let id = credential.passphrase_secret_id?;
+        let entry = inner.entries.get(&id)?;
+        if inner.origin.contains_key(&id)
+            || !matches!(entry.item, Item::Secret { kind: SecretKind::SshKeyPassphrase })
+        {
+            return None;
+        }
+        Some((id, entry.revision))
+    } else {
+        if credential.passphrase_secret_id.is_some() {
+            return None;
+        }
+        None
+    };
     if inner.entries.values().any(|entry| {
         let Item::Object(object) = &entry.item else {
             return false;
@@ -101,6 +135,7 @@ fn metadata(inner: &Inner, id: ObjectId) -> Option<VaultCredentialMetadata> {
         credential_revision: entry.revision,
         secret,
         secret_revision: material.revision,
+        passphrase,
     })
 }
 

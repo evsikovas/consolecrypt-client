@@ -67,6 +67,10 @@ enum Request {
         host: String,
         run: String,
     },
+    PlanBatch {
+        batch: String,
+        plans: Vec<BatchPlan>,
+    },
     PlanDeploy {
         host: String,
         run: String,
@@ -86,6 +90,14 @@ enum Request {
     },
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BatchPlan {
+    host: String,
+    run: String,
+    plan: ReviewPlan,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum MaintenanceAction {
@@ -93,7 +105,7 @@ enum MaintenanceAction {
     RotateLogs,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 enum ReviewPlan {
     Docker(DeployPlan),
@@ -101,6 +113,10 @@ enum ReviewPlan {
         maintenance_action: MaintenanceAction,
         image_id: Option<String>,
     },
+    File(crate::profile_operations::FilePlan),
+    Script(crate::profile_operations::ScriptPlan),
+    Service(crate::profile_operations::ServicePlan),
+    Workflow(crate::profile_operations::FileWorkflowPlan),
 }
 
 impl From<DeployPlan> for ReviewPlan {
@@ -114,12 +130,33 @@ impl ReviewPlan {
         match self {
             Self::Docker(plan) => plan.operation(),
             Self::Maintenance { .. } => "maintain_host",
+            Self::File(_) => "write_file",
+            Self::Script(_) => "run_script",
+            Self::Service(_) => "restart_service",
+            Self::Workflow(_) => "workflow",
+        }
+    }
+
+    fn action_kind(&self) -> Value {
+        match self {
+            Self::Docker(plan) => json!({"operation":self.operation(),"container_action":plan.container_action}),
+            Self::Maintenance { maintenance_action, .. } => json!({"operation":self.operation(),"maintenance_action":maintenance_action}),
+            Self::File(_) | Self::Script(_) | Self::Service(_) | Self::Workflow(_) => json!(self.operation()),
         }
     }
 
     fn validate(&self) -> AppResult<()> {
         match self {
             Self::Docker(plan) => plan.validate(),
+            Self::File(plan) if crate::profile_operations::absolute_target(&plan.path)
+                && plan.content.len() <= 64 * 1024
+                && !plan.content.contains('\0')
+                && matches!(plan.mode, 0o600 | 0o700) => Ok(()),
+            Self::Script(plan) if crate::profile_operations::absolute_target(&plan.path)
+                && plan.sha256.len() == 64
+                && plan.sha256.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) => Ok(()),
+            Self::Service(plan) => diagnostic_argument("service_status", &plan.target),
+            Self::Workflow(plan) if plan.validate() => Ok(()),
             Self::Maintenance {
                 maintenance_action: MaintenanceAction::RotateLogs,
                 image_id: None,
@@ -154,6 +191,10 @@ pub(crate) const DIAGNOSTICS: &[&str] = &[
     "list_containers",
     "container_status",
     "container_logs",
+    "script_info",
+    "read_file",
+    "file_info",
+    "list_files",
 ];
 
 fn approved(level: &str, requested: Vec<String>) -> AppResult<BTreeSet<String>> {
@@ -167,11 +208,14 @@ fn approved(level: &str, requested: Vec<String>) -> AppResult<BTreeSet<String>> 
         ops.extend(DIAGNOSTICS.iter().map(|s| s.to_string()));
         if level != "read" {
             ops.insert("save_note".into());
+            ops.insert("write_file".into());
         }
         if level == "execute" {
             ops.insert("deploy_container".into());
             ops.insert("manage_container".into());
             ops.insert("maintain_host".into());
+            ops.insert("run_script".into());
+            ops.insert("restart_service".into());
         }
     }
     if requested.is_empty() {
@@ -238,6 +282,7 @@ impl Review {
 struct Deployment {
     plan: ReviewPlan,
     state: Review,
+    batch: Option<String>,
 }
 struct Job {
     digest: [u8; 32],
@@ -253,6 +298,27 @@ struct HostGrant {
     binding: HostBinding,
     level: String,
     operations: BTreeSet<String>,
+}
+
+fn plan_permitted(grant: &HostGrant, plan: &ReviewPlan) -> bool {
+    if let ReviewPlan::Workflow(workflow) = plan {
+        return workflow.steps.iter().all(|step| {
+            let operation = step.required_operation();
+            grant.operations.contains(operation)
+                && match operation {
+                    "write_file" => matches!(grant.level.as_str(), "write" | "execute"),
+                    "run_script" => grant.level == "execute",
+                    _ => grant.level != "limited",
+                }
+        });
+    }
+    let operation = plan.operation();
+    grant.operations.contains(operation)
+        && if operation == "write_file" {
+            matches!(grant.level.as_str(), "write" | "execute")
+        } else {
+            grant.level == "execute"
+        }
 }
 
 struct Scope {
@@ -342,6 +408,9 @@ impl Scope {
                 row["run"] = json!(run);
                 row["state"] = json!(d.state.label());
                 row["operation"] = json!(d.plan.operation());
+                if let Some(batch) = &d.batch {
+                    row["batch"] = json!(batch);
+                }
                 row
             })
             .collect::<Vec<_>>();
@@ -352,7 +421,7 @@ impl Scope {
     fn plan(&self, key: &TaskKey, plan: impl Into<ReviewPlan>) -> AppResult<Value> {
         let plan = plan.into();
         let grant = self.host(&key.0)?;
-        if grant.level != "execute" || !grant.operations.contains(plan.operation()) {
+        if !plan_permitted(&grant, &plan) {
             return Err(invalid("not_permitted"));
         }
         plan.validate()?;
@@ -374,6 +443,7 @@ impl Scope {
                 Deployment {
                     plan,
                     state: Review::Pending,
+                    batch: None,
                 },
             );
             Review::Pending
@@ -383,6 +453,60 @@ impl Scope {
         )
     }
 
+    fn plan_batch(&self, batch: String, plans: Vec<BatchPlan>) -> AppResult<Value> {
+        if !cc_task_access::valid_id(&batch) || plans.is_empty() || plans.len() > 16 {
+            return Err(invalid("invalid_batch"));
+        }
+        let action = plans[0].plan.action_kind();
+        let mut ledger = self.ledger()?;
+        let mut hosts = BTreeSet::new();
+        let mut fresh = 0;
+        for item in &plans {
+            if item.plan.action_kind() != action {
+                return Err(invalid("invalid_batch"));
+            }
+            let key = (item.host.clone(), item.run.clone());
+            if !cc_task_access::valid_id(&item.run) || !hosts.insert(item.host.clone()) {
+                return Err(invalid("invalid_batch"));
+            }
+            let grant = self.host(&item.host)?;
+            if !plan_permitted(&grant, &item.plan) {
+                return Err(invalid("not_permitted"));
+            }
+            item.plan.validate()?;
+            if let Some(existing) = ledger.deployments.get(&key) {
+                if existing.plan != item.plan || existing.batch.as_deref() != Some(batch.as_str()) {
+                    return Err(invalid("task_conflict"));
+                }
+            } else {
+                if ledger.jobs.contains_key(&key) {
+                    return Err(invalid("task_conflict"));
+                }
+                fresh += 1;
+            }
+        }
+        if ledger.deployments.len() + fresh > 32 {
+            return Err(invalid("profile_task_limit"));
+        }
+        if ledger.deployments.iter().any(|((host, _), plan)| {
+            plan.batch.as_deref() == Some(batch.as_str()) && !hosts.contains(host)
+        }) {
+            return Err(invalid("task_conflict"));
+        }
+        for item in plans {
+            ledger.deployments.entry((item.host.clone(), item.run.clone())).or_insert_with(|| {
+                Deployment { plan: item.plan, state: Review::Pending, batch: Some(batch.clone()) }
+            });
+        }
+        let rows = ledger.deployments.iter().filter(|(_, plan)| plan.batch.as_deref() == Some(batch.as_str()))
+            .map(|((host, run), plan)| json!({"host":host,"run":run,"state":plan.state.label()}))
+            .collect::<Vec<_>>();
+        if rows.len() != hosts.len() {
+            return Err(invalid("invalid_batch"));
+        }
+        Ok(json!({"batch":batch,"state":"pending","plans":rows}))
+    }
+
     fn reserve(
         &self,
         key: &TaskKey,
@@ -390,7 +514,7 @@ impl Scope {
         note: &str,
         target: &str,
     ) -> AppResult<Zeroizing<String>> {
-        if !self.host(&key.0)?.operations.contains(op)
+        if (op != "workflow" && !self.host(&key.0)?.operations.contains(op))
             || (op != "save_note" && !note.is_empty())
             || (!DIAGNOSTICS.contains(&op) && !target.is_empty())
         {
@@ -399,7 +523,8 @@ impl Scope {
         let mut ledger = self.ledger()?;
         if !matches!(
             op,
-            "deploy_container" | "manage_container" | "maintain_host"
+            "deploy_container" | "manage_container" | "maintain_host" | "write_file" | "run_script"
+                | "restart_service" | "workflow"
         ) && ledger.deployments.contains_key(key)
         {
             return Err(invalid("task_conflict"));
@@ -418,7 +543,8 @@ impl Scope {
                     .ok_or_else(|| invalid("not_permitted"))?;
                 (hex::encode(task.encoded.as_bytes()), task.output)
             }
-            "deploy_container" | "manage_container" | "maintain_host" => {
+            "deploy_container" | "manage_container" | "maintain_host" | "write_file" | "run_script"
+            | "restart_service" | "workflow" => {
                 let d = ledger
                     .deployments
                     .get(key)
@@ -479,6 +605,7 @@ impl Scope {
             serde_json::from_value(payload).map_err(|_| invalid("invalid_request"))?;
         let (key, start) = match request {
             Request::Info => return self.info(false),
+            Request::PlanBatch { batch, plans } => return self.plan_batch(batch, plans),
             Request::PlanMaintenance {
                 host,
                 run,
@@ -818,6 +945,72 @@ pub(super) async fn review_deploy(
         json!({"action":"run","host":host,"run":run,"operation":operation}),
     )
     .await
+}
+
+pub(super) async fn review_batch(
+    u: &Unlocked,
+    id: &str,
+    batch: &str,
+    approve: bool,
+) -> AppResult<Value> {
+    let scope = owner_scope(u, id).await?;
+    let keys = scope.ledger()?.deployments.iter()
+        .filter(|(_, deployment)| deployment.batch.as_deref() == Some(batch))
+        .map(|(key, _)| key.clone())
+        .collect::<Vec<_>>();
+    if keys.is_empty() || keys.len() > 16 || !cc_task_access::valid_id(batch) {
+        return Err(invalid("invalid_batch"));
+    }
+    let mut results = Vec::new();
+    for (host, run) in keys {
+        if !approve {
+            review_deploy(u, id, &host, &run, false).await?;
+            results.push(json!({"host":host,"run":run,"state":"denied"}));
+            continue;
+        }
+        let state = scope.ledger()?.deployments.get(&(host.clone(), run.clone())).map(|d| d.state);
+        if matches!(state, Some(Review::Denied | Review::Started)) {
+            results.push(json!({"host":host,"run":run,"state":state.map(Review::label)}));
+            continue;
+        }
+        match review_deploy(u, id, &host, &run, true).await {
+            Ok(result) => results.push(result),
+            Err(_) => {
+                // Do not schedule the remaining hosts after a failed start.
+                results.push(json!({"host":host,"run":run,"state":"unknown","error":"operation_failed"}));
+                break;
+            }
+        }
+    }
+    Ok(json!({"batch":batch,"results":results}))
+}
+
+pub(super) async fn batch_result(
+    u: &Unlocked,
+    id: &str,
+    batch: &str,
+) -> AppResult<Value> {
+    let scope = owner_scope(u, id).await?;
+    let keys = scope.ledger()?.deployments.iter()
+        .filter(|(_, deployment)| deployment.batch.as_deref() == Some(batch))
+        .map(|(key, _)| key.clone())
+        .collect::<Vec<_>>();
+    if keys.is_empty() || keys.len() > 16 || !cc_task_access::valid_id(batch) {
+        return Err(invalid("invalid_batch"));
+    }
+    let mut results = Vec::new();
+    for (host, run) in keys {
+        let started = scope.ledger()?.deployments.get(&(host.clone(), run.clone()))
+            .is_some_and(|deployment| deployment.state == Review::Started);
+        if started {
+            let result = deploy_result(u, id, &host, &run).await?;
+            results.push(json!({"host":host,"run":run,"state":result["state"],"exit_code":result["exit_code"]}));
+        } else {
+            let state = scope.ledger()?.deployments.get(&(host.clone(), run.clone())).map(|d| d.state);
+            results.push(json!({"host":host,"run":run,"state":state.map(Review::label)}));
+        }
+    }
+    Ok(json!({"batch":batch,"results":results}))
 }
 
 pub(super) async fn deploy_result(

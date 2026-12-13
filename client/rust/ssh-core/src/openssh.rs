@@ -108,6 +108,8 @@ pub struct OpenSshOptions {
     pub config_path: PathBuf,
     /// Known hosts file (e.g. an export of the vault). `None` = OpenSSH default.
     pub known_hosts_file: Option<PathBuf>,
+    /// Empty file that disables OpenSSH's system-wide known_hosts trust.
+    pub global_known_hosts_file: Option<PathBuf>,
     /// Remote command; `None` = interactive shell.
     pub remote_command: Option<String>,
     /// Force (`true`) or disable (`false`) PTY allocation; `None` = OpenSSH decides.
@@ -124,6 +126,7 @@ impl OpenSshOptions {
             agent_socket: agent_socket.into(),
             config_path: config_path.into(),
             known_hosts_file: None,
+            global_known_hosts_file: None,
             remote_command: None,
             request_tty: None,
             include_forwards: false,
@@ -354,6 +357,12 @@ pub fn build_openssh_command(
             quote(&kh.to_string_lossy())?
         ));
     }
+    if let Some(kh) = &opts.global_known_hosts_file {
+        config.push_str(&format!(
+            "  GlobalKnownHostsFile {}\n",
+            quote(&kh.to_string_lossy())?
+        ));
+    }
     config.push_str("  HashKnownHosts no\n  UpdateHostKeys no\n  BatchMode no\n");
 
     let mut args = vec![
@@ -467,6 +476,7 @@ mod tests {
         ]);
         let mut o = OpenSshOptions::new("/tmp/cc agent/agent.sock", "/tmp/cc/ssh_config");
         o.known_hosts_file = Some(PathBuf::from("/tmp/cc/known_hosts"));
+        o.global_known_hosts_file = Some(PathBuf::from("/tmp/cc/global_known_hosts"));
         o.remote_command = Some("uptime".into());
         let cmd = build_openssh_command(&client(), &p, &o).unwrap();
         assert_eq!(
@@ -493,6 +503,10 @@ mod tests {
         assert!(
             c.contains("  UserKnownHostsFile /tmp/cc/known_hosts\n"),
             "{c}"
+        );
+        assert!(
+            c.contains("  GlobalKnownHostsFile /tmp/cc/global_known_hosts\n"),
+            "system-wide keys must not bypass the vault's host policy: {c}"
         );
         assert!(
             !c.contains("IdentityFile"),

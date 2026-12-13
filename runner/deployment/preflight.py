@@ -204,7 +204,7 @@ class _MaintenanceTree:
   except BaseException:os.close(self.fd);self.fd=None;raise
  def close(self):
   if self.fd is not None:os.close(self.fd);self.fd=None
- def scan(self,path,expected=None):
+ def scan(self,path,expected=None,replacement=False):
   require(path.startswith('/') and all(p not in('','.','..') for p in path.split('/')[1:]))
   parts=path.split('/')[1:];current=self.fd;held=[]
   flags=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC
@@ -232,14 +232,14 @@ class _MaintenanceTree:
      # relay for existing units; each instance supplies its own result reader.
      allowed.add((30372, '068c3ce8e1b689017ab31d7a6c9551671ebd3399a892108a307fd3f5f6d56841'))
     require(result['isreg'] and before.st_uid==0 and before.st_nlink==1 and result['mode']=='0444'
-     and any(before.st_size==size for size,_ in allowed) and before.st_size<=64*1024*1024)
+     and (replacement or any(before.st_size==size for size,_ in allowed)) and before.st_size<=64*1024*1024)
     fd=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC,dir_fd=current)
     try:
      require(_maintenance_identity(before)==_maintenance_identity(os.fstat(fd)))
      digest=hashlib.sha256();count=0
      while block:=os.read(fd,65536):
       count+=len(block);require(count<=before.st_size);digest.update(block)
-     require((count,digest.hexdigest()) in allowed
+     require((replacement or (count,digest.hexdigest()) in allowed)
       and _maintenance_identity(before)==_maintenance_identity(os.fstat(fd))
       and _maintenance_identity(before)==_maintenance_identity(os.stat(parts[-1],dir_fd=current,follow_symlinks=False)))
      result['checksum']=digest.hexdigest()
@@ -279,7 +279,7 @@ def _maintenance_observe(request,tree,account):
     parents.append({'item':path,'stat':value})
   bootstrap=[]
   for name,path in _MAINT_BOOTSTRAP:
-   value=tree.scan(path,request['bootstrap'][name]);require(operation=='install'or value['exists'])
+   value=tree.scan(path,request['bootstrap'][name],replacement=operation in ('install','update'));require(operation=='install'or value['exists'])
    bootstrap.append({'item':{'source':name,'destination':path},'stat':value})
   result.update(softwareParents={'results':parents},bootstrap={'results':bootstrap})
  return result

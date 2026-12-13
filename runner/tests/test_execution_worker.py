@@ -71,8 +71,12 @@ print(json.dumps({'type':'artifact_lifetime','payload':{'private_files':True,'wo
             self.assertEqual(result.exit_code, 0, result.output)
             events = [json.loads(line) for line in result.output.splitlines()]
             self.assertTrue(any(event['type'] == 'runner_on_ok' for event in events))
+            self.assertTrue(any(event['type'] == 'playbook_on_play_start' and event['payload'].get('play') == 'Worker fixture' for event in events))
+            self.assertTrue(any(event['type'] == 'playbook_on_task_start' and event['payload'].get('task') == 'Visible task' for event in events))
+            self.assertTrue(any(event['type'] == 'runner_on_ok' and event['payload'].get('host') == 'fixture' and event['payload'].get('task') == 'Visible task' for event in events))
             summary = [event for event in events if event['type']=='runner_summary']
             self.assertEqual(summary[0]['payload']['status'], 'successful')
+            self.assertIn('fixture', summary[0]['payload']['stats']['ok'])
             self.assertEqual(events[-1]['type'], 'artifact_lifetime')
             self.assertNotIn('fixture-sensitive-marker', result.output)
             self.assertNotIn('fact-result-sensitive-marker', result.output)

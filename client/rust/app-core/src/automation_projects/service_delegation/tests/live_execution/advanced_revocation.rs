@@ -152,6 +152,10 @@ async fn actual_public_service_reopen_status_revoke_before_due_and_restart_tombs
             AutomationRunnerConfig::ServiceRemote {
                 host_id: hosts[0].id.clone(),
                 identity_id: fixture.service_identity_id.clone(),
+                agent_version: None,
+                agent_revision: None,
+                agent_manifest_sha256: None,
+                agent_current: None,
             },
         )
         .await

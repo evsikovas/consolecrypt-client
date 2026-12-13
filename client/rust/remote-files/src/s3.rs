@@ -53,6 +53,16 @@ pub(crate) fn url(c: &Config) -> Result<Url> {
         || c.bucket.len() > 63
         || c.region.is_empty()
         || c.access_key.is_empty()
+        || (url.scheme() == "http"
+            && !match url.host_str() {
+                Some(name) if name.eq_ignore_ascii_case("localhost") => true,
+                Some(name) => name
+                    .trim_start_matches('[')
+                    .trim_end_matches(']')
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|address| address.is_loopback()),
+                None => false,
+            })
     {
         return Err(Error::Invalid);
     }
@@ -211,5 +221,38 @@ impl Client {
             .sign(SIGN_FOR);
         send(self.http.delete(url)).await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(endpoint: &str) -> Config {
+        Config {
+            endpoint: endpoint.into(),
+            region: "test".into(),
+            bucket: "bucket".into(),
+            access_key: "access".into(),
+        }
+    }
+
+    #[test]
+    fn plain_http_is_limited_to_loopback() {
+        for endpoint in [
+            "http://localhost:9000",
+            "http://127.0.0.1:9000",
+            "http://[::1]:9000",
+            "https://storage.example.org",
+        ] {
+            assert_eq!(url(&config(endpoint)).map(|_| ()), Ok(()), "{endpoint}");
+        }
+        for endpoint in [
+            "http://storage.example.org",
+            "http://192.168.1.10:9000",
+            "http://localhost.example.org:9000",
+        ] {
+            assert_eq!(url(&config(endpoint)), Err(Error::Invalid), "{endpoint}");
+        }
     }
 }

@@ -228,6 +228,12 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
                 ? DateFormat.Hm(l.localeName)
                 : DateFormat.yMMMd(l.localeName).add_Hm();
             final plans = (data['deployment_plans'] as List? ?? []).whereType<Map<String, dynamic>>();
+            final batches = <String, List<Map<String, dynamic>>>{};
+            for (final plan in plans) {
+              if (plan['batch'] case final String batch) {
+                batches.putIfAbsent(batch, () => []).add(plan);
+              }
+            }
             final approvals = (data['approved_tasks'] as List? ?? []).whereType<Map<String, dynamic>>();
             final visible = entries
                 .where((h) => ('${h['name']} ${_address(h)}').toLowerCase().contains(filter.trim().toLowerCase()))
@@ -282,7 +288,7 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
                   ),
               ],
               const Divider(height: 24),
-              for (final plan in plans)
+              for (final plan in plans.where((plan) => plan['batch'] == null))
                 _DeploymentReview(
                   plan: plan,
                   host: entries.where((h) => h['id'] == plan['host']).firstOrNull,
@@ -311,6 +317,40 @@ class _CliAccessPanelState extends ConsumerState<CliAccessPanel> {
                                 'exit_code': response['exit_code'],
                               },
                             );
+                          }
+                        }),
+                ),
+              for (final entry in batches.entries)
+                _BatchReview(
+                  profile: profile,
+                  batch: entry.key,
+                  plans: entry.value,
+                  hosts: entries,
+                  results: results,
+                  onAction: busy
+                      ? null
+                      : (action) => run((service) async {
+                          final response = await service.sessionAgentAction(_workspace, action.wire, {
+                            'profile': profile,
+                            'batch': entry.key,
+                          });
+                          if (response['error'] case final String rule) {
+                            throw AppException(
+                              AppErrorCode.validation,
+                              'Batch request failed',
+                              args: {'rule': rule},
+                            );
+                          }
+                          if (action == _BatchAction.result && mounted) {
+                            for (final row in (response['results'] as List? ?? []).whereType<Map<String, dynamic>>()) {
+                              final host = row['host'] as String?;
+                              final runId = row['run'] as String?;
+                              if (host == null || runId == null) continue;
+                              setState(() => results[(profile, host, runId)] = {
+                                'state': row['state'],
+                                'exit_code': row['exit_code'],
+                              });
+                            }
                           }
                         }),
                 ),
@@ -416,6 +456,114 @@ enum _DeploymentAction {
 
   const _DeploymentAction(this.wire);
   final String wire;
+}
+
+enum _BatchAction {
+  approve('profile_approve_batch'),
+  decline('profile_deny_batch'),
+  result('profile_batch_result');
+
+  const _BatchAction(this.wire);
+  final String wire;
+}
+
+class _BatchReview extends StatelessWidget {
+  const _BatchReview({required this.profile, required this.batch, required this.plans, required this.hosts, required this.results, required this.onAction});
+  final String profile, batch;
+  final List<Map<String, dynamic>> plans, hosts;
+  final Map<(String, String, String), Map<String, dynamic>> results;
+  final ValueChanged<_BatchAction>? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final first = plans.first;
+    final operation = first['operation'];
+    final action = first['container_action'] ?? first['maintenance_action'];
+    final title = switch (operation) {
+      'write_file' => l.cliBatchWriteFile,
+      'run_script' => l.cliBatchRunScript,
+      'restart_service' => l.cliBatchRestartService,
+      _ => switch (action) {
+        'remove_image' => l.cliDockerRemoveImage,
+        'rotate_logs' => l.cliRotateLogs,
+        'stop' => l.cliDockerStop,
+        'remove' => l.cliDockerRemove,
+        'stop_remove' => l.cliDockerStopRemove,
+        'rebind' => l.cliDockerRebind,
+        _ => l.cliDeployTitle,
+      },
+    };
+    final review = plans.any((plan) => plan['state'] == 'pending' || plan['state'] == 'approved');
+    final pending = plans.any((plan) => plan['state'] == 'pending');
+    final started = plans.any((plan) => plan['state'] == 'started');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: GlassSurface(
+        shadows: false,
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('${l.cliBatchTitle} · $title', style: GlassTokens.of(context).typography.bodyEmph),
+            Text(l.cliAccessSelected(plans.length), style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 8),
+            if (first['name'] case final String name) SelectableText(name),
+            if (first['image'] case final String image) SelectableText(image),
+            if (first['target'] case final String target) SelectableText(target),
+            if (first['path'] case final String path) SelectableText(path),
+            if (first['sha256'] case final String digest) SelectableText(digest),
+            if (first['content'] case final String content)
+              ExpansionTile(
+                title: Text(l.cliBatchFileContent),
+                children: [SelectableText(content)],
+              ),
+            const Divider(height: 20),
+            for (final plan in plans) ...[
+              Builder(
+                builder: (_) {
+                  final host = hosts.where((row) => row['id'] == plan['host']).firstOrNull;
+                  final result = results[(profile, plan['host'] as String, plan['run'] as String)];
+                  final state = result == null
+                      ? plan['state'] as String? ?? 'unknown'
+                      : agentTaskStatus(l, result);
+                  return SelectableText('${host?['name'] ?? plan['host']} · $state');
+                },
+              ),
+            ],
+            if (started) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: GlassButton(
+                  label: l.cliBatchResults,
+                  onPressed: onAction == null ? null : () => onAction!(_BatchAction.result),
+                ),
+              ),
+            ],
+            if (review) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  GlassButton.prominent(
+                    label: l.cliBatchApprove,
+                    onPressed: onAction == null ? null : () => onAction!(_BatchAction.approve),
+                  ),
+                  if (pending)
+                    GlassButton(
+                      label: l.cliDeployDeny,
+                      onPressed: onAction == null ? null : () => onAction!(_BatchAction.decline),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _DeploymentReview extends StatelessWidget {

@@ -29,6 +29,8 @@ pub enum DirsError {
     /// components; this rules out traversal like `..` or separators).
     #[error("invalid profile id")]
     InvalidProfileId,
+    #[error("multiple legacy ConsoleCrypt data directories contain data")]
+    MigrationConflict,
     #[error("I/O error: {0}")]
     Io(#[from] io::Error),
 }
@@ -40,25 +42,55 @@ pub struct AppDirs {
 }
 
 impl AppDirs {
-    /// Platform default (local, non-roaming — device keys and databases are
-    /// per installation):
-    /// * macOS: `~/Library/Application Support/io.consolecrypt.ConsoleCrypt`
-    /// * Windows: `%LOCALAPPDATA%\consolecrypt\ConsoleCrypt\data`
-    /// * Linux: `$XDG_DATA_HOME/consolecrypt` (`~/.local/share/consolecrypt`)
+    /// Permanent home-directory data root shared by every desktop OS.
     pub fn system() -> Result<Self, DirsError> {
-        directories::ProjectDirs::from(QUALIFIER, ORGANIZATION, APPLICATION)
-            .map(|p| Self {
-                root: p.data_local_dir().to_path_buf(),
+        directories::BaseDirs::new()
+            .map(|base| Self {
+                root: base.home_dir().join(".consolecrypt"),
             })
             .ok_or(DirsError::NoDataDir)
     }
 
-    /// [`DATA_DIR_ENV`] if set and non-empty, else [`AppDirs::system`].
+    /// [`DATA_DIR_ENV`] if set and non-empty, else the permanent home root.
+    /// Legacy roots remain migratable in every release.
     pub fn from_env_or_system() -> Result<Self, DirsError> {
         match std::env::var_os(DATA_DIR_ENV) {
             Some(v) if !v.is_empty() => Ok(Self::with_root(PathBuf::from(v))),
-            _ => Self::system(),
+            _ => {
+                let target = Self::system()?;
+                target.migrate_legacy()?;
+                Ok(target)
+            }
         }
+    }
+
+    fn migrate_legacy(&self) -> Result<(), DirsError> {
+        if has_data(&self.root)? {
+            return Ok(());
+        }
+        let mut legacy = Vec::new();
+        if let Some(project) = directories::ProjectDirs::from(QUALIFIER, ORGANIZATION, APPLICATION) {
+            legacy.push(project.data_local_dir().to_path_buf());
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(base) = directories::BaseDirs::new() {
+            legacy.push(base.home_dir().join("Library/Containers/io.consolecrypt.consolecrypt/Data/Library/Application Support/io.consolecrypt.ConsoleCrypt"));
+        }
+        let populated = legacy
+            .into_iter()
+            .filter(|path| path != &self.root)
+            .map(|path| has_data(&path).map(|has| (path, has)))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .filter_map(|(path, has)| has.then_some(path))
+            .collect::<Vec<_>>();
+        if populated.len() > 1 {
+            return Err(DirsError::MigrationConflict);
+        }
+        if let Some(source) = populated.first() {
+            migrate_directory(source, &self.root)?;
+        }
+        Ok(())
     }
 
     /// Explicit root (tests, portable mode).
@@ -159,6 +191,60 @@ pub fn validate_profile_id(id: &str) -> Result<(), DirsError> {
     }
 }
 
+fn has_data(path: &Path) -> Result<bool, DirsError> {
+    match fs::read_dir(path) {
+        Ok(mut entries) => Ok(entries.next().transpose()?.is_some()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn migrate_directory(source: &Path, target: &Path) -> Result<(), DirsError> {
+    if target.exists() {
+        if has_data(target)? {
+            return Err(DirsError::MigrationConflict);
+        }
+        fs::remove_dir(target)?;
+    }
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if fs::rename(source, target).is_ok() {
+        return Ok(());
+    }
+    let result = copy_directory(source, target).and_then(|()| fs::remove_dir_all(source));
+    if let Err(error) = result {
+        let _ = fs::remove_dir_all(target);
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+fn copy_directory(source: &Path, target: &Path) -> io::Result<()> {
+    fs::create_dir(target)?;
+    fs::set_permissions(target, fs::metadata(source)?.permissions())?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let from = entry.path();
+        let to = target.join(entry.file_name());
+        if kind.is_symlink() {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "legacy storage contains a link"));
+        }
+        if kind.is_dir() {
+            copy_directory(&from, &to)?;
+        } else if kind.is_file() {
+            let copied = fs::copy(&from, &to)?;
+            if copied != entry.metadata()?.len() {
+                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "incomplete storage copy"));
+            }
+        } else {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "unsupported legacy storage entry"));
+        }
+    }
+    Ok(())
+}
+
 fn create_private_dir(path: &Path) -> io::Result<()> {
     fs::create_dir_all(path)?;
     #[cfg(unix)]
@@ -174,14 +260,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn production_default_preserves_pre_rdp_directory_identity() {
-        let prior = directories::ProjectDirs::from("io", "consolecrypt", "ConsoleCrypt").unwrap();
+    fn production_default_uses_the_permanent_home_directory() {
         let current = AppDirs::system().unwrap();
-        assert_eq!(current.root(), prior.data_local_dir());
+        let home = directories::BaseDirs::new().unwrap();
+        assert_eq!(current.root(), home.home_dir().join(".consolecrypt"));
         assert_eq!(DATA_DIR_ENV, "CONSOLECRYPT_DATA_DIR");
-        let dev = directories::ProjectDirs::from("io", "consolecrypt", "ConsoleCryptDev").unwrap();
-        assert_ne!(current.root(), dev.data_local_dir());
+        let prior = directories::ProjectDirs::from("io", "consolecrypt", "ConsoleCrypt").unwrap();
+        assert_ne!(current.root(), prior.data_local_dir());
         // Pure path resolution: no user directories are opened or created.
+    }
+
+    #[test]
+    fn legacy_directory_moves_without_changing_profile_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("legacy");
+        let target = tmp.path().join("target");
+        fs::create_dir_all(source.join("profiles/default")).unwrap();
+        fs::write(source.join("profiles/default/vault.db"), b"encrypted fixture").unwrap();
+        migrate_directory(&source, &target).unwrap();
+        assert!(!source.exists());
+        assert_eq!(fs::read(target.join("profiles/default/vault.db")).unwrap(), b"encrypted fixture");
     }
 
     #[test]

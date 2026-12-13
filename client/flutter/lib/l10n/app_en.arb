@@ -65,9 +65,9 @@
   "@cliAccessLimited": {"description": "Per-task approval"},
   "cliAccessReadHint": "Read system diagnostics and recent service and container logs. Logs may contain application data.",
   "@cliAccessReadHint": {"description": "Read system diagnostics and recent service and container logs. Logs may contain application data."},
-  "cliAccessWriteHint": "Read diagnostics and logs, and save notes in the agentвЂ™s private task directory.",
+  "cliAccessWriteHint": "Read diagnostics and logs, save notes and create reviewed files without executing them.",
   "@cliAccessWriteHint": {"description": "Read diagnostics and logs, and save notes in the agentвЂ™s private task directory."},
-  "cliAccessExecHint": "Read diagnostics and logs, save notes, and review Docker changes, image cleanup and log rotation.",
+  "cliAccessExecHint": "Read, write and execute. Review Docker changes, files, script execution, services, image cleanup and log rotation.",
   "@cliAccessExecHint": {"description":"Summary of the execute profile in the CLI access panel."},
   "cliAccessLimitedHint": "Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH userвЂ™s permissions.",
   "@cliAccessLimitedHint": {"description": "Authorize an exact command, its arguments and access to its output for each task. The command runs with the SSH userвЂ™s permissions."},
@@ -120,6 +120,20 @@
   "cliDeployDenied": "Declined",
   "@cliDeployDenied": {"description": "Declined"},
   "cliDeployStarted": "Deployment submitted",
+  "cliBatchTitle": "Group task",
+  "cliBatchApprove": "Confirm and run on the selected hosts",
+  "cliBatchResults": "Read group results",
+  "cliBatchWriteFile": "Create file",
+  "cliBatchRunScript": "Run script",
+  "cliBatchRestartService": "Restart service",
+  "cliBatchFileContent": "File content",
+  "@cliBatchTitle": {"description": "Group task review title"},
+  "@cliBatchApprove": {"description": "Confirm and run a reviewed operation on every selected host"},
+  "@cliBatchResults": {"description": "Read results of every task in a group"},
+  "@cliBatchWriteFile": {"description": "Create a reviewed file"},
+  "@cliBatchRunScript": {"description": "Run a reviewed script"},
+  "@cliBatchRestartService": {"description": "Restart a reviewed service"},
+  "@cliBatchFileContent": {"description": "Reviewed file content"},
   "@cliDeployStarted": {"description": "Started"},
   "sessionAgentUserInstall": "SSH sessions belong to the Linux account {user}.",
   "@sessionAgentUserInstall": {"description": "The agent and its sessions belong to the Linux user {user}.", "placeholders": {"user": {"type": "String"}}},
@@ -297,10 +311,14 @@
   "@sessionAgentViewerLimit": {"description": "All viewer connections on this session are in use"},
   "sessionAgentFallback": "The server uses standard output mode for this session.",
   "@sessionAgentFallback": {"description": "Only shown when the server declines large output mode"},
+  "agentCurrentInstance": "Up-to-date version",
+  "@agentCurrentInstance": {"description": "Badge for the agent instance matching the package bundled with this client."},
   "agentUpgradeAutomation": "Update automation",
+  "agentInstallAutomation": "Install automation",
+  "@agentInstallAutomation": {"description": "Install automation when no Agent instances remain"},
   "@agentUpgradeAutomation": {"description": "Upgrade automation for new runs"},
-  "agentUpgradeAutomationHint": "The agent will create an instance for new jobs. Existing jobs and schedules will continue on their original instance.",
-  "@agentUpgradeAutomationHint": {"description": "Existing service identities stay available after an upgrade"},
+  "agentUpgradeAutomationHint": "The update stops active jobs, removes the old version and installs the new one. Saved jobs and schedules continue to use this Runner.",
+  "@agentUpgradeAutomationHint": {"description": "An upgrade replaces the old service identity and keeps the saved Runner configuration"},
   "agentRolesDescription": "The ConsoleCrypt agent manages SSH sessions and runs Ansible playbooks.",
   "@agentRolesDescription": {"description": "The ConsoleCrypt agent manages SSH sessions and runs Ansible playbooks."},
   "agentEnableAutomation": "Enable automation",
@@ -8487,6 +8505,26 @@
     }
   },
   "aiRemoveAttachment": "Remove selected text",
+  "aiChatAttachFiles": "Attach text files or scripts",
+  "aiChatFileLimit": "Attach up to eight files, 500 MiB each and 4000 MiB total. Binary and large files use reviewed SFTP uploads.",
+  "aiChatFileTextOnly": "Only uniquely named, readable local files can be attached.",
+  "aiChatSftpPlan": "SFTP upload plan",
+  "aiChatSftpReview": "Upload this file through SFTP?",
+  "aiChatSftpReviewBody": "No upload has started. Review the exact local file, remote directory and hosts. ConsoleCrypt snapshots the file and verifies its SHA-256 before transfer.",
+  "aiChatSftpStart": "Start SFTP upload",
+  "aiChatSftpDone": "Upload completed",
+  "aiChatSftpFailed": "The SFTP upload failed or was cancelled.",
+  "aiChatSftpSourceChanged": "The local file changed after it was attached. Attach it again; nothing was uploaded.",
+  "@aiChatAttachFiles": {"description": "Attach local UTF-8 files to the AI chat."},
+  "@aiChatFileLimit": {"description": "Local AI chat attachment count and byte limits."},
+  "@aiChatFileTextOnly": {"description": "Local AI chat attachment format requirements."},
+  "@aiChatSftpPlan": {"description": "Reviewed binary or large-file SFTP upload from AI chat."},
+  "@aiChatSftpReview": {"description": "Reviewed binary or large-file SFTP upload from AI chat."},
+  "@aiChatSftpReviewBody": {"description": "Reviewed binary or large-file SFTP upload from AI chat."},
+  "@aiChatSftpStart": {"description": "Reviewed binary or large-file SFTP upload from AI chat."},
+  "@aiChatSftpDone": {"description": "Reviewed binary or large-file SFTP upload from AI chat."},
+  "@aiChatSftpFailed": {"description": "Reviewed binary or large-file SFTP upload from AI chat."},
+  "@aiChatSftpSourceChanged": {"description": "Reviewed binary or large-file SFTP upload from AI chat."},
   "@aiRemoveAttachment": {
     "description": "Terminal context menu or its selected-text attachment."
   },
@@ -19899,6 +19937,10 @@
   "@aboutServerSource": {
     "description": "About: the sync server's source code link (AGPL)"
   },
+  "storageMigrationTitle": "ConsoleCrypt storage migration",
+  "@storageMigrationTitle": {"description": "Startup progress title while moving existing data to the home-directory storage."},
+  "storageMigrationBody": "Existing profiles, settings and local AI data are being moved to the new ConsoleCrypt storage. Do not close the app. The original data is preserved until the transfer is verified.",
+  "@storageMigrationBody": {"description": "Startup progress explanation for the automatic storage migration."},
   "startupFailedTitle": "ConsoleCrypt could not start its secure core",
   "@startupFailedTitle": {
     "description": "Startup error screen (native core failed to load)"
@@ -20994,6 +21036,26 @@
     "description": "Runner configuration and explicit environment diagnostics"
   },
   "automationForgetRunner": "Remove connection profile",
+  "automationDeleteServiceRunner": "Delete Agent from server",
+  "automationRemoveServiceRunnerTitle": "Delete this Agent from the server?",
+  "automationRemoveServiceRunnerWarning": "ConsoleCrypt will stop and completely delete this Agent instance, including its private configuration and saved job results. Other instances and shared packages are preserved. This action cannot be undone.",
+  "automationRemovingServiceRunner": "Deleting the Agent and its data from the server…",
+  "automationServiceRemoveFailed": "The Agent could not be completely removed from the server. Its profile remains in ConsoleCrypt. Check SSH, non-interactive sudo and the service state, then retry the deletion.",
+  "@automationDeleteServiceRunner": {
+    "description": "Explicit deletion of one service Runner instance"
+  },
+  "@automationRemoveServiceRunnerTitle": {
+    "description": "Explicit deletion of one service Runner instance"
+  },
+  "@automationRemoveServiceRunnerWarning": {
+    "description": "Explicit deletion of one service Runner instance"
+  },
+  "@automationRemovingServiceRunner": {
+    "description": "Explicit deletion of one service Runner instance"
+  },
+  "@automationServiceRemoveFailed": {
+    "description": "Explicit deletion of one service Runner instance"
+  },
   "@automationForgetRunner": {
     "description": "Runner configuration and explicit environment diagnostics"
   },
@@ -22327,8 +22389,12 @@
     "description": "Review exact managed Runner environment deletion"
   },
   "automationRunnerSelectionProtectedHint": "The selected environment is protected. Choose another environment or clear the selection before reviewing deletion. Saved Runner references remain protected.",
+  "automationRunnerForgetBeforeCleanup": "First remove this saved Runner configuration. This step deletes no remote files and is blocked by active jobs. You can then review and confirm deletion of the exact managed directory.",
   "@automationRunnerSelectionProtectedHint": {
     "description": "Review exact managed Runner environment deletion"
+  },
+  "@automationRunnerForgetBeforeCleanup": {
+    "description": "Explicitly forget a selected Runner before reviewed managed directory deletion"
   },
   "automationRunnerCandidateUnavailable": "This exact environment could not be matched to one verified managed candidate. Scan again; no other environment will be selected for deletion.",
   "@automationRunnerCandidateUnavailable": {
@@ -23548,7 +23614,11 @@
   "automationAgentAwaitJob": "Waiting for the agent to report the job",
   "@automationAgentAwaitJob": {"description": "Progress shown until the agent reports an accepted job."},
   "automationAgentUpdateForRun": "Update the ConsoleCrypt agent on this host to run the playbook immediately.",
+  "automationRunnerHelperUnavailable": "The agent closed the helper connection. Reconnect or update the Runner, then validate again. No new playbook run was submitted.",
+  "automationServiceEnrollmentUnknown": "The agent response was lost, so delivery is unknown. Do not submit the playbook again. ConsoleCrypt will follow the same Run ID in Jobs.",
   "@automationAgentUpdateForRun": {"description": "Older agent lacks immediate job execution"},
+  "@automationRunnerHelperUnavailable": {"description": "Recoverable helper channel failure before a new run is submitted."},
+  "@automationServiceEnrollmentUnknown": {"description": "Lost enrollment acknowledgement must follow the original Run ID, never resubmit."},
   "automationAgentAwaitReconnect": "Connection interrupted. Checking the same job againвЂ¦",
   "@automationAgentAwaitReconnect": {"description": "Progress while recovering the status of the original job after a disconnect."},
   "automationBackgroundRun": "Run playbook",
@@ -23696,6 +23766,10 @@
   "automationServiceChanged": "The prepared context is unavailable or changed. Review it again explicitly.",
   "@automationServiceChanged": {
     "description": "Explicit service delegation workflow: Changed."
+  },
+  "automationServiceTargetSecurity": "Background Agent runs require every target and jump host to use a saved, known SSH host key in Strict mode and a saved password or SSH private-key credential. An encrypted key must have its passphrase remembered. OS or external SSH agents, interactive passwords or passphrases, and proxies are unavailable after the desktop disconnects. Close this window, configure each target's access and try again.",
+  "@automationServiceTargetSecurity": {
+    "description": "Background Agent target host-key and password-capsule requirements."
   },
   "automationServiceReviewExpired": "The confirmation window expired. Prepare a new review explicitly.",
   "@automationServiceReviewExpired": {
@@ -26809,6 +26883,10 @@
   },
   "cliChatDenied": "This CLI profile does not permit the requested operation.",
   "@cliChatDenied": {
+    "description": "Built-in cc-cli skill in the AI chat."
+  },
+  "cliChatCopyNoop": "All destination files already exist. Nothing was copied.",
+  "@cliChatCopyNoop": {
     "description": "Built-in cc-cli skill in the AI chat."
   }
 }

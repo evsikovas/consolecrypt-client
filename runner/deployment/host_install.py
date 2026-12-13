@@ -12,13 +12,27 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
 
 
 class InstallationError(Exception):
-    pass
+    def __init__(self, code, debug=None):
+        super().__init__(code)
+        self.debug = debug
+
+
+def ansible_failure_debug(output, returncode):
+    task = 'unknown'
+    for line in output.splitlines():
+        matched = re.match(r'^TASK \[([^\]\r\n]{1,160})\]', line)
+        if matched:
+            candidate = matched.group(1)
+            if all(c.isascii() and (c.isalnum() or c in ' _.:/@+-') for c in candidate):
+                task = candidate
+    return {'task': task, 'exitCode': returncode}
 
 
 def require(value, code):
@@ -68,13 +82,15 @@ def checked_request(raw):
     obj = json.loads(raw, object_pairs_hook=unique)
     require(isinstance(obj, dict) and set(obj) == {
         'version', 'action', 'identityId', 'manifestSha256', 'allowUbuntuBwrapProfile'
-    }, 'invalid_request')
+    } | ({'instanceManifestSha256'} if isinstance(obj, dict) and obj.get('action') == 'remove' else set()), 'invalid_request')
     require(type(obj['version']) is int and obj['version'] == 1 and
-            obj['action'] in ('inspect', 'install') and type(obj['allowUbuntuBwrapProfile']) is bool,
+            obj['action'] in ('inspect', 'install', 'remove') and type(obj['allowUbuntuBwrapProfile']) is bool,
             'invalid_request')
     identity = uuid.UUID(obj['identityId'])
     require(identity.int and str(identity) == obj['identityId'] and
             re.fullmatch('[a-f0-9]{64}', obj['manifestSha256']), 'invalid_request')
+    if obj['action'] == 'remove':
+        require(re.fullmatch('[a-f0-9]{64}', obj['instanceManifestSha256']), 'invalid_request')
     return obj
 
 
@@ -125,6 +141,8 @@ def restricted_ubuntu_sandbox(kit):
 def install_local(kit, request, verifier):
     identity = request['identityId']
     manifest = request['manifestSha256']
+    removing = request['action'] == 'remove'
+    selected_manifest = request['instanceManifestSha256'] if removing else manifest
     has_supervisor = (kit / 'bundle/runner/consolecrypt_runner/service/run_contexts.py').is_file()
     fd = os.open('/run/consolecrypt-runner-installer.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
@@ -132,8 +150,10 @@ def install_local(kit, request, verifier):
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise InstallationError('service_install_busy') from None
-        pointer = current_pointer(identity, manifest, verifier)
-        if not pointer:
+        pointer = current_pointer(identity, selected_manifest, verifier)
+        if removing:
+            require(pointer is not None, 'service_identity_conflict')
+        if not pointer and not removing:
             config = Path('/etc/consolecrypt-service')
             if config.exists():
                 info = config.lstat()
@@ -152,7 +172,7 @@ def install_local(kit, request, verifier):
                         if compatible and active(other):
                             identity, pointer = other, compatible
                             break
-        if pointer and active(identity) and (not has_supervisor or active(identity, supervisor=True)):
+        if not removing and pointer and active(identity) and (not has_supervisor or active(identity, supervisor=True)):
             return identity
         with tempfile.TemporaryDirectory(prefix='cc-local-controller-', dir='/run') as work:
             config_file = Path(work) / 'ansible.cfg'
@@ -164,9 +184,32 @@ def install_local(kit, request, verifier):
                    'ANSIBLE_STRING_TYPE_FILTERS': 'string,to_json,to_nice_json,to_yaml,to_nice_yaml,ppretty,json,b64decode',
                    'ANSIBLE_NOCOLOR': '1', 'DEBIAN_FRONTEND': 'noninteractive'}
             def execute(argv, code, timeout):
-                result = subprocess.run(argv, env=env, cwd=work, stdin=subprocess.DEVNULL,
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout)
-                require(result.returncode == 0, code)
+                capture = code in ('service_install_failed', 'service_remove_failed')
+                if not capture:
+                    result = subprocess.run(argv, env=env, cwd=work, stdin=subprocess.DEVNULL,
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                            timeout=timeout)
+                    if result.returncode != 0:raise InstallationError(code)
+                    return
+                process = subprocess.Popen(argv, env=env, cwd=work, stdin=subprocess.DEVNULL,
+                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                           text=True, errors='replace')
+                expired = threading.Event()
+                def expire():
+                    expired.set();process.kill()
+                timer = threading.Timer(timeout, expire);timer.start()
+                captured = ''
+                try:
+                    for line in process.stdout:
+                        captured = (captured + line)[-65536:]
+                        sys.stderr.write(line);sys.stderr.flush()
+                    result = process.wait()
+                finally:
+                    timer.cancel()
+                if expired.is_set():raise subprocess.TimeoutExpired(argv, timeout)
+                if result != 0:
+                    debug = ansible_failure_debug(captured, result)
+                    raise InstallationError(code, debug)
             controller = ['/usr/bin/ansible-playbook']
             interpreter = '/usr/bin/python3'
             if Path(sys.prefix) == kit.parent / 'python' or os.environ.get('CC_PRIVATE_CONTROLLER') == '1':
@@ -186,8 +229,10 @@ def install_local(kit, request, verifier):
                 for argv in native['package_commands'](manager, [native['_PACKAGES'][manager]['controller']]):
                     execute(argv, 'package_manager_failed', 900)
             variables = dict(ansible_python_interpreter=interpreter,
-                             service_operation='start' if pointer else 'install',
+                             service_operation='remove' if removing else 'start' if pointer else 'install',
                              service_identity_id=identity, service_bundle_sha256=manifest)
+            if removing:
+                variables['service_delete_state'] = True
             if pointer:
                 variables['expected_instance_pointer_sha256'] = pointer
             else:
@@ -195,12 +240,21 @@ def install_local(kit, request, verifier):
                                  allow_ubuntu_bwrap_profile=request['allowUbuntuBwrapProfile'])
             try:
                 execute([*controller, '-i', 'localhost,', '-c', 'local', '--extra-vars',
-                         json.dumps(variables), str(kit / 'service.yml')], 'service_install_failed',
+                         json.dumps(variables), str(kit / 'service.yml')],
+                        'service_remove_failed' if removing else 'service_install_failed',
                         2700 if platform.machine() == 'aarch64' else 1200)
-            except InstallationError:
+            except InstallationError as error:
+                if (removing and str(error) == 'service_remove_failed'
+                        and current_pointer(identity, selected_manifest, verifier) is None
+                        and not active(identity) and not active(identity, supervisor=True)):
+                    return identity
                 if not pointer and not request['allowUbuntuBwrapProfile'] and restricted_ubuntu_sandbox(kit):
                     raise InstallationError('namespaces_apparmor') from None
                 raise
+        if removing:
+            if active(identity) or active(identity, supervisor=True):
+                raise InstallationError('service_remove_failed')
+            return identity
         for _ in range(25):
             if active(identity) and (not has_supervisor or active(identity, supervisor=True)):
                 return identity
@@ -237,9 +291,9 @@ def main():
         raise InstallationError('invalid_install_kit') from None
     inspect_target(manifest['target'])
     identity = request['identityId']
-    if request['action'] == 'install':
+    if request['action'] in ('install', 'remove'):
         identity = install_local(kit, request, verifier)
-        state = 'running'
+        state = 'removed' if request['action'] == 'remove' else 'running'
     else:
         selected = current_pointer(identity, request['manifestSha256'], verifier)
         state = ('running' if active(identity) else 'stopped') if selected else 'available'
@@ -255,6 +309,8 @@ if __name__ == '__main__':
             response = main()
     except InstallationError as error:
         response = {'version': 1, 'ok': False, 'error': str(error)}
+        if error.debug is not None:
+            response['debug'] = error.debug
     except (ValueError, KeyError, TypeError, AttributeError):
         response = {'version': 1, 'ok': False, 'error': 'invalid_request'}
     except subprocess.TimeoutExpired:

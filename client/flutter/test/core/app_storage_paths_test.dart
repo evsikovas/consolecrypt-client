@@ -5,11 +5,12 @@ import 'package:consolecrypt/core/storage/app_storage_paths.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  late Directory home;
-  late Directory currentCore, legacyCore, currentAi, legacyAi;
+  late Directory home, targetCore, targetAi, currentCore, legacyCore, currentAi, legacyAi;
 
   setUp(() {
     home = Directory.systemTemp.createTempSync('cc-storage-paths-');
+    targetCore = Directory('${home.path}/.consolecrypt');
+    targetAi = Directory('${targetCore.path}/local-ai');
     currentCore = Directory('${home.path}/Library/Application Support/io.consolecrypt.ConsoleCrypt');
     currentAi = Directory('${home.path}/Library/Application Support/ConsoleCrypt/local-ai');
     final legacyHome = '${home.path}/Library/Containers/io.consolecrypt.consolecrypt/Data';
@@ -18,8 +19,8 @@ void main() {
   });
   tearDown(() => home.deleteSync(recursive: true));
 
-  Future<AppStoragePaths> resolve({Map<String, String> extra = const {}}) =>
-      AppStoragePaths.resolve(isMacOS: true, environment: {'HOME': home.path, ...extra});
+  Future<AppStoragePaths> resolve({Map<String, String> extra = const {}, bool migrate = true}) =>
+      AppStoragePaths.resolve(platform: 'macos', environment: {'HOME': home.path, ...extra}, migrate: migrate);
 
   File fixture(Directory root, String name, String contents) {
     final file = File('${root.path}/$name');
@@ -30,25 +31,46 @@ void main() {
   Matcher failure(AppStorageFailure value) =>
       throwsA(isA<AppStorageException>().having((error) => error.failure, 'failure', value));
 
-  // These exercise the macOS migration policy against real POSIX filesystem
-  // fixtures. Windows temporary paths cannot stand in for an absolute macOS
-  // HOME, and symlink/chmod semantics differ. Keep explicit-root and non-Mac
-  // policy checks below cross-platform; report these fixtures as skipped.
-  void macStorageTest(String description, Future<void> Function() body) => test(
-    description,
-    body,
-    skip: Platform.isWindows ? 'macOS storage migration requires POSIX filesystem fixtures' : false,
-  );
+  void posixTest(String description, Future<void> Function() body) =>
+      test(description, body, skip: Platform.isWindows ? 'POSIX filesystem fixture' : false);
 
-  macStorageTest('new install with no container resolves canonical roots without creating them', () async {
+  posixTest('new install resolves ~/.consolecrypt without creating it', () async {
     final paths = await resolve();
-    expect(paths.coreRoot!.path, currentCore.path);
-    expect(paths.localAiRoot!.path, currentAi.path);
+    expect(paths.coreRoot!.path, targetCore.path);
+    expect(paths.localAiRoot!.path, targetAi.path);
+    expect(paths.needsMigration, isFalse);
     expect(home.listSync(), isEmpty);
   });
 
-  macStorageTest('sandbox upgrade preserves vault, model and explicit false preference in place', () async {
-    final vault = fixture(legacyCore, 'profiles/fixture/vault.db', 'synthetic encrypted vault');
+  posixTest('standard and sandbox storage migrate once and remain stable on restart', () async {
+    fixture(currentCore, 'profiles/fixture/vault.db', 'standard encrypted vault');
+    fixture(legacyAi, 'models/legacy.gguf', 'synthetic GGUF');
+    var paths = await resolve();
+    expect(paths.coreRoot!.path, targetCore.path);
+    expect(paths.localAiRoot!.path, targetAi.path);
+    expect(File('${targetCore.path}/profiles/fixture/vault.db').readAsStringSync(), 'standard encrypted vault');
+    expect(File('${targetAi.path}/models/legacy.gguf').readAsStringSync(), 'synthetic GGUF');
+    expect(currentCore.existsSync(), isFalse);
+    expect(legacyAi.existsSync(), isFalse);
+    paths = await resolve();
+    expect(paths.needsMigration, isFalse);
+    expect(paths.coreRoot!.path, targetCore.path);
+  });
+
+  posixTest('migration plan is visible before any data moves', () async {
+    final vault = fixture(legacyCore, 'profiles/fixture/vault.db', 'encrypted vault');
+    final planned = await resolve(migrate: false);
+    expect(planned.needsMigration, isTrue);
+    expect(planned.coreMigrationSource!.path, legacyCore.path);
+    expect(vault.readAsStringSync(), 'encrypted vault');
+    expect(targetCore.existsSync(), isFalse);
+    final migrated = await planned.migrateLegacyStorage();
+    expect(migrated.needsMigration, isFalse);
+    expect(File('${targetCore.path}/profiles/fixture/vault.db').readAsStringSync(), 'encrypted vault');
+  });
+
+  posixTest('explicit false preference and profile index survive sandbox migration', () async {
+    fixture(legacyCore, 'profiles.json', '{}');
     final settings = fixture(
       legacyCore,
       'ui-state.json',
@@ -56,35 +78,16 @@ void main() {
         'local_settings': jsonEncode({'prefer_device_local_ai': false}),
       }),
     );
-    final model = fixture(legacyAi, 'models/legacy.gguf', 'synthetic GGUF');
-    final paths = await resolve();
-    expect(paths.coreRoot!.path, legacyCore.path);
-    expect(paths.localAiRoot!.path, legacyAi.path);
-    expect(vault.readAsStringSync(), 'synthetic encrypted vault');
-    final store = jsonDecode(settings.readAsStringSync()) as Map<String, dynamic>;
+    final original = settings.readAsStringSync();
+    await resolve();
+    final store = jsonDecode(File('${targetCore.path}/ui-state.json').readAsStringSync()) as Map<String, dynamic>;
     expect((jsonDecode(store['local_settings'] as String) as Map<String, dynamic>)['prefer_device_local_ai'], false);
-    expect(model.readAsStringSync(), 'synthetic GGUF');
-    expect(currentCore.existsSync(), false);
-    expect(currentAi.existsSync(), false);
-    expect((await resolve()).coreRoot!.path, legacyCore.path); // Stable on restart.
-  });
-
-  macStorageTest('core and AI choose existing roots independently in either mixed layout', () async {
-    fixture(legacyCore, 'profiles.json', '{}');
-    fixture(currentAi, 'models/model.gguf', 'synthetic model');
-    var paths = await resolve();
-    expect(paths.coreRoot!.path, legacyCore.path);
-    expect(paths.localAiRoot!.path, currentAi.path);
-    legacyCore.renameSync(currentCore.path);
-    legacyAi.parent.createSync(recursive: true);
-    currentAi.renameSync(legacyAi.path);
-    paths = await resolve();
-    expect(paths.coreRoot!.path, currentCore.path);
-    expect(paths.localAiRoot!.path, legacyAi.path);
+    expect(File('${targetCore.path}/ui-state.json').readAsStringSync(), original);
+    expect(File('${targetCore.path}/profiles.json').readAsStringSync(), '{}');
   });
 
   for (final component in ['core', 'AI']) {
-    macStorageTest('two populated $component roots fail without merging or removing either', () async {
+    posixTest('two populated legacy $component roots fail without moving either', () async {
       final current = component == 'core' ? currentCore : currentAi;
       final legacy = component == 'core' ? legacyCore : legacyAi;
       final a = fixture(current, 'owned.txt', 'current');
@@ -95,109 +98,70 @@ void main() {
       );
       expect(a.readAsStringSync(), 'current');
       expect(b.readAsStringSync(), 'legacy');
-      expect(current.listSync().length, 1);
-      expect(legacy.listSync().length, 1);
+      expect(targetCore.existsSync(), isFalse);
     });
   }
 
-  macStorageTest('empty canonical directories do not hide populated legacy storage', () async {
-    currentCore.createSync(recursive: true);
-    currentAi.createSync(recursive: true);
-    fixture(legacyCore, 'ui-state.json', '{}');
-    fixture(legacyAi, 'selection.json', '{}');
-    final paths = await resolve();
-    expect(paths.coreRoot!.path, legacyCore.path);
-    expect(paths.localAiRoot!.path, legacyAi.path);
+  posixTest('populated target and legacy source conflict without overwriting either', () async {
+    final target = fixture(targetCore, 'profiles.json', 'target');
+    final legacy = fixture(currentCore, 'profiles.json', 'legacy');
+    await expectLater(resolve(), failure(AppStorageFailure.coreConflict));
+    expect(target.readAsStringSync(), 'target');
+    expect(legacy.readAsStringSync(), 'legacy');
   });
 
-  macStorageTest('two paths pointing to the same existing root are not divergent copies', () async {
-    fixture(legacyCore, 'ui-state.json', '{}');
-    currentCore.parent.createSync(recursive: true);
-    Link(currentCore.path).createSync(legacyCore.path);
-    final paths = await resolve();
-    expect(paths.coreRoot!.resolveSymbolicLinksSync(), legacyCore.resolveSymbolicLinksSync());
-    expect(File('${legacyCore.path}/ui-state.json').readAsStringSync(), '{}');
-  });
-
-  macStorageTest('explicit portable core root is respected while AI still reuses legacy storage', () async {
+  posixTest('empty target directories do not hide populated legacy storage', () async {
+    targetCore.createSync(recursive: true);
+    targetAi.createSync(recursive: true);
     fixture(currentCore, 'ui-state.json', '{}');
-    fixture(legacyCore, 'ui-state.json', '{}');
+    fixture(currentAi, 'selection.json', '{}');
+    final paths = await resolve();
+    expect(paths.coreRoot!.path, targetCore.path);
+    expect(File('${targetCore.path}/ui-state.json').readAsStringSync(), '{}');
+    expect(File('${targetAi.path}/selection.json').readAsStringSync(), '{}');
+  });
+
+  posixTest('explicit portable core is respected while AI still migrates', () async {
+    fixture(currentCore, 'ui-state.json', '{}');
     fixture(legacyAi, 'models/model.gguf', 'synthetic model');
     final portable = Directory('${home.path}/portable');
     final paths = await resolve(extra: {'CONSOLECRYPT_DATA_DIR': portable.path});
     expect(paths.coreRoot!.path, portable.path);
-    expect(paths.localAiRoot!.path, legacyAi.path);
-    expect(portable.existsSync(), false);
+    expect(paths.localAiRoot!.path, targetAi.path);
+    expect(File('${targetAi.path}/models/model.gguf').readAsStringSync(), 'synthetic model');
+    expect(portable.existsSync(), isFalse);
   });
 
-  test('explicit native test root isolates AI and does not inspect the real home', () {
-    final paths = AppStoragePaths.explicit('${home.path}/native-test');
-    expect(paths.coreRoot!.path, '${home.path}/native-test');
-    expect(paths.localAiRoot!.path, '${home.path}/native-test/local-ai');
-    expect(home.listSync(), isEmpty);
+  test('Linux and Windows legacy roots migrate to the same home layout', () async {
+    for (final os in ['linux', 'windows']) {
+      final root = Directory('${home.path}/$os');
+      final legacy = Directory('${root.path}/legacy');
+      final old = os == 'linux'
+          ? Directory('${legacy.path}/consolecrypt')
+          : Directory('${legacy.path}/consolecrypt/ConsoleCrypt/data');
+      fixture(old, 'profiles.json', os);
+      final env = os == 'linux'
+          ? {'HOME': root.path, 'XDG_DATA_HOME': legacy.path}
+          : {'USERPROFILE': root.path, 'LOCALAPPDATA': legacy.path};
+      final paths = await AppStoragePaths.resolve(platform: os, environment: env);
+      expect(paths.coreRoot!.path, '${root.path}/.consolecrypt');
+      expect(File('${paths.coreRoot!.path}/profiles.json').readAsStringSync(), os);
+    }
   });
 
-  macStorageTest('launcher carrying former container HOME resolves only one container level', () async {
-    fixture(legacyCore, 'ui-state.json', '{}');
-    final paths = await resolve(extra: {'HOME': '${home.path}/Library/Containers/io.consolecrypt.consolecrypt/Data'});
-    expect(paths.coreRoot!.path, legacyCore.path);
-    expect(paths.localAiRoot!.path, currentAi.path);
+  test('missing home fails and mobile private storage stays native', () async {
+    await expectLater(
+      AppStoragePaths.resolve(platform: 'macos', environment: {}),
+      failure(AppStorageFailure.homeUnavailable),
+    );
+    final paths = await AppStoragePaths.resolve(platform: 'android', environment: {});
+    expect(paths.coreRoot, isNull);
+    expect(paths.localAiRoot, isNull);
   });
 
-  macStorageTest('non-directory root is an error, not a new empty profile', () async {
-    currentCore.parent.createSync(recursive: true);
-    File(currentCore.path).writeAsStringSync('unexpected file');
+  posixTest('non-directory target is an error, not a new empty profile', () async {
+    File(targetCore.path).writeAsStringSync('unexpected file');
     await expectLater(resolve(), failure(AppStorageFailure.unavailable));
-    expect(File(currentCore.path).readAsStringSync(), 'unexpected file');
-    expect(legacyCore.existsSync(), false);
-  });
-
-  test('missing home is explicit startup failure; other platforms keep existing defaults', () async {
-    await expectLater(
-      AppStoragePaths.resolve(isMacOS: true, environment: {}),
-      failure(AppStorageFailure.homeUnavailable),
-    );
-    await expectLater(
-      AppStoragePaths.resolve(isMacOS: true, environment: {'HOME': r'C:\Users\fixture'}),
-      failure(AppStorageFailure.homeUnavailable),
-    );
-    // Windows keeps its native AppData defaults even if HOME or a macOS-style
-    // portable override is present; this branch must not inspect those paths.
-    final paths = await AppStoragePaths.resolve(
-      isMacOS: false,
-      environment: {'HOME': r'C:\Users\fixture', 'CONSOLECRYPT_DATA_DIR': r'C:\fixture-vault'},
-    );
-    expect(paths.coreRoot, null);
-    expect(paths.localAiRoot, null);
-  });
-
-  macStorageTest('denied previous container must not be treated as a missing root', () async {
-    fixture(legacyCore, 'ui-state.json', '{}');
-    final container = Directory('${home.path}/Library/Containers/io.consolecrypt.consolecrypt');
-    expect(Process.runSync('chmod', ['000', container.path]).exitCode, 0);
-    try {
-      await expectLater(resolve(), failure(AppStorageFailure.unavailable));
-      expect(currentCore.existsSync(), false);
-      expect(currentAi.existsSync(), false);
-    } finally {
-      expect(Process.runSync('chmod', ['700', container.path]).exitCode, 0);
-    }
-  });
-
-  macStorageTest('denied existing UI state cannot silently reset a disabled local AI preference', () async {
-    final state = fixture(
-      legacyCore,
-      'ui-state.json',
-      jsonEncode({
-        'local_settings': jsonEncode({'prefer_device_local_ai': false}),
-      }),
-    );
-    expect(Process.runSync('chmod', ['000', state.path]).exitCode, 0);
-    try {
-      await expectLater(resolve(), failure(AppStorageFailure.unavailable));
-      expect(currentCore.existsSync(), false);
-    } finally {
-      expect(Process.runSync('chmod', ['600', state.path]).exitCode, 0);
-    }
+    expect(File(targetCore.path).readAsStringSync(), 'unexpected file');
   });
 }

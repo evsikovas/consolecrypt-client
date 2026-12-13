@@ -39,6 +39,12 @@ impl Tunnel {
         if self.bind_host.trim().is_empty() {
             return Err(ValidationError::new("bind_host", "must not be empty"));
         }
+        if self.kind == TunnelKind::Dynamic && self.binds_publicly() {
+            return Err(ValidationError::new(
+                "bind_host",
+                "a no-auth SOCKS proxy may listen only on loopback",
+            ));
+        }
         match self.kind {
             TunnelKind::Local | TunnelKind::Remote => {
                 if self
@@ -110,6 +116,8 @@ mod tests {
         }
         for b in ["0.0.0.0", "::", "192.168.1.5", "example.org"] {
             assert!(tunnel(b).binds_publicly(), "{b}");
+            assert!(tunnel(b).validate().is_err(), "public SOCKS bind: {b}");
         }
+        assert!(tunnel("127.0.0.1").validate().is_ok());
     }
 }

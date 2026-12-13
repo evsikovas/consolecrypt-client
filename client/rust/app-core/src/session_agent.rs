@@ -5,6 +5,7 @@ use cc_terminal_core::{OpenedShell, TerminalSize, TerminalTarget};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::{io::Read, time::Duration};
 
 const HELPER: &[u8] = concat!(
@@ -80,6 +81,18 @@ enum Action {
         host: String,
         run: String,
     },
+    ProfileApproveBatch {
+        profile: String,
+        batch: String,
+    },
+    ProfileDenyBatch {
+        profile: String,
+        batch: String,
+    },
+    ProfileBatchResult {
+        profile: String,
+        batch: String,
+    },
     TaskAccess {
         session: String,
         output: bool,
@@ -117,7 +130,7 @@ pub(super) async fn helper(ssh: &SshSession, args: &[&str]) -> AppResult<Value> 
         .exec_bounded_input(
             concat!(include_str!("../../../../runner/setup/managed_python.sh"), "\nexec \"$cc_python\" -I -"),
             &input,
-            32768,
+            131072,
             tokio::time::sleep(Duration::from_secs(30)),
         )
         .await?
@@ -153,6 +166,34 @@ fn session_id(id: &str) -> AppResult<&str> {
     Ok(id)
 }
 
+fn task_attachment(value: &Value) -> Option<Value> {
+    let attachment = value.get("attachment")?.as_object()?;
+    if !matches!(attachment.len(), 4 | 5)
+        || attachment.get("mode").is_some_and(|mode| !matches!(mode.as_u64(), Some(0o600 | 0o700)))
+    {
+        return None;
+    }
+    let name = attachment.get("name")?.as_str()?;
+    let size = attachment.get("size")?.as_u64()? as usize;
+    let sha256 = attachment.get("sha256")?.as_str()?;
+    let encoded = attachment.get("data")?.as_str()?;
+    if name.is_empty()
+        || name.len() > 255
+        || name.chars().any(|c| matches!(c, '/' | '\\' | '\0') || c.is_control())
+        || size > 64 * 1024
+        || encoded.len() > 96 * 1024
+        || sha256.len() != 64
+        || !sha256.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return None;
+    }
+    let bytes = STANDARD.decode(encoded).ok()?;
+    if bytes.len() != size || hex::encode(Sha256::digest(&bytes)) != sha256 {
+        return None;
+    }
+    Some(Value::Object(attachment.clone()))
+}
+
 pub(super) fn task_reply(run: &str, value: &Value, with_output: bool) -> Value {
     let Some(state) = value["state"].as_str().filter(|s| {
         matches!(
@@ -173,6 +214,9 @@ pub(super) fn task_reply(run: &str, value: &Value, with_output: bool) -> Value {
             .collect::<String>()
             .into();
         reply["truncated"] = (value["truncated"] == true).into();
+        if let Some(attachment) = task_attachment(value) {
+            reply["attachment"] = attachment;
+        }
     }
     reply
 }
@@ -328,6 +372,15 @@ impl AppCore {
             }
             Action::ProfileDenyDeploy { profile, host, run } => {
                 return agent_profile::review_deploy(&unlocked, &profile, &host, &run, false).await;
+            }
+            Action::ProfileApproveBatch { profile, batch } => {
+                return agent_profile::review_batch(&unlocked, &profile, &batch, true).await;
+            }
+            Action::ProfileDenyBatch { profile, batch } => {
+                return agent_profile::review_batch(&unlocked, &profile, &batch, false).await;
+            }
+            Action::ProfileBatchResult { profile, batch } => {
+                return agent_profile::batch_result(&unlocked, &profile, &batch).await;
             }
             _ => {}
         }
@@ -519,7 +572,10 @@ impl AppCore {
                 | Action::TaskPrepare { .. }
                 | Action::ProfileApproveDeploy { .. }
                 | Action::ProfileDenyDeploy { .. }
-                | Action::ProfileDeployResult { .. } => unreachable!(),
+                | Action::ProfileDeployResult { .. }
+                | Action::ProfileApproveBatch { .. }
+                | Action::ProfileDenyBatch { .. }
+                | Action::ProfileBatchResult { .. } => unreachable!(),
                 Action::Start => helper(&ssh, &["start"]).await,
                 Action::Preference { large } => {
                     helper(

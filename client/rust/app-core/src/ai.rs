@@ -652,10 +652,14 @@ impl AppCore {
         let provider = ai.provider_for(&cfg).await?;
         let explicit = cli_chat::invocation(&question).is_some();
         let continuation = context.cli_clarification_id.clone().filter(|_| !explicit);
+        let implicit = !explicit
+            && continuation.is_none()
+            && !context.editor
+            && cli_chat::automatic_invocation(&question).is_some();
         if continuation.is_some() && (context.editor || conv_id.is_none()) {
             return Err(AppError::invalid("cc_cli_chat", "cli_chat_clarification_expired"));
         }
-        let skill = !context.editor && (explicit || continuation.is_some());
+        let skill = !context.editor && (explicit || implicit || continuation.is_some());
         let external_provider = cfg.provider == AiProviderKind::Deepseek || !provider.locality().is_local();
         let external_skill = skill && (external_provider || context.confirmed_cli_endpoint.is_some());
         let confirmed = context.confirmed_cli_endpoint.as_deref().is_some_and(|url|
@@ -698,6 +702,7 @@ impl AppCore {
             assistant,
             cli,
             skill,
+            cli_implicit: implicit,
             continuation,
             question,
             opts,
@@ -1261,6 +1266,7 @@ struct AskJob {
     assistant: AiAssistant,
     cli: Option<AppResult<cli_chat::Turn>>,
     skill: bool,
+    cli_implicit: bool,
     continuation: Option<String>,
     question: String,
     opts: AskOptions,
@@ -1303,6 +1309,8 @@ impl AskJob {
                     Ok(question) => question,
                     Err(e) => return self.fail(e).await,
                 }
+            } else if self.cli_implicit {
+                (self.question.clone(), None)
             } else {
                 (cli_chat::invocation(&self.question).unwrap_or_default(), None)
             };
@@ -1313,7 +1321,7 @@ impl AskJob {
             let result = tokio::select! { biased;
                 _ = self.token.cancelled() => return self.fail(AppError::Cancelled).await,
                 _ = self.tx.closed() => return,
-                answer = turn.run(provider.as_ref(), &question, prompt.as_deref().map(|p| (p, self.question.as_str())), &mut clarify) => answer,
+                answer = turn.run(provider.as_ref(), &question, &st.record.messages, prompt.as_deref().map(|p| (p, self.question.as_str())), &mut clarify) => answer,
             };
             let answer = match result {
                 Ok(value) => value,
@@ -1373,6 +1381,9 @@ impl AskJob {
             MAX_PERSISTED_MESSAGE_BYTES,
         );
         let skill = self.skill;
+        if self.cli_implicit {
+            question = clamp_text(format!("$cc-cli {question}"), MAX_PERSISTED_MESSAGE_BYTES);
+        }
         // A trailing invocation can be beyond the transcript size limit.
         // Keep the marker so restoration and sync still exclude the tool reply.
         if skill && cli_chat::invocation(&question).is_none() {

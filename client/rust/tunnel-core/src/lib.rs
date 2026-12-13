@@ -5,7 +5,7 @@
 //! * **Remote**: `tcpip-forward` on the SSH target (`bind_host:bind_port`
 //!   there) → `forwarded-tcpip` channels → `target_host:target_port` (here).
 //! * **Dynamic**: local SOCKS5 server (no-auth, CONNECT, IPv4/IPv6/domain)
-//!   → `direct-tcpip`.
+//!   → `direct-tcpip`; model validation restricts it to loopback.
 //!
 //! Tunnels run over any [`TunnelTransport`] — normally an
 //! `Arc<cc_ssh_core::SshSession>` (so jump chains are transparent).
@@ -30,7 +30,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{broadcast, watch};
+use tokio::sync::{broadcast, watch, Semaphore};
 use tokio::task::JoinSet;
 
 /// Tunnel errors.
@@ -95,6 +95,8 @@ struct Stats {
     total: AtomicU64,
     failed: AtomicU64,
 }
+
+const MAX_CONNECTIONS_PER_TUNNEL: usize = 128;
 
 struct Running {
     spec: Tunnel,
@@ -400,6 +402,7 @@ async fn run_listener(
     events: broadcast::Sender<TunnelEvent>,
 ) {
     let mut conns = JoinSet::new();
+    let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS_PER_TUNNEL));
     loop {
         tokio::select! {
             _ = shutdown.changed() => break,
@@ -418,10 +421,15 @@ async fn run_listener(
                 };
                 let _ = sock.set_nodelay(true);
                 stats.total.fetch_add(1, Ordering::Relaxed);
+                let Ok(permit) = slots.clone().try_acquire_owned() else {
+                    stats.failed.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                };
                 let t = tunnel.clone();
                 let tr = transport.clone();
                 let st = stats.clone();
                 conns.spawn(async move {
+                    let _permit = permit;
                     match t.kind {
                         TunnelKind::Local => handle_local(t, sock, peer, tr, st).await,
                         _ => handle_socks(sock, peer, tr, st).await,
@@ -508,6 +516,7 @@ async fn run_remote(
         _ => return,
     };
     let mut conns = JoinSet::new();
+    let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS_PER_TUNNEL));
     loop {
         tokio::select! {
             _ = shutdown.changed() => break,
@@ -522,9 +531,14 @@ async fn run_remote(
                     break;
                 };
                 stats.total.fetch_add(1, Ordering::Relaxed);
+                let Ok(permit) = slots.clone().try_acquire_owned() else {
+                    stats.failed.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                };
                 let st = stats.clone();
                 let target = bind_addr(&host, port);
                 conns.spawn(async move {
+                    let _permit = permit;
                     match TcpStream::connect(&target).await {
                         Ok(local) => {
                             let _ = local.set_nodelay(true);

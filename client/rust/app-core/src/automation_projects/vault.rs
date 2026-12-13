@@ -167,6 +167,7 @@ impl AppCore {
             let metadata = u
                 .working()
                 .vault_credential_metadata(credential_id)
+                .filter(|metadata| metadata.kind() == CredentialKind::Password)
                 .ok_or_else(invalid)?;
             let secret = metadata.secret();
             let fences = metadata.fences();

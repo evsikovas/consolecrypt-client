@@ -23,10 +23,11 @@ void main() {
       'timedOut': null,
       'cancelRequested': null,
       'events': [
-        {'sequence': 3, 'kind': 'runner_on_ok'},
+        {'sequence': 3, 'kind': 'runner_on_ok', 'output': 'ok: [192.0.2.1]'},
       ],
     });
     expect(parse(raw).jobs.single.events.single.kind, 'runner_on_ok');
+    expect(parse(raw).jobs.single.events.single.output, 'ok: [192.0.2.1]');
     job(raw)['exitCode'] = 0;
     expect(() => parse(raw), throwsFormatException);
     job(raw)['exitCode'] = null;
@@ -42,6 +43,23 @@ void main() {
     expect(parse(raw).jobs.single.recap, counts);
     counts['other'] = 42;
     expect(() => parse(raw), throwsFormatException);
+  });
+  test('per-host recap preserves addresses and compatible totals', () {
+    final raw = recordedServiceResults();
+    final counts = {'ok': 3, 'changed': 1, 'failures': 0, 'dark': 0, 'skipped': 2, 'rescued': 0, 'ignored': 0};
+    job(raw).addAll({'playbook': 'playbook.yml', 'mode': 'apply', 'targetCount': 2});
+    job(raw)['recap'] = {
+      '192.0.2.10': counts,
+      '192.0.2.11': {...counts, 'ok': 4, 'changed': 0},
+    };
+    final result = parse(raw).jobs.single;
+    expect(result.playbook, 'playbook.yml');
+    expect(result.mode, 'apply');
+    expect(result.targetCount, 2);
+    expect(result.hostRecap['192.0.2.10'], counts);
+    expect(result.hostRecap['192.0.2.11']?['ok'], 4);
+    expect(result.recap?['ok'], 7);
+    expect(result.recap?['changed'], 1);
   });
   test('genuine post-exit public Native results preserve exact UNKNOWN partial outcome and original frame', () {
     final bytes = File('test/fixtures/service_results_native.json').readAsBytesSync();

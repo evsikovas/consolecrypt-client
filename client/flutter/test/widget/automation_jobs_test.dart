@@ -970,6 +970,7 @@ class _OlderRunner extends _Api {
 class _EnvironmentJobs extends _Api implements AutomationProjectCredentialsService {
   final events = RuntimeNoticeEventAdapter();
   String profile = '';
+  String scope = environment.nonce;
   bool configured = true;
   int contexts = 0, connects = 0;
   @override
@@ -979,7 +980,7 @@ class _EnvironmentJobs extends _Api implements AutomationProjectCredentialsServi
   Future<AutomationJson> projectCredentialsContext(String id) async {
     expect(id, environment.projectId);
     contexts++;
-    final value = environment.context(configured: configured, profile: profile);
+    final value = environment.context(configured: configured, profile: profile, scope: scope);
     if (configured) value['policy'] = environment.policy(host: host.id.value);
     return value;
   }
@@ -1059,10 +1060,12 @@ Future<ProviderContainer> _open(
   _Api service, {
   List<Group> groups = const [],
   List<Host>? targetHosts,
+  Stream<List<Host>>? hostStream,
   Size size = const Size(1400, 900),
   bool selectTarget = true,
   bool openFile = false,
   bool selectRunner = true,
+  String selectedRunnerId = 'runner',
   String? mode = 'check',
   bool viaMobileMenu = false,
   FileDialogService? playbookPicker,
@@ -1092,11 +1095,20 @@ Future<ProviderContainer> _open(
       if (service is _InheritanceApi) inventoryServiceProvider.overrideWithValue(service.inventory),
       if (groups.isNotEmpty) groupsProvider.overrideWith((ref) => Stream.value(groups)),
       hostsProvider.overrideWith(
-        (ref) => Stream.value(targetHosts ?? [service.host, if (service is _InventoryJobs) service.unbound]),
+        (ref) =>
+            hostStream ?? Stream.value(targetHosts ?? [service.host, if (service is _InventoryJobs) service.unbound]),
       ),
     ],
   );
   final container = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
+  if (viaMobileMenu) {
+    await tester.tap(find.text(tester.element(find.byType(Navigator).first).l10n.mobileMore));
+    await settle(tester);
+    await tapKey(tester, 'mobile-nav-automation');
+  } else {
+    container.read(routerProvider).go(AppRoutes.automation);
+    await settle(tester);
+  }
   if (service is _EnvironmentJobs) {
     service.profile = container.read(activeProfileProvider)!.id.value;
     service.events.acceptScope(
@@ -1105,16 +1117,9 @@ Future<ProviderContainer> _open(
         'id': service.profile,
         'active': true,
         'vault_state': 'unlocked',
-        'notification_scope_id': environment.nonce,
+        'notification_scope_id': service.scope,
       },
     );
-  }
-  if (viaMobileMenu) {
-    await tester.tap(find.text(tester.element(find.byType(Navigator).first).l10n.mobileMore));
-    await settle(tester);
-    await tapKey(tester, 'mobile-nav-automation');
-  } else {
-    container.read(routerProvider).go(AppRoutes.automation);
     await settle(tester);
   }
   await tapKey(tester, 'automation-project-$projectId');
@@ -1128,7 +1133,7 @@ Future<ProviderContainer> _open(
     await tester.tap(find.text('Remote Runner fixture').last);
     await settle(tester);
   } else if (selectRunner) {
-    await selectRunRunner(tester);
+    await selectRunRunner(tester, selectedRunnerId);
   }
   await tester.pump();
   if (selectTarget) {
@@ -1149,9 +1154,9 @@ Future<void> selectRunMode(WidgetTester tester, String mode) async {
   await tester.pump();
 }
 
-Future<void> selectRunRunner(WidgetTester tester) async {
+Future<void> selectRunRunner(WidgetTester tester, [String id = 'runner']) async {
   await tapKey(tester, 'automation-run-runner');
-  await tapKey(tester, 'automation-run-runner-option-runner');
+  await tapKey(tester, 'automation-run-runner-option-$id');
 }
 
 Future<void> _revealRunField(WidgetTester tester, Finder field) async {
@@ -1295,6 +1300,45 @@ class _PublicServiceJobs extends _Api implements AutomationServiceDelegationServ
   Future<AutomationJson> serviceDelegationStatus(AutomationJson value) => unused();
   @override
   Future<AutomationJson> revokeServiceDelegation(AutomationJson value) => unused();
+}
+
+class _PublicServiceEnvironmentJobs extends _EnvironmentJobs implements AutomationServiceDelegationService {
+  static const runnerId = '66666666-6666-4666-8666-666666666666';
+  final preparedService = Completer<AutomationJson>();
+  int serviceCalls = 0;
+
+  @override
+  Future<AutomationRunnerCatalog> runners() async => const AutomationRunnerCatalog(
+    readOnly: false,
+    runners: [
+      AutomationRunnerProfile(
+        id: runnerId,
+        name: 'Service connection',
+        readOnly: false,
+        revision: 1,
+        configuration: {
+          'kind': 'service_remote',
+          'host_id': 'owned-host',
+          'identity_id': '11111111-1111-4111-8111-111111111111',
+        },
+      ),
+    ],
+  );
+
+  @override
+  Future<AutomationJson> prepareServiceDelegation(AutomationJson value) {
+    serviceCalls++;
+    return preparedService.future;
+  }
+
+  @override
+  Future<AutomationJson> confirmServiceDelegation(AutomationJson value) => throw StateError('No service confirmation');
+  @override
+  Future<AutomationJson> cancelServiceDelegation(AutomationJson value) async => {};
+  @override
+  Future<AutomationJson> serviceDelegationStatus(AutomationJson value) => throw StateError('No service status');
+  @override
+  Future<AutomationJson> revokeServiceDelegation(AutomationJson value) => throw StateError('No service revocation');
 }
 
 void main() {
@@ -1610,6 +1654,20 @@ void main() {
     expect(tester.takeException(), isNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
 
+  testWidgets('desktop run form opens Runner settings without requiring an update error', (tester) async {
+    final service = _Api();
+    await _open(tester, service, selectTarget: false);
+    await _revealRunField(tester, find.byKey(const ValueKey('automation-configure-runner')));
+    await tapKey(tester, 'automation-configure-runner');
+    expect(find.byType(AutomationRunnersDialog), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(AutomationRunnersDialog), matching: find.text('Runner fixture')),
+      findsOneWidget,
+    );
+    expect(service.prepared, isNull);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('phone without a remote Runner links directly from the run form to Runner settings', (tester) async {
     final service = _MobileRunnerApi(hasRemoteRunner: false);
     await _open(tester, service, size: const Size(360, 740), selectRunner: false, selectTarget: false);
@@ -1812,6 +1870,68 @@ void main() {
     expect(service.serviceCalls, 0);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('service review survives an equivalent inventory refresh but retires a real host edit', (tester) async {
+    final service = _PublicServiceJobs(), events = RuntimeNoticeEventAdapter();
+    final hosts = StreamController<List<Host>>();
+    addTearDown(events.dispose);
+    addTearDown(hosts.close);
+    final hostStream = () async* {
+      yield [service.host];
+      yield* hosts.stream;
+    }();
+    final container = await _open(tester, service, serviceEvents: events, hostStream: hostStream);
+    final profile = container.read(activeProfileProvider)!;
+    events.acceptScope(
+      originalEpoch: events.epoch,
+      nativeProfile: {
+        'id': profile.id.value,
+        'active': true,
+        'vault_state': 'unlocked',
+        'notification_scope_id': '22222222-2222-4222-8222-222222222222',
+      },
+    );
+    await settle(tester);
+    await tapKey(tester, 'automation-service-open');
+    expect(find.byType(AutomationServiceDelegationDialog), findsOneWidget);
+    Host snapshot(DateTime updatedAt) => Host(
+      id: service.host.id,
+      name: service.host.name,
+      address: service.host.address,
+      createdAt: service.host.createdAt,
+      updatedAt: updatedAt,
+    );
+    hosts.add([snapshot(service.host.updatedAt)]);
+    await settle(tester);
+    expect(find.byType(AutomationServiceDelegationDialog), findsOneWidget);
+    hosts.add([snapshot(service.host.updatedAt.add(const Duration(seconds: 1)))]);
+    await settle(tester);
+    expect(find.byType(AutomationServiceDelegationDialog), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('service preparation stays open with a loaded deployment context', (tester) async {
+    final service = _PublicServiceEnvironmentJobs()..scope = '22222222-2222-4222-8222-222222222222';
+    addTearDown(service.events.dispose);
+    await _open(
+      tester,
+      service,
+      projectId: environment.projectId,
+      serviceEvents: service.events,
+      selectedRunnerId: _PublicServiceEnvironmentJobs.runnerId,
+      mode: 'apply',
+    );
+    expect(service.contexts, 1);
+    await tapKey(tester, 'automation-service-open');
+    expect(find.byType(AutomationServiceDelegationDialog), findsOneWidget);
+    expect(
+      tester.widget<AutomationServiceDelegationDialog>(find.byType(AutomationServiceDelegationDialog)).intent,
+      isNotNull,
+    );
+    expect(service.serviceCalls, 1);
+    await settle(tester);
+    expect(find.byType(AutomationServiceDelegationDialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('public service original hub retirement removes only owned dialog without service RPC', (tester) async {
     final service = _PublicServiceJobs(), events = RuntimeNoticeEventAdapter();
     addTearDown(events.dispose);

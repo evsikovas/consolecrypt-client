@@ -109,11 +109,14 @@ def _cleanup_owned(info, uid, *, private=False, interior=False):
 
 
 def _cleanup_parent():
-    uid = os.getuid()
-    if uid == 0:
+    real_uid = os.getuid()
+    root_cleanup = real_uid == 0 and sys.argv[1:] == ['--ssh-cleanup']
+    if real_uid == 0 and not root_cleanup:
         raise ValueError('cleanup_non_root_required')
-    identity = pwd.getpwuid(uid)
-    home = Path(RUNNER_HOME) if sys.argv[1:] == ['--ssh-managed'] else Path(identity.pw_dir)
+    managed_home = root_cleanup or sys.argv[1:] == ['--ssh-managed']
+    identity = None if root_cleanup else pwd.getpwuid(real_uid)
+    uid = real_uid
+    home = Path(RUNNER_HOME) if managed_home else Path(identity.pw_dir)
     if (not home.is_absolute() or str(home) == '/' or len(str(home)) > 3500
             or any(part in ('.', '..') for part in home.parts)):
         raise ValueError('cleanup_unsafe_home')
@@ -123,7 +126,15 @@ def _cleanup_parent():
         # The explicit user's home may itself be on a separate filesystem;
         # below this anchor, no mount crossing or symbolic component is allowed.
         current = _cleanup_open(root, str(home).lstrip('/'), no_xdev=False)
-        _cleanup_owned(os.fstat(current), uid)
+        home_info = os.fstat(current)
+        if root_cleanup:
+            uid = home_info.st_uid
+            if uid == 0:
+                raise ValueError('cleanup_unsafe_owner_mode')
+            identity = pwd.getpwuid(uid)
+            if identity.pw_name != 'cc-ansible-runner' or identity.pw_gecos != 'Dynamic User':
+                raise ValueError('cleanup_unsafe_owner_mode')
+        _cleanup_owned(home_info, uid)
         for component in ('.local', 'share', 'consolecrypt', 'runner-environments'):
             following = _cleanup_open(current, component, no_xdev=False)
             os.close(current)

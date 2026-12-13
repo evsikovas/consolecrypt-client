@@ -256,16 +256,41 @@ async fn transport_close_fails_tunnel() {
 }
 
 #[tokio::test]
-async fn warns_on_public_binds_and_rejects_invalid() {
+async fn listener_bounds_concurrent_connections() {
+    let echo = echo_server().await;
     let m = TunnelManager::new();
-    let t = tunnel(TunnelKind::Dynamic, "0.0.0.0", None);
-    let st = m
+    let t = tunnel(TunnelKind::Local, "127.0.0.1", Some(("127.0.0.1", echo)));
+    let status = m
         .start(&t, Arc::new(FakeTransport::default()))
         .await
         .unwrap();
-    assert_eq!(st.warnings.len(), 1);
-    assert!(st.warnings[0].contains("reachable from the network"));
+    let mut clients = Vec::new();
+    for _ in 0..MAX_CONNECTIONS_PER_TUNNEL {
+        clients.push(TcpStream::connect(&status.listen).await.unwrap());
+    }
+    eventually(|| m.status(t.id).unwrap().active_connections == MAX_CONNECTIONS_PER_TUNNEL as u64)
+        .await;
+
+    let mut overflow = TcpStream::connect(&status.listen).await.unwrap();
+    let mut byte = [0u8; 1];
+    let read = tokio::time::timeout(Duration::from_secs(2), overflow.read(&mut byte))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(read, 0, "overflow connection is closed without a task");
+    drop(clients);
     m.stop(t.id).await.unwrap();
+}
+
+#[tokio::test]
+async fn warns_on_public_binds_and_rejects_invalid() {
+    let m = TunnelManager::new();
+    let t = tunnel(TunnelKind::Dynamic, "0.0.0.0", None);
+    assert!(matches!(
+        m.start(&t, Arc::new(FakeTransport::default())).await,
+        Err(TunnelError::Invalid(_))
+    ));
+    assert!(m.status(t.id).is_none());
 
     assert!(is_loopback_host("127.0.0.2"));
     assert!(is_loopback_host("[::1]"));

@@ -15,6 +15,7 @@ enum AppSymbol {
   tunnels,
   snippets,
   ai,
+  cliAccess,
   devices,
   sync,
   backups,
@@ -59,6 +60,31 @@ class _SymbolPainter extends CustomPainter {
     void box(double x, double y, double w, double h, [double r = 2]) =>
         canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r)), ink);
     void path(List<Offset> points, {bool close = false}) => canvas.drawPath(Path()..addPolygon(points, close), ink);
+    void label(String value, Offset center, double fontSize) {
+      final text = TextPainter(
+        text: TextSpan(
+          text: value,
+          style: TextStyle(color: color, fontSize: fontSize, fontWeight: FontWeight.w700, height: 1),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      text.paint(canvas, center - Offset(text.width / 2, text.height / 2));
+    }
+
+    void sparkle(Offset center, double radius) {
+      final x = center.dx, y = center.dy, inner = radius * .18;
+      canvas.drawPath(
+        Path()
+          ..moveTo(x, y - radius)
+          ..quadraticBezierTo(x + inner, y - inner, x + radius, y)
+          ..quadraticBezierTo(x + inner, y + inner, x, y + radius)
+          ..quadraticBezierTo(x - inner, y + inner, x - radius, y)
+          ..quadraticBezierTo(x - inner, y - inner, x, y - radius)
+          ..close(),
+        Paint()..color = color,
+      );
+    }
+
     switch (symbol) {
       case AppSymbol.hosts:
         box(3, 3, 18, 7);
@@ -144,16 +170,31 @@ class _SymbolPainter extends CustomPainter {
         line(8, 12, 16, 12);
         line(8, 16, 13, 16);
       case AppSymbol.ai:
-        path(const [
-          Offset(12, 2),
-          Offset(15, 9),
-          Offset(22, 12),
-          Offset(15, 15),
-          Offset(12, 22),
-          Offset(9, 15),
-          Offset(2, 12),
-          Offset(9, 9),
-        ], close: true);
+        canvas.drawPath(
+          Path()
+            ..moveTo(15, 5)
+            ..lineTo(7, 5)
+            ..quadraticBezierTo(2, 5, 2, 10)
+            ..lineTo(2, 17)
+            ..quadraticBezierTo(2, 22, 7, 22)
+            ..lineTo(15, 22)
+            ..quadraticBezierTo(20, 22, 20, 17)
+            ..lineTo(20, 12),
+          ink,
+        );
+        label('AI', const Offset(10.5, 13.5), 8);
+        sparkle(const Offset(18, 5.5), 5.5);
+        sparkle(const Offset(13.5, 2.5), 2);
+      case AppSymbol.cliAccess:
+        box(2, 4, 20, 17, 3);
+        line(2.5, 9, 21.5, 9);
+        final dots = Paint()..color = color;
+        for (final x in [6.0, 9.5, 13.0]) {
+          canvas.drawCircle(Offset(x, 6.5), .65, dots);
+        }
+        path(const [Offset(5.5, 12), Offset(8.5, 15), Offset(5.5, 18)]);
+        line(10, 18, 12.5, 18);
+        label('CLI', const Offset(17.2, 15), 5);
       case AppSymbol.devices:
         box(2, 3, 15, 12);
         line(9, 15, 9, 20);

@@ -323,9 +323,24 @@ async fn prepare_openssh_writes_no_secrets() {
         .collect();
     names.sort();
     #[cfg(unix)]
-    assert_eq!(names, vec!["agent.sock", "known_hosts", "ssh_config"]);
+    assert_eq!(
+        names,
+        vec![
+            "agent.sock",
+            "global_known_hosts",
+            "known_hosts",
+            "ssh_config"
+        ]
+    );
     #[cfg(windows)]
-    assert_eq!(names, vec!["known_hosts", "ssh_config"]);
+    assert_eq!(
+        names,
+        vec!["global_known_hosts", "known_hosts", "ssh_config"]
+    );
+    assert_eq!(
+        std::fs::read(session.join("global_known_hosts")).unwrap(),
+        b""
+    );
     for f in ["known_hosts", "ssh_config"] {
         let text = std::fs::read_to_string(session.join(f)).unwrap();
         assert!(!text.contains("PRIVATE KEY"), "{f}");
@@ -341,6 +356,7 @@ async fn prepare_openssh_writes_no_secrets() {
     #[cfg(windows)]
     let agent_path = format!("\"{}\"", agent_path.replace('\\', "\\\\"));
     assert!(cfg.contains(&format!("IdentityAgent {agent_path}")));
+    assert!(cfg.contains("GlobalKnownHostsFile"));
     assert!(cfg.contains("ProxyJump cc-hop-1"));
     assert!(launch.command.args.ends_with(&[
         "cc-target".to_string(),

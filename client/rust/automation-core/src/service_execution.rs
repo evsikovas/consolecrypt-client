@@ -16,7 +16,7 @@ use cc_ssh_core::{
 };
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::Arc,
     time::Duration,
 };
@@ -155,18 +155,18 @@ pub(crate) fn validate_service_capsules(
     capsules: &[ServiceCapsuleInput],
     required_deadline: u64,
     now: u64,
-) -> Result<BTreeSet<String>> {
+) -> Result<BTreeMap<String, ServiceCredentialKind>> {
     let policy = delegation.body();
     let owner_signing = delegation.owner_signing_key();
     if capsules.len() != policy.credentials.len() || capsules.len() > 64 || required_deadline <= now
     {
         return Err(denied());
     }
-    let mut capsule_ids = BTreeSet::new();
+    let mut capsule_kinds = BTreeMap::new();
     for input in capsules {
         let b = &input.binding;
-        if !capsule_ids.insert(b.credential_id.clone())
-            || b.kind != ServiceCredentialKind::Password
+        if capsule_kinds.insert(b.credential_id.clone(), b.kind).is_some()
+            || !matches!(b.kind, ServiceCredentialKind::Password | ServiceCredentialKind::SshPrivateKey)
             || b.service_id != policy.service_id
             || b.tenant_id != policy.tenant.id
             || b.tenant_kind != policy.tenant.kind
@@ -196,13 +196,17 @@ pub(crate) fn validate_service_capsules(
         )
         .map_err(|_| denied())?;
         if !opened
-            .with_secret(b, now, |raw| std::str::from_utf8(raw).is_ok())
+            .with_secret(b, now, |raw| match b.kind {
+                ServiceCredentialKind::Password => std::str::from_utf8(raw).is_ok(),
+                ServiceCredentialKind::SshPrivateKey => cc_crypto_core::decode_service_ssh_key(raw).is_ok(),
+                _ => false,
+            })
             .map_err(|_| denied())?
         {
             return Err(denied());
         }
     }
-    Ok(capsule_ids)
+    Ok(capsule_kinds)
 }
 
 pub(crate) fn validate_service_plans(
@@ -211,7 +215,7 @@ pub(crate) fn validate_service_plans(
     plans: &[ConnectionPlan],
     known_hosts: &[KnownHost],
     expected: &[cc_models::automation::ApprovedTarget],
-    capsule_ids: &BTreeSet<String>,
+    capsule_kinds: &BTreeMap<String, ServiceCredentialKind>,
 ) -> Result<()> {
     let policy = delegation.body();
     if expected.is_empty()
@@ -260,20 +264,51 @@ pub(crate) fn validate_service_plans(
         for hop in plan.all_hops() {
             hops += 1;
             let c = hop.credential.ok_or_else(denied)?;
+            let kind = capsule_kinds.get(&c.id.to_string());
+            let credential_matches = matches!(
+                (c.kind, kind),
+                (CredentialKind::Password, Some(ServiceCredentialKind::Password))
+                    | (CredentialKind::SshPrivateKey | CredentialKind::SshCertificate, Some(ServiceCredentialKind::SshPrivateKey))
+            );
             if hops > 128
                 || hop.host_key_policy != HostKeyPolicy::Strict
-                || c.kind != CredentialKind::Password
-                || !capsule_ids.contains(&c.id.to_string())
+                || !credential_matches
+                || c.key_encrypted && c.passphrase_secret_id.is_none()
             {
                 return Err(denied());
             }
             used.insert(c.id.to_string());
         }
     }
-    if &used != capsule_ids {
+    if used != capsule_kinds.keys().cloned().collect::<BTreeSet<_>>() {
         return Err(denied());
     }
     Ok(())
+}
+
+fn resolved_service_credential(
+    kind: ServiceCredentialKind,
+    raw: &[u8],
+) -> Result<ResolvedCredential> {
+    match kind {
+        ServiceCredentialKind::Password => {
+            let text = std::str::from_utf8(raw).map_err(|_| denied())?;
+            Ok(ResolvedCredential::Password(
+                cc_ssh_core::secrecy::SecretString::from(text.to_owned()),
+            ))
+        }
+        ServiceCredentialKind::SshPrivateKey => {
+            let material = cc_crypto_core::decode_service_ssh_key(raw).map_err(|_| denied())?;
+            Ok(material.with_secret(|key, passphrase, certificate| {
+                ResolvedCredential::PrivateKey {
+                    openssh: cc_ssh_core::secrecy::SecretString::from(key.to_owned()),
+                    passphrase: passphrase.map(|value| cc_ssh_core::secrecy::SecretString::from(value.to_owned())),
+                    certificate: certificate.map(str::to_owned),
+                }
+            }))
+        }
+        _ => Err(denied()),
+    }
 }
 
 /// Caller must hold current custody/scheduler/revocation authority independently.
@@ -343,7 +378,7 @@ pub async fn bind_service_job_scope(
     {
         return Err(denied());
     }
-    let capsule_ids = validate_service_capsules(
+    let capsule_kinds = validate_service_capsules(
         delegation,
         actual_origin,
         recipient,
@@ -357,7 +392,7 @@ pub async fn bind_service_job_scope(
         &plans,
         &known_hosts,
         &manifest.targets,
-        &capsule_ids,
+        &capsule_kinds,
     )?;
     let access_deadline = approval.access_deadline();
     let connect_started = std::time::Instant::now();
@@ -389,23 +424,18 @@ pub async fn bind_service_job_scope(
                         .as_secs(),
                 )
                 .map_err(|_| denied())?;
-                let secret = opened
+                let resolved = opened
                     .with_secret(
                         &input.binding,
                         std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
                             .map_err(|_| denied())?
                             .as_secs(),
-                        |raw| {
-                            std::str::from_utf8(raw).map(|text| {
-                                cc_ssh_core::secrecy::SecretString::from(text.to_owned())
-                            })
-                        },
+                        |raw| resolved_service_credential(input.binding.kind, raw),
                     )
-                    .map_err(|_| denied())?
-                    .map_err(|_| denied())?;
+                    .map_err(|_| denied())??;
                 let id = input.binding.credential_id.parse().map_err(|_| denied())?;
-                resolver.insert(id, ResolvedCredential::Password(secret));
+                resolver.insert(id, resolved);
             }
             let connector = SshConnector::new(
                 resolver,
@@ -477,6 +507,32 @@ pub async fn bind_service_job_scope(
             }
             Err(error)
         }
+    }
+}
+
+#[cfg(test)]
+mod service_credential_tests {
+    use super::*;
+
+    #[test]
+    fn key_capsule_material_becomes_scoped_private_key_authentication() {
+        let payload = cc_crypto_core::encode_service_ssh_key(
+            zeroize::Zeroizing::new("synthetic-openssh-key".into()),
+            Some(zeroize::Zeroizing::new("synthetic-passphrase".into())),
+            Some("synthetic-openssh-certificate".into()),
+        ).unwrap();
+        let resolved = resolved_service_credential(ServiceCredentialKind::SshPrivateKey, &payload).unwrap();
+        assert!(matches!(
+            resolved,
+            ResolvedCredential::PrivateKey {
+                passphrase: Some(_),
+                certificate: Some(ref certificate),
+                ..
+            } if certificate == "synthetic-openssh-certificate"
+        ));
+        assert!(resolved_service_credential(ServiceCredentialKind::Password, &[0xff]).is_err());
+        assert!(resolved_service_credential(ServiceCredentialKind::SshPrivateKey, b"not-a-key-payload").is_err());
+        assert!(resolved_service_credential(ServiceCredentialKind::AnsibleVaultPassword, &payload).is_err());
     }
 }
 

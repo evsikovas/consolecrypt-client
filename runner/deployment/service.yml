@@ -57,6 +57,7 @@
           - service_identity_id is match('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
           - service_identity_id != '00000000-0000-0000-0000-000000000000'
           - service_operation not in ['install', 'update', 'start'] or (service_bundle_sha256 is defined and service_bundle_sha256 is match('^[0-9a-f]{64}$'))
+          - service_delete_state is not defined or (service_operation == 'remove' and service_delete_state is boolean)
     - name: Verify the reviewed package without granting service authority
       ansible.builtin.command:
         argv: ['{{ ansible_playbook_python }}', '{{ playbook_dir }}/bundle.py', verify, --expected-manifest-sha256, '{{ service_bundle_sha256 }}']
@@ -394,13 +395,16 @@
               - >-
                 not item.stat.exists or (item.stat.isreg and not item.stat.islnk and item.stat.uid == 0
                 and item.stat.nlink == 1 and item.stat.mode == '0444' and
+                (service_operation in ['install', 'update'] or
                 (item.stat.checksum == m.files[item.item.source].sha256 or
                 (item.item.source == 'service_control.py' and
-                item.stat.checksum == '068c3ce8e1b689017ab31d7a6c9551671ebd3399a892108a307fd3f5f6d56841')))
+                item.stat.checksum == '068c3ce8e1b689017ab31d7a6c9551671ebd3399a892108a307fd3f5f6d56841'))))
               - service_operation == 'install' or item.stat.exists
           loop: '{{ bootstrap.results }}'
           when: service_operation in ['install', 'update', 'start']
-        - name: Install absent immutable bootstrap assets once
+        - name: Install or replace reviewed immutable bootstrap assets
+          vars:
+            m: "{{ lookup('ansible.builtin.file', bundle_root + '/bundle.json') | from_json }}"
           ansible.builtin.copy:
             src: '{{ bundle_root }}/{{ item.item.source }}'
             dest: '{{ item.item.destination }}'
@@ -408,7 +412,7 @@
             group: root
             mode: '0444'
           loop: '{{ bootstrap.results }}'
-          when: service_operation == 'install' and not item.stat.exists
+          when: service_operation in ['install', 'update'] and (not item.stat.exists or item.stat.checksum != m.files[item.item.source].sha256)
         - name: Observe candidate versioned software without adopting a partial tree
           ansible.builtin.stat:
             path: '{{ bundle_destination }}'
@@ -662,7 +666,7 @@
             name: '{{ retention_timer }}'
             state: started
             enabled: true
-          when: service_operation in ['install', 'update', 'start', 'remove']
+          when: service_operation in ['install', 'update', 'start'] or (service_operation == 'remove' and not (service_delete_state | default(false)))
         - name: Check the new selection before starting the installed instance
           ansible.builtin.stat:
             path: '{{ service_pointer }}'
@@ -697,3 +701,62 @@
             name: '{{ service_unit }}'
             enabled: false
           when: service_operation == 'remove'
+        - name: Join only this instance retention worker before full removal
+          ansible.builtin.systemd_service:
+            name: '{{ retention_unit }}'
+            state: stopped
+          when: service_operation == 'remove' and service_delete_state | default(false)
+        - name: Disable only this instance retention timer for full removal
+          ansible.builtin.systemd_service:
+            name: '{{ retention_timer }}'
+            state: stopped
+            enabled: false
+          when: service_operation == 'remove' and service_delete_state | default(false)
+        - name: Observe only this managed instance public state entry
+          ansible.builtin.stat:
+            path: '/var/lib/cc-runner-{{ service_identity_id }}'
+            follow: false
+          register: managed_public_state
+          when: service_operation == 'remove' and service_delete_state | default(false) and managed_runtime
+        - name: Observe only this managed instance private state directory
+          ansible.builtin.stat:
+            path: '/var/lib/private/cc-runner-{{ service_identity_id }}'
+            follow: false
+          register: managed_private_state
+          when: service_operation == 'remove' and service_delete_state | default(false) and managed_runtime
+        - name: Refuse unexpected managed state entries before recursive deletion
+          ansible.builtin.assert:
+            that:
+              - not managed_public_state.stat.exists or managed_public_state.stat.islnk or managed_public_state.stat.isdir
+              - not managed_public_state.stat.islnk or managed_public_state.stat.lnk_source == '/var/lib/private/cc-runner-{{ service_identity_id }}'
+              - not managed_private_state.stat.exists or (managed_private_state.stat.isdir and not managed_private_state.stat.islnk)
+          when: service_operation == 'remove' and service_delete_state | default(false) and managed_runtime
+        - name: Remove only this managed instance public state entry
+          ansible.builtin.file:
+            path: '/var/lib/cc-runner-{{ service_identity_id }}'
+            state: absent
+          when: service_operation == 'remove' and service_delete_state | default(false) and managed_runtime and managed_public_state.stat.exists
+        - name: Remove only this managed instance private state and job history
+          ansible.builtin.file:
+            path: '/var/lib/private/cc-runner-{{ service_identity_id }}'
+            state: absent
+          when: service_operation == 'remove' and service_delete_state | default(false) and managed_runtime and managed_private_state.stat.exists and not managed_private_state.stat.islnk
+        - name: Remove only this classic instance private state and job history
+          ansible.builtin.file:
+            path: '{{ service_state }}'
+            state: absent
+          when: service_operation == 'remove' and service_delete_state | default(false) and not managed_runtime
+        - name: Remove only this verified immediate-run supervisor definition
+          ansible.builtin.file:
+            path: '/etc/systemd/system/{{ run_unit }}'
+            state: absent
+          when: service_operation == 'remove' and service_delete_state | default(false) and run_unit_file.stat.exists
+        - name: Remove only this rechecked immutable instance pointer
+          ansible.builtin.file:
+            path: '{{ service_pointer }}'
+            state: absent
+          when: service_operation == 'remove' and service_delete_state | default(false)
+        - name: Refresh manager definitions after full instance removal
+          ansible.builtin.systemd_service:
+            daemon_reload: true
+          when: service_operation == 'remove' and service_delete_state | default(false)

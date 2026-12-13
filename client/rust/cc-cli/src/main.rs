@@ -468,24 +468,6 @@ enum PassphraseCmd {
     Reset,
 }
 
-/// The folder the desktop app uses, so the CLI sees the same profiles. On
-/// macOS that is still the folder of the earlier sandboxed builds (inside
-/// ~/Library/Containers) when the profiles live there; the app picks it the
-/// same way. Elsewhere the core default is already the app's folder.
-fn app_data_dir() -> Option<String> {
-    if !cfg!(target_os = "macos") {
-        return None;
-    }
-    let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
-    let current = home.join("Library/Application Support/io.consolecrypt.ConsoleCrypt");
-    let legacy = home.join(
-        "Library/Containers/io.consolecrypt.consolecrypt/Data/Library/Application Support/io.consolecrypt.ConsoleCrypt",
-    );
-    let has_profiles = |dir: &std::path::Path| dir.join("profiles.json").is_file();
-    (!has_profiles(&current) && has_profiles(&legacy))
-        .then(|| legacy.to_string_lossy().into_owned())
-}
-
 fn config(cli: &Cli) -> AppConfig {
     let mut c = AppConfig::new(Platform::Cli);
     // The server sees the app release this CLI came with.
@@ -494,7 +476,7 @@ fn config(cli: &Cli) -> AppConfig {
         .next()
         .unwrap_or_default()
         .to_owned();
-    c.data_dir = cli.data_dir.clone().or_else(app_data_dir);
+    c.data_dir = cli.data_dir.clone();
     c.secure_store = match cli.secure_store {
         StoreArg::Os => SecureStoreKind::Os,
         StoreArg::File => SecureStoreKind::InsecureFile,
@@ -526,7 +508,7 @@ async fn main() {
             "task access authorizes only task commands".into(),
         ))),
         Cmd::Access { cmd } => {
-            let directory = cli.data_dir.clone().or_else(app_data_dir);
+            let directory = cli.data_dir.clone();
             Some(access::run(cmd, directory.as_deref()).await)
         }
         Cmd::Skill { cmd } => Some(skill::run(cmd)),

@@ -69,6 +69,10 @@ async fn ordinary_prepare_service_remote_denies_before_probe_or_target_or_enroll
             configuration: AutomationRunnerConfig::ServiceRemote {
                 host_id: host.id.clone(),
                 identity_id: Uuid::new_v4().to_string(),
+                agent_version: None,
+                agent_revision: None,
+                agent_manifest_sha256: None,
+                agent_current: None,
             },
             peer: peer.clone(),
             probe: Value::Null,
@@ -124,7 +128,7 @@ async fn actual_saved_service_reference_roundtrips_same_parser_and_future_row_st
     app.create_local_profile("Owned service reference".into(),"synthetic reference pass42".into()).await.unwrap();
     let host=app.save_host(crate::HostDto::new("Owned saved service endpoint","127.0.0.1")).await.unwrap();
     let identity=Uuid::new_v4().to_string();
-    let created=app.automation_runner_create("Owned service".into(),AutomationRunnerConfig::ServiceRemote {host_id:host.id.clone(),identity_id:identity.clone()}).await.unwrap();
+    let created=app.automation_runner_create("Owned service".into(),AutomationRunnerConfig::ServiceRemote {host_id:host.id.clone(),identity_id:identity.clone(),agent_version:None,agent_revision:None,agent_manifest_sha256:None,agent_current:None}).await.unwrap();
     let (owner,unlock)=app.unlocked().await.unwrap();drop(unlock);let storage=owner.storage().unwrap();let id=created.id.clone();
     let original=storage.read(move|tx|stored_runner(tx,&id)).await.unwrap();
     assert_eq!(original.configuration.as_ref().unwrap().service_remote().unwrap(),(host.id.as_str(),identity.as_str()));
@@ -142,7 +146,7 @@ fn service_remote_has_no_python_url_command_or_approval_fields() {
     let valid=json!({"kind":"service_remote","host_id":host,"identity_id":identity});
     let config:AutomationRunnerConfig=serde_json::from_value(valid.clone()).unwrap();config.validate().unwrap();
     for field in ["python","root","url","command","approved"] {let mut value=valid.clone();value[field]=json!("caller supplied");assert!(serde_json::from_value::<AutomationRunnerConfig>(value).is_err());}
-    assert!(AutomationRunnerConfig::ServiceRemote {host_id:host,identity_id:Uuid::nil().to_string()}.validate().is_err());
+    assert!(AutomationRunnerConfig::ServiceRemote {host_id:host,identity_id:Uuid::nil().to_string(),agent_version:None,agent_revision:None,agent_manifest_sha256:None,agent_current:None}.validate().is_err());
 }
 
 
@@ -152,7 +156,7 @@ async fn captured_service_plan_equal_revision_mutation_denies_before_probe_and_s
     let directory=tempfile::tempdir().unwrap();let app=AppCore::new(crate::AppConfig::for_tests(directory.path().to_string_lossy().into_owned())).unwrap();
     app.create_local_profile("Owned service connect source".into(),"synthetic original source pass42".into()).await.unwrap();
     let host=app.save_host(crate::HostDto::new("Owned immutable dial source","192.0.2.11")).await.unwrap();
-    let config=AutomationRunnerConfig::ServiceRemote {host_id:host.id.clone(),identity_id:Uuid::new_v4().to_string()};
+    let config=AutomationRunnerConfig::ServiceRemote {host_id:host.id.clone(),identity_id:Uuid::new_v4().to_string(),agent_version:None,agent_revision:None,agent_manifest_sha256:None,agent_current:None};
     let runner=app.automation_runner_create("Owned original source".into(),config.clone()).await.unwrap();
     let (owner,u)=app.unlocked().await.unwrap();let id=crate::dto::parse_id("host_id",&host.id).unwrap();
     let Readback::Live(mut data)=u.writer.readback(id).await.unwrap() else {panic!("actual saved host")};

@@ -15,7 +15,7 @@ use futures::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -65,6 +65,49 @@ struct SetupOperation {
     expires: std::time::Instant,
     // Cancellation-only weak projection. Not a second authority/holder map.
     owned: Option<std::sync::Weak<dyn owned_setup::OwnedSetupCancellation>>,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct SetupOutput(Arc<Mutex<SetupOutputState>>);
+#[derive(Default)]
+struct SetupOutputState {
+    pending: String,
+    lines: VecDeque<String>,
+    bytes: usize,
+    done: bool,
+}
+impl SetupOutput {
+    fn push(&self, data: &[u8]) {
+        let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if state.done || state.pending.len() > 8192 {
+            return;
+        }
+        state.pending.push_str(&String::from_utf8_lossy(data));
+        while let Some(end) = state.pending.find('\n') {
+            let line = state.pending[..end].trim_end_matches('\r').to_owned();
+            state.pending.drain(..=end);
+            let safe = (line.starts_with("PLAY [") || line.starts_with("TASK [") || line == "PLAY RECAP")
+                && line.len() <= 512
+                && !line.chars().any(|c| c.is_control() && c != '\t');
+            if safe && state.lines.len() < 512 && state.bytes + line.len() <= 256 * 1024 {
+                state.bytes += line.len();
+                state.lines.push_back(line);
+            }
+        }
+    }
+    fn finish(&self) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).done = true;
+    }
+    fn snapshot(&self) -> Value {
+        let state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        json!({"lines":state.lines.iter().collect::<Vec<_>>(),"done":state.done})
+    }
+}
+struct SetupOutputGuard(SetupOutput);
+impl Drop for SetupOutputGuard {
+    fn drop(&mut self) {
+        self.0.finish();
+    }
 }
 
 /// Setup never borrows a user's terminal/pool session. Dropping its operation
@@ -170,6 +213,14 @@ pub enum AutomationRunnerConfig {
     ServiceRemote {
         host_id: String,
         identity_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent_version: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent_revision: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent_manifest_sha256: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent_current: Option<bool>,
     },
 }
 
@@ -180,6 +231,7 @@ impl AutomationRunnerConfig {
             Self::ServiceRemote {
                 host_id,
                 identity_id,
+                ..
             } => Ok((host_id.as_str(), identity_id.as_str())),
             _ => Err(AppError::invalid(
                 "service_owner",
@@ -199,6 +251,7 @@ impl AutomationRunnerConfig {
             Self::ServiceRemote {
                 host_id,
                 identity_id,
+                ..
             } => {
                 crate::dto::parse_id("host_id", host_id)?;
                 cc_automation_core::ServiceRemoteConfig {
@@ -458,6 +511,7 @@ pub(crate) struct AutomationRuntime {
     /// Do not hold a vault transition guard during potentially slow networking.
     pub connect_gate: tokio::sync::Mutex<()>,
     setup_operations: Mutex<BTreeMap<Uuid, SetupOperation>>,
+    setup_outputs: Mutex<BTreeMap<Uuid, SetupOutput>>,
     setup_owned_state: std::sync::atomic::AtomicU8,
     cleanup_plans: Mutex<BTreeMap<Uuid, cleanup::PreparedCleanup>>,
     lifecycle: Mutex<(u64, bool)>,
@@ -490,6 +544,7 @@ impl Default for AutomationRuntime {
             connections: Mutex::default(),
             connect_gate: tokio::sync::Mutex::default(),
             setup_operations: Mutex::default(),
+            setup_outputs: Mutex::default(),
             setup_owned_state: std::sync::atomic::AtomicU8::new(1),
             cleanup_plans: Mutex::default(),
             lifecycle: Mutex::new((0, true)),
@@ -690,6 +745,7 @@ impl AppCore {
         target: &cc_automation_core::SetupTarget,
         install: bool,
         expected: &Arc<crate::session::Unlocked>,
+        output: Option<SetupOutput>,
     ) -> AppResult<Value> {
         use cc_automation_core::SetupTarget;
         let host_id = match target {
@@ -728,7 +784,7 @@ impl AppCore {
                 let session = remote.0.as_ref().unwrap();
                 if let SetupTarget::ServiceRemote { allow_ubuntu_bwrap_profile, allow_session_linger, .. } = target {
                     return if install {
-                        bundled_runner::install(session, *allow_ubuntu_bwrap_profile, *allow_session_linger).await
+                        bundled_runner::install(session, *allow_ubuntu_bwrap_profile, *allow_session_linger, output).await
                     } else { bundled_runner::discover(session).await };
                 }
                 let allow_profile = matches!(target, SetupTarget::Remote { allow_ubuntu_bwrap_profile: true, .. });
@@ -764,7 +820,7 @@ impl AppCore {
         let report = tokio::select! { biased;
             _ = cancel.cancelled() => return Err(AppError::Cancelled),
             _ = shutdown.changed() => return Err(AppError::VaultLocked),
-            result = self.automation_setup_on_target(&target, false, &unlocked) => result?,
+            result = self.automation_setup_on_target(&target, false, &unlocked, None) => result?,
         };
         let scanned_user = prerequisite_identity(&report, &reviewed_command, None)?;
         if let SetupTarget::Remote { host_id, .. } = &target {
@@ -954,6 +1010,17 @@ impl AppCore {
     ) -> AppResult<Value> {
         let (owner, unlocked) = self.unlocked().await?;
         let (_registration, cancel) = begin_setup(&owner.automation, &operation_id)?;
+        let output = SetupOutput::default();
+        {
+            let mut outputs = owner
+                .automation
+                .setup_outputs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            outputs.retain(|_, value| !value.0.lock().unwrap_or_else(|e| e.into_inner()).done);
+            outputs.insert(_registration.id, output.clone());
+        }
+        let _output_guard = SetupOutputGuard(output.clone());
         let mut shutdown = unlocked.sharing_shutdown.subscribe();
         let _serial = tokio::select! {
             biased;
@@ -969,11 +1036,28 @@ impl AppCore {
             biased;
             _ = cancel.cancelled() => return Err(AppError::Cancelled),
             _ = shutdown.changed() => return Err(AppError::VaultLocked),
-            result = self.automation_setup_on_target(&target, install, &unlocked) => result?,
+            result = self.automation_setup_on_target(&target, install, &unlocked, Some(output)) => result?,
         };
         let _profile = self.hold_session(&owner).await?;
         let _unlock = owner.hold_unlocked(&unlocked).await?;
         Ok(result)
+    }
+
+    pub async fn automation_runner_setup_output(&self, operation_id: String) -> AppResult<Value> {
+        let (owner, unlocked) = self.unlocked().await?;
+        let id = Uuid::parse_str(&operation_id)
+            .map_err(|_| AppError::invalid("automation_runner", "invalid setup identifier"))?;
+        let _profile = self.hold_session(&owner).await?;
+        let _unlock = owner.hold_unlocked(&unlocked).await?;
+        let value = owner
+            .automation
+            .setup_outputs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&id)
+            .map(SetupOutput::snapshot)
+            .unwrap_or_else(|| json!({"lines":[],"done":true}));
+        Ok(value)
     }
 
     pub async fn automation_runner_cancel_setup(&self, operation_id: String) -> AppResult<()> {
@@ -1063,12 +1147,150 @@ impl AppCore {
         Ok(())
     }
 
+    pub async fn automation_runner_remove(
+        &self,
+        id: String,
+        expected_revision: u64,
+    ) -> AppResult<()> {
+        self.automation_runner_disconnect(id.clone()).await?;
+        let (owner, unlocked) = self.unlocked().await?;
+        let (_registration, cancel) = begin_setup(&owner.automation, &id)?;
+        let output = SetupOutput::default();
+        {
+            let mut outputs = owner
+                .automation
+                .setup_outputs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            outputs.retain(|_, value| !value.0.lock().unwrap_or_else(|e| e.into_inner()).done);
+            outputs.insert(_registration.id, output.clone());
+        }
+        let _output_guard = SetupOutputGuard(output.clone());
+        let mut shutdown = unlocked.sharing_shutdown.subscribe();
+        let _serial = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(AppError::Cancelled),
+            _ = shutdown.changed() => return Err(AppError::VaultLocked),
+            guard = owner.automation.connect_gate.lock() => guard,
+        };
+        {
+            let _profile = self.hold_session(&owner).await?;
+            let _unlock = owner.hold_unlocked(&unlocked).await?;
+        }
+        let catalog: Catalog = owner
+            .storage()?
+            .setting_get(RUNNERS)
+            .await?
+            .unwrap_or_default();
+        let row = catalog
+            .records
+            .get(&id)
+            .ok_or_else(|| AppError::not_found("automation Runner", &id))?;
+        let profile = summary(&id, row, catalog.version != 1);
+        if profile.read_only || profile.revision != Some(expected_revision) {
+            return Err(AppError::invalid(
+                "automation_runner",
+                "Runner profile changed or has a newer schema",
+            ));
+        }
+        let configuration = profile
+            .configuration
+            .ok_or_else(|| AppError::invalid("automation_runner", "missing configuration"))?;
+        let (host_id, identity_id) = configuration.service_remote()?;
+        let host_id = host_id.to_owned();
+        let identity = Uuid::parse_str(identity_id)
+            .map_err(|_| AppError::invalid("automation_runner", "invalid service identity"))?;
+        let mut prepared = self.sharing_prepare_connection(&host_id).boxed().await?;
+        if !Arc::ptr_eq(&unlocked, &prepared.unlocked) {
+            return Err(AppError::VaultLocked);
+        }
+        if prepared.plan.backend != SshBackend::Native
+            || prepared.plan.all_hops().into_iter().any(|hop| {
+                crate::inventory::host_of(&unlocked, hop.host_id)
+                    .map_or(true, |host| host.backend != SshBackend::Native)
+            })
+        {
+            return Err(AppError::invalid(
+                "automation_runner",
+                "Runner needs a native SSH route",
+            ));
+        }
+        prepared.plan.forwards.clear();
+        prepared.plan.agent_forwarding = false;
+        let removal = prepared
+            .run(async {
+                let remote = SetupSshGuard(Some(Arc::new(
+                    unlocked
+                        .ssh
+                        .connector
+                        .connect(&prepared.plan)
+                        .boxed()
+                        .await?,
+                )));
+                bundled_runner::remove(remote.0.as_ref().unwrap(), identity, Some(output)).await
+            })
+            .boxed();
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(AppError::Cancelled),
+            _ = shutdown.changed() => return Err(AppError::VaultLocked),
+            result = removal => result?,
+        }
+        let _profile = self.hold_session(&owner).await?;
+        let _unlock = owner.hold_unlocked(&unlocked).await?;
+        let dependency_runner = id.clone();
+        owner
+            .storage()?
+            .write(move |transaction| {
+                let mut catalog: Catalog = transaction.setting_get(RUNNERS)?.unwrap_or_default();
+                let row = catalog
+                    .records
+                    .get(&id)
+                    .ok_or_else(|| AppError::not_found("automation Runner", &id))?;
+                let current = summary(&id, row, catalog.version != 1);
+                if current.read_only || current.revision != Some(expected_revision) {
+                    return Err(AppError::invalid(
+                        "automation_runner",
+                        "Runner profile changed during server removal",
+                    ));
+                }
+                catalog.records.remove(&id);
+                transaction.setting_set(RUNNERS, &catalog)?;
+                Ok::<_, AppError>(())
+            })
+            .await?;
+        owner
+            .automation
+            .dependencies
+            .revoke_runner(&dependency_runner);
+        Ok(())
+    }
+
     pub async fn automation_runner_forget(
         &self,
         id: String,
         expected_revision: u64,
     ) -> AppResult<()> {
         let (owner, unlocked) = self.unlocked().await?;
+        let service = owner
+            .storage()?
+            .setting_get(RUNNERS)
+            .await?
+            .map(|catalog: Catalog| {
+                catalog.records.get(&id).is_some_and(|row| {
+                    summary(&id, row, catalog.version != 1)
+                        .configuration
+                        .is_some_and(|configuration| {
+                            matches!(configuration, AutomationRunnerConfig::ServiceRemote { .. })
+                        })
+                })
+            })
+            .unwrap_or(false);
+        if service {
+            drop(unlocked);
+            drop(owner);
+            return self.automation_runner_remove(id, expected_revision).await;
+        }
         let _serial = owner.automation.connect_gate.lock().await;
         let _profile = self.hold_session(&owner).await?;
         let _unlock = owner.hold_unlocked(&unlocked).await?;

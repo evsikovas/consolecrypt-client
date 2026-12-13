@@ -12,6 +12,8 @@ import 'package:consolecrypt/automation/automation_service_delegation_dialog.dar
 import 'package:consolecrypt/automation/automation_service_results.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/services/errors.dart';
+import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +29,25 @@ typedef _HistoryRequest = ({
 final _history = FutureProvider.autoDispose.family<ServiceRecordedResults, _HistoryRequest>((ref, request) async {
   return _readHistory(request);
 });
+
+String _resultsDiagnostic(Object error) {
+  if (error is FormatException) return 'client_decode';
+  if (error is! AppException) return 'client_unknown';
+  final field = error.args['field'];
+  final rule = error.args['rule'];
+  if ((field == 'service' || field == 'service_results') && rule != null) {
+    const marker = '; stage=';
+    final expected = field == 'service' ? 'service_unavailable_or_changed' : 'service_results_unavailable_or_changed';
+    if (rule.startsWith(expected)) {
+      final stage = rule.startsWith('$expected$marker') ? rule.substring('$expected$marker'.length) : 'unspecified';
+      if (RegExp(r'^[a-z_]{1,40}$').hasMatch(stage)) return 'stage=$stage';
+    }
+  }
+  return 'code=${error.code.name}';
+}
+
+String _resultsErrorText(AppLocalizations l, Object error) =>
+    '${l.automationServiceResultsUnavailable}\n${_resultsDiagnostic(error)}';
 
 Future<ServiceRecordedResults> _readHistory(_HistoryRequest request, {String? runId}) async {
   final scope = ServiceDelegationScope(request.profile, request.nonce);
@@ -122,6 +143,23 @@ class _AutomationBackgroundHistoryState extends ConsumerState<AutomationBackgrou
           )
           .firstOrNull;
       final observed = selected == request ? ref.watch(_history(request)) : null;
+      final scheduled =
+          catalog?.any(
+            (row) =>
+                row['runnerId'] == runner.id &&
+                row['schedule'] is AutomationJson &&
+                (row['schedule'] as AutomationJson)['trigger'] != 'onConfirmation' &&
+                row['delivery'] != 'localBlocked' &&
+                row['metadataAvailable'] == true,
+          ) ??
+          false;
+      final accepted = ref.watch(checkedServiceRunsProvider).recent(runner.id);
+      final recent =
+          accepted != null &&
+              accepted.intent.scope.profileId == scope.profileId &&
+              accepted.intent.scope.notificationScopeId == scope.nonce
+          ? accepted
+          : null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -131,6 +169,7 @@ class _AutomationBackgroundHistoryState extends ConsumerState<AutomationBackgrou
               scope: catalogRequest,
               parent: runner.id,
               runnerName: runner.name ?? runner.id,
+              recent: recent,
               read: (id, revision) => _readHistory((
                 service: request.service,
                 profile: request.profile,
@@ -152,7 +191,7 @@ class _AutomationBackgroundHistoryState extends ConsumerState<AutomationBackgrou
               readResults: () => _readHistory(request),
               onDelete: historyService == null ? null : deleteResult,
             )
-          else
+          else if (catalogRequest == null || scheduled)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -178,7 +217,7 @@ class _AutomationBackgroundHistoryState extends ConsumerState<AutomationBackgrou
                             },
                     ),
                     loading: () => const LinearProgressIndicator(),
-                    error: (_, _) => Text(l.automationServiceResultsUnavailable),
+                    error: (error, _) => Text(_resultsErrorText(l, error)),
                   ),
               ],
             ),
@@ -203,11 +242,13 @@ class _RunPages extends ConsumerStatefulWidget {
     required this.scope,
     required this.parent,
     required this.runnerName,
+    required this.recent,
     required this.read,
     required this.delete,
   });
   final AutomationScheduleCatalogRequest scope;
   final String parent, runnerName;
+  final ServiceDelegationPreview? recent;
   final Future<ServiceRecordedResults> Function(String id, int revision) read;
   final Future<void> Function(String id, int revision, String policy, ServiceRecordedJob job)? delete;
   @override
@@ -216,6 +257,7 @@ class _RunPages extends ConsumerStatefulWidget {
 
 class _RunPagesState extends ConsumerState<_RunPages> {
   final cursors = <String?>[null];
+  final appliedChecks = <String>{};
   String? selected;
   bool openingApply = false;
 
@@ -283,6 +325,7 @@ class _RunPagesState extends ConsumerState<_RunPages> {
             intent: intent,
             onRunDispatched: (_) {
               if (!current()) return;
+              appliedChecks.add(runId);
               ref.read(checkedServiceRunsProvider).forget(runId);
               ref.invalidate(automationRunHistoryProvider);
               Navigator.pop(dialog);
@@ -290,6 +333,7 @@ class _RunPagesState extends ConsumerState<_RunPages> {
           ),
         ),
       );
+      if (mounted) setState(() {});
     } finally {
       openingApply = false;
     }
@@ -330,29 +374,57 @@ class _RunPagesState extends ConsumerState<_RunPages> {
               scheduleId: row['scheduleId'] as String,
               expires: DateTime.parse(row['expiresUtc'] as String),
               readResults: () => widget.read(id, revision),
-              onApply: originalCheck(row) == null ? null : (job) => apply(row, job),
+              onApply: originalCheck(row) == null || appliedChecks.contains(id) ? null : (job) => apply(row, job),
               onDelete: widget.delete == null ? null : (policy, job) => widget.delete!(id, revision, policy, job),
             ),
           );
         } else {
           children.add(
-            ListTile(
+            Padding(
               key: ValueKey(id),
-              title: Text(title),
-              subtitle: Text(context.l10n.automationJobApprovedAt(automationHistoryDate(context, date))),
-              onTap: () => setState(() => selected = id),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: ContentSurface(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(title, style: Theme.of(context).textTheme.titleSmall),
+                  subtitle: Text(context.l10n.automationJobApprovedAt(automationHistoryDate(context, date))),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => setState(() => selected = id),
+                ),
+              ),
             ),
           );
         }
       }
       next = value.next;
     }
+    final recent = widget.recent, recentId = recent?.runId;
+    if (recent != null && recentId != null && !seen.contains(recentId)) {
+      children.insert(
+        0,
+        AutomationAgentRunStatus(
+          key: ValueKey(recentId),
+          title: '${recent.review['playbook']} · ${widget.runnerName}',
+          scheduleId: recent.policy['schedule_id'] as String,
+          expires: recent.expiresUtc,
+          readResults: () => widget.read(recentId, recent.intent.runnerRevision),
+          onDelete: widget.delete == null
+              ? null
+              : (policy, job) => widget.delete!(recentId, recent.intent.runnerRevision, policy, job),
+        ),
+      );
+    }
     if (next != null && !cursors.contains(next)) {
       children.add(
         TextButton(onPressed: () => setState(() => cursors.add(next)), child: Text(context.l10n.dbLoadMore)),
       );
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      alignment: Alignment.topCenter,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+    );
   }
 }
 
@@ -382,6 +454,7 @@ class AutomationAgentRunStatus extends StatefulWidget {
 class _AutomationAgentRunStatusState extends State<AutomationAgentRunStatus> {
   Timer? retry;
   ServiceRecordedResults? latest;
+  Object? error;
   int failures = 0;
   bool reading = false;
   bool removed = false;
@@ -409,6 +482,7 @@ class _AutomationAgentRunStatusState extends State<AutomationAgentRunStatus> {
       final result = await widget.readResults();
       if (!mounted || generation != attempt) return;
       latest = result.forSchedule(widget.scheduleId);
+      error = null;
       failures = 0;
       final job = latest!.jobs.firstOrNull;
       if (job?.state == 'running' ||
@@ -416,8 +490,9 @@ class _AutomationAgentRunStatusState extends State<AutomationAgentRunStatus> {
           job == null && DateTime.now().isBefore(widget.expires)) {
         next = const Duration(seconds: 5);
       }
-    } catch (_) {
+    } catch (exception) {
       if (!mounted || generation != attempt) return;
+      error = exception;
       failures++;
       next = Duration(seconds: [5, 10, 20, 40, 60][(failures - 1).clamp(0, 4)]);
     } finally {
@@ -432,40 +507,74 @@ class _AutomationAgentRunStatusState extends State<AutomationAgentRunStatus> {
   Widget build(BuildContext context) {
     if (removed) return const SizedBox.shrink();
     final l = context.l10n;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ListTile(
-          title: Text(widget.title),
-          subtitle: failures > 0
-              ? Text(l.automationAgentAwaitReconnect)
-              : latest == null || latest!.jobs.isEmpty && DateTime.now().isBefore(widget.expires)
-              ? Text(l.automationAgentAwaitJob)
-              : null,
-          trailing: IconButton(
-            tooltip: l.commonRetry,
-            onPressed: reading ? null : refresh,
-            icon: const Icon(Icons.refresh),
-          ),
-        ),
-        if (latest case final value? when value.jobs.isNotEmpty || !DateTime.now().isBefore(widget.expires))
-          AutomationRecordedJobs(
-            recorded: value,
-            onApply: widget.onApply,
-            onDelete: widget.onDelete == null
-                ? null
-                : (job) async {
-                    await widget.onDelete!(value.policyDigest, job);
-                    if (!mounted) return;
-                    retry?.cancel();
-                    setState(() {
-                      generation++;
-                      latest = null;
-                      removed = true;
-                    });
-                  },
-          ),
-      ],
+    final waiting = latest == null || latest!.jobs.isEmpty && DateTime.now().isBefore(widget.expires);
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      alignment: Alignment.topCenter,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (waiting)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: ContentSurface(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text(widget.title, style: Theme.of(context).textTheme.titleSmall)),
+                        const SizedBox(width: 12),
+                        GlassBadge(label: l.automationStateQueued, tone: GlassTone.info),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      failures > 0
+                          ? '${l.automationAgentAwaitReconnect}\n${_resultsDiagnostic(error!)}'
+                          : l.automationAgentAwaitJob,
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        tooltip: l.commonRetry,
+                        onPressed: reading ? null : refresh,
+                        icon: const Icon(Icons.refresh, size: 18),
+                      ),
+                    ),
+                    if (reading) const LinearProgressIndicator(),
+                  ],
+                ),
+              ),
+            ),
+          if (!waiting && failures > 0)
+            InfoBanner(
+              tone: BannerTone.warning,
+              message: '${l.automationAgentAwaitReconnect}\n${_resultsDiagnostic(error!)}',
+            ),
+          if (latest case final value? when value.jobs.isNotEmpty || !DateTime.now().isBefore(widget.expires))
+            AutomationRecordedJobs(
+              recorded: value,
+              title: widget.title,
+              onRefresh: refresh,
+              refreshing: reading,
+              onApply: widget.onApply,
+              onDelete: widget.onDelete == null
+                  ? null
+                  : (job) async {
+                      await widget.onDelete!(value.policyDigest, job);
+                      if (!mounted) return;
+                      retry?.cancel();
+                      setState(() {
+                        generation++;
+                        latest = null;
+                        removed = true;
+                      });
+                    },
+            ),
+        ],
+      ),
     );
   }
 }

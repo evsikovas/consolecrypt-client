@@ -156,6 +156,10 @@ async fn actual_public_service_prepare_confirm_status_and_closed_desktop_executi
             AutomationRunnerConfig::ServiceRemote {
                 host_id: hosts[0].id.clone(),
                 identity_id: fixture.service_identity_id.clone(),
+                agent_version: None,
+                agent_revision: None,
+                agent_manifest_sha256: None,
+                agent_current: None,
             },
         )
         .await

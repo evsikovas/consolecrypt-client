@@ -127,10 +127,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cliAccessReadHint => '读取系统诊断信息以及近期的服务和容器日志。日志可能包含应用数据。';
 
   @override
-  String get cliAccessWriteHint => '读取诊断信息和日志，并在代理的私有任务目录中保存笔记。';
+  String get cliAccessWriteHint => '读取诊断信息和日志，保存笔记，并创建经审核的文件而不执行它们。';
 
   @override
-  String get cliAccessExecHint => '读取诊断信息和日志，保存笔记，审核容器变更、镜像清理和日志轮转。';
+  String get cliAccessExecHint => '读取、写入和执行。审核 Docker 变更、文件、脚本执行、服务、镜像清理和日志轮转。';
 
   @override
   String get cliAccessLimitedHint => '逐项批准命令、参数及其输出访问权限。命令以 SSH 用户的权限运行。';
@@ -213,6 +213,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cliDeployStarted => '部署已提交';
+
+  @override
+  String get cliBatchTitle => '分组任务';
+
+  @override
+  String get cliBatchApprove => '确认并在所选主机上运行';
+
+  @override
+  String get cliBatchResults => '读取分组结果';
+
+  @override
+  String get cliBatchWriteFile => '创建文件';
+
+  @override
+  String get cliBatchRunScript => '运行脚本';
+
+  @override
+  String get cliBatchRestartService => '重启服务';
+
+  @override
+  String get cliBatchFileContent => '文件内容';
 
   @override
   String sessionAgentUserInstall(String user) {
@@ -497,10 +518,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentFallback => '服务器在当前会话中使用标准输出模式。';
 
   @override
+  String get agentCurrentInstance => '最新版本';
+
+  @override
   String get agentUpgradeAutomation => '更新自动化';
 
   @override
-  String get agentUpgradeAutomationHint => '代理将为新任务创建一个实例。现有任务和计划会继续在原实例中运行。';
+  String get agentInstallAutomation => '安装自动化';
+
+  @override
+  String get agentUpgradeAutomationHint => '更新将停止活动任务、删除旧版本并安装新版本。已保存的任务和计划将继续使用此 Runner。';
 
   @override
   String get agentRolesDescription => 'ConsoleCrypt 代理管理 SSH 会话并运行 Ansible 剧本。';
@@ -6868,6 +6895,36 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiRemoveAttachment => '删除选中文本';
+
+  @override
+  String get aiChatAttachFiles => '附加文本文件或脚本';
+
+  @override
+  String get aiChatFileLimit => '最多附加八个文件，每个 500 MiB，总计 4000 MiB。二进制和大文件通过经审核的 SFTP 上传。';
+
+  @override
+  String get aiChatFileTextOnly => '只能附加具有唯一名称的可读本地文件。';
+
+  @override
+  String get aiChatSftpPlan => 'SFTP 上传计划';
+
+  @override
+  String get aiChatSftpReview => '通过 SFTP 上传此文件？';
+
+  @override
+  String get aiChatSftpReviewBody => '上传尚未开始。请检查本地文件、远程目录和服务器。ConsoleCrypt 会在传输前创建快照并验证 SHA-256。';
+
+  @override
+  String get aiChatSftpStart => '开始 SFTP 上传';
+
+  @override
+  String get aiChatSftpDone => '上传完成';
+
+  @override
+  String get aiChatSftpFailed => 'SFTP 上传失败或已取消。';
+
+  @override
+  String get aiChatSftpSourceChanged => '本地文件在附加后已更改。请重新附加；未上传任何内容。';
 
   @override
   String get screenCaptureTitle => '截图和屏幕记录';
@@ -15052,6 +15109,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutServerSource => '您同步服务器的源代码 :';
 
   @override
+  String get storageMigrationTitle => 'ConsoleCrypt 存储迁移';
+
+  @override
+  String get storageMigrationBody => '现有配置文件、设置和本地 AI 数据正在移动到新的 ConsoleCrypt 存储。请勿关闭应用。在验证迁移完成前会保留原始数据。';
+
+  @override
   String get startupFailedTitle => 'ConsoleCrypt 无法启动安全核心';
 
   @override
@@ -15879,6 +15942,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get automationForgetRunner => '删除连接配置';
+
+  @override
+  String get automationDeleteServiceRunner => '从服务器删除代理';
+
+  @override
+  String get automationRemoveServiceRunnerTitle => '从服务器删除此代理实例？';
+
+  @override
+  String get automationRemoveServiceRunnerWarning =>
+      'ConsoleCrypt 将停止并完全删除此代理实例，包括其私有配置和已保存的任务结果。其他实例和共享软件包将保留。此操作无法撤消。';
+
+  @override
+  String get automationRemovingServiceRunner => '正在从服务器删除代理及其数据…';
+
+  @override
+  String get automationServiceRemoveFailed => '无法从服务器完全删除代理。其配置仍保留在 ConsoleCrypt 中。请检查 SSH、非交互式 sudo 和服务状态，然后重试删除。';
 
   @override
   String get automationCheckReady => '准备';
@@ -16878,6 +16957,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationRunnerSelectionProtectedHint => '选定的环境受到保护。在审查删除前选择另一个环境或清除选择。保存的 Runner 引用仍然受到保护。';
 
   @override
+  String get automationRunnerForgetBeforeCleanup => '首先删除此 Runner 的已保存配置。此步骤不会删除远程文件，活动任务会阻止操作。随后您可以检查并确认删除精确受管理的目录。';
+
+  @override
   String get automationRunnerCandidateUnavailable => '此精确环境无法匹配到一个已验证的已管理候选人。将再次扫描, 没有选择要删除的其他环境。';
 
   @override
@@ -17794,6 +17876,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get automationAgentUpdateForRun => '请更新此主机上的 ConsoleCrypt 代理以立即运行剧本。';
 
   @override
+  String get automationRunnerHelperUnavailable => '代理关闭了 helper 连接。请重新连接或更新 Runner 后再次验证。没有提交新的剧本运行。';
+
+  @override
+  String get automationServiceEnrollmentUnknown => '代理响应丢失，交付状态未知。请勿再次提交剧本。ConsoleCrypt 将在任务中跟踪同一个 Run ID。';
+
+  @override
   String get automationAgentAwaitReconnect => '连接中断。正在重新查询同一任务…';
 
   @override
@@ -17904,6 +17992,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get automationServiceChanged => '准备的上下文不可用或更改, 请再次明确审查。';
+
+  @override
+  String get automationServiceTargetSecurity =>
+      '后台 Agent 要求每个目标及跳板主机都使用已保存的已知 SSH 主机密钥和严格模式，并使用已保存的密码或 SSH 私钥凭据。加密私钥必须保存其密码短语。桌面断开后无法使用 SSH agent、交互式密码输入或代理。请关闭此窗口，配置每个目标的访问方式后重试。';
 
   @override
   String get automationServiceReviewExpired => '确认窗口过期 准备重新审核';
@@ -21215,4 +21307,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cliChatDenied => '当前 CLI 配置不允许执行此操作。';
+
+  @override
+  String get cliChatCopyNoop => '该文件已存在于所有其他服务器上，未复制任何内容。';
 }

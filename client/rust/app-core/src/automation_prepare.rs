@@ -158,6 +158,74 @@ impl AutomationRunRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn service_plan() -> cc_ssh_core::ConnectionPlan {
+        let host = cc_models::host::Host::new("card", "127.0.0.1");
+        cc_ssh_core::ConnectionPlan {
+            host_id: host.id,
+            name: host.name.clone(),
+            target: cc_ssh_core::Endpoint::new("127.0.0.1", 22),
+            username: "alice".into(),
+            credential: Some(crate::host_auth::prompt_credential(&host)),
+            host_key_policy: cc_models::host::HostKeyPolicy::Strict,
+            route: vec![], proxy: None, forwards: vec![], backend: SshBackend::Native,
+            keepalive_secs: None, agent_forwarding: false, warnings: vec![],
+        }
+    }
+
+    #[test]
+    fn saved_service_keys_pin_accept_new_routes_to_strict() {
+        let mut plan = service_plan();
+        plan.host_key_policy = cc_models::host::HostKeyPolicy::AcceptNew;
+        let known = cc_ssh_core::known_hosts::new_known_host(
+            "127.0.0.1", 22, "ssh-ed25519", b"fixture-key",
+            cc_models::known_host::KnownHostSource::Tofu,
+        );
+        assert!(pin_service_host_keys(&mut plan, std::slice::from_ref(&known)).is_none());
+        assert_eq!(plan.host_key_policy, cc_models::host::HostKeyPolicy::Strict);
+        assert!(service_route_security_error(&plan).is_none());
+        let mut missing = service_plan();
+        missing.host_key_policy = cc_models::host::HostKeyPolicy::AcceptNew;
+        assert_eq!(pin_service_host_keys(&mut missing, &[]).unwrap().to_string(),
+            "invalid automation_run: service known host key is missing for card");
+        assert_eq!(missing.host_key_policy, cc_models::host::HostKeyPolicy::AcceptNew);
+        let wrong_port = cc_ssh_core::known_hosts::new_known_host(
+            "127.0.0.1", 2222, "ssh-ed25519", b"fixture-key",
+            cc_models::known_host::KnownHostSource::Tofu,
+        );
+        assert!(pin_service_host_keys(&mut missing, &[wrong_port]).is_some());
+    }
+
+    #[test]
+    fn service_route_diagnostics_identify_the_exact_host_and_requirement() {
+        let mut plan = service_plan();
+        assert!(service_route_security_error(&plan).is_none());
+        plan.host_key_policy = cc_models::host::HostKeyPolicy::AcceptNew;
+        assert_eq!(service_route_security_error(&plan).unwrap().to_string(),
+            "invalid automation_run: service host key is not strict for card");
+        plan.host_key_policy = cc_models::host::HostKeyPolicy::Strict;
+        plan.credential = None;
+        assert_eq!(service_route_security_error(&plan).unwrap().to_string(),
+            "invalid automation_run: service credential is missing for card");
+        plan = service_plan();
+        plan.credential.as_mut().unwrap().kind = cc_models::credential::CredentialKind::SshPrivateKey;
+        plan.credential.as_mut().unwrap().key_encrypted = true;
+        assert_eq!(service_route_security_error(&plan).unwrap().to_string(),
+            "invalid automation_run: service key passphrase is not saved for card");
+    }
+
+    #[test]
+    fn only_key_routes_require_the_new_service_capability() {
+        let mut plan = service_plan();
+        assert!(!service_needs_key_capsules(&plan));
+        for kind in [
+            cc_models::credential::CredentialKind::SshPrivateKey,
+            cc_models::credential::CredentialKind::SshCertificate,
+        ] {
+            plan.credential.as_mut().unwrap().kind = kind;
+            assert!(service_needs_key_capsules(&plan));
+        }
+    }
+
     #[tokio::test]
     async fn preparation_state_machine_does_not_exhaust_a_desktop_thread_stack() {
         let directory = tempfile::tempdir().unwrap();
@@ -193,6 +261,64 @@ mod tests {
             "native preparation future is {bytes} bytes; nested operations must be boxed"
         );
     }
+}
+
+fn service_needs_key_capsules(plan: &cc_ssh_core::ConnectionPlan) -> bool {
+    plan.all_hops().iter().any(|hop| {
+        hop.credential.as_ref().is_some_and(|credential| matches!(
+            credential.kind,
+            cc_models::credential::CredentialKind::SshPrivateKey
+                | cc_models::credential::CredentialKind::SshCertificate
+        ))
+    })
+}
+
+fn pin_service_host_keys(
+    plan: &mut cc_ssh_core::ConnectionPlan,
+    known_hosts: &[cc_models::known_host::KnownHost],
+) -> Option<AppError> {
+    for hop in plan.all_hops() {
+        if !known_hosts.iter().any(|known| {
+            cc_ssh_core::known_hosts::pattern_matches(
+                &known.host_pattern,
+                &hop.endpoint.host,
+                hop.endpoint.port,
+            )
+        }) {
+            return Some(invalid(&format!("service known host key is missing for {}", hop.name)));
+        }
+    }
+    for hop in &mut plan.route {
+        hop.host_key_policy = cc_models::host::HostKeyPolicy::Strict;
+    }
+    plan.host_key_policy = cc_models::host::HostKeyPolicy::Strict;
+    None
+}
+
+fn service_route_security_error(plan: &cc_ssh_core::ConnectionPlan) -> Option<AppError> {
+    if plan.proxy.is_some() {
+        return Some(invalid(&format!("service proxy is unavailable offline for {}", plan.name)));
+    }
+    for hop in plan.all_hops() {
+        if hop.host_key_policy != cc_models::host::HostKeyPolicy::Strict {
+            return Some(invalid(&format!("service host key is not strict for {}", hop.name)));
+        }
+        let Some(credential) = hop.credential else {
+            return Some(invalid(&format!("service credential is missing for {}", hop.name)));
+        };
+        if !matches!(
+            credential.kind,
+            cc_models::credential::CredentialKind::Password
+                | cc_models::credential::CredentialKind::SshPrivateKey
+                | cc_models::credential::CredentialKind::SshCertificate
+        ) {
+            return Some(invalid(&format!("service credential kind is unavailable offline for {}", hop.name)));
+        }
+        if credential.key_encrypted && credential.passphrase_secret_id.is_none() {
+            return Some(invalid(&format!("service key passphrase is not saved for {}", hop.name)));
+        }
+    }
+    None
 }
 
 pub(crate) fn invalid(rule: &str) -> AppError {
@@ -903,17 +1029,23 @@ impl AppCore {
             }
             // A dedicated copy grants exec/SFTP only. Saved terminal forwards
             // and agent forwarding are not started or changed in the vault.
+            if service_origin.is_some() {
+                let known_hosts = original.working().service_key_trust_records()
+                    .ok_or_else(|| invalid("service known host keys are unavailable"))?;
+                if let Some(error) = pin_service_host_keys(&mut prepared.plan, &known_hosts) {
+                    return Err(error);
+                }
+                if let Some(error) = service_route_security_error(&prepared.plan) {
+                    return Err(error);
+                }
+            }
             if service_origin.is_some()
-                && (prepared.plan.proxy.is_some()
-                    || prepared.plan.all_hops().iter().any(|hop| {
-                        hop.host_key_policy != cc_models::host::HostKeyPolicy::Strict
-                            || hop.credential.as_ref().is_none_or(|c| {
-                                c.kind != cc_models::credential::CredentialKind::Password
-                            })
-                    }))
+                && probe.capabilities.get("service_ssh_key_capsules_v1") != Some(&true)
+                && service_needs_key_capsules(&prepared.plan)
             {
-                return Err(invalid(
-                    "service requires pinned host keys and explicit password capsules",
+                return Err(AppError::invalid(
+                    "automation_runner_update",
+                    "update the agent for SSH key capsules",
                 ));
             }
             prepared.plan.forwards.clear();

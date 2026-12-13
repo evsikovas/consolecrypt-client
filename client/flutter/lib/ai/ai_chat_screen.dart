@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' as io;
+import 'dart:typed_data';
 
 import 'package:consolecrypt/ai/ai_chat_controller.dart';
 import 'package:consolecrypt/ai/ai_history_dialog.dart';
@@ -8,18 +11,50 @@ import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/workspace_tools_controller.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
+import 'package:consolecrypt/core/l10n/error_messages.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/l10n/labels.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/ai_service.dart';
+import 'package:consolecrypt/core/services/sftp_service.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+
+const _maxLocalAttachments = 8;
+const _maxLocalAttachmentBytes = 500 * 1024 * 1024;
+const _maxLocalAttachmentTotalBytes = _maxLocalAttachments * _maxLocalAttachmentBytes;
+
+final class _LocalAttachment {
+  const _LocalAttachment({
+    required this.name,
+    required this.path,
+    required this.size,
+    required this.sha256,
+    this.bytes,
+    this.text,
+  });
+  final String name, path, sha256;
+  final int size;
+  final Uint8List? bytes;
+  final String? text;
+  bool get agentText => bytes != null && text != null;
+}
+
+final class _DigestSink implements Sink<crypto.Digest> {
+  crypto.Digest? digest;
+  @override
+  void add(crypto.Digest value) => digest = value;
+  @override
+  void close() {}
+}
 
 class AiChatScreen extends ConsumerStatefulWidget {
   const AiChatScreen({super.key, this.embedded = false});
@@ -32,9 +67,87 @@ class AiChatScreen extends ConsumerStatefulWidget {
 class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBindingObserver {
   final _input = TextEditingController();
   final _scroll = ScrollController();
-  final _inputFocus = FocusNode();
+  late final _inputFocus = FocusNode(onKeyEvent: _onInputKey);
   TerminalSessionId? _selectionSession;
   TextRange? _skillRange;
+  final _localAttachments = <_LocalAttachment>[];
+  final _sentSftpFiles = <String, _LocalAttachment>{};
+
+  Future<void> _pickFiles() async {
+    try {
+      final files = await openFiles();
+      final next = <_LocalAttachment>[];
+      var total = _localAttachments.fold<int>(0, (sum, file) => sum + file.size);
+      for (final file in files) {
+        if (_localAttachments.length + next.length >= _maxLocalAttachments) throw const FormatException('limit');
+        final name = file.name;
+        if (name.isEmpty ||
+            name.length > 255 ||
+            name.contains('/') ||
+            name.contains('\\') ||
+            _localAttachments.any((item) => item.name == name) ||
+            next.any((item) => item.name == name)) {
+          throw const FormatException('invalid');
+        }
+        final builder = BytesBuilder(copy: false);
+        final digest = _DigestSink();
+        final hash = crypto.sha256.startChunkedConversion(digest);
+        var size = 0, small = true;
+        await for (final chunk in file.openRead()) {
+          size += chunk.length;
+          if (size > _maxLocalAttachmentBytes) throw const FormatException('limit');
+          hash.add(chunk);
+          if (small) {
+            if (builder.length + chunk.length <= 64 * 1024) {
+              builder.add(chunk);
+            } else {
+              small = false;
+              builder.clear();
+            }
+          }
+        }
+        hash.close();
+        total += size;
+        if (total > _maxLocalAttachmentTotalBytes) throw const FormatException('limit');
+        Uint8List? bytes;
+        String? text;
+        if (small) {
+          final candidate = builder.takeBytes();
+          try {
+            final decoded = utf8.decode(candidate, allowMalformed: false);
+            if (!decoded.contains('\x00')) {
+              bytes = candidate;
+              text = decoded;
+            }
+          } on FormatException {
+            // Binary files use the SFTP path below.
+          }
+        }
+        if ((bytes == null || text == null) && file.path.isEmpty) throw const FormatException('invalid');
+        next.add(
+          _LocalAttachment(
+            name: name,
+            path: file.path,
+            size: size,
+            sha256: digest.digest!.toString(),
+            bytes: bytes,
+            text: text,
+          ),
+        );
+      }
+      if (mounted) setState(() => _localAttachments.addAll(next));
+    } on FormatException catch (error) {
+      if (mounted) {
+        showSnack(
+          context,
+          error.message == 'limit' ? context.l10n.aiChatFileLimit : context.l10n.aiChatFileTextOnly,
+          error: true,
+        );
+      }
+    } catch (_) {
+      if (mounted) showSnack(context, context.l10n.aiChatFileTextOnly, error: true);
+    }
+  }
 
   void _updateSkillHint() {
     final value = _input.value;
@@ -110,20 +223,79 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
   }
 
   bool _confirming = false;
+  int? _recalled;
+  TextEditingValue? _recallDraft;
+
+  List<String> get _sentMessages => [
+    for (final message in ref.read(aiChatControllerProvider).messages)
+      if (message.role == ChatRole.user) message.content,
+  ];
+
+  KeyEventResult _onInputKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp &&
+        (_recalled != null ||
+            _input.text.isEmpty ||
+            _input.selection.isCollapsed && _input.selection.extentOffset == 0)) {
+      _recallPrevious();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown && _recalled != null) {
+      _recallNext();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _recallPrevious() {
+    final messages = _sentMessages;
+    if (messages.isEmpty || ref.read(aiChatControllerProvider).isStreaming) return;
+    final next = (_recalled == null ? messages.length - 1 : _recalled! - 1).clamp(0, messages.length - 1);
+    _recallDraft ??= _input.value;
+    _recalled = next;
+    _input.value = TextEditingValue(
+      text: messages[next],
+      selection: TextSelection.collapsed(offset: messages[next].length),
+    );
+    _inputFocus.requestFocus();
+  }
+
+  void _recallNext() {
+    final messages = _sentMessages, current = _recalled;
+    if (current == null) return;
+    if (current + 1 < messages.length) {
+      _recalled = current + 1;
+      _input.value = TextEditingValue(
+        text: messages[current + 1],
+        selection: TextSelection.collapsed(offset: messages[current + 1].length),
+      );
+    } else {
+      _input.value = _recallDraft ?? TextEditingValue.empty;
+      _recalled = null;
+      _recallDraft = null;
+    }
+    _inputFocus.requestFocus();
+  }
+
+  void _resetRecall() {
+    _recalled = null;
+    _recallDraft = null;
+  }
 
   Future<void> _send() async {
     if (_confirming || _input.text.trim().isEmpty || ref.read(aiChatControllerProvider).isStreaming) return;
     final prompt = _input.text;
     final controller = ref.read(aiChatControllerProvider.notifier);
-    final continuation = _invokesSkill(prompt) ? null : ref.read(aiChatControllerProvider).cliClarificationId;
+    final continuation = _routesToCli(prompt) ? null : ref.read(aiChatControllerProvider).cliClarificationId;
     if (continuation != null && {'отмена', 'cancel', 'cancelar', '取消'}.contains(prompt.trim().toLowerCase())) {
       controller.dismissCliClarification();
       _input.clear();
+      _resetRecall();
       return;
     }
     final hostAtSend = ref.read(terminalTabsProvider).active?.host?.id;
     String? confirmedEndpoint;
-    if (_invokesSkill(prompt) || continuation != null) {
+    if (_routesToCli(prompt) || continuation != null) {
       AiProviderConfig? selected() {
         final items = ref.read(aiProvidersProvider).value ?? const <AiProviderConfig>[];
         final id = ref.read(aiChatControllerProvider.notifier).effectiveProviderId(items);
@@ -175,10 +347,29 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
         : _selectionSession == tab?.sessionId
         ? tab?.selectedText
         : null;
+    final localFiles = List<_LocalAttachment>.of(_localAttachments);
+    final displayPrompt = localFiles.isEmpty
+        ? prompt
+        : '$prompt\n${localFiles.map((file) => '[${file.name}]').join(' ')}';
+    final requestPrompt = StringBuffer(prompt);
+    for (final file in localFiles) {
+      if (file.agentText) {
+        requestPrompt.write('\nCC_LOCAL_ATTACHMENT:');
+        requestPrompt.write(
+          jsonEncode({'name': file.name, 'size': file.size, 'sha256': file.sha256, 'data': base64Encode(file.bytes!)}),
+        );
+      } else {
+        requestPrompt.write('\nCC_SFTP_ATTACHMENT:');
+        requestPrompt.write(jsonEncode({'name': file.name, 'size': file.size, 'sha256': file.sha256}));
+        _sentSftpFiles[file.sha256] = file;
+        if (_sentSftpFiles.length > 8) _sentSftpFiles.remove(_sentSftpFiles.keys.first);
+      }
+    }
     final sending = ref
         .read(aiChatControllerProvider.notifier)
         .send(
-          prompt,
+          requestPrompt.toString(),
+          displayText: displayPrompt,
           context: AiContextSelection(
             confirmedCliEndpoint: confirmedEndpoint,
             cliClarificationId: continuation,
@@ -188,6 +379,8 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
           ),
         );
     _input.clear();
+    _resetRecall();
+    setState(() => _localAttachments.clear());
     ref.read(terminalAttachmentProvider.notifier).clear();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
@@ -243,6 +436,11 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
             icon: Icons.refresh_rounded,
             onPressed: () {
               controller.clear();
+              _resetRecall();
+              setState(() {
+                _localAttachments.clear();
+                _sentSftpFiles.clear();
+              });
               ref.read(terminalAttachmentProvider.notifier).clear();
             },
           ),
@@ -276,6 +474,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
                                   skillTurn:
                                       i > 0 &&
                                       (_isCliRequest(state.messages[i - 1]) || state.cliFollowups.contains(i - 1)),
+                                  sftpFiles: _sentSftpFiles,
                                 ),
                               if (state.isStreaming)
                                 _Bubble(
@@ -314,14 +513,23 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (_skillRange != null)
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TextButton.icon(
-                        key: const ValueKey('ai-skill-cc-cli'),
-                        icon: const Icon(Icons.terminal_rounded, size: 16),
-                        label: const Text(r'$cc-cli'),
-                        onPressed: _completeSkill,
+                  if (_localAttachments.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          for (final file in _localAttachments)
+                            InputChip(
+                              key: ValueKey('ai-local-file-${file.name}'),
+                              avatar: const Icon(Icons.description_outlined, size: 16),
+                              label: Text('${file.name} · ${file.size} B'),
+                              onDeleted: state.isStreaming
+                                  ? null
+                                  : () => setState(() => _localAttachments.remove(file)),
+                            ),
+                        ],
                       ),
                     ),
                   CallbackShortcuts(
@@ -359,6 +567,27 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
                   const SizedBox(height: 4),
                   Row(
                     children: [
+                      GlassIconButton(
+                        key: const ValueKey('ai-attach-files'),
+                        tooltip: l10n.aiChatAttachFiles,
+                        icon: Icons.attach_file_rounded,
+                        size: 32,
+                        iconSize: 18,
+                        style: GlassIconButtonStyle.plain,
+                        onPressed: state.isStreaming ? null : () => unawaited(_pickFiles()),
+                      ),
+                      const SizedBox(width: 2),
+                      if (_skillRange != null)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ActionChip(
+                            key: const ValueKey('ai-skill-cc-cli'),
+                            avatar: const Icon(Icons.terminal_rounded, size: 15),
+                            label: const Text(r'$cc-cli'),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _completeSkill,
+                          ),
+                        ),
                       Tooltip(
                         message: provider == null
                             ? l10n.sessionNoProvider
@@ -508,12 +737,454 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
   }
 }
 
-bool _isCliRequest(ChatMessage message) => message.role == ChatRole.user && _invokesSkill(message.content);
+String _cliReceiptText(AppLocalizations l10n, String content) => content
+    .split('\n')
+    .map((line) {
+      final reason = line.startsWith('CLI · error · ') ? line.substring('CLI · error · '.length) : '';
+      return switch (line) {
+        'CLI · copy_noop' => l10n.cliChatCopyNoop,
+        _ => switch (reason) {
+          'agent_not_installed_for_user' => l10n.cliAccessAgentMissing,
+          'agent_offline_for_user' => l10n.cliAccessAgentOffline,
+          'profile_host_unavailable' || 'profile_agent_unavailable' => l10n.cliAccessHostOffline,
+          'profile_host_changed' => l10n.cliProfileChanged,
+          'python_required' => l10n.sessionAgentPython,
+          'not_permitted' => l10n.cliChatDenied,
+          _ => line,
+        },
+      };
+    })
+    .join('\n');
+
+final class _CliFile {
+  const _CliFile({required this.host, required this.name, required this.sha256, required this.bytes});
+  final String host, name, sha256;
+  final Uint8List bytes;
+}
+
+_CliFile? _cliFile(String line) {
+  if (!line.startsWith('CLI · file · ')) return null;
+  try {
+    final value = jsonDecode(line.substring('CLI · file · '.length)) as Map<String, dynamic>;
+    const fields = {'host', 'name', 'size', 'sha256', 'data', 'mode'};
+    if (!value.keys.every(fields.contains) || !{'host', 'name', 'size', 'sha256', 'data'}.every(value.containsKey)) {
+      return null;
+    }
+    final bytes = base64Decode(value['data'] as String);
+    final size = value['size'] as int;
+    final name = value['name'] as String;
+    final digest = value['sha256'] as String;
+    final mode = value['mode'];
+    if (bytes.length != size ||
+        size > 64 * 1024 ||
+        name.isEmpty ||
+        name.length > 255 ||
+        name.contains('/') ||
+        name.contains('\\') ||
+        name.contains('\x00') ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(digest) ||
+        crypto.sha256.convert(bytes).toString() != digest ||
+        (mode != null && mode != 384 && mode != 448)) {
+      return null;
+    }
+    return _CliFile(host: value['host'] as String, name: name, sha256: digest, bytes: bytes);
+  } catch (_) {
+    return null;
+  }
+}
+
+final class _SftpPlan {
+  const _SftpPlan({
+    required this.name,
+    required this.size,
+    required this.sha256,
+    required this.directory,
+    required this.hosts,
+  });
+  final String name, sha256, directory;
+  final int size;
+  final List<({ObjectId id, String name})> hosts;
+}
+
+_SftpPlan? _sftpPlan(String line) {
+  const prefix = 'CLI · sftp_upload · ';
+  if (!line.startsWith(prefix)) return null;
+  try {
+    final value = jsonDecode(line.substring(prefix.length)) as Map<String, dynamic>;
+    if (value.length != 5 || !{'name', 'size', 'sha256', 'directory', 'hosts'}.every(value.containsKey)) return null;
+    final name = value['name'], size = value['size'], sha256 = value['sha256'], directory = value['directory'];
+    final rows = value['hosts'];
+    if (name is! String ||
+        name.isEmpty ||
+        name.length > 255 ||
+        name.contains('/') ||
+        name.contains('\\') ||
+        size is! int ||
+        size < 0 ||
+        size > _maxLocalAttachmentBytes ||
+        sha256 is! String ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(sha256) ||
+        directory is! String ||
+        !directory.startsWith('/') ||
+        directory.length > 4096 ||
+        directory.runes.any((r) => r < 32 || r == 127) ||
+        rows is! List ||
+        rows.isEmpty ||
+        rows.length > 16) {
+      return null;
+    }
+    final hosts = <({ObjectId id, String name})>[];
+    for (final row in rows) {
+      if (row is! Map<String, dynamic> || row.length != 2 || row['id'] is! String || row['name'] is! String) {
+        return null;
+      }
+      final id = row['id'] as String, label = row['name'] as String;
+      if (!RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$').hasMatch(id) ||
+          label.isEmpty ||
+          label.length > 1024 ||
+          label.runes.any((r) => r < 32 || r == 127) ||
+          hosts.any((host) => host.id.value == id)) {
+        return null;
+      }
+      hosts.add((id: ObjectId(id), name: label));
+    }
+    return _SftpPlan(name: name, size: size, sha256: sha256, directory: directory, hosts: hosts);
+  } catch (_) {
+    return null;
+  }
+}
+
+class _CliAnswer extends StatelessWidget {
+  const _CliAnswer(this.content, {this.sftpFiles = const {}});
+  final String content;
+  final Map<String, _LocalAttachment> sftpFiles;
+
+  @override
+  Widget build(BuildContext context) {
+    final children = <Widget>[];
+    final text = <String>[];
+    void flush() {
+      if (text.isEmpty) return;
+      children.add(SelectableText(_cliReceiptText(context.l10n, text.join('\n'))));
+      text.clear();
+    }
+
+    for (final line in content.split('\n')) {
+      final file = _cliFile(line), sftp = _sftpPlan(line);
+      final local = sftp == null ? null : sftpFiles[sftp.sha256];
+      if ((line.startsWith('CLI · file · ') && file == null) ||
+          (line.startsWith('CLI · sftp_upload · ') &&
+              (sftp == null || local == null || local.name != sftp.name || local.size != sftp.size))) {
+        text.add(context.l10n.cliChatInvalid);
+      } else if (sftp != null && local != null) {
+        flush();
+        children.add(Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: _SftpUploadCard(sftp, local)));
+      } else if (file == null) {
+        text.add(line);
+      } else {
+        flush();
+        children.add(Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: _CliFileCard(file)));
+      }
+    }
+    flush();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+  }
+}
+
+class _SftpUploadCard extends ConsumerStatefulWidget {
+  const _SftpUploadCard(this.plan, this.file);
+  final _SftpPlan plan;
+  final _LocalAttachment file;
+  @override
+  ConsumerState<_SftpUploadCard> createState() => _SftpUploadCardState();
+}
+
+class _SftpUploadCardState extends ConsumerState<_SftpUploadCard> {
+  bool busy = false, done = false;
+  int completedHosts = 0;
+  double? progress;
+
+  Future<({io.Directory directory, io.File file})> snapshot() async {
+    final directory = await io.Directory.systemTemp.createTemp('consolecrypt-ai-upload-');
+    final output = io.File('${directory.path}${io.Platform.pathSeparator}${widget.file.name}');
+    try {
+      final digest = _DigestSink();
+      final hash = crypto.sha256.startChunkedConversion(digest);
+      final writer = output.openWrite();
+      var size = 0;
+      try {
+        await for (final chunk in io.File(widget.file.path).openRead()) {
+          size += chunk.length;
+          if (size > _maxLocalAttachmentBytes) throw const FormatException('source_changed');
+          hash.add(chunk);
+          writer.add(chunk);
+        }
+        await writer.flush();
+        hash.close();
+      } finally {
+        await writer.close();
+      }
+      if (size != widget.file.size || digest.digest!.toString() != widget.file.sha256) {
+        throw const FormatException('source_changed');
+      }
+      return (directory: directory, file: output);
+    } catch (_) {
+      await directory.delete(recursive: true);
+      rethrow;
+    }
+  }
+
+  Future<void> waitTransfer(SftpService service, TransferId id) async {
+    await for (final jobs in service.watchTransfers()) {
+      final selected = jobs.where((job) => job.id == id).firstOrNull;
+      if (selected == null) continue;
+      if (mounted) setState(() => progress = selected.fraction);
+      if (selected.state == TransferState.completed) return;
+      if (selected.state == TransferState.failed || selected.state == TransferState.cancelled) {
+        throw const FormatException('sftp_failed');
+      }
+    }
+    throw const FormatException('sftp_failed');
+  }
+
+  Future<void> upload() async {
+    if (busy || done) return;
+    final l = context.l10n, plan = widget.plan;
+    final confirmed = await showConfirmDialog(
+      context,
+      secure: true,
+      title: l.aiChatSftpReview,
+      message:
+          '${l.aiChatSftpReviewBody}\n\n${widget.file.path}\n→ ${plan.directory}\n'
+          '${plan.hosts.map((host) => host.name).join(', ')}\n\nSHA-256 ${plan.sha256}',
+      confirmLabel: l.aiChatSftpStart,
+    );
+    if (!mounted || !confirmed) return;
+    setState(() {
+      busy = true;
+      completedHosts = 0;
+      progress = null;
+    });
+    io.Directory? temporary;
+    try {
+      final saved = await snapshot();
+      temporary = saved.directory;
+      final service = ref.read(sftpServiceProvider);
+      for (final host in plan.hosts) {
+        final session = await service.connect(host.id);
+        try {
+          final transfer = await service.upload(session, localPath: saved.file.path, remoteDirectory: plan.directory);
+          await waitTransfer(service, transfer);
+        } finally {
+          await service.disconnect(session);
+        }
+        if (mounted) setState(() => completedHosts++);
+      }
+      if (mounted) setState(() => done = true);
+    } catch (error) {
+      if (mounted) {
+        final message = error is FormatException && error.message == 'source_changed'
+            ? l.aiChatSftpSourceChanged
+            : error is FormatException && error.message == 'sftp_failed'
+            ? l.aiChatSftpFailed
+            : errorMessage(l, error);
+        showSnack(context, '$message · $completedHosts/${plan.hosts.length}', error: true);
+      }
+    } finally {
+      if (temporary != null) {
+        try {
+          await temporary.delete(recursive: true);
+        } on io.FileSystemException {
+          // The upload has already finished; a private temporary remnant is not a remote failure.
+        }
+      }
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n, plan = widget.plan;
+    return ContentSurface(
+      kind: ContentSurfaceKind.inset,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l.aiChatSftpPlan, style: Theme.of(context).textTheme.titleSmall),
+          SelectableText('${widget.file.name} · ${widget.file.size} B'),
+          SelectableText('${widget.file.path}\n→ ${plan.directory}'),
+          Text(plan.hosts.map((host) => host.name).join(', ')),
+          SelectableText('SHA-256 ${plan.sha256}', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: GlassButton(
+              key: ValueKey('ai-sftp-upload-${plan.sha256}'),
+              icon: done ? Icons.check_rounded : Icons.upload_rounded,
+              label: done ? l.aiChatSftpDone : l.aiChatSftpStart,
+              onPressed: busy || done ? null : upload,
+            ),
+          ),
+          if (busy) ...[LinearProgressIndicator(value: progress), Text('$completedHosts/${plan.hosts.length}')],
+        ],
+      ),
+    );
+  }
+}
+
+class _CliFileCard extends StatefulWidget {
+  const _CliFileCard(this.file);
+  final _CliFile file;
+  @override
+  State<_CliFileCard> createState() => _CliFileCardState();
+}
+
+class _CliFileCardState extends State<_CliFileCard> {
+  bool busy = false, saved = false;
+
+  Future<void> save() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final location = await getSaveLocation(suggestedName: widget.file.name);
+      if (!mounted || location == null) return;
+      await XFile.fromData(
+        widget.file.bytes,
+        name: widget.file.name,
+        mimeType: 'application/octet-stream',
+      ).saveTo(location.path);
+      if (mounted) setState(() => saved = true);
+    } catch (error) {
+      if (mounted) showSnack(context, errorMessage(context.l10n, error), error: true);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ContentSurface(
+    kind: ContentSurfaceKind.inset,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(widget.file.name, style: Theme.of(context).textTheme.titleSmall),
+        if (widget.file.host.isNotEmpty) Text(widget.file.host),
+        Text('${widget.file.bytes.length} B · SHA-256'),
+        SelectableText(widget.file.sha256, style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 8),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: GlassButton(
+            key: ValueKey('cli-file-save-${widget.file.sha256}'),
+            icon: saved ? Icons.check_rounded : Icons.save_alt_rounded,
+            label: context.l10n.commonSave,
+            onPressed: busy || saved ? null : save,
+          ),
+        ),
+        if (busy) const LinearProgressIndicator(),
+      ],
+    ),
+  );
+}
+
+bool _isCliRequest(ChatMessage message) => message.role == ChatRole.user && _routesToCli(message.content);
 
 bool _skillContext(String prefix) => '`'.allMatches(prefix).length.isEven && prefix.trim() != 'echo';
 
 bool _invokesSkill(String text) =>
     RegExp(r'(?:^|\s)\$cc-cli(?=\s|$)').allMatches(text).any((match) => _skillContext(text.substring(0, match.start)));
+
+bool _automaticCliRequest(String text) {
+  final question = text.toLowerCase();
+  if ([
+    'только объясни',
+    'просто объясни',
+    'только расскажи',
+    'just explain',
+    'explain only',
+    'не запускай',
+    'не выполняй',
+    'do not run',
+    "don't run",
+  ].any(question.contains)) {
+    return false;
+  }
+  final server = [
+    'сервер',
+    'хост',
+    'ssh',
+    'docker',
+    'докер',
+    'контейнер',
+    'systemd',
+    '/root',
+    '/etc',
+    '/var',
+    '/tmp',
+    'server',
+    'host',
+    'container',
+  ].any(question.contains);
+  final action = [
+    'посмотр',
+    'провер',
+    'покаж',
+    'вывед',
+    'список',
+    'перечисл',
+    'сколько',
+    'свобод',
+    'запущ',
+    'статус',
+    'лог',
+    'пришл',
+    'прочит',
+    'скач',
+    'созда',
+    'сделай',
+    'запуст',
+    'перезапуст',
+    'останов',
+    'удал',
+    'разверн',
+    'установ',
+    'обнов',
+    'добав',
+    'напиш',
+    'найди',
+    'какие',
+    'возьми',
+    'положи',
+    'скопир',
+    'show',
+    'list',
+    'check',
+    'how many',
+    'disk',
+    'cpu',
+    'memory',
+    'uptime',
+    'status',
+    'logs',
+    'file',
+    'directory',
+    'create',
+    'run',
+    'restart',
+    'stop',
+    'remove',
+    'deploy',
+    'install',
+    'update',
+    'read',
+    'download',
+    'send',
+    'copy',
+  ].any(question.contains);
+  return server && action;
+}
+
+bool _routesToCli(String text) => _invokesSkill(text) || _automaticCliRequest(text);
 
 class _OpenCliAccess extends ConsumerWidget {
   const _OpenCliAccess();
@@ -545,6 +1216,9 @@ Widget _errorBanner(AppLocalizations l10n, AiChatError error, String? detail) =>
       'invalid session_agent: profile_host_changed' => l10n.cliProfileChanged,
       'invalid session_agent: profile_host_unavailable' ||
       'invalid session_agent: profile_agent_unavailable' => l10n.cliAccessHostOffline,
+      'invalid session_agent: agent_not_installed_for_user' => l10n.cliAccessAgentMissing,
+      'invalid session_agent: agent_offline_for_user' => l10n.cliAccessAgentOffline,
+      'invalid session_agent: python_required' => l10n.sessionAgentPython,
       'invalid session_agent: not_permitted' || 'invalid cc_cli_chat: not_permitted' => l10n.cliChatDenied,
       _ => detail,
     },
@@ -554,11 +1228,18 @@ Widget _errorBanner(AppLocalizations l10n, AiChatError error, String? detail) =>
 };
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, this.streaming = false, this.stopped = false, this.skillTurn = false});
+  const _Bubble({
+    required this.message,
+    this.streaming = false,
+    this.stopped = false,
+    this.skillTurn = false,
+    this.sftpFiles = const {},
+  });
 
   final ChatMessage message;
   final bool streaming;
   final bool skillTurn;
+  final Map<String, _LocalAttachment> sftpFiles;
 
   /// The answer was cut short by Stop; a localized marker is appended.
   final bool stopped;
@@ -567,7 +1248,9 @@ class _Bubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = GlassTokens.of(context);
     final user = message.role == ChatRole.user;
-    final pending = skillTurn && !user ? RegExp(r'^CLI · pending · ([0-9a-f]{32})$').firstMatch(message.content) : null;
+    final pending = skillTurn && !user
+        ? RegExp(r'^CLI · (?:pending|batch_pending) · ([0-9a-f]{32})$').firstMatch(message.content)
+        : null;
     final shape = GlassRadii.shape(tokens.radii.card);
     return Align(
       alignment: user ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
@@ -603,7 +1286,7 @@ class _Bubble extends StatelessWidget {
                             '${context.l10n.cliChatHost}\n${message.content.substring('CLI · select_host\n'.length)}',
                           )
                         else if (skillTurn)
-                          SelectableText(message.content)
+                          _CliAnswer(message.content, sftpFiles: sftpFiles)
                         else
                           AnswerView(
                             text: stopped ? '${message.content} ${context.l10n.aiChatStoppedSuffix}' : message.content,

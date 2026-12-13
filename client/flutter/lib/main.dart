@@ -8,6 +8,8 @@ import 'package:consolecrypt/core/bridge/rust_sessions.dart';
 import 'package:consolecrypt/core/bridge/startup_error_app.dart';
 import 'package:consolecrypt/core/models/terminal.dart';
 import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/core/storage/app_storage_paths.dart';
+import 'package:consolecrypt/core/storage/storage_migration_app.dart';
 import 'package:consolecrypt/src/rust/api/ssh.dart' as rs_ssh;
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
 import 'package:consolecrypt/terminal/terminal_only_app.dart';
@@ -57,7 +59,13 @@ Future<void> main([List<String> arguments = const []]) async {
   }
   if (!useMockBackend) {
     try {
-      await RustAppServices.open();
+      var storagePaths = await AppStoragePaths.resolve(migrate: false);
+      if (storagePaths.needsMigration) {
+        runApp(const StorageMigrationApp());
+        await WidgetsBinding.instance.endOfFrame;
+        storagePaths = await storagePaths.migrateLegacyStorage();
+      }
+      await RustAppServices.open(const RustCoreOptions(), storagePaths);
     } on Object catch (error) {
       runApp(StartupErrorApp(error: error));
       return;

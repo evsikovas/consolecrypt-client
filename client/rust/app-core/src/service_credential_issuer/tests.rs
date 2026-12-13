@@ -123,6 +123,71 @@ async fn real_selected_secret_is_only_sealed_to_exact_recipient_and_original_own
 }
 
 #[tokio::test]
+async fn selected_private_key_and_remembered_passphrase_are_sealed_to_the_exact_recipient() {
+    let f = Fixture::new().await;
+    let credential = f.app.generate_ssh_key(
+        "Explicit service key".into(),
+        None,
+        crate::dto::KeyGenAlgorithm::Ed25519,
+        Some("synthetic-key-passphrase42".into()),
+        true,
+    ).await.unwrap().id;
+    let review = f.app.service_credential_review(
+        f.profile.clone(), credential, f.selection(), &CancellationToken::new(),
+    ).await.unwrap();
+    let binding = review.binding().clone();
+    assert_eq!(binding.kind, ServiceCredentialKind::SshPrivateKey);
+    let capsule = review.approve_and_seal(&f.app).await.unwrap();
+    let wire = String::from_utf8(capsule.to_json().unwrap()).unwrap();
+    assert!(!wire.contains("synthetic-key-passphrase42"));
+    assert!(!wire.contains("PRIVATE KEY"));
+    let owner = f.app.session().await.unwrap().identity().public_keys().signing;
+    let opened = open_service_credential(&capsule, &binding, &owner, &f.recipient, now().unwrap()).unwrap();
+    opened.with_secret(&binding, now().unwrap(), |raw| {
+        cc_crypto_core::decode_service_ssh_key(raw).unwrap().with_secret(|key, passphrase, certificate| {
+            assert!(key.contains("PRIVATE KEY"));
+            assert_eq!(passphrase, Some("synthetic-key-passphrase42"));
+            assert_eq!(certificate, None);
+        });
+    }).unwrap();
+    f.app.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn encrypted_key_without_remembered_passphrase_cannot_create_a_background_review() {
+    let f = Fixture::new().await;
+    let credential = f.app.generate_ssh_key(
+        "Needs interactive passphrase".into(),
+        None,
+        crate::dto::KeyGenAlgorithm::Ed25519,
+        Some("not-delegated-passphrase42".into()),
+        false,
+    ).await.unwrap().id;
+    assert!(f.app.service_credential_review(
+        f.profile.clone(), credential, f.selection(), &CancellationToken::new(),
+    ).await.is_err());
+    f.app.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn changing_remembered_key_passphrase_invalidates_the_original_review() {
+    let f = Fixture::new().await;
+    let credential = f.app.generate_ssh_key(
+        "Passphrase revision fence".into(),
+        None,
+        crate::dto::KeyGenAlgorithm::Ed25519,
+        Some("initial-key-passphrase42".into()),
+        true,
+    ).await.unwrap().id;
+    let review = f.app.service_credential_review(
+        f.profile.clone(), credential.clone(), f.selection(), &CancellationToken::new(),
+    ).await.unwrap();
+    f.app.set_key_passphrase(credential, Some("initial-key-passphrase42".into())).await.unwrap();
+    assert!(review.approve_and_seal(&f.app).await.is_err());
+    f.app.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn changing_actual_selected_password_invalidates_original_review() {
     let f = Fixture::new().await;
     let review = f.review().await;

@@ -250,6 +250,7 @@ impl AppCore {
                     "credential_id",
                     &request.credential_id,
                 )?)
+                .filter(|metadata| metadata.kind() == cc_models::credential::CredentialKind::Password)
                 .ok_or_else(invalid)?
         };
         let (scan, _io) = scan(self, &context, Some((request.frame.clone(), credential))).await?;

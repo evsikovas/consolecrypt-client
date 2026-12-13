@@ -268,6 +268,22 @@ mod tests {
             assert!(package(&unsupported).unwrap().is_none(), "{field}");
         }
     }
+    #[test]
+    fn any_active_older_manifest_offers_the_current_package() {
+        let id = Uuid::new_v4().to_string();
+        let host = json!({"system":"Linux","machine":"x86_64","libc":"glibc 2.39",
+            "systemd":255,"distribution":"ubuntu","version":"24.04","instances":[id.clone()],
+            "installed_packages":{id.clone():"0".repeat(64)},"stopped_packages":{}});
+        let report = discover_with_catalog(host.clone()).unwrap();
+        assert_eq!(report["agent_update_available"], true);
+        assert!(report.get("current_instance").is_none());
+        let mut current = host;
+        let selected = package(&current).unwrap().unwrap().0.manifest_sha256;
+        current["installed_packages"][&id] = json!(selected);
+        let report = discover_with_catalog(current).unwrap();
+        assert_eq!(report["current_instance"], id);
+        assert_ne!(report["agent_update_available"], true);
+    }
 }
 
 pub(super) async fn discover(ssh: &SshSession) -> AppResult<Value> {
@@ -285,7 +301,48 @@ pub(super) async fn discover(ssh: &SshSession) -> AppResult<Value> {
         }
         Err(error) => return Err(error),
     };
-    discover_with_catalog(host)
+    let mut host = discover_with_catalog(host)?;
+    host["installed_versions"] = installed_versions(ssh, &host).await;
+    Ok(host)
+}
+
+async fn installed_versions(ssh: &SshSession, host: &Value) -> Value {
+    let mut result = serde_json::Map::new();
+    let Some(packages) = host["installed_packages"].as_object() else {
+        return Value::Object(result);
+    };
+    for (id, digest) in packages.iter().take(32) {
+        let Some(digest) = digest.as_str().filter(|value| {
+            value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+        }) else {
+            continue;
+        };
+        let script = r#"import json,sys
+m=json.load(open(sys.argv[1],encoding='utf-8'))
+print(json.dumps({'nativeVersion':m['nativeVersion'],'sourceRevision':m['sourceRevision'],'manifestSha256':sys.argv[2]},separators=(',',':')))"#;
+        let command = format!(
+            "/usr/bin/python3 -I -c '{}' /opt/consolecrypt/service-bundles/{digest}/bundle.json {digest}",
+            script.replace('\'', "'\\''")
+        );
+        let output = ssh
+            .exec_bounded(&command, 2048, tokio::time::sleep(Duration::from_secs(5)))
+            .await;
+        let version = output
+            .ok()
+            .flatten()
+            .filter(|out| out.exit_status == Some(0))
+            .and_then(|out| serde_json::from_slice::<Value>(&out.stdout).ok())
+            .filter(|value| {
+                value["nativeVersion"].as_str().is_some_and(|v| !v.is_empty() && v.len() <= 32)
+                    && value["sourceRevision"].as_str().is_some_and(|r| {
+                        matches!(r.len(), 40 | 64) && r.bytes().all(|b| b.is_ascii_hexdigit())
+                    })
+            });
+        if let Some(version) = version {
+            result.insert(id.clone(), version);
+        }
+    }
+    Value::Object(result)
 }
 
 fn discover_with_catalog(mut host: Value) -> AppResult<Value> {
@@ -297,7 +354,7 @@ fn discover_with_catalog(mut host: Value) -> AppResult<Value> {
         }
         if let Some(identity) = installed_instance(&host, &entry.manifest_sha256) {
             host["current_instance"] = identity.to_string().into();
-        } else if entry.previous_manifest.and_then(|pin| installed_instance(&host, pin)).is_some() {
+        } else if host["instances"].as_array().is_some_and(|instances| !instances.is_empty()) {
             host["agent_update_available"] = true.into();
         }
     }
@@ -315,10 +372,274 @@ fn minimal_host(facts: &str) -> Option<Value> {
         "bootstrap_python":true, "packages":packages, "user_namespaces_disabled":*userns == "disabled", "session_policy":"python_required"}))
 }
 
+async fn diagnose_service_runtime(
+    ssh: &SshSession,
+    manifest: &str,
+    root: bool,
+) -> Option<&'static str> {
+    if manifest.len() != 64 || !manifest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let script = r#"import importlib,json,platform,sys
+from pathlib import Path
+root=Path(sys.argv[1]);sys.path.insert(0,str(root/"runner"))
+runtime=importlib.import_module("consolecrypt_runner.probe")
+actual=runtime.probe();expected=json.loads((root/"bundle.json").read_text())["runtime"]
+for observed,expected_name,label in [("helper_digest","helperDigest","helper_digest"),("dependency_files_digest","dependencyFilesDigest","dependency_files_digest"),("dependency_lock","dependencyLock","dependency_lock"),("environment_digest","environmentDigest","environment_digest")]:
+ if actual[observed]!=expected[expected_name]:
+  if label=="environment_digest":
+   lock_path=Path(runtime.__file__).resolve().parent/"environments"/f"{sys.platform}-{platform.machine()}-py{sys.version_info.major}{sys.version_info.minor}.json"
+   lock=json.loads(lock_path.read_text()) if lock_path.is_file() else None
+   if lock is None or actual["python"].rsplit(".",1)[0]!=lock["python"]:label="environment_python"
+   elif actual["installed"]!=lock["packages"]:label="environment_packages"
+   elif any(not item["compatible"] for item in actual["packages"].values()):label="environment_package_versions"
+  print(label);break
+else:print("runtime_ok")"#.replace('\'', "'\\''");
+    let prefix = if root { "" } else { "/usr/bin/sudo -n -- " };
+    let command = format!(
+        "{prefix}/opt/cc-runtime/bin/python -I -B -c '{script}' /opt/consolecrypt/service-bundles/{manifest}"
+    );
+    let output = ssh
+        .exec_bounded(&command, 2048, tokio::time::sleep(Duration::from_secs(30)))
+        .await
+        .ok()??;
+    if output.exit_status != Some(0) {
+        return None;
+    }
+    match std::str::from_utf8(&output.stdout).ok()?.trim() {
+        "helper_digest" => Some("helper_digest"),
+        "dependency_files_digest" => Some("dependency_files_digest"),
+        "dependency_lock" => Some("dependency_lock"),
+        "environment_digest" => Some("environment_digest"),
+        "environment_python" => Some("environment_python"),
+        "environment_packages" => Some("environment_packages"),
+        "environment_package_versions" => Some("environment_package_versions"),
+        "runtime_ok" => Some("runtime_ok"),
+        _ => None,
+    }
+}
+
+async fn execute_package(
+    ssh: &SshSession,
+    host: &Value,
+    entry: &Entry,
+    archive: &[u8],
+    identity: Uuid,
+    allow_ubuntu_profile: bool,
+    remove_manifest: Option<&str>,
+    output: Option<super::SetupOutput>,
+) -> AppResult<Value> {
+    let removing = remove_manifest.is_some();
+    if archive.len() > 64 * 1024 * 1024
+        || hex::encode(Sha256::digest(archive)) != entry.sha256
+        || entry.manifest_sha256.len() != 64
+        || !entry.manifest_sha256.bytes().all(|c| c.is_ascii_hexdigit())
+        || remove_manifest.is_some_and(|digest| {
+            digest.len() != 64 || !digest.bytes().all(|c| c.is_ascii_hexdigit())
+        })
+    {
+        return Err(invalid("invalid_package"));
+    }
+    let root = host["login_uid"]
+        .as_u64()
+        .ok_or_else(|| invalid("installation_failed"))?
+        == 0;
+    if !root {
+        let check = if entry.bootstrap_sha256.is_some() {
+            "/usr/bin/sudo -n -- /bin/sh -c 'test \"$(/usr/bin/id -u)\" = 0'"
+        } else {
+            "/usr/bin/sudo -n -- /usr/bin/python3 -I -c 'import os; assert os.geteuid() == 0'"
+        };
+        let auth = ssh
+            .exec_bounded(check, 2048, tokio::time::sleep(Duration::from_secs(10)))
+            .await?;
+        if auth.and_then(|out| out.exit_status) != Some(0) {
+            return Err(invalid("service_admin_required"));
+        }
+    }
+    let mut frame = Vec::with_capacity(4 + INSTALLER.len() + archive.len());
+    frame.extend_from_slice(&(INSTALLER.len() as u32).to_be_bytes());
+    frame.extend_from_slice(INSTALLER);
+    frame.extend_from_slice(archive);
+    let prefix = if root { "" } else { "/usr/bin/sudo -n -- " };
+    let receiver = RECEIVER.replace('\'', "'\\''");
+    let launcher = if let Some(digest) = entry.bootstrap_sha256.as_deref() {
+        if digest.len() != 64 || !digest.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err(invalid("invalid_package"));
+        }
+        let script = include_str!("runner_python_bootstrap.sh").replace('\'', "'\\''");
+        format!(
+            "/bin/sh -c '{script}' cc-bootstrap {} {} {digest} '{receiver}'",
+            frame.len(),
+            INSTALLER.len() + 5
+        )
+    } else {
+        format!("/usr/bin/python3 -I -c '{receiver}'")
+    };
+    let mut command = format!(
+        "{prefix}{launcher} {} {} {} {} {}",
+        entry.sha256,
+        hex::encode(Sha256::digest(INSTALLER)),
+        entry.manifest_sha256,
+        identity,
+        u8::from(allow_ubuntu_profile)
+    );
+    if let Some(manifest) = remove_manifest {
+        command.push_str(&format!(" remove {manifest}"));
+    }
+    let out = if let Some(output) = output {
+        ssh.exec_bounded_input_streaming(
+            &command,
+            &frame,
+            32768,
+            tokio::time::sleep(Duration::from_secs(if removing { 600 } else { 3660 })),
+            |data| output.push(data),
+        )
+        .await?
+    } else {
+        ssh.exec_bounded_input(
+            &command,
+            &frame,
+            32768,
+            tokio::time::sleep(Duration::from_secs(if removing { 600 } else { 3660 })),
+        )
+        .await?
+    }
+    .ok_or_else(|| invalid(if removing { "service_remove_timeout" } else { "service_install_timeout" }))?;
+    let result: Value = serde_json::from_slice(&out.stdout)
+        .map_err(|_| invalid(if removing { "service_remove_failed" } else { "installation_failed" }))?;
+    if out.exit_status != Some(0) || result["version"] != 1 || result["ok"] != true {
+        let operation_error = if removing { "service_remove_failed" } else { "service_install_failed" };
+        if result["error"] == operation_error {
+            let preflight = if removing {
+                None
+            } else {
+                diagnose_service_runtime(ssh, &entry.manifest_sha256, root).await
+            };
+            let task = result["debug"]["task"].as_str().filter(|task| {
+                !task.is_empty() && task.len() <= 160 && task.bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric()
+                        || matches!(byte, b' ' | b'_' | b'.' | b':' | b'/' | b'@' | b'+' | b'-')
+                })
+            });
+            let exit_code = result["debug"]["exitCode"]
+                .as_i64()
+                .filter(|code| (1..=255).contains(code));
+            if let (Some(task), Some(exit_code)) = (task, exit_code) {
+                let detail = preflight.map(|value| format!("; preflight={value}")).unwrap_or_default();
+                return Err(invalid(&format!(
+                    "{operation_error}; task={task}; rc={exit_code}{detail}"
+                )));
+            }
+            if let Some(preflight) = preflight {
+                return Err(invalid(&format!("{operation_error}; preflight={preflight}")));
+            }
+            return Err(invalid(operation_error));
+        }
+        let reason = match result["error"].as_str() {
+            Some("root_required" | "service_admin_required") => "service_admin_required",
+            Some(
+                "incompatible_package"
+                | "unsupported_architecture"
+                | "unsupported_libc"
+                | "unsupported_systemd_version"
+                | "systemd_required",
+            ) => "service_target_unsupported",
+            Some("invalid_install_kit" | "invalid_package") => "invalid_package",
+            Some("package_manager_failed" | "controller_package_required") => {
+                "system_package_install_failed"
+            }
+            Some("service_identity_conflict") => "runner_identity_conflict",
+            Some("service_install_timeout") if removing => "service_remove_timeout",
+            Some(
+                reason @ ("service_install_busy"
+                | "service_install_failed"
+                | "service_install_timeout"
+                | "service_not_ready"),
+            ) => reason,
+            Some(
+                reason @ ("environment_check_failed"
+                | "locked_packages_failed"
+                | "system_package_install_failed"
+                | "service_user_namespaces_disabled"
+                | "namespaces_apparmor"
+                | "apparmor_profile_conflict"
+                | "runner_systemd_required"),
+            ) => reason,
+            _ if removing => "service_remove_failed",
+            _ => "installation_failed",
+        };
+        return Err(invalid(reason));
+    }
+    Ok(result)
+}
+
+pub(super) async fn remove(
+    ssh: &SshSession,
+    identity: Uuid,
+    output: Option<super::SetupOutput>,
+) -> AppResult<()> {
+    let host = discover_with_catalog(crate::ssh_api::discover_runner_services(ssh).await?)?;
+    let id = identity.to_string();
+    let present = host["instances"]
+        .as_array()
+        .ok_or_else(|| invalid("installation_failed"))?
+        .iter()
+        .any(|value| value.as_str() == Some(id.as_str()));
+    let Some(installed) = host["installed_packages"][&id]
+        .as_str()
+        .filter(|digest| digest.len() == 64 && digest.bytes().all(|c| c.is_ascii_hexdigit()))
+    else {
+        return if present { Err(invalid("runner_identity_conflict")) } else { Ok(()) };
+    };
+    if !present {
+        return Ok(());
+    }
+    let installed = installed.to_owned();
+    let (entry, archive) = package(&host)?.ok_or_else(|| invalid("service_target_unsupported"))?;
+    let result = match execute_package(
+        ssh,
+        &host,
+        &entry,
+        archive,
+        identity,
+        false,
+        Some(&installed),
+        output,
+    )
+    .await
+    {
+        Ok(result) => result,
+        Err(error) => {
+            let after = discover_with_catalog(crate::ssh_api::discover_runner_services(ssh).await?)?;
+            let present = after["instances"]
+                .as_array()
+                .ok_or_else(|| invalid("service_remove_failed"))?
+                .iter()
+                .any(|value| value.as_str() == Some(id.as_str()));
+            return if present { Err(error) } else { Ok(()) };
+        }
+    };
+    if result["identityId"].as_str() != Some(id.as_str()) || result["state"] != "removed" {
+        return Err(invalid("service_remove_failed"));
+    }
+    let after = discover_with_catalog(crate::ssh_api::discover_runner_services(ssh).await?)?;
+    if after["instances"]
+        .as_array()
+        .ok_or_else(|| invalid("service_remove_failed"))?
+        .iter()
+        .any(|value| value.as_str() == Some(id.as_str()))
+    {
+        return Err(invalid("service_remove_failed"));
+    }
+    Ok(())
+}
+
 pub(super) async fn install(
     ssh: &SshSession,
     allow_ubuntu_profile: bool,
     allow_linger: bool,
+    output: Option<super::SetupOutput>,
 ) -> AppResult<Value> {
     let mut host = discover(ssh).await?;
     if host["user_namespaces_disabled"] == true {
@@ -348,6 +669,19 @@ pub(super) async fn install(
         host = crate::ssh_api::discover_runner_services(ssh).await?;
         host = discover_with_catalog(host)?;
     }
+    let previous: Vec<Uuid> = host["instances"]
+        .as_array()
+        .ok_or_else(|| invalid("installation_failed"))?
+        .iter()
+        .filter_map(|id| id.as_str().and_then(|id| Uuid::parse_str(id).ok()))
+        .collect();
+    let removed_previous = host["agent_update_available"] == true;
+    if removed_previous {
+        for old in &previous {
+            remove(ssh, *old, output.clone()).await?;
+        }
+        host = discover(ssh).await?;
+    }
     let ids = host["instances"]
         .as_array()
         .ok_or_else(|| invalid("installation_failed"))?;
@@ -358,98 +692,17 @@ pub(super) async fn install(
     if ids.is_empty() || repair.is_some() || host["agent_update_available"] == true {
         let (entry, archive) =
             package(&host)?.ok_or_else(|| invalid("service_target_unsupported"))?;
-        if archive.len() > 64 * 1024 * 1024
-            || hex::encode(Sha256::digest(archive)) != entry.sha256
-            || entry.manifest_sha256.len() != 64
-            || !entry.manifest_sha256.bytes().all(|c| c.is_ascii_hexdigit())
-        {
-            return Err(invalid("invalid_package"));
-        }
-        let root = host["login_uid"]
-            .as_u64()
-            .ok_or_else(|| invalid("installation_failed"))?
-            == 0;
-        if !root {
-            let check = if entry.bootstrap_sha256.is_some() {
-                "/usr/bin/sudo -n -- /bin/sh -c 'test \"$(/usr/bin/id -u)\" = 0'"
-            } else {
-                "/usr/bin/sudo -n -- /usr/bin/python3 -I -c 'import os; assert os.geteuid() == 0'"
-            };
-            let auth = ssh.exec_bounded(check,
-                2048, tokio::time::sleep(Duration::from_secs(10))).await?;
-            if auth.and_then(|out| out.exit_status) != Some(0) {
-                return Err(invalid("service_admin_required"));
-            }
-        }
-        let mut frame = Vec::with_capacity(4 + INSTALLER.len() + archive.len());
-        frame.extend_from_slice(&(INSTALLER.len() as u32).to_be_bytes());
-        frame.extend_from_slice(INSTALLER);
-        frame.extend_from_slice(archive);
-        let prefix = if root { "" } else { "/usr/bin/sudo -n -- " };
-        let receiver = RECEIVER.replace('\'', "'\\''");
-        let launcher = if let Some(digest) = entry.bootstrap_sha256 {
-            if digest.len() != 64 || !digest.bytes().all(|c| c.is_ascii_hexdigit()) {
-                return Err(invalid("invalid_package"));
-            }
-            let script = include_str!("runner_python_bootstrap.sh").replace('\'', "'\\''");
-            format!("/bin/sh -c '{script}' cc-bootstrap {} {} {digest} '{receiver}'",
-                frame.len(), INSTALLER.len() + 5)
-        } else {
-            format!("/usr/bin/python3 -I -c '{receiver}'")
-        };
-        let command = format!(
-            "{prefix}{launcher} {} {} {} {} {}",
-            entry.sha256,
-            hex::encode(Sha256::digest(INSTALLER)),
-            entry.manifest_sha256,
+        let result = execute_package(
+            ssh,
+            &host,
+            &entry,
+            archive,
             repair.unwrap_or_else(Uuid::new_v4),
-            u8::from(allow_ubuntu_profile)
-        );
-        let out = ssh
-            .exec_bounded_input(
-                &command,
-                &frame,
-                32768,
-                tokio::time::sleep(Duration::from_secs(3660)),
-            )
-            .await?
-            .ok_or_else(|| invalid("service_install_timeout"))?;
-        let result: Value =
-            serde_json::from_slice(&out.stdout).map_err(|_| invalid("installation_failed"))?;
-        if out.exit_status != Some(0) || result["version"] != 1 || result["ok"] != true {
-            let reason = match result["error"].as_str() {
-                Some("root_required" | "service_admin_required") => "service_admin_required",
-                Some(
-                    "incompatible_package"
-                    | "unsupported_architecture"
-                    | "unsupported_libc"
-                    | "unsupported_systemd_version"
-                    | "systemd_required",
-                ) => "service_target_unsupported",
-                Some("invalid_install_kit" | "invalid_package") => "invalid_package",
-                Some("package_manager_failed" | "controller_package_required") => {
-                    "system_package_install_failed"
-                }
-                Some("service_identity_conflict") => "runner_identity_conflict",
-                Some(
-                    reason @ ("service_install_busy"
-                    | "service_install_failed"
-                    | "service_install_timeout"
-                    | "service_not_ready"),
-                ) => reason,
-                Some(
-                    reason @ ("environment_check_failed"
-                    | "locked_packages_failed"
-                    | "system_package_install_failed"
-                    | "service_user_namespaces_disabled"
-                    | "namespaces_apparmor"
-                    | "apparmor_profile_conflict"
-                    | "runner_systemd_required"),
-                ) => reason,
-                _ => "installation_failed",
-            };
-            return Err(invalid(reason));
-        }
+            allow_ubuntu_profile,
+            None,
+            output.clone(),
+        )
+        .await?;
         created = Some(
             result["identityId"]
                 .as_str()
@@ -459,6 +712,12 @@ pub(super) async fn install(
                 .to_string(),
         );
     }
+    let current_identity = created.clone().or_else(|| {
+        host["current_instance"]
+            .as_str()
+            .and_then(|id| Uuid::parse_str(id).ok())
+            .map(|id| id.to_string())
+    });
     let session = crate::ssh_api::ensure_runner_sessions(ssh, allow_linger).await;
     let mut after = discover(ssh).await?;
     let instances = after["instances"]
@@ -469,10 +728,22 @@ pub(super) async fn install(
     {
         return Err(invalid("installation_failed"));
     }
+    if !removed_previous {
+        if let Some(current) = current_identity.as_deref() {
+            for old in previous {
+                if old.to_string() != current {
+                    remove(ssh, old, output.clone()).await?;
+                }
+            }
+        }
+    }
+    if removed_previous {
+        after = discover(ssh).await?;
+    }
     if session.is_err() {
         after["session_setup_failed"] = true.into();
     }
-    if let Some(id) = created {
+    if let Some(id) = current_identity {
         after["current_instance"] = id.into();
     }
     Ok(after)

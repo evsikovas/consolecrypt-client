@@ -36,7 +36,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8          # CocoaPods needs UTF-8
-export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH="$HOME/.cargo/bin:$PATH:/opt/homebrew/bin:/usr/local/bin"
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SRC="$REPO"

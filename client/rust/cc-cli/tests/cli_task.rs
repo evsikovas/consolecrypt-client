@@ -16,7 +16,7 @@ fn scoped_requests_parse_separately_from_the_global_vault_selector() {
 #[test]
 fn each_agent_installs_one_guide_and_preserves_edits() {
     let tmp = tempfile::tempdir().unwrap();
-    for agent in ["codex", "claude", "antigravity", "opencode", "pi"] {
+    for agent in ["codex", "claude", "antigravity", "kimi", "opencode", "pi"] {
         let name = "cc-cli";
         let skill = |op: &str, extra: &[&str]| {
             std::process::Command::new(env!("CARGO_BIN_EXE_consolecrypt-cli"))
@@ -45,6 +45,8 @@ fn each_agent_installs_one_guide_and_preserves_edits() {
         assert_eq!(
             path,
             tmp.path()
+                .canonicalize()
+                .unwrap()
                 .join(config)
                 .join("skills")
                 .join(name)

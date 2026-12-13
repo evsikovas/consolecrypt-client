@@ -104,7 +104,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get cliAccessAgentMissing =>
-      'Откройте хост в КК и включите SSH-сессии в агенте ConsoleCrypt для этой учётной записи Linux.';
+      'Откройте хост в ConsoleCrypt и включите SSH-сессии в агенте ConsoleCrypt для этой учётной записи Linux.';
 
   @override
   String get cliAccessAgentOffline =>
@@ -135,11 +135,12 @@ class AppLocalizationsRu extends AppLocalizations {
       'Чтение системных показателей и последних записей журналов служб и контейнеров. В журналах могут быть данные приложений.';
 
   @override
-  String get cliAccessWriteHint => 'Чтение диагностики и журналов, сохранение заметок в личном каталоге задач агента.';
+  String get cliAccessWriteHint =>
+      'Чтение диагностики и журналов, сохранение заметок и создание проверенных файлов без их выполнения.';
 
   @override
   String get cliAccessExecHint =>
-      'Чтение диагностики и журналов, запись заметок. Здесь вы подтверждаете изменения контейнеров Docker, удаление образов и ротацию журналов.';
+      'Чтение, запись и выполнение. Вы подтверждаете изменения Docker, файлы, запуск скриптов, сервисы, удаление образов и ротацию журналов.';
 
   @override
   String get cliAccessLimitedHint =>
@@ -225,6 +226,27 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get cliDeployStarted => 'Развёртывание запущено';
+
+  @override
+  String get cliBatchTitle => 'Групповое задание';
+
+  @override
+  String get cliBatchApprove => 'Подтвердить и запустить на выбранных хостах';
+
+  @override
+  String get cliBatchResults => 'Прочитать результаты группы';
+
+  @override
+  String get cliBatchWriteFile => 'Создать файл';
+
+  @override
+  String get cliBatchRunScript => 'Запустить скрипт';
+
+  @override
+  String get cliBatchRestartService => 'Перезапустить сервис';
+
+  @override
+  String get cliBatchFileContent => 'Содержимое файла';
 
   @override
   String sessionAgentUserInstall(String user) {
@@ -367,7 +389,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String cliPathProfileHint(String file) {
-    return 'КК может добавить папку CLI в PATH через файл $file.';
+    return 'ConsoleCrypt может добавить папку CLI в PATH через файл $file.';
   }
 
   @override
@@ -462,7 +484,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get agentTaskExpiry =>
-      'Доступ действует 15 минут и закрывается при блокировке КК. Запущенная задача продолжит работу на сервере.';
+      'Доступ действует 15 минут и закрывается при блокировке ConsoleCrypt. Запущенная задача продолжит работу на сервере.';
 
   @override
   String get agentTaskAllow => 'Разрешить';
@@ -516,11 +538,17 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentFallback => 'Для этой сессии сервер выбрал обычный режим вывода.';
 
   @override
+  String get agentCurrentInstance => 'Актуальная версия';
+
+  @override
   String get agentUpgradeAutomation => 'Обновить автоматизацию';
 
   @override
+  String get agentInstallAutomation => 'Установить автоматизацию';
+
+  @override
   String get agentUpgradeAutomationHint =>
-      'Агент создаст экземпляр для новых заданий. Текущие задания и расписания продолжат работать в прежнем экземпляре.';
+      'Обновление остановит активные задания, удалит старую версию и установит новую. Сохранённые задания и расписания продолжат использовать этот Runner.';
 
   @override
   String get agentRolesDescription => 'Агент ConsoleCrypt управляет SSH-сессиями и запускает плейбуки Ansible.';
@@ -640,7 +668,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentUpdate => 'Обновить компонент SSH-сессий';
 
   @override
-  String get sessionAgentUpdateHint => 'Установить версию из комплекта КК и перезапустить службу пользователя?';
+  String get sessionAgentUpdateHint =>
+      'Установить версию из комплекта ConsoleCrypt и перезапустить службу пользователя?';
 
   @override
   String get sessionAgentRemove => 'Удалить компонент SSH-сессий';
@@ -7288,6 +7317,40 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get aiRemoveAttachment => 'Убрать выделенный текст';
+
+  @override
+  String get aiChatAttachFiles => 'Прикрепить текстовые файлы или скрипты';
+
+  @override
+  String get aiChatFileLimit =>
+      'Можно прикрепить до восьми файлов: 500 МиБ каждый и 4000 МиБ всего. Бинарные и большие файлы загружаются через подтверждённый SFTP-план.';
+
+  @override
+  String get aiChatFileTextOnly =>
+      'Можно прикреплять только доступные для чтения локальные файлы с уникальными именами.';
+
+  @override
+  String get aiChatSftpPlan => 'План загрузки по SFTP';
+
+  @override
+  String get aiChatSftpReview => 'Загрузить этот файл через SFTP?';
+
+  @override
+  String get aiChatSftpReviewBody =>
+      'Загрузка ещё не началась. Проверьте локальный файл, удалённый каталог и серверы. ConsoleCrypt создаст снимок файла и проверит SHA-256 перед передачей.';
+
+  @override
+  String get aiChatSftpStart => 'Начать загрузку по SFTP';
+
+  @override
+  String get aiChatSftpDone => 'Загрузка завершена';
+
+  @override
+  String get aiChatSftpFailed => 'Загрузка по SFTP не удалась или была отменена.';
+
+  @override
+  String get aiChatSftpSourceChanged =>
+      'Локальный файл изменился после прикрепления. Прикрепите его заново; ничего не загружено.';
 
   @override
   String get screenCaptureTitle => 'Скриншоты и запись экрана';
@@ -15952,6 +16015,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get aboutServerSource => 'Исходный код вашего сервера синхронизации:';
 
   @override
+  String get storageMigrationTitle => 'Миграция хранилища ConsoleCrypt';
+
+  @override
+  String get storageMigrationBody =>
+      'Профили, настройки и данные локального ИИ переносятся в новое хранилище ConsoleCrypt. Не закрывайте приложение. Исходные данные сохраняются до успешной проверки переноса.';
+
+  @override
   String get startupFailedTitle => 'ConsoleCrypt не смог запустить защищённое ядро';
 
   @override
@@ -16678,7 +16748,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Файл изменён вне ConsoleCrypt. Ваш текст сохранён в редакторе. Сравните изменения перед повторным сохранением.';
 
   @override
-  String get automationRunners => 'Исполнители автоматизации';
+  String get automationRunners => 'Настройки раннеров';
 
   @override
   String get automationRunnerDetails => 'Компоненты и изоляция';
@@ -16827,6 +16897,23 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationForgetRunner => 'Убрать настройку подключения';
+
+  @override
+  String get automationDeleteServiceRunner => 'Удалить Агент с сервера';
+
+  @override
+  String get automationRemoveServiceRunnerTitle => 'Удалить этот экземпляр Агента с сервера?';
+
+  @override
+  String get automationRemoveServiceRunnerWarning =>
+      'ConsoleCrypt остановит Агент и удалит его настройки и результаты заданий.\nАктивные задания будут остановлены, другие экземпляры не затронуты.\nДействие нельзя отменить.';
+
+  @override
+  String get automationRemovingServiceRunner => 'Удаляем Агент и его данные с сервера…';
+
+  @override
+  String get automationServiceRemoveFailed =>
+      'Не удалось удалить Агент с сервера. Запись сохранена в ConsoleCrypt.\nПроверьте SSH, беспарольный sudo и состояние службы, затем повторите удаление.';
 
   @override
   String get automationCheckReady => 'Готово';
@@ -17917,6 +18004,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Выбранное окружение защищено. Выберите другое окружение или снимите выбор перед проверкой удаления. Ссылки сохранённых Runner остаются защищёнными.';
 
   @override
+  String get automationRunnerForgetBeforeCleanup =>
+      'Сначала удалить сохранённую конфигурацию этого Runner. На этом шаге файлы на сервере не удаляются; активные задания блокируют операцию. Затем вы проверите и подтвердите удаление точного управляемого каталога.';
+
+  @override
   String get automationRunnerCandidateUnavailable =>
       'Не удалось сопоставить это окружение с единственным проверенным управляемым окружением. Повторите поиск: другое окружение не будет выбрано для удаления.';
 
@@ -18800,7 +18891,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Закройте инструкцию, обновите список дистрибутивов, явно выберите нужный и нажмите «Найти окружение». Отсутствующие пакеты показаны отдельно. Установите их через «Выполнить в окружении», повторите поиск и явно установите или выберите Runner.';
 
   @override
-  String get automationServiceConnectionMode => 'Агент ConsoleCrypt на Linux';
+  String get automationServiceConnectionMode => 'Агент ConsoleCrypt под Linux';
 
   @override
   String get automationServiceConnectionIdentity => 'Идентификатор установленной службы (UUID)';
@@ -18809,7 +18900,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get automationServiceDiscover => 'Проверить агент на хосте';
 
   @override
-  String get automationServiceNeedsPython => 'КК подготовит Python для агента и проверит службу после установки.';
+  String get automationServiceNeedsPython =>
+      'ConsoleCrypt подготовит Python для агента и проверит службу после установки.';
 
   @override
   String get automationServiceNotInstalled => 'На этом хосте не установлена роль автоматизации.';
@@ -18904,6 +18996,14 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get automationAgentUpdateForRun =>
       'Чтобы запустить плейбук сейчас, обновите агент ConsoleCrypt на этом хосте.';
+
+  @override
+  String get automationRunnerHelperUnavailable =>
+      'Агент закрыл соединение helper. Переподключите или обновите Runner и повторите проверку. Новый запуск плейбука не отправлялся.';
+
+  @override
+  String get automationServiceEnrollmentUnknown =>
+      'Ответ агента потерян, поэтому доставка неизвестна. Не отправляйте плейбук повторно. ConsoleCrypt продолжит следить за тем же Run ID в «Заданиях».';
 
   @override
   String get automationAgentAwaitReconnect => 'Связь прервалась. Проверяем статус того же задания…';
@@ -19022,6 +19122,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationServiceChanged => 'Подготовленный контекст недоступен или изменился. Проверьте его заново.';
+
+  @override
+  String get automationServiceTargetSecurity =>
+      'Для фонового запуска Агента каждая цель и jump-хост должны использовать сохранённый известный SSH host key в режиме «Строгая» и сохранённую парольную учётную запись или SSH private key. Для зашифрованного ключа нужно сохранить парольную фразу. SSH-agent, интерактивный ввод пароля или парольной фразы и proxy недоступны после отключения ConsoleCrypt. Закройте окно, настройте доступ каждой цели и повторите запуск.';
 
   @override
   String get automationServiceReviewExpired => 'Срок подтверждения истёк. Подготовьте новое согласование вручную.';
@@ -22452,4 +22556,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get cliChatDenied => 'Эта операция недоступна с текущими правами CLI.';
+
+  @override
+  String get cliChatCopyNoop => 'На всех остальных серверах этот файл уже есть. Ничего не скопировано.';
 }

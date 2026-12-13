@@ -409,6 +409,10 @@ abstract interface class AutomationRunnerEditingService {
   });
 }
 
+abstract interface class AutomationRunnerSetupOutputService {
+  Future<AutomationJson> runnerSetupOutput(String operationId);
+}
+
 /// Optional local setup; remote Runner configuration remains explicit.
 abstract interface class AutomationRunnerSetupService {
   Future<AutomationJson> setupRunner(AutomationJson target, {required String operationId, bool install = false});

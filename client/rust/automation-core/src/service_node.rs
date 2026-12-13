@@ -358,9 +358,9 @@ impl ServiceNode {
             current.checked_add(1).ok_or_else(denied)?,
             current,
         )?;
-        let capsule_ids = capsules
+        let capsule_kinds = capsules
             .iter()
-            .map(|input| input.binding.credential_id.clone())
+            .map(|input| (input.binding.credential_id.clone(), input.binding.kind))
             .collect();
         crate::service_execution::validate_service_plans(
             &verified,
@@ -368,7 +368,7 @@ impl ServiceNode {
             plans,
             known_hosts,
             expected,
-            &capsule_ids,
+            &capsule_kinds,
         )?;
         self.check_identity()?;
         Ok(verified)

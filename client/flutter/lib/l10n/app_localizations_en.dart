@@ -135,11 +135,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Read system diagnostics and recent service and container logs. Logs may contain application data.';
 
   @override
-  String get cliAccessWriteHint => 'Read diagnostics and logs, and save notes in the agentвЂ™s private task directory.';
+  String get cliAccessWriteHint =>
+      'Read diagnostics and logs, save notes and create reviewed files without executing them.';
 
   @override
   String get cliAccessExecHint =>
-      'Read diagnostics and logs, save notes, and review Docker changes, image cleanup and log rotation.';
+      'Read, write and execute. Review Docker changes, files, script execution, services, image cleanup and log rotation.';
 
   @override
   String get cliAccessLimitedHint =>
@@ -225,6 +226,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cliDeployStarted => 'Deployment submitted';
+
+  @override
+  String get cliBatchTitle => 'Group task';
+
+  @override
+  String get cliBatchApprove => 'Confirm and run on the selected hosts';
+
+  @override
+  String get cliBatchResults => 'Read group results';
+
+  @override
+  String get cliBatchWriteFile => 'Create file';
+
+  @override
+  String get cliBatchRunScript => 'Run script';
+
+  @override
+  String get cliBatchRestartService => 'Restart service';
+
+  @override
+  String get cliBatchFileContent => 'File content';
 
   @override
   String sessionAgentUserInstall(String user) {
@@ -517,11 +539,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentFallback => 'The server uses standard output mode for this session.';
 
   @override
+  String get agentCurrentInstance => 'Up-to-date version';
+
+  @override
   String get agentUpgradeAutomation => 'Update automation';
 
   @override
+  String get agentInstallAutomation => 'Install automation';
+
+  @override
   String get agentUpgradeAutomationHint =>
-      'The agent will create an instance for new jobs. Existing jobs and schedules will continue on their original instance.';
+      'The update stops active jobs, removes the old version and installs the new one. Saved jobs and schedules continue to use this Runner.';
 
   @override
   String get agentRolesDescription => 'The ConsoleCrypt agent manages SSH sessions and runs Ansible playbooks.';
@@ -7086,6 +7114,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiRemoveAttachment => 'Remove selected text';
+
+  @override
+  String get aiChatAttachFiles => 'Attach text files or scripts';
+
+  @override
+  String get aiChatFileLimit =>
+      'Attach up to eight files, 500 MiB each and 4000 MiB total. Binary and large files use reviewed SFTP uploads.';
+
+  @override
+  String get aiChatFileTextOnly => 'Only uniquely named, readable local files can be attached.';
+
+  @override
+  String get aiChatSftpPlan => 'SFTP upload plan';
+
+  @override
+  String get aiChatSftpReview => 'Upload this file through SFTP?';
+
+  @override
+  String get aiChatSftpReviewBody =>
+      'No upload has started. Review the exact local file, remote directory and hosts. ConsoleCrypt snapshots the file and verifies its SHA-256 before transfer.';
+
+  @override
+  String get aiChatSftpStart => 'Start SFTP upload';
+
+  @override
+  String get aiChatSftpDone => 'Upload completed';
+
+  @override
+  String get aiChatSftpFailed => 'The SFTP upload failed or was cancelled.';
+
+  @override
+  String get aiChatSftpSourceChanged =>
+      'The local file changed after it was attached. Attach it again; nothing was uploaded.';
 
   @override
   String get screenCaptureTitle => 'Screenshots and screen recording';
@@ -15620,6 +15681,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutServerSource => 'Source code of your sync server:';
 
   @override
+  String get storageMigrationTitle => 'ConsoleCrypt storage migration';
+
+  @override
+  String get storageMigrationBody =>
+      'Existing profiles, settings and local AI data are being moved to the new ConsoleCrypt storage. Do not close the app. The original data is preserved until the transfer is verified.';
+
+  @override
   String get startupFailedTitle => 'ConsoleCrypt could not start its secure core';
 
   @override
@@ -16494,6 +16562,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationForgetRunner => 'Remove connection profile';
+
+  @override
+  String get automationDeleteServiceRunner => 'Delete Agent from server';
+
+  @override
+  String get automationRemoveServiceRunnerTitle => 'Delete this Agent from the server?';
+
+  @override
+  String get automationRemoveServiceRunnerWarning =>
+      'ConsoleCrypt will stop and completely delete this Agent instance, including its private configuration and saved job results. Other instances and shared packages are preserved. This action cannot be undone.';
+
+  @override
+  String get automationRemovingServiceRunner => 'Deleting the Agent and its data from the server…';
+
+  @override
+  String get automationServiceRemoveFailed =>
+      'The Agent could not be completely removed from the server. Its profile remains in ConsoleCrypt. Check SSH, non-interactive sudo and the service state, then retry the deletion.';
 
   @override
   String get automationCheckReady => 'Ready';
@@ -17579,6 +17664,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The selected environment is protected. Choose another environment or clear the selection before reviewing deletion. Saved Runner references remain protected.';
 
   @override
+  String get automationRunnerForgetBeforeCleanup =>
+      'First remove this saved Runner configuration. This step deletes no remote files and is blocked by active jobs. You can then review and confirm deletion of the exact managed directory.';
+
+  @override
   String get automationRunnerCandidateUnavailable =>
       'This exact environment could not be matched to one verified managed candidate. Scan again; no other environment will be selected for deletion.';
 
@@ -18565,6 +18654,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Update the ConsoleCrypt agent on this host to run the playbook immediately.';
 
   @override
+  String get automationRunnerHelperUnavailable =>
+      'The agent closed the helper connection. Reconnect or update the Runner, then validate again. No new playbook run was submitted.';
+
+  @override
+  String get automationServiceEnrollmentUnknown =>
+      'The agent response was lost, so delivery is unknown. Do not submit the playbook again. ConsoleCrypt will follow the same Run ID in Jobs.';
+
+  @override
   String get automationAgentAwaitReconnect => 'Connection interrupted. Checking the same job againвЂ¦';
 
   @override
@@ -18679,6 +18776,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationServiceChanged => 'The prepared context is unavailable or changed. Review it again explicitly.';
+
+  @override
+  String get automationServiceTargetSecurity =>
+      'Background Agent runs require every target and jump host to use a saved, known SSH host key in Strict mode and a saved password or SSH private-key credential. An encrypted key must have its passphrase remembered. OS or external SSH agents, interactive passwords or passphrases, and proxies are unavailable after the desktop disconnects. Close this window, configure each target\'s access and try again.';
 
   @override
   String get automationServiceReviewExpired => 'The confirmation window expired. Prepare a new review explicitly.';
@@ -22109,4 +22210,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cliChatDenied => 'This CLI profile does not permit the requested operation.';
+
+  @override
+  String get cliChatCopyNoop => 'All destination files already exist. Nothing was copied.';
 }

@@ -142,7 +142,8 @@ impl JobManifest {
                 || !aliases.insert(&target.alias)
                 || target.alias.is_empty()
                 || target.alias.len() > 96
-                || !(target.alias.as_bytes()[0].is_ascii_alphabetic() || target.alias.starts_with('_'))
+                || !(target.alias.as_bytes()[0].is_ascii_alphabetic()
+                    || target.alias.starts_with('_'))
                 || !target
                     .alias
                     .bytes()

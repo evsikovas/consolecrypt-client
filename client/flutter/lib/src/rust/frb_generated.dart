@@ -457,6 +457,8 @@ abstract class RustLibApi extends BaseApi {
     required bool install,
   });
 
+  Future<String> crateApiAutomationAutomationRunnerSetupOutput({required String operationId});
+
   Future<String> crateApiAutomationAutomationRunnerUpdate({
     required String id,
     required int expectedRevision,
@@ -4606,6 +4608,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiAutomationAutomationRunnerSetupConstMeta =>
       const TaskConstMeta(debugName: "automation_runner_setup", argNames: ["operationId", "targetJson", "install"]);
+
+  @override
+  Future<String> crateApiAutomationAutomationRunnerSetupOutput({required String operationId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(operationId, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 700, port: port_);
+        },
+        codec: SseCodec(decodeSuccessData: sse_decode_String, decodeErrorData: sse_decode_bridge_error),
+        constMeta: kCrateApiAutomationAutomationRunnerSetupOutputConstMeta,
+        argValues: [operationId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAutomationAutomationRunnerSetupOutputConstMeta =>
+      const TaskConstMeta(debugName: "automation_runner_setup_output", argNames: ["operationId"]);
 
   @override
   Future<String> crateApiAutomationAutomationRunnerUpdate({

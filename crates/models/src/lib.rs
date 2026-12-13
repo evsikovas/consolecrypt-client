@@ -16,8 +16,6 @@
 pub mod ai;
 pub mod automation;
 pub mod credential;
-pub mod queue;
-pub mod storage;
 pub mod database;
 pub mod group;
 pub mod history;
@@ -26,10 +24,12 @@ pub mod known_host;
 pub mod kubernetes;
 pub mod note;
 pub mod peer_pin;
+pub mod queue;
 pub mod rdp;
 pub mod secret;
 pub mod settings;
 pub mod snippet;
+pub mod storage;
 pub mod team;
 pub mod tunnel;
 

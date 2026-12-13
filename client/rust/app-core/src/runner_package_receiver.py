@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import runpy
+import re
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,11 @@ import tempfile
 def receive():
     if os.getuid() != 0 or os.geteuid() != 0:
         raise ValueError("service_admin_required")
-    bundle_sha, installer_sha, manifest_sha, identity, policy = sys.argv[1:]
+    bundle_sha, installer_sha, manifest_sha, identity, policy = sys.argv[1:6]
+    maintenance = sys.argv[6:]
+    if maintenance and (len(maintenance) != 2 or maintenance[0] != 'remove' or
+                        not re.fullmatch(r'[a-f0-9]{64}', maintenance[1])):
+        raise ValueError("invalid_package")
     source = sys.stdin.buffer
     installer_size = int.from_bytes(source.read(4), "big")
     if not 0 < installer_size <= 256 * 1024:
@@ -51,8 +56,10 @@ def receive():
             raise ValueError("invalid_package")
         entry = directory / "host_install.py"
         entry.write_bytes(installer)
-        request = dict(version=1, action="install", identityId=identity,
+        request = dict(version=1, action="remove" if maintenance else "install", identityId=identity,
                        manifestSha256=manifest_sha, allowUbuntuBwrapProfile=policy == "1")
+        if maintenance:
+            request["instanceManifestSha256"] = maintenance[1]
         python = sys.executable
         if sys.version_info < (3, 11) and (directory / "python-standalone.tar.gz").is_file():
             helper = runpy.run_path(str(directory / "portable_runtime.py"))
@@ -64,7 +71,7 @@ def receive():
             environment["CC_PRIVATE_CONTROLLER"] = "1"
         completed = subprocess.run([python, "-I", str(entry)], input=json.dumps(request).encode(),
                                    cwd=str(directory), env=environment,
-                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=3600)
+                                   stdout=subprocess.PIPE, timeout=3600)
         if len(completed.stdout) > 32768:
             raise ValueError("installation_failed")
         result = json.loads(completed.stdout)
