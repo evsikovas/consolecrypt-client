@@ -39,6 +39,10 @@ It shares the tagged source version, reserves its own build identity, and always
 compiles that checkout, reusing compiled dependencies. A failure or missing ARM64
 installer blocks the whole release. A separate manual `Linux ARM64 (osaka)` run
 on `main` retains experimental Actions artifacts without publishing anything.
+If osaka is unavailable, enable `hosted_linux_arm64` on a manual client
+build from `main`. This compiles the same source with a fresh Ubuntu 24.04
+ARM64 toolchain and runs the same packaging and window checks. Tag builds
+continue to use osaka.
 See [ARM64 runner setup and recovery](../../client/ci/linux-arm64/README.md).
 The ARM64 packages currently use manual installer updates; the signed Linux feed
 and existing x64 automatic updates are unchanged.

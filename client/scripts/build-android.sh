@@ -27,6 +27,9 @@ signer_home="${ANDROID_USER_HOME:-$HOME/.android}"
 cd -- "$client_dir/flutter"
 build_version="$(python3 "$client_dir/scripts/bump-version.py" --root "$repo_dir")"
 echo "==> version $build_version"
+if [[ -n "${CC_FLUTTER_RUSTC:-}" ]]; then
+  export RUSTC="$CC_FLUTTER_RUSTC" RUSTDOC="${CC_FLUTTER_RUSTDOC:?}"
+fi
 flutter build apk --release --flavor direct --target-platform android-arm64 --dart-define=CC_MOCK=false
 apk='build/app/outputs/flutter-apk/app-direct-release.apk'
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"

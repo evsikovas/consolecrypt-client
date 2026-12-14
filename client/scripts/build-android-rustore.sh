@@ -20,6 +20,9 @@ for attempt in 1 2 3 4 5; do
 done
 cd "$repo_dir/client/flutter"
 export CC_ANDROID_SIGNING_PROPERTIES="$CC_ANDROID_UPLOAD_SIGNING_PROPERTIES"
+if [[ -n "${CC_FLUTTER_RUSTC:-}" ]]; then
+  export RUSTC="$CC_FLUTTER_RUSTC" RUSTDOC="${CC_FLUTTER_RUSTDOC:?}"
+fi
 flutter build appbundle --release --flavor rustore --target-platform android-arm64 --dart-define=CC_MOCK=false
 cp build/app/outputs/bundle/rustoreRelease/app-rustore-release.aab "$destination/ConsoleCrypt-$version-rustore-arm64.aab"
 export CC_ANDROID_SIGNING_PROPERTIES="$CC_ANDROID_APP_SIGNING_PROPERTIES"

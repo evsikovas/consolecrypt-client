@@ -29,3 +29,22 @@ if [[ "${1:-}" == --xcode ]]; then
 fi
 flutter --version
 rustup show active-toolchain
+
+# Homebrew's standalone rustc may precede the rustup shims on hosted Macs.
+# Pin Cargo to the workspace compiler, and Flutter to Cargokit's stable channel.
+for tool in rustc rustdoc; do
+  var="$(printf '%s' "$tool" | tr '[:lower:]' '[:upper:]')"
+  pinned="$(rustup which "$tool")"
+  stable="$(rustup which --toolchain stable "$tool")"
+  test -x "$pinned" && test -x "$stable" || exit 1
+  echo "$var=$pinned" >> "$GITHUB_ENV"
+  echo "CC_FLUTTER_$var=$stable" >> "$GITHUB_ENV"
+done
+# Xcode forwards build settings to its CocoaPods script phases. Keep the
+# override in the job's temporary directory, never in the app project.
+if [[ "${1:-}" == '--xcode' && -z "${XCODE_XCCONFIG_FILE:-}" ]]; then
+  cc_xcconfig="$(mktemp -d "$RUNNER_TEMP/cc-compiler.XXXXXXXX")/rust.xcconfig"
+  printf 'RUSTC = %s\nRUSTDOC = %s\n' "$(rustup which --toolchain stable rustc)" \
+    "$(rustup which --toolchain stable rustdoc)" > "$cc_xcconfig"
+  echo "XCODE_XCCONFIG_FILE=$cc_xcconfig" >> "$GITHUB_ENV"
+fi

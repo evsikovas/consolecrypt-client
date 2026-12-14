@@ -94,7 +94,12 @@ flutter precache --macos
 (cd macos && pod install)
 DEFINES=()
 [[ "$MOCK" == 1 ]] && DEFINES+=(--dart-define=CC_MOCK=true)
-flutter build macos "--$MODE" ${DEFINES[@]+"${DEFINES[@]}"}
+(
+  if [[ -n "${CC_FLUTTER_RUSTC:-}" ]]; then
+    export RUSTC="$CC_FLUTTER_RUSTC" RUSTDOC="${CC_FLUTTER_RUSTDOC:?}"
+  fi
+  flutter build macos "--$MODE" ${DEFINES[@]+"${DEFINES[@]}"}
+)
 APP_DIR="build/macos/Build/Products/$( [[ $MODE == release ]] && echo Release || echo Debug )"
 BUILT_APP="$APP_DIR/ConsoleCrypt.app"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$BUILT_APP/Contents/Info.plist")" == io.consolecrypt.consolecrypt ]] || { echo 'Refusing a non-production macOS bundle.' >&2; exit 1; }

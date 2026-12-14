@@ -45,6 +45,9 @@ cd -- "$client_dir/flutter"
 # Every attempted native build consumes a unique number, including failures.
 build_version="$(python3 "$client_dir/scripts/bump-version.py" --root "$repo_dir")"
 echo "==> iOS $platform $build_version"
+if [[ -n "${CC_FLUTTER_RUSTC:-}" ]]; then
+  export RUSTC="$CC_FLUTTER_RUSTC" RUSTDOC="${CC_FLUTTER_RUSTDOC:?}"
+fi
 flutter build ios "${flutter_args[@]}" --dart-define=CC_MOCK=false
 actual_version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")"
 actual_build="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")"
