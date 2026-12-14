@@ -1,0 +1,33 @@
+name: Ubuntu Runner dependency receipts
+on:
+  push:
+    branches: ['codex/security-*']
+    paths:
+      - runner/requirements-linux-*-py312.lock
+      - .github/workflows/runner-receipts.yml
+permissions:
+  contents: read
+jobs:
+  receipt:
+    strategy:
+      matrix:
+        host: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Measure installed wheels at the production prefix in an isolated container
+        run: |
+          docker run --rm -v "$PWD/runner:/runner:ro" ubuntu:24.04 bash -euc '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends python3-venv ca-certificates
+            python3 -m venv /opt/cc-runtime
+            py=/opt/cc-runtime/bin/python
+            "$py" -I -m pip --isolated install --no-deps --only-binary=:all: --require-hashes -r /runner/requirements-linux-$(uname -m)-py312.lock
+            echo "pip==24.0 --hash=sha256:ba0d021a166865d2265246961bec0152ff124de910c5cc39f1156ce3fa7c69dc" > /tmp/seed.txt
+            "$py" -I -m pip --isolated install --no-deps --only-binary=:all: --require-hashes --force-reinstall -r /tmp/seed.txt
+            cd /runner/src
+            "$py" -B -c "from consolecrypt_runner.probe import probe; p=probe(); assert p[\"dependencies_ready\"]; print({k:v for k,v in p.items() if k.endswith(\"digest\")})"
+          '

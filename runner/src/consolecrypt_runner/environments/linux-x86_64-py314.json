@@ -17,7 +17,7 @@
     "cffi": "2.1.1",
     "click": "8.5.1",
     "distro": "1.9.0",
-    "filelock": "4.2.10",
+    "filelock": "4.6.0",
     "jinja2": "3.1.6",
     "jsonschema": "4.26.0",
     "attrs": "26.1.0",
@@ -39,5 +39,5 @@
     "python-daemon": "3.1.2",
     "lockfile": "0.12.2"
   },
-  "lock_sha256": "ae6f67dd787dba46dd9f188907859610185f634fb1398909675b6a11a9dfeb96"
+  "lock_sha256": "0b66a8b61817f08cbd6b31049147165d54b0b674c72c1bf45dddc3552a289734"
 }
