@@ -12,6 +12,8 @@ fi
 # rustup first: a Homebrew cargo ignores rust-toolchain.toml and has no iOS targets.
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 export CARGO_INCREMENTAL=0
+# The shared Mac setup also serves desktop builds. Clang accepts one Apple target.
+unset MACOSX_DEPLOYMENT_TARGET
 export IPHONEOS_DEPLOYMENT_TARGET=15.0
 if [[ "$(uname -s)" != Darwin ]]; then
   echo 'iOS CI requires macOS, Xcode and an installed iOS Simulator runtime.' >&2

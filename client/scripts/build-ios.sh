@@ -19,6 +19,8 @@ fi
 xcrun --sdk iphonesimulator --show-sdk-path >/dev/null
 export PATH="$HOME/.cargo/bin:$PATH"
 export CARGO_INCREMENTAL=0
+# The shared Mac setup also serves desktop builds. Clang accepts one Apple target.
+unset MACOSX_DEPLOYMENT_TARGET
 export IPHONEOS_DEPLOYMENT_TARGET=15.0
 if [[ "$mode" == '--simulator' ]]; then
   rust_targets=(aarch64-apple-ios-sim x86_64-apple-ios)

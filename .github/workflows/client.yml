@@ -5,6 +5,11 @@ on:
     tags: ['v[0-9]*.[0-9]*.[0-9]*']
   workflow_dispatch:
     inputs:
+      candidate_platform:
+        description: Test all packages or repeat one platform on the current main
+        type: choice
+        default: all
+        options: [all, macos, windows, linux, linux_arm64, android, android_rustore, ios]
       hosted_linux_arm64:
         description: Use an isolated GitHub ARM64 runner when osaka is unavailable
         type: boolean
@@ -16,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: consolecrypt-client-packages
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_platform && inputs.candidate_platform != 'all' && format('consolecrypt-client-check-{0}', inputs.candidate_platform) || 'consolecrypt-client-packages' }}
   cancel-in-progress: false
 
 defaults:
@@ -95,6 +100,7 @@ jobs:
 
   macos:
     needs: validate
+    if: github.event_name != 'workflow_dispatch' || !inputs.candidate_platform || inputs.candidate_platform == 'all' || inputs.candidate_platform == 'macos'
     runs-on: ${{ fromJSON(vars.MACOS_BUILD_RUNNER || '["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     # Intel builds include regression tests and two distinct native architectures.
     timeout-minutes: 360
@@ -146,6 +152,7 @@ jobs:
 
   windows:
     needs: validate
+    if: github.event_name != 'workflow_dispatch' || !inputs.candidate_platform || inputs.candidate_platform == 'all' || inputs.candidate_platform == 'windows'
     # GitHub-hosted since 0.9.12: the self-hosted desktop ran out of memory
     # and shared it with the owner's applications. Every run starts empty.
     runs-on: windows-2025
@@ -183,6 +190,7 @@ jobs:
 
   linux:
     needs: validate
+    if: github.event_name != 'workflow_dispatch' || !inputs.candidate_platform || inputs.candidate_platform == 'all' || inputs.candidate_platform == 'linux'
     # GitHub-hosted since 0.9.12: the home runner reached some CDNs
     # (static.crates.io, GitHub downloads) at a few hundred KB/s.
     runs-on: ubuntu-24.04
@@ -225,6 +233,7 @@ jobs:
 
   linux_arm64:
     needs: validate
+    if: github.event_name != 'workflow_dispatch' || !inputs.candidate_platform || inputs.candidate_platform == 'all' || inputs.candidate_platform == 'linux_arm64'
     uses: ./.github/workflows/linux-arm64-osaka.yml
     with:
       release_candidate: true
@@ -232,6 +241,7 @@ jobs:
 
   android:
     needs: validate
+    if: github.event_name != 'workflow_dispatch' || !inputs.candidate_platform || inputs.candidate_platform == 'all' || inputs.candidate_platform == 'android'
     runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-15-intel"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     timeout-minutes: 180
     env:
@@ -279,6 +289,7 @@ jobs:
 
   android_rustore:
     needs: validate
+    if: github.event_name != 'workflow_dispatch' || !inputs.candidate_platform || inputs.candidate_platform == 'all' || inputs.candidate_platform == 'android_rustore'
     uses: ./.github/workflows/rustore.yml
     secrets: inherit
 
@@ -286,6 +297,7 @@ jobs:
   # Build and launch it in an isolated, throwaway Simulator before publishing.
   ios:
     needs: validate
+    if: github.event_name != 'workflow_dispatch' || !inputs.candidate_platform || inputs.candidate_platform == 'all' || inputs.candidate_platform == 'ios'
     runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-15-intel"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     timeout-minutes: 180
     steps:

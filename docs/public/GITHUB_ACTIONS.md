@@ -3,7 +3,9 @@
 The `Client tag release` workflow publishes only an exact stable `vX.Y.Z`
 tag whose version matches `pubspec.yaml` and whose commit belongs to `main`.
 A manual dispatch on the current `main` runs the same audit, tests and seven
-packaging jobs as an unpublished candidate. Dispatches on other branches
+packaging jobs as an unpublished candidate by default. To repeat one platform
+after a CI fix, select its name in `candidate_platform`. This still runs the
+validation gate, uses a new build number and never publishes. Dispatches on other branches
 are rejected before persistent runners receive code. Candidates do not publish
 releases, sign update feeds or send announcements. Branch pushes do not start
 release packaging.

@@ -4,6 +4,8 @@ set -euo pipefail
 client_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 export CARGO_INCREMENTAL=0
+# The shared Mac setup also serves desktop builds. Clang accepts one Apple target.
+unset MACOSX_DEPLOYMENT_TARGET
 export IPHONEOS_DEPLOYMENT_TARGET=15.0
 xcrun --sdk iphonesimulator --show-sdk-path >/dev/null
 task_dir="$(mktemp -d "${TMPDIR:-/tmp}/consolecrypt-kube-ios.XXXXXX")"
