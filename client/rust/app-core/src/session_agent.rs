@@ -17,10 +17,10 @@ const HELPER: &[u8] = concat!(
     include_str!("session_agent_host.py")
 )
 .as_bytes();
-const BUNDLE: &[u8] = include_bytes!("../../../session-agent/bundle/linux-agent-10bdc381d8c4.tgz");
+const BUNDLE: &[u8] = include_bytes!("../../../session-agent/bundle/linux-agent-7b9e9711f805.tgz");
 const MANIFEST: &str = include_str!("../../../session-agent/bundle/linux-agent-manifest.json");
-const GNU_217_BUNDLE: &[u8] = include_bytes!("../../../session-agent/bundle/linux-agent-12291178b2b7014d.tgz");
-const GNU_217_MANIFEST: &str = include_str!("../../../session-agent/bundle/linux-agent-12291178b2b7014d.json");
+const GNU_217_BUNDLE: &[u8] = include_bytes!("../../../session-agent/bundle/linux-agent-1c8778bf8b0b057d.tgz");
+const GNU_217_MANIFEST: &str = include_str!("../../../session-agent/bundle/linux-agent-1c8778bf8b0b057d.json");
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
@@ -239,7 +239,7 @@ pub(super) async fn install(ssh: &SshSession, host: &Value) -> AppResult<()> {
             "unsupported Linux architecture or user service policy",
         ));
     }
-    let (manifest, bundle) = if arch == "x86_64" && host["available_version"] == "12291178b2b7014d" {
+    let (manifest, bundle) = if arch == "x86_64" && host["available_version"] == "1c8778bf8b0b057d" {
         (GNU_217_MANIFEST, GNU_217_BUNDLE)
     } else {
         (MANIFEST, BUNDLE)

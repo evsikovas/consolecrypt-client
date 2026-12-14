@@ -59,6 +59,13 @@ class OsvCargoTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check(self.request())
 
+    def test_exception_cannot_cover_a_different_version(self):
+        (self.root / 'security-exceptions.toml').write_text(
+            '[[exception]]\nid="GHSA-example"\npackage="public"\nversion="0.9.9"\n'
+            'owner="maintainer"\nreason="test"\nexpires="2027-01-01"\n')
+        with self.assertRaisesRegex(ValueError, 'version mismatch'):
+            self.check(self.request())
+
     def test_valid_exception_is_package_bound(self):
         policy = ('[[exception]]\nid="GHSA-example"\npackage="public"\n'
                   'owner="maintainer"\nreason="test"\nexpires="2027-01-01"\n')

@@ -138,6 +138,8 @@ def check(root, manifests, request=api, today=None):
         aliases = {identifier, *advisory.get('aliases', [])}
         exception = next((exceptions[i] for i in aliases if i in exceptions), None)
         if exception:
+            if exception.get('version', version) != version:
+                raise ValueError('security exception version mismatch')
             if exception['package'] != name:
                 raise ValueError('security exception package mismatch')
             if required := exception.get('requires_backport'):

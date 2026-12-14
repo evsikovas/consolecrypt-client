@@ -15,7 +15,7 @@ import tempfile
 from portable_runtime import digest, extract_python, require
 
 
-LOCK = 'cb92537a932a92c0be3eef7d6d546c8aa748b77e16e18f0c845d0fdcf6675f89'
+LOCK = '489bf0d05fbdd4f0f2cb695fd6dd5b5cd13c8234d9faead91236f2d1ee73458d'
 PREFIX = Path('/opt/cc-runtime')
 
 
@@ -51,7 +51,7 @@ def runtime_lock(helper, lock):
     """Project the same package versions onto the wheel hashes used in this kit."""
     env = helper / 'consolecrypt_runner/environments/linux-x86_64-py313.json'
     data = json.loads(env.read_bytes())
-    require(data['lock_sha256'] == '6500988cb975909cf023421f62f74ab075f696b70b0feac481788cf05d934bb0')
+    require(data['lock_sha256'] == 'd33155f46337eeb56a3987e703c0b2d7226ae4aa0e3bba7d3a6a3868fec4f6aa')
     require(digest(lock) == LOCK)
     data['lock_sha256'] = LOCK
     env.unlink()

@@ -9,6 +9,49 @@ import tarfile
 ROOT = Path(__file__).resolve().parent / "bundle" / "services"
 
 
+def sha256_lf(path):
+    return hashlib.sha256(path.read_bytes().replace(b'\r\n', b'\n')).hexdigest()
+
+
+def verify_build_inputs(archive, manifest):
+    client = ROOT.parents[2]
+    runner = client.parent / 'runner'
+    target = manifest['target']
+    arch = target['arch']
+    runtime = manifest['runtime']
+    portable = target['distribution'] == 'portable'
+    legacy = portable and target['distributionVersion'] == '3'
+    py = ''.join(runtime['python'].split('.')[:2])
+    stem = f'requirements-linux-{arch}-py{py}'
+    lock = runner / (stem + ('-glibc217' if legacy else '') + '.lock')
+    packed = archive.extractfile('install/' + stem + '.lock').read()
+    if (sha256_lf(lock) != runtime['dependencyLock']
+            or hashlib.sha256(packed).hexdigest() != runtime['dependencyLock']):
+        raise ValueError('Runner dependency lock differs from the reviewed inputs')
+    if sha256_lf(client / 'rust/Cargo.lock') != manifest['cargoLockSha256']:
+        raise ValueError('Rebuild service node from the current Cargo.lock')
+    if portable:
+        prefix = f'gnu-{arch}-py{py}' + ('-glibc217' if legacy else '')
+    else:
+        prefix = target['distribution'] + target['distributionVersion'].split('.')[0] + '-' + arch
+    pin_path = runner / 'deployment' / (prefix + '-runtime.json')
+    pin = json.loads(pin_path.read_bytes())
+    if (sha256_lf(pin_path) != manifest['runtimePinSha256']
+            or pin['dependency_files_digest'] != runtime['dependencyFilesDigest']
+            or pin['environment_digest'] != runtime['environmentDigest']
+            or pin['dependency_lock'] != runtime['dependencyLock']
+            or pin['helper_digest'] != runtime['helperDigest']):
+        raise ValueError('Runner runtime differs from its reviewed receipt')
+    import io
+    import zipfile
+    expected = json.loads((ROOT.parent / 'linux-agent-manifest.json').read_bytes())['assets']
+    with zipfile.ZipFile(io.BytesIO(archive.extractfile('install/bundle/session-role.pyz').read())) as role:
+        for item in expected:
+            if item['target'] == arch + '-unknown-linux-gnu':
+                if hashlib.sha256(role.read(item['name'])).hexdigest() != item['sha256']:
+                    raise ValueError('Session role contains a stale terminal program')
+
+
 def verify(root=ROOT):
     catalog = json.loads((root / "catalog.json").read_bytes())
     if not catalog or set(catalog) != {file.stem for file in root.glob("*.tgz")}:
@@ -34,6 +77,7 @@ def verify(root=ROOT):
                 files[path] = item
             data = archive.extractfile("install/bundle/bundle.json").read()
             manifest = json.loads(data)
+            verify_build_inputs(archive, manifest)
             if (hashlib.sha256(data).hexdigest() != entry["manifestSha256"]
                     or manifest["sourceRevision"] != entry["revision"]):
                 raise ValueError(f"{name} manifest or source revision mismatch")

@@ -1,37 +1,37 @@
 {
   "format": 1,
-  "source_revision": "10bdc381d8c4",
-  "source_inputs_sha256": "8cd71794452689983d340ac94131d6e88b9956fc538cf17524befee81c243173",
+  "source_revision": "7b9e9711f805",
+  "source_inputs_sha256": "7cb731605fd106516ce6a052b2dd0d008a34ad314ef806a062e37aaa4f82af8d",
   "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
-  "linker": "Zig 0.13.0 glibc 2.31; ARM64 final link with rust-lld and Cortex-A53 erratum 843419 fix",
-  "profile": "release --offline --locked",
+  "linker": "Zig 0.13.0, GNU 2.17 x86_64 and GNU 2.30 aarch64",
+  "profile": "release --locked --bins; strip=symbols",
   "assets": [
     {
       "name": "cc-terminal-agent-pilot",
       "path": "linux-x86_64/cc-terminal-agent-pilot",
-      "sha256": "4730ccc507d73056764d8d51611515a88b5d04ee9e96c73b5b42f809207decd6",
-      "bytes": 981496,
+      "sha256": "1e3e7602953db5fb899f4d376bc559a7740522b6abc03f6cfbcb312bea57ebea",
+      "bytes": 981576,
       "target": "x86_64-unknown-linux-gnu"
     },
     {
       "name": "cc-terminal-control",
       "path": "linux-x86_64/cc-terminal-control",
-      "sha256": "16369e9964a57f0861517c2e9ea8db7181b6cb1ed7d4ccc95d2f874dcc7719ee",
-      "bytes": 645248,
+      "sha256": "62b25669ca7a1cc01567f34f29bba3ef1075d0d987c5b8f671ce401ff0fb64a7",
+      "bytes": 640960,
       "target": "x86_64-unknown-linux-gnu"
     },
     {
       "name": "cc-terminal-agent-pilot",
       "path": "linux-aarch64/cc-terminal-agent-pilot",
-      "sha256": "18db833ceb413be1413728635006dc66bb97862a2c1bacb22a48ebb8205e750b",
-      "bytes": 887232,
+      "sha256": "005ad019c1ca0cdcd29a5f0e1113a3b5068757de6fb39aa566f40cb73b7d40bf",
+      "bytes": 887224,
       "target": "aarch64-unknown-linux-gnu"
     },
     {
       "name": "cc-terminal-control",
       "path": "linux-aarch64/cc-terminal-control",
-      "sha256": "e390c925beb126bee8b0216d898726fbe63bd3861b0838b47568e2ea41fd0910",
-      "bytes": 572208,
+      "sha256": "5b913ccc1357723ae1eee809a4d88321beaaa9677e44d8edb07f8eb8d6f4d9a0",
+      "bytes": 568072,
       "target": "aarch64-unknown-linux-gnu"
     }
   ]

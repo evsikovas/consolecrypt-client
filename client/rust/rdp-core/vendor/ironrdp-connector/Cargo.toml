@@ -64,20 +64,20 @@ features = ["std"]
 version = "0.8"
 
 [dependencies.picky]
-version = "=7.0.0-rc.26"
+version = "=7.0.0-rc.31"
 
 [dependencies.picky-asn1-der]
 version = "0.5"
 
 [dependencies.picky-asn1-x509]
-version = "0.15"
+version = "0.16"
 
 [dependencies.rand]
 version = "0.9"
 features = ["std"]
 
 [dependencies.sspi]
-version = "=0.23.0"
+version = "=0.24.0"
 features = ["scard"]
 
 [dependencies.tracing]

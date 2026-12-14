@@ -9,7 +9,7 @@ import tarfile
 from verify_bundle import BUNDLE, digest, require, verify
 
 
-VERSION = '12291178b2b7014d'
+VERSION = '1c8778bf8b0b057d'
 ARCHIVE = BUNDLE / ('linux-agent-' + VERSION + '.tgz')
 MANIFEST = BUNDLE / ('linux-agent-' + VERSION + '.json')
 PROGRAMS = ('cc-terminal-agent-pilot', 'cc-terminal-control')
@@ -32,8 +32,8 @@ def build(inputs):
             'compatibility release checksum mismatch')
     manifest = dict(format=1, release=VERSION, source_revision=original['source_revision'],
                     source_inputs_sha256=original['source_inputs_sha256'], rustc=original['rustc'],
-                    linker='GCC 10 on manylinux2014 x86-64, GNU libc 2.17',
-                    profile='release --offline --locked --bins; target-cpu=x86-64, strip=symbols',
+                    linker='Zig 0.13.0, GNU libc 2.17',
+                    profile='release --locked --bins; strip=symbols',
                     assets=assets)
     bodies['manifest.json'] = (json.dumps(manifest, indent=2) + '\n').encode()
     with ARCHIVE.open('wb') as raw, gzip.GzipFile(filename='', mode='wb', fileobj=raw,

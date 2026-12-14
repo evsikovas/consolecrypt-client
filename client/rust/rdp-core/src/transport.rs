@@ -26,7 +26,7 @@ use ironrdp::{
     },
     session::{image::DecodedImage, ActiveStageBuilder, ActiveStageOutput},
 };
-use secrecy::{ExposeSecret, SecretString};
+use secrecy::SecretString;
 use std::{
     collections::VecDeque,
     sync::{
@@ -552,11 +552,7 @@ async fn nla<S: AsyncRead + AsyncWrite + Unpin>(
     };
     let username = sspi::Username::new(&settings.username, settings.domain.as_deref())
         .map_err(|_| RdpError::InvalidConfig)?;
-    let identity = sspi::AuthIdentity {
-        username,
-        password: sspi::Secret::new(password.expose_secret().to_owned()),
-    };
-    drop(password);
+    let identity = sspi::AuthIdentity { username, password };
     let mut client = CredSspClient::new(
         public_key,
         identity.into(),

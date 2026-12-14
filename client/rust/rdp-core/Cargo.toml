@@ -9,9 +9,7 @@ publish = false
 [dependencies]
 ironrdp = { version = "=0.17.0", features = ["connector", "session", "graphics", "input", "dvc", "displaycontrol", "cliprdr", "rdpdr", "rdpsnd", "svc"] }
 ironrdp-tokio = "=0.10.0"
-# SSPI 0.23.0 predates the extra exhaustive-match enum variant in picky-krb 0.12.5.
-picky-krb = "=0.12.4"
-rustls = { version = "=0.23.46", default-features = false, features = ["std", "ring", "tls12"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["std", "ring", "tls12"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 x509-cert = { version = "0.2", features = ["std"] }
 sha2 = "0.10"

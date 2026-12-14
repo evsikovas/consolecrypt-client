@@ -61,10 +61,10 @@ def generate_verifier(deployment, machine='x86_64', compat=False, offline=False)
 def offline_session_role(deployment, dest):
     root = deployment.parents[1]
     directory = root / 'client/session-agent/bundle'
-    release = '12291178b2b7014d'
+    release = '1c8778bf8b0b057d'
     filename = 'linux-agent-' + release
     packed = directory / (filename + '.tgz')
-    bundle.require(bundle.sha(packed) == '443028b4472320ffbbee23e85590a4d60acd1e0eb2a3b8fed9ae8b692cbcc43b')
+    bundle.require(bundle.sha(packed) == '434868b7318968949ae13e7f203d42db1014ba5cadedd8a534c782896d96150b')
     helpers = root / 'client/rust/app-core/src'
     lifecycle = (b"DOCKER_REBIND = r'''\n" + (helpers / 'session_agent_rebind.py').read_bytes() + b"\n'''\n" +
                  (helpers / 'session_agent_tasks.py').read_bytes() + b'\n' +

@@ -31,10 +31,9 @@ Its catalog revision and `bundle.json.sourceRevision` identify the native
 `cc-service-node` source. The Python helper is pinned by
 `runtime.helperDigest`, and the interpreter and wheels by the
 [offline runtime lock](gnu-x86_64-py313-glibc217-runtime.json).
-For this build the Node source is `524ed76605aebe469bc4ae705304376395c4e095`.
-Use the Ubuntu x86-64 source bundle from `fd2640882cbb2b21e86698a045b028938dd99362`
-with manifest SHA-256 `873dba126f760199decc0e3ab1d761b4113839c581f77275286161abfa501196`
-as the input to `build_portable.py`. Supply the native revision with
+Use the source revision recorded in each catalog entry. Build the matching
+native program with the committed Cargo.lock. Use the Ubuntu x86-64 bundle
+from that revision as input to `build_portable.py`. Supply the native revision with
 `--compat-source-revision`, the verified ELF files with `--compat-node` and
 `--compat-bwrap`, the locked wheels with `--compat-wheels`, and the pinned
 preinstalled archive with `--offline-runtime`. The output manifest lists the

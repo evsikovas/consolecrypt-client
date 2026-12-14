@@ -1,4 +1,4 @@
-# Native Flutter plugins have independent Cargo workspaces. Apply the same
+# Native Flutter plugins and the session agent have independent workspaces. Apply the same
 # vulnerability/yanked gate, without pretending they are ConsoleCrypt crates.
 [graph]
 all-features = true

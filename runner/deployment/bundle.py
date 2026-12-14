@@ -254,8 +254,9 @@ def session_role(root, destination, machine):
   script.write(b'#!/usr/bin/python3 -I\n')
  with tarfile.open(verified['ARCHIVE']) as source, zipfile.ZipFile(destination,'a',zipfile.ZIP_DEFLATED) as package:
   package.write(root/'runner/deployment/session_role.py','__main__.py')
-  package.writestr('lifecycle.py', b'\n'.join((helpers/name).read_bytes() for name in
-      ('session_agent_rebind.py','session_agent_tasks.py','session_agent_host.py')))
+  package.writestr('lifecycle.py', b"DOCKER_REBIND = r'''\n" + (helpers/'session_agent_rebind.py').read_bytes()
+       + b"\n'''\n" + (helpers/'session_agent_tasks.py').read_bytes() + b'\n'
+       + (helpers/'session_agent_host.py').read_bytes())
   package.writestr('manifest.json',json.dumps({'arch':machine,'assets':{name:a['sha256'] for name,a in assets.items()}}))
   for name,asset in assets.items():
    data=source.extractfile(asset['path']).read()
@@ -327,7 +328,7 @@ def build(output):
   key=p['name']+'-'+p['version'];require(re.fullmatch('[A-Za-z0-9_.+-]{1,128}',key))
   # These published crates omit the workspace's license from the crate directory.
   # The matching upstream license texts are tracked with the build sources.
-  extra={'russh-0.65.1':'russh','russh-util-0.52.0':'russh','russh-cryptovec-0.62.0':'russh',
+  extra={'russh-0.65.4':'russh','russh-util-0.52.0':'russh','russh-cryptovec-0.62.0':'russh',
          'delegate-0.13.5':'delegate','bitcoin_hashes-0.14.101':'bitcoin_hashes','cc-protocol-0.1.0':'cc-protocol'}
   if key in extra and not candidates:
    package=root/'runner/deployment/notices'/extra[key]

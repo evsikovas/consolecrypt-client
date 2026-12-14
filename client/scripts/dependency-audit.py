@@ -6,7 +6,7 @@
   issue                 open, update or close the dependency issue with the gh CLI
 
 CI: client.yml (validate) runs `check` before any package is built;
-dependency-audit.yml runs it weekly and on dependency pull requests, hosted only.
+dependency-audit.yml runs it daily and on dependency pull requests, hosted only.
 Policy and exceptions: docs/public/BUILDING.md.
 """
 import argparse
@@ -27,6 +27,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 CARGO_MANIFESTS = ('client/rust/Cargo.toml', 'crates/Cargo.toml')
 CARGO_NATIVE_MANIFESTS = (
+    'client/session-agent/Cargo.toml',
     'client/flutter/vendor/super_native_extensions/rust/Cargo.toml',
     'client/flutter/vendor/irondash_engine_context/android/rust/Cargo.toml',
 )
@@ -170,9 +171,66 @@ def run(cmd, root, **kwargs):
     return subprocess.run(cmd, cwd=root, text=True, **kwargs)
 
 
+def runner_findings(root, request):
+    """Check all public, hash-pinned Runner locks without uploading source files."""
+    files = sorted((root / 'runner').glob('requirements-*.lock'))
+    if not files:
+        raise ValueError('missing Runner dependency locks')
+    packages = {}
+    for path in files:
+        source = path.relative_to(root).as_posix()
+        seen = set()
+        for line in path.read_text(encoding='utf-8').splitlines():
+            if not line.strip() or line.lstrip().startswith('#'):
+                continue
+            match = re.fullmatch(r'([A-Za-z0-9._-]+)==([A-Za-z0-9.+!-]+) --hash=sha256:[0-9a-f]{64}', line)
+            if not match:
+                raise ValueError(f'expected a hash-pinned public requirement in {source}')
+            name, version = match.groups()
+            name = re.sub('[-_.]+', '-', name).lower()
+            if name in seen:
+                raise ValueError(f'duplicate requirement in {source}')
+            seen.add(name)
+            packages.setdefault((name, version), []).append(source)
+        if 'filelock' not in seen:
+            raise ValueError(f'incomplete Runner dependency lock in {source}')
+    keys = sorted(packages)
+    findings = []
+    for offset in range(0, len(keys), 100):
+        batch = keys[offset:offset + 100]
+        result = request('querybatch', {'queries': [
+            {'package': {'ecosystem': 'PyPI', 'name': name}, 'version': version}
+            for name, version in batch
+        ]})
+        if len(result.get('results', [])) != len(batch):
+            raise ValueError('incomplete PyPI OSV response')
+        for key, row in zip(batch, result['results']):
+            if row.get('next_page_token'):
+                raise ValueError('truncated PyPI OSV response')
+            for item in row.get('vulns', []):
+                findings.append({'source': ', '.join(packages[key]), 'id': item['id'],
+                                 'package': '@'.join(key), 'title': 'Runner dependency advisory'})
+    print(f'OSV: checked {len(keys)} PyPI versions across {len(files)} Runner locks')
+    return findings
+
+
+def check_cargo_coverage(root):
+    """Every first-party workspace must be registered before release."""
+    manifests = set(CARGO_MANIFESTS + CARGO_NATIVE_MANIFESTS)
+    for lock in subprocess.check_output(['git', 'ls-files', '-z', '*Cargo.lock'],
+                                        cwd=root, text=True).split(chr(0)):
+        if lock and '/vendor/' not in lock and Path(lock).with_name('Cargo.toml').as_posix() not in manifests:
+            raise ValueError(f'unregistered Cargo workspace: {lock}')
+
+
 def check(root):
     findings, errors = [], []
     import osv_cargo
+    try:
+        check_cargo_coverage(root)
+        findings += runner_findings(root, osv_cargo.api)
+    except Exception as error:
+        errors.append(f'dependency coverage or Runner OSV check failed ({type(error).__name__}): {error}')
     try:
         osv_cargo.verify_backports(root)
     except Exception as error:

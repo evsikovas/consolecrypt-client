@@ -29,8 +29,8 @@ def preferred_version():
             libc = ""
         version = re.fullmatch(r"glibc (\d+)\.(\d+)(?:\.\d+)?", libc)
         if version and (2, 17) <= tuple(map(int, version.groups())) < (2, 30):
-            return "12291178b2b7014d"
-    return "10bdc381d8c4"
+            return "1c8778bf8b0b057d"
+    return "7b9e9711f805"
 
 
 VERSION = preferred_version()

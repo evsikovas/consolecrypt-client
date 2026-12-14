@@ -14,6 +14,6 @@ else
     receipt=/opt/cc-runtime/.cc-portable-runtime.sha256
     test -f "$receipt" && test ! -L "$receipt" || exit 127
     test "$(stat -c '%u:%a:%h' "$receipt")" = 0:444:1 || exit 127
-    test "$(cat "$receipt")" = 52df1baaa85836017a1492d88907f9d0595811eff250cfd329d346d09beb4897 || exit 127
+    test "$(cat "$receipt")" = 447524ed1ece43bb4460c1e6733c39da10c3f0b7398cb40acbd82521dfe4ed78 || exit 127
     cc_python=/opt/cc-runtime/bin/python
 fi

@@ -20,7 +20,7 @@ def run(bundle, operation):
         raise ValueError('unsupported session role')
     if 'release' in manifest:
         # Older GNU builds use separate immutable directories for the same protocol.
-        if manifest['release'] != '12291178b2b7014d':
+        if manifest['release'] != '1c8778bf8b0b057d':
             raise ValueError('unknown session release')
         agent.VERSION = manifest['release']
     env = agent.environment()

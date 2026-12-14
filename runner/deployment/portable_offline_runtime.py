@@ -10,8 +10,8 @@ import tarfile
 import tempfile
 
 
-ARCHIVE = '52df1baaa85836017a1492d88907f9d0595811eff250cfd329d346d09beb4897'
-LOCK = 'cb92537a932a92c0be3eef7d6d546c8aa748b77e16e18f0c845d0fdcf6675f89'
+ARCHIVE = '447524ed1ece43bb4460c1e6733c39da10c3f0b7398cb40acbd82521dfe4ed78'
+LOCK = '489bf0d05fbdd4f0f2cb695fd6dd5b5cd13c8234d9faead91236f2d1ee73458d'
 MARKER = '.cc-portable-runtime.sha256'
 
 

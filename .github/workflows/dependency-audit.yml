@@ -4,12 +4,15 @@ name: Dependency audit
 # read-only audit; persistent self-hosted runners are never scheduled here.
 on:
   schedule:
-    - cron: '23 5 * * 1'
+    - cron: '23 5 * * *'
   workflow_dispatch:
   pull_request:
     paths:
       - '**/Cargo.toml'
       - '**/Cargo.lock'
+      - 'runner/requirements-*.lock'
+      - 'client/session-agent/**'
+      - 'client/scripts/test_dependency_audit.py'
       - '**/deny.toml'
       - '**/pubspec.yaml'
       - '**/pubspec.lock'

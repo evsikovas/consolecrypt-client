@@ -233,7 +233,7 @@ LICENSE-APACHE
    See the License for the specific language governing permissions and
    limitations under the License.
 
-================ SSPI 0.23.0 ================
+================ SSPI 0.24.0 ================
 
 LICENSE-MIT
 Permission is hereby granted, free of charge, to any
@@ -464,7 +464,7 @@ LICENSE-APACHE
    See the License for the specific language governing permissions and
    limitations under the License.
 
-================ picky 7.0.0-rc.26 ================
+================ picky 7.0.0-rc.31 ================
 
 LICENSE-MIT
 Permission is hereby granted, free of charge, to any
@@ -695,7 +695,7 @@ LICENSE-APACHE
    See the License for the specific language governing permissions and
    limitations under the License.
 
-================ picky-krb 0.12.4 ================
+================ picky-krb 0.13.3 ================
 
 LICENSE-MIT
 Permission is hereby granted, free of charge, to any

@@ -1,5 +1,3 @@
-# Version-based scanners cannot remove an upstream risk with no patched release.
-# The reachable RSA operations and controls are documented in SECURITY.md.
 [[exception]]
 id = "RUSTSEC-2026-0459"
 package = "libsqlite3-sys"
@@ -7,13 +5,6 @@ requires_backport = "libsqlite3-sys"
 owner = "Alexander Evsikov (@evsikovas)"
 expires = "2027-03-12"
 reason = "SQLite upstream WAL zero-initialization fix is applied to BOTH bundled SQLite and SQLCipher. Only the hash-verified local 0.38.2 backport is covered; registry copies remain blocked. Replace when upstream ships patched SQLCipher. See SECURITY.md and client/security-backports.json."
-
-[[exception]]
-id = "RUSTSEC-2023-0071"
-package = "rsa"
-owner = "Alexander Evsikov (@evsikovas)"
-expires = "2027-01-21"
-reason = "No upstream patch; retained RSA compatibility. See SECURITY.md for operation-level review and residual risk; Ed25519 is the default."
 
 [[exception]]
 id = "RUSTSEC-2024-0429"
@@ -26,6 +17,6 @@ reason = "Upstream iterator fix is backported to the hash-verified local GLib 0.
 id = "RUSTSEC-2026-0543"
 package = "chrono"
 version = "0.4.45"
-expires = "2026-12-18"
+expires = "2027-01-21"
 owner = "ConsoleCrypt maintainers"
-reason = "Maintenance notice. Preserve serialized UTC timestamps while migrating date handling."
+reason = "Maintenance notice reviewed 2026-12-14. Keep the shared protocol UTC encoding stable while testing migration to time. No other advisory or package version is covered."

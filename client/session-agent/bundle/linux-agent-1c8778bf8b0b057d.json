@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "release": "1c8778bf8b0b057d",
+  "source_revision": "7b9e9711f805",
+  "source_inputs_sha256": "7cb731605fd106516ce6a052b2dd0d008a34ad314ef806a062e37aaa4f82af8d",
+  "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+  "linker": "Zig 0.13.0, GNU libc 2.17",
+  "profile": "release --locked --bins; strip=symbols",
+  "assets": [
+    {
+      "name": "cc-terminal-agent-pilot",
+      "path": "linux-x86_64/cc-terminal-agent-pilot",
+      "target": "x86_64-unknown-linux-gnu",
+      "sha256": "1e3e7602953db5fb899f4d376bc559a7740522b6abc03f6cfbcb312bea57ebea",
+      "bytes": 981576
+    },
+    {
+      "name": "cc-terminal-control",
+      "path": "linux-x86_64/cc-terminal-control",
+      "target": "x86_64-unknown-linux-gnu",
+      "sha256": "62b25669ca7a1cc01567f34f29bba3ef1075d0d987c5b8f671ce401ff0fb64a7",
+      "bytes": 640960
+    }
+  ]
+}

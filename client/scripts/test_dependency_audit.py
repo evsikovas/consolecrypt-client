@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+import tempfile
 
 
 def load(name):
@@ -157,6 +158,34 @@ class PinTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertRegex(url, r'^https://github\.com/[^/]+/[^/]+/releases/download/v?\d+\.\d+\.\d+/')
                 self.assertRegex(digest, r'^[0-9a-f]{64}$')
+
+
+class RunnerGateTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / 'runner').mkdir()
+        self.lock = self.root / 'runner/requirements-example.lock'
+        self.lock.write_text('filelock==4.6.0 --hash=sha256:' + 'a' * 64)
+
+    def test_pypi_advisory_blocks(self):
+        def query(endpoint, data):
+            self.assertEqual(endpoint, 'querybatch')
+            self.assertEqual(data['queries'], [{'package': {'ecosystem': 'PyPI', 'name': 'filelock'},
+                                               'version': '4.6.0'}])
+            return {'results': [{'vulns': [{'id': 'GHSA-example'}]}]}
+        self.assertEqual(audit.runner_findings(self.root, query)[0]['id'], 'GHSA-example')
+
+    def test_incomplete_or_truncated_response_fails_closed(self):
+        for rows in ([], [{'next_page_token': 'more'}]):
+            with self.assertRaises(ValueError):
+                audit.runner_findings(self.root, lambda *args: {'results': rows})
+
+    def test_unpinned_version_is_rejected_locally(self):
+        self.lock.write_text('filelock>=4.6.0')
+        with self.assertRaises(ValueError):
+            audit.runner_findings(self.root, lambda *args: self.fail('unexpected network request'))
 
 
 if __name__ == '__main__':

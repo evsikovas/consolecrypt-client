@@ -10,13 +10,13 @@
     "public_crates_io_upstream": true
   },
   "ssh-key": {
-    "package_version": "0.7.0-rc.11",
+    "package_version": "0.7.0-rc.12",
     "patch_manifest": "client/rust/Cargo.toml",
     "source": "client/rust/ssh-core/vendor/ssh-key",
     "file": "src/signature.rs",
-    "sha256": "604c8e0ec5ebe1a172c513307524428f490f03fd835184f028f832ff3d3c6674",
+    "sha256": "9f8efd7d6fb454d29ea37933fbeeb7305f0a3741e1ee1ecd5358dad9c03ece38",
     "upstream_fix": "RustCrypto rsa RandomizedSigner API with getrandom::SysRng (local hardening)",
-    "source_sha256": "e68cef62cfdfa69a12c5537979e071d588fc92c7718327a3a38c7e371fbe2521",
+    "source_sha256": "ecfeba7c2ddc18c5f09f6310b2dd8854d3edf32fd771edd3ec843414511a44c8",
     "public_crates_io_upstream": true
   },
   "secret-service": {
@@ -51,7 +51,7 @@
     "package_version": "0.10.0",
     "patch_manifest": "client/rust/Cargo.toml",
     "source": "client/rust/rdp-core/vendor/ironrdp-connector",
-    "source_sha256": "d6c5abe688adcf20b35f637f988cc66a7e2b767908a1ac2409e21c4e368a52fd",
+    "source_sha256": "637f8999e325842b9c5c82f66c33619538ae70388215a552690a188e97b7e499",
     "public_crates_io_upstream": true
   },
   "portable-pty": {

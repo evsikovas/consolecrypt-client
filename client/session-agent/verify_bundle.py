@@ -7,8 +7,8 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parent
 BUNDLE = ROOT / "bundle"
-ARCHIVE = BUNDLE / "linux-agent-10bdc381d8c4.tgz"
-EXPECTED_SHA256 = "eb61708301f91b10979b4d7b18636f990a844593f8e5b6c69386272304627715"
+ARCHIVE = BUNDLE / "linux-agent-7b9e9711f805.tgz"
+EXPECTED_SHA256 = "04cf31683a2e293c2a9756c5ea04c5ff82d31e43b76a00da8c6c13740d0b6aa8"
 
 
 def digest(data):
@@ -31,6 +31,11 @@ def verify():
         require(digest(sources) == manifest["source_inputs_sha256"], "source manifest checksum mismatch")
         require(sources == (BUNDLE / "linux-agent-build-inputs.sha256").read_bytes(),
                 "source manifest differs from bundle")
+        listed = {row.split("  ", 1)[1] for row in sources.decode("utf-8").splitlines()}
+        tracked = {p.relative_to(ROOT).as_posix() for folder in ('src', 'vendor')
+                   for p in (ROOT / folder).rglob('*.rs')}
+        if not (tracked | {'Cargo.toml', 'Cargo.lock'}) <= listed:
+            raise ValueError('source manifest omits build inputs')
         for line in sources.decode("utf-8").splitlines():
             expected, name = line.split("  ", 1)
             path = (ROOT / name).resolve()
@@ -57,10 +62,10 @@ def verify():
 
 
 def verify_compat():
-    release = '12291178b2b7014d'
+    release = '1c8778bf8b0b057d'
     name = 'linux-agent-' + release
     compat = BUNDLE / (name + '.tgz')
-    expected = '443028b4472320ffbbee23e85590a4d60acd1e0eb2a3b8fed9ae8b692cbcc43b'
+    expected = '434868b7318968949ae13e7f203d42db1014ba5cadedd8a534c782896d96150b'
     require(digest(compat.read_bytes()) == expected, 'compatibility archive checksum mismatch')
     with tarfile.open(compat) as archive:
         raw = archive.extractfile('manifest.json').read()
