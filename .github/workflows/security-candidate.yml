@@ -1,0 +1,100 @@
+name: Unpublished client verification
+on:
+  push:
+    branches: ['codex/security-*']
+    paths-ignore:
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-client-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
+  RUST_MIN_STACK: '16777216'
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check packaged inputs and regression tests
+        run: |
+          python3 client/session-agent/verify_bundle.py
+          python3 client/session-agent/verify_service_bundles.py
+          python3 client/scripts/verify-release-identity.py
+          python3 -m unittest discover -s client/scripts -p test_dependency_audit.py
+          python3 -m unittest discover -s client/scripts -p test_osv_cargo.py
+          python3 -m unittest discover -s client/scripts -p test_sqlite_wal_backport.py
+          python3 -m unittest discover -s client/scripts -p test_session_agent_tasks.py
+      - name: Check Cargo, Flutter plugins and Runner dependencies
+        run: |
+          python3 client/scripts/dependency-audit.py install "$RUNNER_TEMP/audit-tools" cargo-deny osv-scanner
+          PATH="$RUNNER_TEMP/audit-tools:$PATH" python3 client/scripts/dependency-audit.py check
+
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15]
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          workspaces: |
+            client/rust
+            client/session-agent
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libgtk-3-dev libwayland-dev libssl-dev
+          cargo test --locked --manifest-path client/session-agent/Cargo.toml
+          cargo build --locked --manifest-path client/session-agent/Cargo.toml --release --bins
+          cargo build --locked --manifest-path client/rust/Cargo.toml -p cc-automation-core --bin cc-service-node --release
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command nasm.exe -ErrorAction SilentlyContinue)) {
+            choco install nasm -y --no-progress
+            if ($LASTEXITCODE) { throw 'NASM installation failed' }
+            'C:\Program Files\NASM' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          }
+      - name: SSH, RDP and cryptography unit tests
+        run: cargo test --locked --manifest-path client/rust/Cargo.toml -p cc-ssh-core -p cc-rdp-core -p cc-crypto-core --lib
+
+  desktop:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Linux build prerequisites and the pinned Flutter SDK
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libwayland-dev libssl-dev
+          git clone --quiet --depth 1 --branch 3.47.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 6a19cca56475dbfba1478ee68d7bd0c2ef891da1
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          rustup show
+          rustup toolchain install stable --profile minimal
+      - name: Build a production-mode desktop binary without publishing
+        working-directory: client/flutter
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build linux --release --dart-define=CC_MOCK=false
+          test -x build/linux/x64/release/bundle/consolecrypt
+          test -s build/linux/x64/release/bundle/lib/libcc_bridge.so
