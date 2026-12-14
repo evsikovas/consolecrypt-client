@@ -78,8 +78,7 @@ export CI_TEST_DEVICES="$simulator_id"
 xcrun simctl boot "$simulator_id"
 xcrun simctl bootstatus "$simulator_id" -b >/dev/null
 rust_targets=(aarch64-apple-ios-sim x86_64-apple-ios)
-toolchains=("")
-rustup toolchain list | grep -q '^stable' && toolchains+=(stable)
+toolchains=("" stable)
 for toolchain in "${toolchains[@]}"; do
   for attempt in 1 2 3 4 5; do
     if rustup target add ${toolchain:+--toolchain "$toolchain"} "${rust_targets[@]}" >/dev/null; then

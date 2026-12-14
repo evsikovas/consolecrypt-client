@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
 # Source this in the setup step; exported GitHub paths apply to later steps.
 set -euo pipefail
-export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin:$PATH"
+export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-12.0}"
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+echo "RUSTUP_HOME=$RUSTUP_HOME" >> "$GITHUB_ENV"
+echo "CARGO_HOME=$CARGO_HOME" >> "$GITHUB_ENV"
+echo "MACOSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET" >> "$GITHUB_ENV"
+echo "$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin" >> "$GITHUB_PATH"
+rustup toolchain install stable --profile minimal
 if ! command -v flutter >/dev/null; then
   cc_flutter_sdk="${RUNNER_TOOL_CACHE:?}/consolecrypt-flutter-3.47.5"
   if [[ ! -d "$cc_flutter_sdk/.git" ]]; then
@@ -11,7 +19,6 @@ if ! command -v flutter >/dev/null; then
   export PATH="$cc_flutter_sdk/bin:$PATH"
   echo "$cc_flutter_sdk/bin" >> "$GITHUB_PATH"
 fi
-printf '%s\n' /opt/homebrew/bin /usr/local/bin "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 if [[ "${1:-}" == --xcode ]]; then
   if [[ -d /Applications/Xcode.app/Contents/Developer ]]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer

@@ -31,8 +31,7 @@ else
   app='build/ios/iphoneos/Runner.app'
   platform='device-arm64-unsigned'
 fi
-toolchains=("")
-rustup toolchain list | grep -q '^stable' && toolchains+=(stable)
+toolchains=("" stable)
 for toolchain in "${toolchains[@]}"; do
   for attempt in 1 2 3 4 5; do
     if rustup target add ${toolchain:+--toolchain "$toolchain"} "${rust_targets[@]}" >/dev/null; then

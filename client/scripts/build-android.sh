@@ -14,6 +14,13 @@ if [[ ! -d "$ANDROID_HOME/platforms/android-36" ]]; then
   exit 1
 fi
 export PATH="$ANDROID_HOME/cmake/3.22.1/bin:$PATH"
+for attempt in 1 2 3 4 5; do
+  if rustup target add --toolchain stable aarch64-linux-android >/dev/null; then
+    break
+  fi
+  [[ $attempt == 5 ]] && { echo 'rustup target add failed (stable)' >&2; exit 1; }
+  sleep $((attempt * 15))
+done
 # Reuse the existing preview signer; never generate a replacement key silently.
 signer_home="${ANDROID_USER_HOME:-$HOME/.android}"
 [[ -f "$signer_home/debug.keystore" ]] || { echo 'Existing Android preview signer is required; no key is created.' >&2; exit 1; }

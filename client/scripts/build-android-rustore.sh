@@ -11,6 +11,13 @@ version="$(python3 "$repo_dir/client/scripts/bump-version.py" --root "$repo_dir"
 destination="$repo_dir/dist/android/rustore-$version"
 [[ ! -e "$destination" ]] || { echo 'Output already exists; refusing to replace it.' >&2; exit 1; }
 mkdir -p "$destination"
+for attempt in 1 2 3 4 5; do
+  if rustup target add --toolchain stable aarch64-linux-android >/dev/null; then
+    break
+  fi
+  [[ $attempt == 5 ]] && { echo 'rustup target add failed (stable)' >&2; exit 1; }
+  sleep $((attempt * 15))
+done
 cd "$repo_dir/client/flutter"
 export CC_ANDROID_SIGNING_PROPERTIES="$CC_ANDROID_UPLOAD_SIGNING_PROPERTIES"
 flutter build appbundle --release --flavor rustore --target-platform android-arm64 --dart-define=CC_MOCK=false
