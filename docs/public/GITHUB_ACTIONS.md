@@ -46,7 +46,7 @@ and existing x64 automatic updates are unchanged.
 Dependency checks run only on GitHub-hosted `ubuntu-24.04`. The release
 `validate` job runs `client/scripts/dependency-audit.py` (pinned `cargo-deny`
 and `osv-scanner`, SHA-256 verified) before any native job starts.
-`dependency-audit.yml` repeats it weekly, on manual dispatch and on pull requests
+`dependency-audit.yml` repeats it daily, on manual dispatch and on pull requests
 that touch manifests or lockfiles, including Dependabot's. Its audit job has
 `contents: read`; a separate job with `issues: write` (never on pull requests)
 opens, updates or closes the "Уязвимые зависимости" issue. Policy and exceptions:

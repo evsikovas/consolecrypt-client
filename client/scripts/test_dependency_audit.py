@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 import tempfile
 
 
@@ -168,6 +169,19 @@ class RunnerGateTests(unittest.TestCase):
         (self.root / 'runner').mkdir()
         self.lock = self.root / 'runner/requirements-example.lock'
         self.lock.write_text('filelock==4.6.0 --hash=sha256:' + 'a' * 64)
+
+    def test_new_build_graph_needs_registration(self):
+        for lock in ('next/Cargo.lock', 'runner/next.lock', 'client/ios/Podfile.lock',
+                     'android/gradle.lockfile', 'other/runner/requirements-hidden.lock'):
+            with self.subTest(lock=lock), patch.object(audit.subprocess, 'check_output', return_value=lock):
+                with self.assertRaisesRegex(ValueError, 'unregistered dependency lock'):
+                    audit.check_lock_coverage(self.root)
+
+    def test_known_graphs_are_registered(self):
+        paths = ('client/rust/Cargo.lock', 'client/session-agent/Cargo.lock',
+                 'client/flutter/pubspec.lock', 'runner/requirements-linux-x86_64-py312.lock')
+        with patch.object(audit.subprocess, 'check_output', return_value=chr(0).join(paths)):
+            audit.check_lock_coverage(self.root)
 
     def test_pypi_advisory_blocks(self):
         def query(endpoint, data):

@@ -36,7 +36,7 @@ jobs:
       - name: Test release boundaries
         run: |
           python3 client/session-agent/verify_bundle.py
-          python3 client/session-agent/verify_service_bundles.py
+          python3 client/session-agent/verify_service_bundles.py --inventory-dir "$RUNNER_TEMP/service-inventories"
           python3 -m unittest discover -s client/scripts -p 'test_windows_file_version.py' -v
           python3 -m unittest discover -s client/scripts -p 'test_github_release.py' -v
           python3 -m unittest discover -s client/scripts -p 'test_arm64_release.py' -v
@@ -61,6 +61,12 @@ jobs:
         run: |
           python3 client/scripts/dependency-audit.py install "$RUNNER_TEMP/audit-tools" cargo-deny osv-scanner
           PATH="$RUNNER_TEMP/audit-tools:$PATH" python3 client/scripts/dependency-audit.py check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: service-inventories
+          path: ${{ runner.temp }}/service-inventories/*.json
+          if-no-files-found: error
+          retention-days: 30
       # Fail fast on the real isolated Linux cluster before expensive native builds.
       - name: Free disk space for the builder image, k3s and Rust
         run: |

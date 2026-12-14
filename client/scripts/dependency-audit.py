@@ -214,20 +214,34 @@ def runner_findings(root, request):
     return findings
 
 
-def check_cargo_coverage(root):
-    """Every first-party workspace must be registered before release."""
+def check_lock_coverage(root):
+    """Fail if a first-party lock has no known audit or platform build check."""
     manifests = set(CARGO_MANIFESTS + CARGO_NATIVE_MANIFESTS)
-    for lock in subprocess.check_output(['git', 'ls-files', '-z', '*Cargo.lock'],
-                                        cwd=root, text=True).split(chr(0)):
-        if lock and '/vendor/' not in lock and Path(lock).with_name('Cargo.toml').as_posix() not in manifests:
-            raise ValueError(f'unregistered Cargo workspace: {lock}')
+    tracked = subprocess.check_output(['git', 'ls-files', '-z'], cwd=root, text=True)
+    for lock in tracked.split(chr(0)):
+        if not lock:
+            continue
+        path = Path(lock)
+        if path.name in LOCKFILE_NAMES or (
+                len(path.parts) == 2 and path.match('runner/requirements-*.lock')):
+            continue
+        if path.name == 'Cargo.lock' and path.with_name('Cargo.toml').as_posix() in manifests:
+            continue
+        if '/vendor/' in lock:
+            # Snapshot-only locks inside vendored crates are not build roots.
+            continue
+        if lock in ('client/flutter/ios/Podfile.lock', 'client/flutter/macos/Podfile.lock'):
+            # These existing CocoaPods resolutions belong to the Apple builds.
+            continue
+        if lock.endswith(('.lock', '.lockfile', '-lock.json', '-lock.yaml')):
+            raise ValueError(f'unregistered dependency lock: {lock}')
 
 
 def check(root):
     findings, errors = [], []
     import osv_cargo
     try:
-        check_cargo_coverage(root)
+        check_lock_coverage(root)
         findings += runner_findings(root, osv_cargo.api)
     except Exception as error:
         errors.append(f'dependency coverage or Runner OSV check failed ({type(error).__name__}): {error}')

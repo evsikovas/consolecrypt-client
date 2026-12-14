@@ -1,9 +1,13 @@
 """Verify the service packages compiled into the desktop bridge on every platform."""
+import argparse
 import hashlib
+import io
 import json
 from pathlib import Path, PurePosixPath
 import re
 import tarfile
+import tomllib
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parent / "bundle" / "services"
@@ -42,8 +46,6 @@ def verify_build_inputs(archive, manifest):
             or pin['dependency_lock'] != runtime['dependencyLock']
             or pin['helper_digest'] != runtime['helperDigest']):
         raise ValueError('Runner runtime differs from its reviewed receipt')
-    import io
-    import zipfile
     expected = json.loads((ROOT.parent / 'linux-agent-manifest.json').read_bytes())['assets']
     with zipfile.ZipFile(io.BytesIO(archive.extractfile('install/bundle/session-role.pyz').read())) as role:
         for item in expected:
@@ -52,7 +54,33 @@ def verify_build_inputs(archive, manifest):
                     raise ValueError('Session role contains a stale terminal program')
 
 
-def verify(root=ROOT):
+def package_inventory(archive, installed, manifest, locked_crates):
+    arch = manifest['target']['arch']
+    py = ''.join(manifest['runtime']['python'].split('.')[:2])
+    reqs = archive.extractfile(f'install/requirements-linux-{arch}-py{py}.lock').read().decode()
+    expected = {}
+    for line in reqs.splitlines():
+        if line.strip() and not line.lstrip().startswith('#'):
+            package, version = line.split()[0].split('==')
+            expected[re.sub(r'[-_.]+', '-', package).lower()] = version
+    if manifest['target']['distribution'] == 'ubuntu':
+        expected['pip'] = '24.0'  # The bootstrap wheel is pinned separately.
+    if expected != installed:
+        raise ValueError('Packaged Python inventory differs from the dependency lock')
+    rows = json.load(archive.extractfile('install/bundle/dependency-licenses.json'))
+    crates = sorted({(row['name'], row['version']) for row in rows})
+    if not crates or set(crates) - locked_crates:
+        raise ValueError('Service dependency notices differ from the approved Cargo graphs')
+    return {'nativeNotices': [{'name': k, 'version': v} for k, v in crates],
+            'pythonEnvironment': installed, 'target': manifest['target'],
+            'cargoLockSha256': manifest['cargoLockSha256'],
+            'runtime': manifest['runtime'], 'sourceRevision': manifest['sourceRevision']}
+
+
+def verify(root=ROOT, inventory_dir=None):
+    client = ROOT.parents[2]
+    locked_crates = {(pkg['name'], pkg['version']) for folder in ('session-agent', 'rust')
+                     for pkg in tomllib.loads((client / folder / 'Cargo.lock').read_text('utf-8'))['package']}
     catalog = json.loads((root / "catalog.json").read_bytes())
     if not catalog or set(catalog) != {file.stem for file in root.glob("*.tgz")}:
         raise ValueError("the catalog and the packaged archives differ")
@@ -101,6 +129,7 @@ def verify(root=ROOT):
             environment_path = prefix / "environments" / f"linux-{manifest['target']['arch']}-py{python}.json"
             with archive.extractfile(files[environment_path]) as source:
                 installed = json.loads(source.read())["packages"]
+            inventory = package_inventory(archive, installed, manifest, locked_crates)
             expected = {"ansible-core": "2.20.11", "ansible-runner": "2.4.3", "ansible-lint": "26.11.0",
                         "cryptography": "50.0.2", "PyYAML": "6.0.3"}
             packages = {
@@ -144,8 +173,15 @@ def verify(root=ROOT):
                     if (member.size != expected["bytes"]
                             or hashlib.file_digest(original, "sha256").hexdigest() != expected["sha256"]):
                         raise ValueError(f"{name} manifest does not match {relative}")
+        if inventory_dir is not None:
+            inventory_dir.mkdir(parents=True, exist_ok=True)
+            inventory['archiveSha256'] = entry['sha256']
+            (inventory_dir / (name + '.json')).write_text(
+                json.dumps(inventory, indent=2, sort_keys=True) + '\n', encoding='utf-8')
         print(f"{name}: verified {entry['revision']} and {len(manifest['files'])} payload files")
 
 
 if __name__ == "__main__":
-    verify()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--inventory-dir', type=Path)
+    verify(inventory_dir=parser.parse_args().inventory_dir)

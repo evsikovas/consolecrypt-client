@@ -4,6 +4,8 @@ on:
     branches: ['codex/security-*']
     paths:
       - runner/requirements-linux-*-py312.lock
+      - runner/deployment/ubuntu24-*-runtime.json
+      - runner/src/consolecrypt_runner/**
       - .github/workflows/runner-receipts.yml
 permissions:
   contents: read
@@ -20,7 +22,7 @@ jobs:
           persist-credentials: false
       - name: Measure installed wheels at the production prefix in an isolated container
         run: |
-          docker run --rm -v "$PWD/runner:/runner:ro" ubuntu:24.04 bash -euc '
+          docker run --rm -v "$PWD/runner:/runner:ro" ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 bash -euc '
             apt-get update -qq
             apt-get install -y --no-install-recommends python3-venv ca-certificates
             python3 -m venv /opt/cc-runtime
@@ -29,5 +31,33 @@ jobs:
             echo "pip==24.0 --hash=sha256:ba0d021a166865d2265246961bec0152ff124de910c5cc39f1156ce3fa7c69dc" > /tmp/seed.txt
             "$py" -I -m pip --isolated install --no-deps --only-binary=:all: --require-hashes --force-reinstall -r /tmp/seed.txt
             cd /runner/src
-            "$py" -B -c "from consolecrypt_runner.probe import probe; p=probe(); assert p[\"dependencies_ready\"]; print({k:v for k,v in p.items() if k.endswith(\"digest\")})"
+            "$py" -B - << "PY"
+          import json, platform, tempfile
+          from concurrent.futures import ProcessPoolExecutor
+          from filelock import FileLock
+          from pathlib import Path
+          from consolecrypt_runner.probe import probe
+          actual = probe()
+          pin = Path("/runner/deployment") / f"ubuntu24-{platform.machine()}-runtime.json"
+          expected = json.loads(pin.read_bytes())
+          print({k: actual[k] for k in expected if k.endswith("digest")})
+          if not actual["dependencies_ready"] or any(actual[k] != v for k, v in expected.items()):
+              raise SystemExit("Installed Runner differs from its reviewed Ubuntu receipt")
+          def increment(root):
+              counter = root / "counter"
+              for _ in range(25):
+                  with FileLock(root / "test.lock", timeout=10):
+                      counter.write_text(str(int(counter.read_text()) + 1))
+
+          with tempfile.TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              counter = root / "counter"
+              counter.write_text("0")
+              with ProcessPoolExecutor(max_workers=4) as pool:
+                  list(pool.map(increment, [root] * 4))
+              if counter.read_text() != "100":
+                  raise SystemExit("Concurrent updates lost under file lock")
+          PY
+            cd /runner/tests
+            PYTHONPATH=/runner/src "$py" -B -m unittest test_dependencies test_environment_receipt test_deployment_preflight_sources test_integrity test_approval_store
           '

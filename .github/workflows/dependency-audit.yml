@@ -9,15 +9,15 @@ on:
   pull_request:
     paths:
       - '**/Cargo.toml'
-      - '**/Cargo.lock'
-      - 'runner/requirements-*.lock'
+      - '**/*.lock'
+      - '**/*.lockfile'
+      - '**/*-lock.json'
+      - '**/*-lock.yaml'
       - 'client/session-agent/**'
       - 'client/scripts/test_dependency_audit.py'
       - '**/deny.toml'
       - '**/pubspec.yaml'
-      - '**/pubspec.lock'
       - '**/package.json'
-      - '**/package-lock.json'
       - osv-scanner.toml
       - client/scripts/dependency-audit.py
       - client/scripts/osv_cargo.py

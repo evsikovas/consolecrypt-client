@@ -23,6 +23,7 @@ class ExportTests(unittest.TestCase):
             'runner/setup/environment.py',
             'runner/src/consolecrypt_runner/probe.py',
             'runner/requirements-linux-x86_64-py314.lock',
+            'runner/requirements-linux-x86_64-py313-glibc217.lock',
             'runner/requirements-linux-x86_64-py313.lock',
             'runner/vendor/pyyaml-6.0.3-py3-none-any.whl',
             'skills/cc-cli/SKILL.md',
