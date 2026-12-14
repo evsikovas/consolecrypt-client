@@ -214,13 +214,15 @@ async fn devices_join_approve_revoke_and_offline_sync() {
         let s = c.sync_status().await.unwrap();
         s.phase == SyncPhaseDto::Stopped && s.stop_reason == Some(SyncStopReasonDto::DeviceRevoked)
     });
-    let mut saw_revoked = false;
-    while let Ok(ev) = c_events.try_recv() {
-        if matches!(ev, AppEvent::DeviceRevoked { is_self: true, .. }) {
-            saw_revoked = true;
+    wait_until!(10, "C was told it is revoked", {
+        let mut saw_revoked = false;
+        while let Ok(ev) = c_events.try_recv() {
+            if matches!(ev, AppEvent::DeviceRevoked { is_self: true, .. }) {
+                saw_revoked = true;
+            }
         }
-    }
-    assert!(saw_revoked, "C was told it is revoked");
+        saw_revoked
+    });
     assert_eq!(c.sync_now().await.unwrap_err().code(), "device_revoked");
 
     // C signs in again with a fresh device identity and attests.

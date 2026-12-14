@@ -24,7 +24,7 @@ concurrency:
 jobs:
   build:
     if: github.repository == 'evsikovas/consolecrypt-client' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-26"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-15-intel"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     timeout-minutes: 180
     env:
       ANDROID_HOME: ${{ vars.ANDROID_HOME }}
@@ -35,6 +35,12 @@ jobs:
           fetch-depth: 0
           clean: false
           persist-credentials: false
+      - name: Select the hosted Android SDK and JDK
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          echo 'ANDROID_HOME=/Users/runner/Library/Android/sdk' >> "$GITHUB_ENV"
+          /usr/libexec/java_home -v 17
+          echo "JAVA_HOME=$(/usr/libexec/java_home -v 17)" >> "$GITHUB_ENV"
       - name: Load the native build toolchain
         env:
           REQUESTED_BUILD_NUMBER: ${{ inputs.build_number }}

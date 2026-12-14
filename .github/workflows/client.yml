@@ -215,7 +215,7 @@ jobs:
 
   android:
     needs: validate
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-26"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-15-intel"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     timeout-minutes: 180
     env:
       ANDROID_HOME: ${{ vars.ANDROID_HOME }}
@@ -227,6 +227,12 @@ jobs:
           persist-credentials: false
       - name: Register this release workspace
         run: python3 client/scripts/cleanup-ci-workspace.py --workspace "$GITHUB_WORKSPACE" --claim-workspace
+      - name: Select the hosted Android SDK and JDK
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          echo 'ANDROID_HOME=/Users/runner/Library/Android/sdk' >> "$GITHUB_ENV"
+          /usr/libexec/java_home -v 17
+          echo "JAVA_HOME=$(/usr/libexec/java_home -v 17)" >> "$GITHUB_ENV"
       - name: Native toolchain and version
         run: |
           source client/scripts/ci-macos-tools.sh
@@ -263,7 +269,7 @@ jobs:
   # Build and launch it in an isolated, throwaway Simulator before publishing.
   ios:
     needs: validate
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-26"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-15-intel"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -378,7 +384,7 @@ jobs:
   cleanup_macos:
     needs: publish
     if: always() && needs.publish.outputs.published == 'true'
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-26"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-15-intel"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     timeout-minutes: 30
     env:
       CC_RELEASE_PUBLISHED: ${{ needs.publish.outputs.published }}

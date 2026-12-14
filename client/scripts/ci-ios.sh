@@ -77,7 +77,18 @@ simulator_id="$(xcrun simctl create "ConsoleCrypt-CI-${CI_JOB_ID:-local}-$(date 
 export CI_TEST_DEVICES="$simulator_id"
 xcrun simctl boot "$simulator_id"
 xcrun simctl bootstatus "$simulator_id" -b >/dev/null
-rustup target add aarch64-apple-ios-sim x86_64-apple-ios
+rust_targets=(aarch64-apple-ios-sim x86_64-apple-ios)
+toolchains=("")
+rustup toolchain list | grep -q '^stable' && toolchains+=(stable)
+for toolchain in "${toolchains[@]}"; do
+  for attempt in 1 2 3 4 5; do
+    if rustup target add ${toolchain:+--toolchain "$toolchain"} "${rust_targets[@]}" >/dev/null; then
+      break
+    fi
+    [[ $attempt == 5 ]] && { echo "rustup target add failed ($toolchain)" >&2; exit 1; }
+    sleep $((attempt * 15))
+  done
+done
 cd -- "$client_dir/flutter"
 flutter pub get
 if [[ "$mode" == '--test-only' ]]; then

@@ -15,10 +15,11 @@ Workflow `Client tag release` проверяет тег, запускает Wind
 Linux и iOS Simulator, затем публикует семь пакетов в одном GitHub Release с SHA-256.
 Начиная с 1.0.0 iOS Simulator — обязательная часть выпуска.
 Windows использует GitHub-hosted `windows-2025`, Linux — `ubuntu-24.04`
-с изолированным Docker builder. Android и iOS используют `cc-macos-arm64`
-с полным Xcode. Для macOS по умолчанию используется тот же Mac;
+с изолированным Docker builder. При сборке по тегу Android и iOS используют
+`cc-macos-arm64` с полным Xcode, а ручной тестовый запуск — GitHub-hosted
+`macos-15-intel`. Для macOS по умолчанию используется тот же Mac;
 переменная `MACOS_BUILD_RUNNER` позволяет задать JSON-массив других меток, например
-`["macos-26"]` для подготовленного GitHub runner. Command Line Tools недостаточно.
+`["macos-15-intel"]` для подготовленного GitHub runner. Command Line Tools недостаточно.
 SDK Android задаётся через `ANDROID_HOME`, JDK — через `JAVA_HOME` в repository
 variables. Ключи подписи сохраняются на соответствующих раннерах.
 

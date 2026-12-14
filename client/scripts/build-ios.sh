@@ -21,16 +21,27 @@ export PATH="$HOME/.cargo/bin:$PATH"
 export CARGO_INCREMENTAL=0
 export IPHONEOS_DEPLOYMENT_TARGET=15.0
 if [[ "$mode" == '--simulator' ]]; then
-  rustup target add aarch64-apple-ios-sim x86_64-apple-ios
+  rust_targets=(aarch64-apple-ios-sim x86_64-apple-ios)
   flutter_args=(--simulator --debug)
   app='build/ios/iphonesimulator/Runner.app'
   platform='simulator-universal'
 else
-  rustup target add aarch64-apple-ios
+  rust_targets=(aarch64-apple-ios)
   flutter_args=(--release --no-codesign)
   app='build/ios/iphoneos/Runner.app'
   platform='device-arm64-unsigned'
 fi
+toolchains=("")
+rustup toolchain list | grep -q '^stable' && toolchains+=(stable)
+for toolchain in "${toolchains[@]}"; do
+  for attempt in 1 2 3 4 5; do
+    if rustup target add ${toolchain:+--toolchain "$toolchain"} "${rust_targets[@]}" >/dev/null; then
+      break
+    fi
+    [[ $attempt == 5 ]] && { echo "rustup target add failed ($toolchain)" >&2; exit 1; }
+    sleep $((attempt * 15))
+  done
+done
 cd -- "$client_dir/flutter"
 # Every attempted native build consumes a unique number, including failures.
 build_version="$(python3 "$client_dir/scripts/bump-version.py" --root "$repo_dir")"

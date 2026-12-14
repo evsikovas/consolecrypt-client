@@ -17,9 +17,11 @@ No pull request code executes on persistent native runners.
 | ARC `cc-linux-arm64-osaka`, pinned to `osaka` | Linux ARM64 DEB/RPM (experimental) | Ubuntu 24.04 ARM64, glibc 2.39+, Flutter 3.47.5, Rust 1.98/stable; persistent dependency/build cache, native CLI and Xvfb window smoke |
 
 Repository variable `MACOS_BUILD_RUNNER` overrides only the macOS job using a
-JSON label array, for example `["macos-26"]`. Android and iOS use the dedicated
-Mac; Android retains its existing signing key. `ci-macos-tools.sh` provisions
-the pinned Flutter SDK when absent. One dedicated Mac serializes its jobs.
+JSON label array, for example `["macos-15-intel"]`. Tagged Android and iOS builds
+use the dedicated Mac; unpublished manual candidates use GitHub-hosted
+`macos-15-intel` to avoid the ARM64 capacity queue. Android retains its existing
+signing key. `ci-macos-tools.sh` provisions the pinned Flutter SDK when absent.
+One dedicated Mac serializes its jobs.
 The iOS job compiles, installs and launches the application in a disposable
 Simulator. It does not require Apple provisioning credentials or produce an IPA.
 
