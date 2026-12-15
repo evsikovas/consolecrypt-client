@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bump the client release/build and keep Dart/native version metadata in sync."""
+"""Bump the client release/build and keep Dart, native and cc-cli skill versions in sync."""
 import argparse
 import os
 from pathlib import Path
@@ -25,7 +25,7 @@ def native_version(value):
 
 def read_version(root):
     pubspec = root / "client/flutter/pubspec.yaml"
-    text = pubspec.read_text()
+    text = pubspec.read_text(encoding='utf-8')
     matches = list(VERSION_LINE.finditer(text))
     if len(matches) != 1:
         raise ValueError(f"Expected one major.minor.patch[-dev.revision]+build version in {pubspec}")
@@ -37,7 +37,7 @@ def read_version(root):
 def prepared_files(root, release, build):
     pubspec, contents, _ = read_version(root)
     metadata = root / "client/flutter/lib/app/app_info.dart"
-    dart = metadata.read_text()
+    dart = metadata.read_text(encoding='utf-8')
     dart, count = re.subn(r"const kAppVersion = '[^']+';", f"const kAppVersion = '{release}';", dart)
     if count != 1:
         raise ValueError(f"Expected one kAppVersion in {metadata}")
@@ -47,7 +47,18 @@ def prepared_files(root, release, build):
             raise ValueError(f"Invalid kAppBuildNumber in {metadata}")
     else:
         dart = dart.replace(f"const kAppVersion = '{release}';", f"const kAppVersion = '{release}';\nconst kAppBuildNumber = {build};")
-    return [(pubspec, VERSION_LINE.sub(f'version: {release}+{build}', contents)), (metadata, dart)]
+    version = f'{release}+{build}'
+    changes = [(pubspec, VERSION_LINE.sub(f'version: {version}', contents)), (metadata, dart)]
+    # Historical checkouts may predate the combined cc-cli skill.
+    skill = root / 'skills/cc-cli/SKILL.md'
+    if skill.exists():
+        guide = skill.read_text(encoding='utf-8')
+        header, delimiter, instructions = guide.partition('\n---\n')
+        header, count = re.subn(r'^  version: "[^"\n]+"$', f'  version: "{version}"', header, flags=re.MULTILINE)
+        if not header.startswith('---\n') or not delimiter or count != 1:
+            raise ValueError(f'Expected one cc-cli skill version in {skill}')
+        changes.append((skill, header + delimiter + instructions))
+    return changes
 
 
 def bump(root, part='build', source_root=None):
@@ -98,7 +109,7 @@ def bump(root, part='build', source_root=None):
     # Validate every target before changing any file. Builds in one Flutter
     # checkout must run sequentially (plugin registrant and outputs are shared).
     for path, contents in changes:
-        path.write_text(contents)
+        path.write_text(contents, encoding='utf-8')
     return f'{release}+{build}'
 
 

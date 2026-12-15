@@ -25,8 +25,8 @@ class _Installer extends CliInstaller {
   @override
   Future<SkillInstallation> skillStatus(SkillClient client) async => SkillInstallation(
     skillState,
-    installedVersion: skillState == SkillInstallState.outdated ? '1.5.0' : '1.5.1',
-    bundledVersion: '1.5.1',
+    installedVersion: skillState == SkillInstallState.outdated ? '1.5.0' : '1.5.1+101034',
+    bundledVersion: '1.5.1+101034',
   );
 
   @override
@@ -35,7 +35,7 @@ class _Installer extends CliInstaller {
     reinstalled = reinstall;
     return const SkillInstallation(
       SkillInstallState.current,
-      installedVersion: '1.5.1',
+      installedVersion: '1.5.1+101034',
       preservedLegacy: ['cc-result'],
     );
   }
@@ -142,6 +142,7 @@ void main() {
     await tapKey(tester, 'skill-install-confirm');
     final title = tester.getRect(find.text('Codex'));
     final body = find.textContaining('Сохранены изменённые копии');
+    expect(tester.widget<Text>(body).data, contains('1.5.1+101034'));
     final result = tester.getRect(body);
     final close = find.byIcon(Icons.close_rounded);
     final button = tester.getRect(find.ancestor(of: close, matching: find.byType(GlassIconButton)).first);

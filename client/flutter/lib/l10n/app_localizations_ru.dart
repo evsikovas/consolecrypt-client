@@ -544,7 +544,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get agentUpgradeAutomation => 'Обновить автоматизацию';
 
   @override
-  String get agentInstallAutomation => 'Установить автоматизацию';
+  String get automationAddToRunnerList => 'Добавить в список Runner\'ов';
+
+  @override
+  String get automationRunnerListed => 'Уже в списке Runner\'ов';
+
+  @override
+  String get agentInstallAutomation => 'Установить агент ConsoleCrypt для автоматизации';
 
   @override
   String get agentUpgradeAutomationHint =>
@@ -16756,7 +16762,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationRunnerSyncFailed =>
-      'Не удалось синхронизировать список раннеров. Откройте настройки раннеров ещё раз.';
+      'Не удалось синхронизировать список Runner\'ов. Откройте настройки Runner\'ов ещё раз.';
 
   @override
   String get automationSyncedRunners => 'С других устройств';
@@ -16794,7 +16800,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Файл изменён вне ConsoleCrypt. Ваш текст сохранён в редакторе. Сравните изменения перед повторным сохранением.';
 
   @override
-  String get automationRunners => 'Настройки раннеров';
+  String get automationRunners => 'Настройки Runner\'ов';
 
   @override
   String get automationRunnerDetails => 'Компоненты и изоляция';
@@ -18950,7 +18956,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'ConsoleCrypt подготовит Python для агента и проверит службу после установки.';
 
   @override
-  String get automationServiceNotInstalled => 'На этом хосте не установлена роль автоматизации.';
+  String get automationServiceNotInstalled => 'На хосте нет агента ConsoleCrypt для автоматизации.';
 
   @override
   String get automationServicePackageHint =>

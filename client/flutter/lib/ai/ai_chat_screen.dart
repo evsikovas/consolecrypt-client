@@ -449,45 +449,66 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: ContentSurface(
-                padding: const EdgeInsets.symmetric(horizontal: GlassSpacing.s12),
-                child: state.messages.isEmpty && !state.isStreaming
-                    ? Center(
-                        child: Text(
-                          activeTab == null ? l10n.sessionAskGeneral : l10n.sessionAsk,
-                          textAlign: TextAlign.center,
-                          style: t.bodyEmph.copyWith(color: tokens.secondaryLabel),
-                        ),
-                      )
-                    : RepaintBoundary(
-                        child: ScrollEdgeEffect(
-                          bottom: true,
-                          extent: 12,
-                          child: ListView(
-                            controller: _scroll,
-                            padding: const EdgeInsets.symmetric(vertical: GlassSpacing.s8),
-                            children: [
-                              for (final (i, m) in state.messages.indexed)
-                                _Bubble(
-                                  message: m,
-                                  stopped: state.stopped.contains(i),
-                                  skillTurn:
-                                      i > 0 &&
-                                      (_isCliRequest(state.messages[i - 1]) || state.cliFollowups.contains(i - 1)),
-                                  sftpFiles: _sentSftpFiles,
-                                ),
-                              if (state.isStreaming)
-                                _Bubble(
-                                  message: ChatMessage.now(
-                                    ChatRole.assistant,
-                                    state.streaming!.isEmpty ? '…' : state.streaming!,
-                                  ),
-                                  streaming: true,
-                                ),
-                            ],
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ContentSurface(
+                    padding: const EdgeInsets.symmetric(horizontal: GlassSpacing.s12),
+                    child: state.messages.isEmpty && !state.isStreaming
+                        ? Center(
+                            child: Text(
+                              activeTab == null ? l10n.sessionAskGeneral : l10n.sessionAsk,
+                              textAlign: TextAlign.center,
+                              style: t.bodyEmph.copyWith(color: tokens.secondaryLabel),
+                            ),
+                          )
+                        : RepaintBoundary(
+                            child: ScrollEdgeEffect(
+                              bottom: true,
+                              extent: 12,
+                              child: ListView(
+                                controller: _scroll,
+                                padding: const EdgeInsets.symmetric(vertical: GlassSpacing.s8),
+                                children: [
+                                  for (final (i, m) in state.messages.indexed)
+                                    _Bubble(
+                                      message: m,
+                                      stopped: state.stopped.contains(i),
+                                      skillTurn:
+                                          i > 0 &&
+                                          (_isCliRequest(state.messages[i - 1]) || state.cliFollowups.contains(i - 1)),
+                                      sftpFiles: _sentSftpFiles,
+                                    ),
+                                  if (state.isStreaming)
+                                    _Bubble(
+                                      message: ChatMessage.now(
+                                        ChatRole.assistant,
+                                        state.streaming!.isEmpty ? '…' : state.streaming!,
+                                      ),
+                                      streaming: true,
+                                    ),
+                                ],
+                              ),
+                            ),
                           ),
+                  ),
+                  if (_skillRange != null)
+                    PositionedDirectional(
+                      start: GlassSpacing.s8,
+                      bottom: 0,
+                      child: TextFieldTapRegion(
+                        child: ActionChip(
+                          key: const ValueKey('ai-skill-cc-cli'),
+                          avatar: const Icon(Icons.terminal_rounded, size: 15),
+                          label: const Text(r'$cc-cli'),
+                          backgroundColor: tokens.surfaces.contentSolid,
+                          side: BorderSide(color: tokens.surfaces.separator),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _completeSkill,
                         ),
                       ),
+                    ),
+                ],
               ),
             ),
             if (state.error case final error?)
@@ -577,17 +598,6 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> with WidgetsBinding
                         onPressed: state.isStreaming ? null : () => unawaited(_pickFiles()),
                       ),
                       const SizedBox(width: 2),
-                      if (_skillRange != null)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ActionChip(
-                            key: const ValueKey('ai-skill-cc-cli'),
-                            avatar: const Icon(Icons.terminal_rounded, size: 15),
-                            label: const Text(r'$cc-cli'),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: _completeSkill,
-                          ),
-                        ),
                       Tooltip(
                         message: provider == null
                             ? l10n.sessionNoProvider

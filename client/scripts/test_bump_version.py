@@ -22,6 +22,34 @@ class VersionTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ))
         os.environ.pop('CC_BUILD_NUMBER', None)
 
+    def test_cc_cli_tracks_release_dev_and_ci_build_without_changing_instructions(self):
+        for initial, part, expected in [('1.5.4+10', 'patch', '1.5.5+11'),
+                                        ('1.5.5-dev.1+10', 'dev', '1.5.5-dev.2+11')]:
+            with self.subTest(initial=initial), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                fixture(root, initial)
+                skill = root / 'skills/cc-cli/SKILL.md'
+                skill.parent.mkdir(parents=True)
+                guide = '---\nname: cc-cli\nmetadata:\n  version: "{}"\n---\n\nExample:\n  version: "1.0.0"\n'
+                skill.write_text(guide.format('1.5.3'), encoding='utf-8')
+                self.assertEqual(versioning.bump(root, part), expected)
+                self.assertEqual(skill.read_text(encoding='utf-8'), guide.format(expected))
+                with patch.dict(os.environ, {'CC_BUILD_NUMBER': '122039'}):
+                    version = versioning.bump(root)
+                self.assertEqual(version, expected.split('+')[0] + '+122039')
+                self.assertEqual(skill.read_text(encoding='utf-8'), guide.format(version))
+
+    def test_invalid_skill_metadata_leaves_client_version_unchanged(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixture(root)
+            skill = root / 'skills/cc-cli/SKILL.md'
+            skill.parent.mkdir(parents=True)
+            skill.write_text('---\nname: cc-cli\n---\n  version: "1.0.0"\n')
+            with self.assertRaisesRegex(ValueError, 'cc-cli skill version'):
+                versioning.bump(root)
+            self.assertEqual(versioning.read_version(root)[2], (0, 1, 0, 1))
+
     def test_ci_ids_below_or_equal_to_source_floor_do_not_reuse_a_counter(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -38,7 +38,7 @@ void main() {
         return ProcessResult(
           0,
           0,
-          '{"state":"installed","installed_version":"1.5.1","preserved_legacy":["cc-result"]}',
+          '{"state":"installed","installed_version":"1.5.1+101034","preserved_legacy":["cc-result"]}',
           '',
         );
       },
@@ -46,7 +46,7 @@ void main() {
     expect((await installer.skillStatus(SkillClient.opencode)).state, SkillInstallState.modified);
     final answer = await installer.installSkill(SkillClient.opencode, reinstall: true);
     expect(answer.state, SkillInstallState.current);
-    expect(answer.installedVersion, '1.5.1');
+    expect(answer.installedVersion, '1.5.1+101034');
     expect(answer.preservedLegacy, ['cc-result']);
     expect(calls, [
       ['skill', 'status', '--agent', 'opencode'],

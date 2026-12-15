@@ -524,7 +524,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentUpgradeAutomation => '更新自动化';
 
   @override
-  String get agentInstallAutomation => '安装自动化';
+  String get automationAddToRunnerList => '添加到运行器列表';
+
+  @override
+  String get automationRunnerListed => '已在运行器列表中';
+
+  @override
+  String get agentInstallAutomation => '安装用于自动化的 ConsoleCrypt 代理';
 
   @override
   String get agentUpgradeAutomationHint => '更新将停止活动任务，并保留运行器标识、已保存的任务和计划。';

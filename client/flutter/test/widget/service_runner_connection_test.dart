@@ -117,8 +117,11 @@ class _SlowRemoval extends _Service implements AutomationRunnerSetupOutputServic
 }
 
 class _FirstInstall extends _Service {
+  _FirstInstall({this.sessionsReady = false});
+  final bool sessionsReady;
   final requests = <AutomationJson>[];
   bool created = false;
+  AutomationJson? savedConfig;
   @override
   Future<AutomationRunnerCatalog> runners() async =>
       AutomationRunnerCatalog(readOnly: false, runners: created ? [_profile] : []);
@@ -130,7 +133,7 @@ class _FirstInstall extends _Service {
       'instances': install ? [_identity] : <String>[],
       'agent_update_available': !install,
       'bundled_installer': true,
-      'session_active': install,
+      'session_active': sessionsReady || install,
       'session_policy': install ? null : 'linger_disabled',
       'machine': 'x86_64',
       'distribution': 'ubuntu',
@@ -142,6 +145,7 @@ class _FirstInstall extends _Service {
   Future<AutomationRunnerProfile> createRunner({required String name, required AutomationJson configuration}) async {
     expect(configuration['kind'], 'service_remote');
     expect(configuration['identity_id'], _identity);
+    savedConfig = configuration;
     created = true;
     return _profile;
   }
@@ -171,20 +175,27 @@ class _Synced extends _FirstInstall {
 
 class _Upgrade extends _Service {
   static const replacement = 'b0324a98-7120-4819-afa6-759151fdde52';
-  final created = <AutomationJson>[];
+  AutomationRunnerProfile? listed;
 
   @override
-  Future<AutomationJson> setupRunner(
-    AutomationJson target, {
-    required String operationId,
-    bool install = false,
-  }) async => {
-    'instances': [_identity, if (install) replacement],
-    'bundled_installer': true,
-    'agent_update_available': !install,
-    'session_active': true,
-    if (install) 'current_instance': replacement,
-  };
+  Future<AutomationRunnerCatalog> runners() async =>
+      AutomationRunnerCatalog(readOnly: false, runners: [listed ?? _profile]);
+
+  final created = <AutomationJson>[];
+  int installs = 0;
+
+  @override
+  Future<AutomationJson> setupRunner(AutomationJson target, {required String operationId, bool install = false}) async {
+    if (install) installs++;
+    return {
+      'instances': [_identity, if (install) replacement],
+      'active_instances': [_identity, if (install) replacement],
+      'bundled_installer': true,
+      'agent_update_available': !install,
+      'session_active': true,
+      if (install) 'current_instance': replacement,
+    };
+  }
 
   @override
   Future<AutomationRunnerProfile> createRunner({required String name, required AutomationJson configuration}) async {
@@ -401,6 +412,102 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+  testWidgets('Russian runner settings and installation keep the Ubuntu policy separate on narrow screens', (
+    tester,
+  ) async {
+    final service = _FirstInstall(sessionsReady: true);
+    const locale = Locale('ru');
+    await _open(tester, service, locale: locale, edit: false);
+    expect(find.text("Настройки Runner'ов"), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _open(
+      tester,
+      service,
+      locale: locale,
+      agentHost: Host.create(name: 'Noble', address: 'example.invalid'),
+    );
+    final policy = find.byKey(const ValueKey('automation-service-ubuntu-policy'));
+    final install = find.byKey(const ValueKey('automation-service-install'));
+    expect(tester.widget<GlassButton>(install).label, 'Установить агент ConsoleCrypt для автоматизации');
+    await captureAutomationDialog(tester, 'runner-agent-install');
+    for (final width in [820.0, 390.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 820));
+      await settle(tester);
+      final scroll = find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(install, 120, scrollable: scroll);
+      await settle(tester);
+      expect(tester.getTopLeft(install).dy - tester.getBottomLeft(policy).dy, greaterThanOrEqualTo(12));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS, TargetPlatform.android}));
+
+  testWidgets('a discovered agent can be added without upgrading it', (tester) async {
+    final service = _Upgrade();
+    final host = Host.create(name: 'Lab', address: 'example.invalid');
+    await _open(tester, service, locale: const Locale('ru'), agentHost: host);
+    final add = find.byKey(const ValueKey('automation-runner-save'));
+    final update = find.byKey(const ValueKey('automation-service-install'));
+    expect(tester.widget<GlassButton>(add).label, "Добавить в список Runner'ов");
+    expect(update, findsOneWidget);
+    await captureAutomationDialog(tester, 'runner-existing-actions');
+    await tester.binding.setSurfaceSize(const Size(390, 820));
+    await settle(tester);
+    await tester.ensureVisible(add);
+    await settle(tester);
+    expect(tester.getRect(add).overlaps(tester.getRect(update)), isFalse);
+    expect(tester.getTopLeft(update).dy - tester.getBottomLeft(add).dy, greaterThanOrEqualTo(12));
+    await tapKey(tester, 'automation-runner-save');
+    expect(service.created.single['identity_id'], _identity);
+    expect(service.created.single['host_id'], host.id.value);
+    expect(service.created.single['agent_current'], isNull);
+    expect(service.installs, 0);
+    expect(service.disconnects, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS, TargetPlatform.android}));
+
+  testWidgets('a saved agent on the same host is not added twice', (tester) async {
+    final host = Host.create(name: 'Lab', address: 'example.invalid');
+    final service = _Upgrade()
+      ..listed = AutomationRunnerProfile(
+        id: 'existing',
+        name: 'Lab',
+        revision: 1,
+        readOnly: false,
+        configuration: {'kind': 'service_remote', 'host_id': host.id.value, 'identity_id': _identity},
+      );
+    await _open(tester, service, locale: const Locale('ru'), agentHost: host);
+    final add = tester.widget<GlassButton>(find.byKey(const ValueKey('automation-runner-save')));
+    expect(add.label, "Уже в списке Runner'ов");
+    expect(add.onPressed, isNull);
+    expect(service.created, isEmpty);
+    expect(service.installs, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a synced active runner can be saved with its old manifest and no upgrade', (tester) async {
+    final host = Host.create(name: 'Lab', address: 'example.invalid');
+    final service = _Synced(host);
+    await _open(tester, service, edit: false, inventory: [host]);
+    await tester.tap(find.text('Check via SSH'));
+    service.response.complete({
+      'instances': [_identity],
+      'active_instances': [_identity],
+      'installed_packages': {_identity: 'a' * 64},
+      'agent_update_available': true,
+      'session_active': true,
+    });
+    await settle(tester);
+    expect(find.byKey(const ValueKey('automation-service-install')), findsOneWidget);
+    await tapKey(tester, 'automation-runner-save');
+    expect(service.created, isTrue);
+    expect(service.requests, hasLength(1));
+    expect(service.savedConfig?['agent_manifest_sha256'], 'a' * 64);
+    expect(service.savedConfig?['agent_current'], isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a fresh host installs both roles with the bundled package and can save the discovered service', (
     tester,
   ) async {
@@ -413,7 +520,7 @@ void main() {
     expect(find.byKey(const ValueKey('automation-service-identity')), findsNothing);
     expect(
       tester.widget<GlassButton>(find.byKey(const ValueKey('automation-service-install'))).label,
-      'Install automation',
+      'Install the ConsoleCrypt agent for automation',
     );
     final policy = find.byKey(const ValueKey('automation-service-ubuntu-policy'));
     expect(tester.widget<CheckboxListTile>(policy).value, isFalse);

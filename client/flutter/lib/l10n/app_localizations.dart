@@ -1042,10 +1042,22 @@ abstract class AppLocalizations {
   /// **'Update automation'**
   String get agentUpgradeAutomation;
 
-  /// Install automation when no Agent instances remain
+  /// Add to runner list for the discovered agent on an SSH host
   ///
   /// In en, this message translates to:
-  /// **'Install automation'**
+  /// **'Add to runner list'**
+  String get automationAddToRunnerList;
+
+  /// Already in the runner list for the discovered agent on an SSH host
+  ///
+  /// In en, this message translates to:
+  /// **'Already in the runner list'**
+  String get automationRunnerListed;
+
+  /// Install the ConsoleCrypt agent for automation on the selected SSH host
+  ///
+  /// In en, this message translates to:
+  /// **'Install the ConsoleCrypt agent for automation'**
   String get agentInstallAutomation;
 
   /// An upgrade preserves the service identity and saved jobs

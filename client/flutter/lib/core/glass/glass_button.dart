@@ -44,6 +44,7 @@ class GlassButton extends StatelessWidget {
     this.tooltip,
     this.semanticLabel,
     this.expand = false,
+    this.wrapLabel = false,
   });
 
   const GlassButton.prominent({
@@ -59,6 +60,7 @@ class GlassButton extends StatelessWidget {
     this.tooltip,
     this.semanticLabel,
     this.expand = false,
+    this.wrapLabel = false,
   }) : style = GlassButtonStyle.prominent;
 
   const GlassButton.destructive({
@@ -74,6 +76,7 @@ class GlassButton extends StatelessWidget {
     this.tooltip,
     this.semanticLabel,
     this.expand = false,
+    this.wrapLabel = false,
   }) : style = GlassButtonStyle.destructive;
 
   const GlassButton.plain({
@@ -89,6 +92,7 @@ class GlassButton extends StatelessWidget {
     this.tooltip,
     this.semanticLabel,
     this.expand = false,
+    this.wrapLabel = false,
   }) : style = GlassButtonStyle.plain;
 
   final String label;
@@ -109,6 +113,9 @@ class GlassButton extends StatelessWidget {
 
   /// Stretch to the available width.
   final bool expand;
+
+  /// Let long action labels grow vertically when the available width is limited.
+  final bool wrapLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -146,18 +153,23 @@ class GlassButton extends StatelessWidget {
           style: tokens.typography.button,
           iconSize: size == GlassControlSize.sm ? 14 : (size.isCapsule ? 18 : 16),
           expand: expand,
+          wrapLabel: wrapLabel,
         );
         final overlay = state.pressed
             ? tokens.surfaces.fillPressed
             : state.hovered
             ? tokens.surfaces.fillHover
             : const Color(0x00000000);
+        final height = AppWindowLayout.isPhone(context) ? size.height.clamp(48.0, double.infinity) : size.height;
         final padded = ColoredBox(
           color: overlay,
-          child: SizedBox(
-            height: AppWindowLayout.isPhone(context) ? size.height.clamp(48.0, double.infinity) : size.height,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: height, maxHeight: wrapLabel ? double.infinity : height),
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: size.isCapsule ? GlassSpacing.s16 : GlassSpacing.s12),
+              padding: EdgeInsets.symmetric(
+                horizontal: size.isCapsule ? GlassSpacing.s16 : GlassSpacing.s12,
+                vertical: wrapLabel ? GlassSpacing.s4 : 0,
+              ),
               child: content,
             ),
           ),
@@ -238,6 +250,7 @@ class _ButtonContent extends StatelessWidget {
     required this.style,
     required this.iconSize,
     required this.expand,
+    required this.wrapLabel,
   });
 
   final String label;
@@ -249,6 +262,7 @@ class _ButtonContent extends StatelessWidget {
   final TextStyle style;
   final double iconSize;
   final bool expand;
+  final bool wrapLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -259,7 +273,9 @@ class _ButtonContent extends StatelessWidget {
       children: [
         if (leading != null) ...[leading, const SizedBox(width: GlassSpacing.s6)],
         Flexible(
-          child: Text(value, style: text, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false),
+          child: wrapLabel
+              ? Text(value, style: text, textAlign: TextAlign.center)
+              : Text(value, style: text, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false),
         ),
       ],
     );

@@ -545,7 +545,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentUpgradeAutomation => 'Update automation';
 
   @override
-  String get agentInstallAutomation => 'Install automation';
+  String get automationAddToRunnerList => 'Add to runner list';
+
+  @override
+  String get automationRunnerListed => 'Already in the runner list';
+
+  @override
+  String get agentInstallAutomation => 'Install the ConsoleCrypt agent for automation';
 
   @override
   String get agentUpgradeAutomationHint =>

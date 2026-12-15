@@ -160,13 +160,7 @@ fn version(guide: &str) -> Option<&str> {
         .next()?
         .lines()
         .find_map(|s| s.strip_prefix("  version: ").map(|v| v.trim_matches('"')))
-        .filter(|s| {
-            !s.is_empty()
-                && s.len() <= 32
-                && s.split('.').count() == 3
-                && s.split('.')
-                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
-        })
+        .filter(|s| s.len() <= 64 && semver::Version::parse(s).is_ok())
 }
 
 fn write_file(path: &Path, text: &str, fresh: bool) -> R {

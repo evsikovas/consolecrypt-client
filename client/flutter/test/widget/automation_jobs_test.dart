@@ -2673,6 +2673,38 @@ void main() {
     expect(tester.takeException(), isNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
 
+  testWidgets('embedded job footer stays opaque and fixed when the job details scroll', (tester) async {
+    await _open(tester, _PolledResults());
+    await tapKey(tester, 'automation-workspace-jobs');
+    await tapKey(tester, 'automation-job-details-job-fixture');
+    await tester.ensureVisible(find.text('Results for approved hosts'));
+    await tester.pump();
+    await tester.tap(find.text('Results for approved hosts'));
+    await settle(tester);
+
+    final list = find.byKey(const ValueKey('automation-jobs-scroll'));
+    final scroll = tester.widget<ListView>(list).controller!;
+    final footer = find.byKey(const ValueKey('automation-workspace-footer'));
+    final l = tester.element(footer).l10n;
+    final retry = find.descendant(of: footer, matching: find.text(l.commonRetry));
+    final close = find.descendant(of: footer, matching: find.text(l.commonClose));
+    final bounds = tester.getRect(footer);
+    final retryBounds = tester.getRect(retry);
+    final closeBounds = tester.getRect(close);
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    for (final fraction in [0.0, 0.5, 1.0]) {
+      scroll.jumpTo(scroll.position.maxScrollExtent * fraction);
+      await settle(tester);
+      expect(tester.widget<Material>(footer).color?.a, 1);
+      expect(tester.getRect(footer), bounds);
+      expect(tester.getRect(list).bottom, bounds.top);
+      expect(tester.getRect(retry), retryBounds);
+      expect(tester.getRect(close), closeBounds);
+      await captureAutomationWorkspace(tester, 'jobs-footer-$fraction');
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('polling retains approved-host expansion and scroll through multiple five-second refreshes', (
     tester,
   ) async {

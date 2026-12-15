@@ -158,7 +158,9 @@
   "sessionAgentFallback": "Для этой сессии сервер выбрал обычный режим вывода.",
   "agentCurrentInstance": "Актуальная версия",
   "agentUpgradeAutomation": "Обновить автоматизацию",
-  "agentInstallAutomation": "Установить автоматизацию",
+  "automationAddToRunnerList": "Добавить в список Runner'ов",
+  "automationRunnerListed": "Уже в списке Runner'ов",
+  "agentInstallAutomation": "Установить агент ConsoleCrypt для автоматизации",
   "agentUpgradeAutomationHint": "Обновление остановит активные задания. Идентификатор раннера, сохранённые задания и расписания останутся прежними.",
   "agentRolesDescription": "Агент ConsoleCrypt управляет SSH-сессиями и запускает плейбуки Ansible.",
   "agentEnableAutomation": "Включить автоматизацию",
@@ -8085,7 +8087,7 @@
   "@automationProjectChangedWhileLoading": {
     "description": "Automation project file availability in the library"
   },
-  "automationRunnerSyncFailed": "Не удалось синхронизировать список раннеров. Откройте настройки раннеров ещё раз.",
+  "automationRunnerSyncFailed": "Не удалось синхронизировать список Runner'ов. Откройте настройки Runner'ов ещё раз.",
   "automationSyncedRunners": "С других устройств",
   "automationVerifyRunner": "Проверить по SSH",
   "automationRuntimeMismatch": "Файлы Python на хосте не совпадают с контрольными суммами пакета Runner. Проверьте хост и повторите обновление.",
@@ -8108,7 +8110,7 @@
   "@automationFileChanged": {
     "description": "Optimistic file save conflict; edits must not be lost"
   },
-  "automationRunners": "Настройки раннеров",
+  "automationRunners": "Настройки Runner'ов",
   "automationRunnerDetails": "\u041a\u043e\u043c\u043f\u043e\u043d\u0435\u043d\u0442\u044b \u0438 \u0438\u0437\u043e\u043b\u044f\u0446\u0438\u044f",
   "@automationRunnerDetails": {
     "description": "Automation environment and AI review interface"
@@ -10305,7 +10307,7 @@
   "automationServiceConnectionIdentity": "\u0418\u0434\u0435\u043d\u0442\u0438\u0444\u0438\u043a\u0430\u0442\u043e\u0440 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u043e\u0439 \u0441\u043b\u0443\u0436\u0431\u044b (UUID)",
   "automationServiceDiscover": "Проверить агент на хосте",
   "automationServiceNeedsPython": "ConsoleCrypt подготовит Python для агента и проверит службу после установки.",
-  "automationServiceNotInstalled": "На этом хосте не установлена роль автоматизации.",
+  "automationServiceNotInstalled": "На хосте нет агента ConsoleCrypt для автоматизации.",
   "automationServicePackageHint": "Выберите папку install из пакета службы Linux, чтобы проверить плейбук установки.",
   "automationServiceInstall": "Установить фоновый Runner",
   "automationBundledAgentInstall": "\u0423\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c \u0430\u0433\u0435\u043d\u0442 ConsoleCrypt",

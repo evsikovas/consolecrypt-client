@@ -62,8 +62,10 @@ fn each_agent_installs_one_guide_and_preserves_edits() {
             .skip(1)
             .take_while(|line| *line != "---")
             .any(|line| line == expected_name));
-        assert_eq!(state(skill("status", &[]))["state"], "current");
-        assert_eq!(state(skill("status", &[]))["installed_version"], "1.5.3");
+        let status = state(skill("status", &[]));
+        assert_eq!(status["state"], "current");
+        assert_eq!(status["installed_version"], env!("CC_APP_VERSION"));
+        assert_eq!(status["bundled_version"], env!("CC_APP_VERSION"));
         assert_eq!(
             state(skill("setup", &["--reinstall"]))["state"],
             "installed"
@@ -121,7 +123,7 @@ fn setup_migrates_managed_legacy_guides_and_preserves_local_edits() {
     .unwrap();
     assert_eq!(cli("status")["state"], "outdated");
     assert_eq!(cli("status")["installed_version"], "1.5.0");
-    assert_eq!(cli("setup")["installed_version"], "1.5.3");
+    assert_eq!(cli("setup")["installed_version"], env!("CC_APP_VERSION"));
     assert_eq!(cli("status")["state"], "current");
 }
 
