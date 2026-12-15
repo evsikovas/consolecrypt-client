@@ -6260,6 +6260,7 @@
   "wslcOpen": "Abrir {value}",
   "wslcDetails": "Detalles",
   "wslcStartupCommand": "Comando de inicio…",
+  "wslcStopBeforeExport": "Detener antes de exportar a TAR",
   "wslcExportFilesystemAsTar": "Exportar el sistema de archivos como tar…",
   "wslcCopyID": "Copiar ID",
   "wslcCopyName": "Copiar nombre",

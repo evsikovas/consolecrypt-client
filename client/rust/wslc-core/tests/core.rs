@@ -66,7 +66,14 @@ fn version_gate_accepts_verified_and_newer_3x_releases_only() {
         ),
         VersionSupport::Verified
     );
-    assert_eq!(version_support("wslc 3.0.4.0"), VersionSupport::Compatible);
+    for old in ["wslc 3.0.2.0", "wslc 3.0.4.0"] {
+        assert_eq!(version_support(old), VersionSupport::Compatible);
+    }
+    assert_eq!(version_support("wslc 3.0.5.0"), VersionSupport::Verified);
+    assert_eq!(
+        version_support(include_str!("fixtures/wslc-3.1.0/captured/version.txt")),
+        VersionSupport::Verified
+    );
     assert_eq!(version_support("wslc 3.2.0.0"), VersionSupport::Compatible);
     for bad in [
         "wslc 3.0.0.9",
@@ -605,6 +612,34 @@ fn existing_container_becomes_a_minimal_run_command() {
     );
     // The wizard still refuses the missing folder when it is actually run.
     assert!(run_args(&spec, None).is_err());
+}
+
+#[test]
+fn wslc_310_image_prune_is_an_inventory_event_without_an_image_id() {
+    use cc_wslc_core::events::parse_event;
+    let tag = parse_event(include_str!("fixtures/wslc-3.1.0/captured/event-tag.json")).unwrap();
+    assert_eq!(tag.name.as_deref(), Some("ccqa310a04:local"));
+    assert!(tag.id.starts_with("sha256:"));
+    let prune = parse_event(include_str!(
+        "fixtures/wslc-3.1.0/captured/event-prune.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        (
+            prune.kind.as_str(),
+            prune.action.as_str(),
+            prune.id.as_str()
+        ),
+        ("image", "prune", "")
+    );
+    for bad in [
+        r#"{"Type":"image","Action":"delete","Actor":{"ID":""}}"#,
+        r#"{"Type":"container","Action":"prune","Actor":{"ID":""}}"#,
+        r#"{"Type":"image","Action":"prune","Actor":{}}"#,
+        r#"{"Type":"image","Action":"prune","Actor":{"ID":42}}"#,
+    ] {
+        assert!(parse_event(bad).is_none(), "{bad}");
+    }
 }
 
 #[test]

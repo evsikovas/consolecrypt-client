@@ -37,8 +37,8 @@ pub struct WslcCliAdapter {
     pub path: PathBuf,
 }
 
-/// Releases whose output was captured and checked against the parsers.
-pub const VERIFIED_VERSIONS: &[&str] = &["3.0.1.0", "3.0.3.0"];
+/// Releases checked against captured output or a live Windows runtime.
+pub const VERIFIED_VERSIONS: &[&str] = &["3.0.1.0", "3.0.3.0", "3.0.5.0", "3.1.0.0"];
 const MINIMUM_VERSION: [u32; 4] = [3, 0, 1, 0];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

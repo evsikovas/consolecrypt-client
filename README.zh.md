@@ -8,11 +8,11 @@ ConsoleCrypt 是一款开源的服务器管理客户端。你可以在同一个�
 
 ![SSH 终端旁的监控面板显示 CPU、内存和网络数据。图中使用的是演示主机。](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-zh.png)
 
-## 1.4.2 版有哪些变化
+## 1.5.6 版有哪些变化
 
-在同一个终端标签页中打开多个独立会话，对一组主机检查 Ansible playbook，再用相同参数执行。Linux ARM64 新增实验性 DEB 和 RPM 软件包。
+断线后可以重新进入原来的 SSH 会话，也可以查看 Ansible 任务的结果。在聊天中使用 `$cc-cli` 请 AI 检查服务器。由你选择主机、权限和访问时限。
 
-[1.4.2 发行说明](docs/public/RELEASE_1_4_2.md#简体中文) · [历史版本](https://github.com/evsikovas/consolecrypt-client/releases)
+[1.5.6 发行说明](docs/public/RELEASE_1_5_6.md#简体中文) · [历史版本](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## 安装
 
@@ -25,7 +25,7 @@ ConsoleCrypt 是一款开源的服务器管理客户端。你可以在同一个�
 | Android 11 及以上 · ARM64 | 可以直接安装 APK，也可以从 [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt) 下载。发行文件中还包含商店专用的 APK 和 AAB。 |
 | iOS Simulator | 在安装了 Xcode 的 Mac 上解压通用 ZIP。此包仅供模拟器使用。 |
 
-下载后，计算文件的 SHA-256 校验值，并与清单中同名文件的值进行比对。 [1.4.2 版 SHA-256 校验清单](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.4.2/SHA256SUMS-1.4.2.txt)。
+下载后，计算文件的 SHA-256 校验值，并与清单中同名文件的值进行比对。 [1.5.6 版 SHA-256 校验清单](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.5.6/SHA256SUMS-1.5.6.txt)。
 
 ## 首次连接
 
@@ -34,6 +34,10 @@ ConsoleCrypt 是一款开源的服务器管理客户端。你可以在同一个�
 3. 连接时，通过可信渠道核对主机密钥或证书的指纹。通过 SSH 连接 Linux 后，打开监控面板即可查看主机负载。
 
 SSH、RDP 和 SFTP 会话从你的设备直接连接目标主机，也可以经过配置的跳板机。同步服务器负责账户和加密的保险库记录，可以看到电子邮件地址等账户元数据。
+
+**ConsoleCrypt 自有的 SSH 会话代理 · 1.5.6**
+
+代理在 Linux 主机上保留命名会话和输出日志。客户端通过 SSH 连接 Unix 套接字，命令行使用一个 PTY。断线或重启应用后，进程会继续运行。
 
 **在多台设备上使用同一会话。** 在第二台设备上，用同一个 Linux 账户通过 SSH 连接同一台服务器，然后在会话代理面板中按名称打开会话。两台设备都能看到相同的输出，也都可以输入命令。关闭标签页只会断开当前设备。结束会话会终止所有设备共用的进程。
 

@@ -11888,6 +11888,7 @@
   "wslcOpen": "Открыть {value}",
   "wslcDetails": "Подробности",
   "wslcStartupCommand": "Команда запуска…",
+  "wslcStopBeforeExport": "Экспорт в TAR после остановки",
   "wslcExportFilesystemAsTar": "Экспорт файловой системы в tar…",
   "wslcCopyID": "Копировать ID",
   "wslcCopyName": "Копировать имя",

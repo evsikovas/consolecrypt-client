@@ -8,11 +8,11 @@ ConsoleCrypt es un cliente de código abierto para administrar servidores. Desde
 
 ![Sesión SSH con un panel que muestra el uso de CPU y memoria y el tráfico de red. El servidor contiene datos de ejemplo.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-es.png)
 
-## Novedades de la versión 1.4.2
+## Novedades de la versión 1.5.6
 
-Divide una pestaña del terminal en sesiones independientes, comprueba un playbook de Ansible en un grupo de hosts y ejecútalo con los mismos parámetros. Linux ARM64 se incorpora con paquetes DEB y RPM experimentales.
+Retoma la misma sesión SSH tras un corte de conexión o consulta el resultado de una tarea de Ansible. Pide a la IA que revise un servidor con `$cc-cli` en el chat. Tú eliges los equipos, los permisos y el plazo de acceso.
 
-[Notas de la versión 1.4.2](docs/public/RELEASE_1_4_2.md#español) · [Historial de versiones](https://github.com/evsikovas/consolecrypt-client/releases)
+[Notas de la versión 1.5.6](docs/public/RELEASE_1_5_6.md#español) · [Historial de versiones](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## Instalación
 
@@ -25,7 +25,7 @@ Divide una pestaña del terminal en sesiones independientes, comprueba un playbo
 | Android 11 o posterior · ARM64 | Instala el APK directamente o descarga la aplicación desde [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt). La versión también incluye un APK y un AAB específicos para la tienda. |
 | iOS Simulator | Extrae el ZIP universal en un Mac con Xcode. Este paquete se ejecuta solo en el simulador. |
 
-Para verificar la descarga, compara la suma SHA-256 del archivo con la que aparece junto a su nombre. [Sumas SHA-256 de la versión 1.4.2](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.4.2/SHA256SUMS-1.4.2.txt).
+Para verificar la descarga, compara la suma SHA-256 del archivo con la que aparece junto a su nombre. [Sumas SHA-256 de la versión 1.5.6](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.5.6/SHA256SUMS-1.5.6.txt).
 
 ## Primera conexión
 
@@ -34,6 +34,10 @@ Para verificar la descarga, compara la suma SHA-256 del archivo con la que apare
 3. Al conectarte, contrasta la huella de la clave del host o del certificado con una fuente de confianza. En una sesión SSH con Linux, abre el panel de monitorización para consultar la carga.
 
 Las sesiones SSH, RDP y SFTP conectan tu dispositivo con el host de destino, directamente o a través del servidor de salto configurado. El servidor de sincronización gestiona las cuentas y las entradas cifradas de la bóveda. Puede ver metadatos de la cuenta, como la dirección de correo electrónico.
+
+**Agente de sesiones SSH propio de ConsoleCrypt · 1.5.6**
+
+El agente conserva las sesiones con nombre y el registro de salida en el host Linux. Conecta el cliente a un socket Unix por SSH y utiliza un solo PTY para el intérprete de comandos. El proceso sigue activo aunque se pierda la conexión o se reinicie la aplicación.
 
 **Usar una sesión desde varios dispositivos.** En el segundo dispositivo, conéctate por SSH al mismo servidor con la misma cuenta de Linux. Abre la sesión por su nombre en el panel del agente de sesiones. Ambos dispositivos ven la misma salida y pueden escribir comandos. Al cerrar una pestaña solo se desconecta ese dispositivo. Al finalizar la sesión se detiene el proceso para todos.
 

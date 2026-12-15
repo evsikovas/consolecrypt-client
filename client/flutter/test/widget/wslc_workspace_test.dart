@@ -256,6 +256,18 @@ void main() {
     final rowContext = tester.element(find.text('fixture-web').first);
     final l10n = rowContext.l10n;
     final notify = WslcApiScope.notifierOf(rowContext);
+    await tester.tap(find.byTooltip(l10n.wslcMoreActions).first);
+    await settle(tester);
+    final export = find.text(l10n.wslcStopBeforeExport);
+    expect(export, findsOneWidget);
+    final item = find.ancestor(of: export, matching: find.byType(PopupMenuItem<VoidCallback>));
+    expect(tester.widget<PopupMenuItem<VoidCallback>>(item).enabled, isFalse);
+    Navigator.of(tester.element(export)).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await settle(tester);
+    expect(export, findsNothing);
+    expect(api.calls, isNot(contains('start_export')));
     await tester.tap(find.text('fixture-web').first);
     await settle(tester);
     await tester.tap(find.text(l10n.kubeExecEnvironment).first);

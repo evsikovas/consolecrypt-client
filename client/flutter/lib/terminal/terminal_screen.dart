@@ -111,12 +111,20 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                   commandFor(AppCommandId.newTerminalTab, ref.watch(appCommandsProvider)).shortcutLabel,
                 )
               : l10n.terminalLocalEmptyMessage,
-          action: GlassButton.prominent(
-            key: const ValueKey('terminal-connect'),
-            size: GlassControlSize.lg,
-            onPressed: _newTab,
-            icon: Icons.add_rounded,
-            label: AppPlatform.isMobile ? l10n.terminalConnectToHost : l10n.terminalLocalOpen,
+          action: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: GlassSpacing.s8,
+            children: [
+              GlassButton.prominent(
+                key: const ValueKey('terminal-connect'),
+                size: GlassControlSize.lg,
+                onPressed: _newTab,
+                icon: Icons.add_rounded,
+                label: AppPlatform.isMobile ? l10n.terminalConnectToHost : l10n.terminalLocalOpen,
+              ),
+              ?_agentRestoreButton(context, ref),
+            ],
           ),
         ),
       );
@@ -215,12 +223,6 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
         ),
       );
     }
-    body = Column(
-      children: [
-        const _AgentRestoreMenu(),
-        Expanded(child: body),
-      ],
-    );
     // Streaming output repaints every frame: all chrome stays static while
     // the terminal is visible (§3 rule 1, §6.6).
     return GlassBlurSuppressor(
@@ -236,66 +238,56 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
   }
 }
 
-class _AgentRestoreMenu extends ConsumerWidget {
-  const _AgentRestoreMenu();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final saved = ref.watch(localSettingsProvider.select((s) => s.value?.agentTabs));
-    if (saved == null || saved.isEmpty) return const SizedBox.shrink();
-    final profile = ref.watch(activeProfileProvider)?.id.value;
-    final vault = ref.watch(vaultStatusProvider).value;
-    if (profile == null || vault?.isUnlocked != true) return const SizedBox.shrink();
-    final prefix = '$profile/${vault!.vaultId?.value}/';
-    final hosts = {for (final host in ref.watch(hostsProvider).value ?? const <Host>[]) host.id.value: host};
-    final controller = ref.watch(terminalTabsProvider.notifier);
-    ref.watch(terminalTabsProvider.select((s) => s.revision));
-    final entries = <String, Host>{};
-    for (final key in saved.keys.where((k) => k.startsWith(prefix))) {
-      final parts = key.substring(prefix.length).split('/');
-      if (parts.length == 2 && parts.last.isNotEmpty && !controller.hasAgentBookmark(key)) {
-        final host = hosts[parts.first];
-        if (host != null) entries[key] = host;
-      }
+Widget? _agentRestoreButton(BuildContext context, WidgetRef ref) {
+  final saved = ref.watch(localSettingsProvider.select((s) => s.value?.agentTabs));
+  if (saved == null || saved.isEmpty) return null;
+  final profile = ref.watch(activeProfileProvider)?.id.value;
+  final vault = ref.watch(vaultStatusProvider).value;
+  if (profile == null || vault?.isUnlocked != true) return null;
+  final prefix = '$profile/${vault!.vaultId?.value}/';
+  final hosts = {for (final host in ref.watch(hostsProvider).value ?? const <Host>[]) host.id.value: host};
+  final controller = ref.watch(terminalTabsProvider.notifier);
+  ref.watch(terminalTabsProvider.select((s) => s.revision));
+  final entries = <String, Host>{};
+  for (final key in saved.keys.where((k) => k.startsWith(prefix))) {
+    final parts = key.substring(prefix.length).split('/');
+    if (parts.length == 2 && parts.last.isNotEmpty && !controller.hasAgentBookmark(key)) {
+      final host = hosts[parts.first];
+      if (host != null) entries[key] = host;
     }
-    if (entries.isEmpty) return const SizedBox.shrink();
-    final label = context.l10n.sessionAgentRestoreTab;
-    if (entries.length == 1) {
-      final entry = entries.entries.single;
-      return Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: GlassButton.plain(
-          key: const ValueKey('restore-agent-tab'),
-          icon: Icons.restore_rounded,
-          label: '$label · ${entry.value.name}',
-          onPressed: () => runWithFeedback(context, () => controller.restoreAgent(entry.key, entry.value)),
-        ),
-      );
-    }
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: PopupMenuButton<String>(
-        tooltip: label,
-        onSelected: (key) => runWithFeedback(context, () => controller.restoreAgent(key, entries[key]!)),
-        itemBuilder: (_) => [
-          for (final entry in entries.entries)
-            PopupMenuItem(
-              value: entry.key,
-              child: Text(
-                '${entry.value.name} · ${entry.key.split('/').last.characters.take(8)}',
-              ), // l10n-ignore: runtime names and stable socket IDs
-            ),
-        ],
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [const Icon(Icons.restore_rounded, size: 16), const SizedBox(width: 6), Text(label)],
-          ),
-        ),
-      ),
-    );
   }
+  if (entries.isEmpty) return null;
+  final label = context.l10n.sessionAgentRestoreTab;
+  Widget button(String tooltip, VoidCallback onPressed) => GlassIconButton(
+    key: const ValueKey('restore-agent-tab'),
+    icon: Icons.restore_rounded,
+    tooltip: tooltip,
+    style: GlassIconButtonStyle.plain,
+    size: GlassSizes.tab,
+    iconSize: GlassSizes.iconRow,
+    onPressed: onPressed,
+  );
+
+  void restore(String key) {
+    if (context.mounted) runWithFeedback(context, () => controller.restoreAgent(key, entries[key]!));
+  }
+
+  if (entries.length == 1) {
+    final entry = entries.entries.single;
+    return button('$label · ${entry.value.name}', () => restore(entry.key));
+  }
+  return GlassMenuButton<String>(
+    entries: [
+      for (final entry in entries.entries)
+        GlassMenuItem(
+          value: entry.key,
+          label: entry.value.name,
+          subtitle: entry.key.split('/').last.characters.take(8).toString(),
+        ),
+    ],
+    onSelected: restore,
+    builder: (_, open) => button(label, open),
+  );
 }
 
 /// The open terminals as the tab strip above the terminal or, on desktop, as
@@ -444,6 +436,7 @@ class _TerminalTabs extends ConsumerWidget {
               },
             ),
           Expanded(child: strip),
+          ?_agentRestoreButton(context, ref),
           TerminalFindButton(tab: active),
           TerminalEncodingButton(tab: active),
           if (ref.watch(activeSshTerminalProvider) != null) ...[
@@ -480,8 +473,15 @@ class _SessionBar extends ConsumerWidget {
         child: Row(
           children: [
             if (tab.host != null) _TerminalSftpButton(tab: tab),
-            const Spacer(),
-            _SessionToolbar(tab: tab),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: _SessionToolbar(tab: tab),
+                ),
+              ),
+            ),
           ],
         ),
       );
@@ -647,6 +647,7 @@ class _SessionToolbar extends ConsumerWidget {
     final minimal = !AppWindowLayout.isPhone(context) && ref.watch(terminalMinimalModeProvider);
     return GlassToolbarGroup(
       children: [
+        ?_agentRestoreButton(context, ref),
         TerminalFindButton(tab: tab),
         if (AppPlatform.isAndroid && !AppWindowLayout.isPhone(context)) const _TerminalKeyboardButton(),
         TerminalEncodingButton(tab: tab),

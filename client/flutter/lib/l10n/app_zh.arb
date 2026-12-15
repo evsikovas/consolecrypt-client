@@ -6260,6 +6260,7 @@
   "wslcOpen": "打开 {value}",
   "wslcDetails": "详情",
   "wslcStartupCommand": "启动命令…",
+  "wslcStopBeforeExport": "请先停止容器再导出 TAR",
   "wslcExportFilesystemAsTar": "将文件系统导出为 tar…",
   "wslcCopyID": "复制 ID",
   "wslcCopyName": "复制名称",

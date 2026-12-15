@@ -37561,6 +37561,12 @@ abstract class AppLocalizations {
   /// **'Startup command…'**
   String get wslcStartupCommand;
 
+  /// Disabled export menu item for a running WSL container.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop before exporting to TAR'**
+  String get wslcStopBeforeExport;
+
   /// WSLc container actions. Export filesystem as tar…
   ///
   /// In en, this message translates to:

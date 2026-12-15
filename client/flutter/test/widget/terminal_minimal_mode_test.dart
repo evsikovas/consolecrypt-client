@@ -5,6 +5,7 @@ import 'package:consolecrypt/app/workspace_tools_controller.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/mock/mock_backend.dart';
 import 'package:consolecrypt/core/models/models.dart';
+import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
 import 'package:consolecrypt/terminal/terminal_pane.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
@@ -59,6 +60,44 @@ Future<void> minimalKeys(WidgetTester tester, LogicalKeyboardKey key, {bool shif
 }
 
 void main() {
+  testWidgets('restore stays in the top toolbar for one or more saved sessions', (tester) async {
+    final (backend, scope) = await pumpMinimalTerminal(
+      tester,
+      placement: TerminalTabPlacement.left,
+      collapsed: true,
+      size: const Size(1424, 860),
+    );
+    scope.read(terminalMinimalModeProvider.notifier).toggle();
+    await settle(tester);
+    final settings = backend.services.settings;
+    final host = backend.inventory.currentHosts.first;
+    final profile = scope.read(activeProfileProvider)!.id.value;
+    final vault = scope.read(vaultStatusProvider).value!.vaultId!.value;
+    final prefix = '$profile/$vault/${host.id.value}';
+    final restore = find.byKey(const ValueKey('restore-agent-tab'));
+    final menu = find.byKey(const ValueKey('terminal-minimal-menu'));
+    expect(restore, findsNothing);
+    final top = tester.getTopLeft(menu).dy;
+    for (final multiple in [false, true]) {
+      await settings.updateLocal(
+        settings.currentLocal.copyWith(agentTabs: {'$prefix/build01': false, if (multiple) '$prefix/build02': true}),
+      );
+      await settle(tester);
+      expect(restore, findsOneWidget);
+      expect(find.ancestor(of: restore, matching: find.byType(GlassToolbarGroup)), findsOneWidget);
+      expect(tester.getCenter(restore).dy, tester.getCenter(menu).dy);
+      expect(tester.getTopLeft(menu).dy, top);
+      expect(top, lessThan(16));
+      expect(find.textContaining('Восстановить вкладку агента'), findsNothing);
+      expect(tester.widget<GlassIconButton>(restore).tooltip, contains('Восстановить вкладку агента'));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.tap(restore);
+    await settle(tester);
+    expect(find.text('build01'), findsOneWidget);
+    expect(find.text('build02'), findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
   testWidgets('macOS minimal: actions clear native buttons with folded, resized and top tabs', (tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     const native = MethodChannel('consolecrypt/window');

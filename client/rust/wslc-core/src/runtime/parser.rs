@@ -1,4 +1,4 @@
-//! WSLc 3.x output (verified on 3.0.1 and 3.0.3). List = NDJSON; inspect = JSON array.
+//! WSLc 3.x output (verified on 3.0.1, 3.0.3, 3.0.5 and 3.1.0). List = NDJSON; inspect = JSON array.
 //! Fields used for decisions are strict; informational fields added after 3.0.1 are lenient.
 use crate::models::*;
 use serde_json::Value;

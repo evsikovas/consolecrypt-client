@@ -29,6 +29,11 @@ class AndroidPackagingTest(unittest.TestCase):
         self.executable(sdk / 'build-tools/36.0.0/apksigner', '#!/bin/sh\nexit 0\n')
         self.executable(sdk / 'build-tools/36.0.0/zipalign', '#!/bin/sh\nexit 0\n')
         self.binaries = self.base / 'bin'
+        # build-android.sh prepends $HOME/.cargo/bin. Keep this packaging
+        # fixture offline even when the developer has a real rustup install.
+        self.executable(self.binaries / 'rustup', '''#!/bin/sh
+test "$*" = "target add --toolchain stable aarch64-linux-android"
+''')
         self.executable(self.binaries / 'flutter', '''#!/bin/sh
 set -eu
 mkdir -p build/app/outputs/flutter-apk
@@ -39,6 +44,7 @@ printf 'new test artifact' > build/app/outputs/flutter-apk/app-direct-release.ap
         android_user.mkdir()
         (android_user / 'debug.keystore').write_bytes(b'synthetic marker; not opened')
         self.environment.update({
+            'HOME': str(self.base),
             'ANDROID_HOME': str(sdk),
             'ANDROID_USER_HOME': str(android_user),
             'PATH': str(self.binaries) + os.pathsep + self.environment['PATH'],

@@ -21458,6 +21458,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get wslcStartupCommand => 'Comando de inicio…';
 
   @override
+  String get wslcStopBeforeExport => 'Detener antes de exportar a TAR';
+
+  @override
   String get wslcExportFilesystemAsTar => 'Exportar el sistema de archivos como tar…';
 
   @override

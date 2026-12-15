@@ -227,7 +227,11 @@ class ContainerMenu extends StatelessWidget {
         ),
         item(Icons.info_outline_rounded, context.l10n.wslcDetails, () => controller.openContainer(row.id)),
         item(Icons.code_rounded, context.l10n.wslcStartupCommand, () => showRunCommand(context, controller, row.id)),
-        item(Icons.archive_outlined, context.l10n.wslcExportFilesystemAsTar, () => exportContainer(context, row)),
+        item(
+          Icons.archive_outlined,
+          running ? context.l10n.wslcStopBeforeExport : context.l10n.wslcExportFilesystemAsTar,
+          canStart(row.state) && !controller.busyIds.contains(row.id) ? () => exportContainer(context, row) : null,
+        ),
         const PopupMenuDivider(),
         item(Icons.content_copy_rounded, context.l10n.wslcCopyID, () => copyText(context, row.id)),
         if (row.name != null) item(Icons.badge_outlined, context.l10n.wslcCopyName, () => copyText(context, row.name!)),

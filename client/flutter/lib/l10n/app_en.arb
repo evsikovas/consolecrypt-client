@@ -25778,6 +25778,8 @@
   "@wslcDetails": {"description":"WSLc container actions. Details"},
   "wslcStartupCommand": "Startup command…",
   "@wslcStartupCommand": {"description":"WSLc container actions. Startup command…"},
+  "wslcStopBeforeExport": "Stop before exporting to TAR",
+  "@wslcStopBeforeExport": {"description":"Disabled export menu item for a running WSL container."},
   "wslcExportFilesystemAsTar": "Export filesystem as tar…",
   "@wslcExportFilesystemAsTar": {"description":"WSLc container actions. Export filesystem as tar…"},
   "wslcCopyID": "Copy ID",

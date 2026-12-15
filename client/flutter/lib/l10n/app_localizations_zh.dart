@@ -20390,6 +20390,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wslcStartupCommand => '启动命令…';
 
   @override
+  String get wslcStopBeforeExport => '请先停止容器再导出 TAR';
+
+  @override
   String get wslcExportFilesystemAsTar => '将文件系统导出为 tar…';
 
   @override

@@ -8,11 +8,11 @@ ConsoleCrypt is an open-source client for administering servers. Open an SSH ter
 
 ![An SSH session with CPU, memory and network monitoring alongside the terminal. The host uses demo data.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-en.png)
 
-## What changed in 1.4.2
+## What changed in 1.5.6
 
-Split a terminal tab into independent sessions, check an Ansible playbook against a host group, then apply it with the same settings. Linux ARM64 joins the release with experimental DEB and RPM packages.
+Pick up the same SSH session after a disconnect or check how an Ansible job finished. Ask AI to inspect a server with `$cc-cli` in chat. You choose the hosts, permissions and time limit.
 
-[1.4.2 release notes](docs/public/RELEASE_1_4_2.md#english) · [All releases](https://github.com/evsikovas/consolecrypt-client/releases)
+[1.5.6 release notes](docs/public/RELEASE_1_5_6.md#english) · [All releases](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## Installation
 
@@ -25,7 +25,7 @@ Split a terminal tab into independent sessions, check an Ansible playbook agains
 | Android 11+ · ARM64 | Install the direct APK or use [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt). The release also includes a separate APK and AAB for the store. |
 | iOS Simulator | Open the universal Simulator ZIP on a Mac with Xcode. This package runs only in Simulator. |
 
-To verify a download, compare its SHA-256 checksum with the entry for that filename. [SHA-256 checksums for 1.4.2](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.4.2/SHA256SUMS-1.4.2.txt).
+To verify a download, compare its SHA-256 checksum with the entry for that filename. [SHA-256 checksums for 1.5.6](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.5.6/SHA256SUMS-1.5.6.txt).
 
 ## First connection
 
@@ -34,6 +34,10 @@ To verify a download, compare its SHA-256 checksum with the entry for that filen
 3. Connect and verify the host key or certificate fingerprint against a trusted source. For SSH, open **Monitoring** to see the load on a Linux host.
 
 SSH, RDP and SFTP sessions run from your device to the target, directly or through the jump host you configure. The sync server handles accounts and encrypted vault records. It can see account metadata such as your email address.
+
+**ConsoleCrypt’s own SSH session agent · 1.5.6**
+
+The agent keeps named sessions and output journals on the Linux host. It connects the client to a Unix socket over SSH and uses one PTY for the shell. The process keeps running across disconnects and app restarts.
 
 **Use one session on several devices.** On the second device, connect over SSH to the same server with the same Linux account. In **Session agent**, open the session by name. Both devices see the same output and can type into the shell. Closing a tab disconnects that device. Ending the session stops the process for everyone.
 

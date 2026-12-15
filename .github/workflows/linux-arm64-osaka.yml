@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       hosted:
-        description: Use GitHub-hosted ARM64 only for a manual main candidate
+        description: Use GitHub-hosted ARM64 for a validated release or main candidate
         type: boolean
         default: false
       release_candidate:
@@ -44,10 +44,10 @@ jobs:
        (github.actor == 'evsikovas' &&
         (github.ref == 'refs/heads/experiment/linux-arm64-osaka' ||
          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))))
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.release_candidate && inputs.hosted && 'ubuntu-24.04-arm' || 'cc-linux-arm64-osaka' }}
+    runs-on: ${{ inputs.release_candidate && inputs.hosted && 'ubuntu-24.04-arm' || 'cc-linux-arm64-osaka' }}
     timeout-minutes: 360
     env:
-      CARGO_BUILD_JOBS: ${{ github.event_name == 'workflow_dispatch' && inputs.hosted && '4' || '2' }}
+      CARGO_BUILD_JOBS: ${{ inputs.release_candidate && inputs.hosted && '4' || '2' }}
       CMAKE_BUILD_PARALLEL_LEVEL: '1'
       CARGO_INCREMENTAL: '0'
       FLUTTER_SUPPRESS_ANALYTICS: 'true'
@@ -62,7 +62,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - name: Prepare temporary storage on the hosted runner
-        if: github.event_name == 'workflow_dispatch' && inputs.release_candidate && inputs.hosted
+        if: inputs.release_candidate && inputs.hosted
         run: sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/cc-arm64
       - name: Verify native runner and available storage
         run: |

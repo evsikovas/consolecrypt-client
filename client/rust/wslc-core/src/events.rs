@@ -38,10 +38,18 @@ pub fn parse_event(line: &str) -> Option<DeskEvent> {
     let v: Value = serde_json::from_str(line).ok()?;
     let attrs = &v["Actor"]["Attributes"];
     let text = |x: &Value| x.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    let kind = text(&v["Type"])?;
+    let action = text(&v["Action"]).or_else(|| text(&v["status"]))?;
+    // WSLc 3.1 reports image prune for the whole inventory with an explicit
+    // empty Actor.ID. Other events still need a nonempty resource ID.
+    let id = match (kind.as_str(), action.as_str(), v["Actor"]["ID"].as_str()) {
+        ("image", "prune", Some("")) if v.get("id").is_none() => String::new(),
+        _ => text(&v["Actor"]["ID"]).or_else(|| text(&v["id"]))?,
+    };
     Some(DeskEvent {
-        kind: text(&v["Type"])?,
-        action: text(&v["Action"]).or_else(|| text(&v["status"]))?,
-        id: text(&v["Actor"]["ID"]).or_else(|| text(&v["id"]))?,
+        kind,
+        action,
+        id,
         name: text(&attrs["name"]),
         image: text(&attrs["image"]).or_else(|| text(&v["from"])),
         exit_code: text(&attrs["exitCode"]).and_then(|c| c.parse().ok()),

@@ -241,7 +241,7 @@ jobs:
     uses: ./.github/workflows/linux-arm64-osaka.yml
     with:
       release_candidate: true
-      hosted: ${{ github.event_name == 'workflow_dispatch' && inputs.hosted_linux_arm64 }}
+      hosted: ${{ github.event_name == 'push' || inputs.hosted_linux_arm64 }}
 
   android:
     needs: validate

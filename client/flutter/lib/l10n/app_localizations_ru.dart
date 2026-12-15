@@ -21631,6 +21631,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get wslcStartupCommand => 'Команда запуска…';
 
   @override
+  String get wslcStopBeforeExport => 'Экспорт в TAR после остановки';
+
+  @override
   String get wslcExportFilesystemAsTar => 'Экспорт файловой системы в tar…';
 
   @override
