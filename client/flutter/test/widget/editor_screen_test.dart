@@ -644,6 +644,10 @@ void main() {
     await settle(tester);
     await tapKey(tester, 'confirm-ok');
     await waitFor(() => find.text(tester.element(editor).l10n.editorChanged).evaluate().isNotEmpty);
+    final l = tester.element(editor).l10n;
+    expect(find.text(l.editorCompareRemote), findsOneWidget);
+    await tester.tap(find.text(l.commonClose).hitTestable().last);
+    await settle(tester);
     expect(code().controller.text, 'unsaved edit');
     expect(moved.readAsStringSync(), 'changed externally while locked');
     expect(tester.takeException(), isNull);

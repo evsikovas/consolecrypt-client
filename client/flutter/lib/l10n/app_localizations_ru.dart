@@ -1628,6 +1628,42 @@ class AppLocalizationsRu extends AppLocalizations {
   String get editorStart => 'Откройте папку проекта, чтобы редактировать файлы.';
 
   @override
+  String get editorFind => 'Найти в файле';
+
+  @override
+  String get editorPrevious => 'Предыдущее совпадение';
+
+  @override
+  String get editorCase => 'Учитывать регистр';
+
+  @override
+  String get editorLine => 'Перейти к строке';
+
+  @override
+  String get editorQuick => 'Открыть файл по имени';
+
+  @override
+  String get editorCompareAi => 'Сравнить с черновиком до правок ИИ';
+
+  @override
+  String get editorCompare => 'Сравнить с сохранённой версией';
+
+  @override
+  String get editorCompareRemote => 'Сравнить с файлом на диске';
+
+  @override
+  String get editorSearchLimit => 'Уточните запрос или сократите текст замены';
+
+  @override
+  String get editorPartial => 'Показана часть файлов';
+
+  @override
+  String get editorSimpleDiff => 'Упрощённое сравнение';
+
+  @override
+  String get editorUndoBlock => 'Отменить это изменение';
+
+  @override
   String get editorPick => 'Выберите файл в дереве проекта.';
 
   @override

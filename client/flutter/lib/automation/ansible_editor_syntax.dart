@@ -231,6 +231,48 @@ TextSpan ansibleSyntaxSpan(String text, TextStyle? style, ColorScheme colors, {b
 class AnsibleSyntaxController extends TextEditingController {
   AnsibleSyntaxController({super.text});
   bool highlight = true;
+  TextSelection? _match;
+
+  // TextField hides its native selection while the query field owns focus.
+  void showMatch(TextSelection? value) {
+    if (_match == value) return;
+    _match = value;
+    notifyListeners();
+  }
+
+  TextSpan _mark(TextSpan root, Color color) {
+    final range = _match;
+    if (range == null || range != selection || range.isCollapsed || !range.isValid) return root;
+    var offset = 0;
+    InlineSpan visit(InlineSpan span) {
+      if (span is! TextSpan) return span;
+      final value = span.text ?? '';
+      final from = (range.start - offset).clamp(0, value.length);
+      final to = (range.end - offset).clamp(0, value.length);
+      offset += value.length;
+      final children = span.children?.map(visit).toList();
+      if (from == to && children == null) return span;
+      return TextSpan(
+        style: span.style,
+        children: [
+          if (from == to)
+            TextSpan(text: value)
+          else ...[
+            if (from > 0) TextSpan(text: value.substring(0, from)),
+            TextSpan(
+              text: value.substring(from, to),
+              style: TextStyle(backgroundColor: color),
+            ),
+            if (to < value.length) TextSpan(text: value.substring(to)),
+          ],
+          ...?children,
+        ],
+      );
+    }
+
+    return visit(root) as TextSpan;
+  }
+
   String? language = 'yaml';
   static final _grammars = Highlight()..registerLanguages(builtinAllLanguages);
   (String, String, Brightness, TextStyle?)? _last;
@@ -248,7 +290,12 @@ class AnsibleSyntaxController extends TextEditingController {
     if (withComposing && value.isComposingRangeValid && !value.composing.isCollapsed) {
       return super.buildTextSpan(context: context, style: style, withComposing: withComposing);
     }
-    final lang = language, theme = Theme.of(context);
+    final theme = Theme.of(context);
+    return _mark(_syntax(style, theme), theme.colorScheme.primary.withValues(alpha: .32));
+  }
+
+  TextSpan _syntax(TextStyle? style, ThemeData theme) {
+    final lang = language;
     if (!highlight || lang == null || text.length > 200000) return TextSpan(text: text, style: style);
     if (lang == 'yaml' || lang == 'jinja') return ansibleSyntaxSpan(text, style, theme.colorScheme);
     final key = (text, lang, theme.brightness, style);

@@ -6,8 +6,9 @@ import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/router.dart';
+import 'package:consolecrypt/automation/ansible_code_editor.dart';
 import 'package:consolecrypt/core/bridge/mapping.dart' show hostFromJson, hostToJson;
-import 'package:consolecrypt/core/glass/glass_tab_strip.dart';
+import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/error_messages.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/providers.dart';
@@ -25,8 +26,10 @@ import 'package:consolecrypt/editor/project_files.dart';
 import 'package:consolecrypt/editor/project_move_dialog.dart';
 import 'package:consolecrypt/editor/project_terminal.dart';
 import 'package:consolecrypt/editor/project_tree.dart';
+import 'package:consolecrypt/editor/quick_open.dart';
 import 'package:consolecrypt/editor/ssh_folder_picker.dart';
 import 'package:consolecrypt/editor/ssh_project.dart';
+import 'package:consolecrypt/editor/text_changes.dart';
 import 'package:consolecrypt/editor/workspace_code_editor.dart';
 import 'package:consolecrypt/hosts/host_picker.dart';
 import 'package:consolecrypt/sftp/sftp_providers.dart';
@@ -51,11 +54,14 @@ class _Document {
   ProjectFiles files;
   ProjectText source;
   String get name => files.paths.basename(source.path);
+  final editorKey = GlobalKey<AnsibleCodeEditorState>();
   final TextEditingController controller;
   String saved;
   bool dirty = false;
   bool pendingCreation = false;
   bool aiDraft = false;
+  // Session-only baseline. Never overwrite pre-existing unsaved work on review.
+  String? beforeAi;
   bool markdownPreview = true;
   Timer? autoSaveTimer;
   bool autoSaveDue = false;
@@ -654,6 +660,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
               created.add(doc);
             }
             doc.cancelAutoSave();
+            doc.beforeAi = edit.doc == null ? null : doc.controller.text;
             doc.controller.text = edit.content;
             doc.dirty = doc.pendingCreation || edit.content != doc.saved;
             doc.aiDraft = doc.dirty;
@@ -743,6 +750,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       }
       verifyAccess?.call();
       result = await files.save(doc.source, text);
+    } on EditorIssue catch (issue) {
+      if (issue == EditorIssue.changed && !automatic && mounted && selected?.active == doc) {
+        await _compare(doc, disk: true);
+        return;
+      }
+      rethrow;
     } on AppException catch (error) {
       if (automatic || error.code != AppErrorCode.forbidden || files is! SshProject) rethrow;
       final saved = await _retrySudo(files, doc.source, text);
@@ -754,6 +767,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       doc.source = result;
       doc.saved = text;
       doc.aiDraft = false;
+      doc.beforeAi = null;
       doc.dirty = doc.controller.text != text;
     });
     // The user can undo to the *old* baseline while a write is in flight.
@@ -809,6 +823,71 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => doc.dispose());
   });
+
+  Future<void> _quick(_Folder folder) => _run(() async {
+    final path = await showAppDialog<String>(
+      context,
+      builder: (_) => QuickOpen(
+        project: folder.project,
+        initial: [
+          for (final doc in folder.documents)
+            if (identical(doc.files, folder.project) && !doc.pendingCreation) doc.source.path,
+        ],
+        expanded: folder.expanded.toList(),
+      ),
+    );
+    if (path != null && mounted && selected == folder && _resumeKey != null) await _open(folder, path);
+  });
+
+  Future<void> _compare(_Document doc, {bool disk = false, bool ai = false}) async {
+    final after = doc.controller.text;
+    final before = disk
+        ? (await doc.files.read(doc.source.path)).text
+        : ai
+        ? doc.beforeAi!
+        : doc.saved;
+    if (!mounted || _resumeKey == null) return;
+    if (doc.controller.text != after || selected?.active != doc) throw EditorIssue.changed;
+    final l = context.l10n;
+    final hunk = await showAppDialog<Hunk>(
+      context,
+      builder: (ctx) => GlassDialog(
+        title: disk
+            ? l.editorCompareRemote
+            : ai
+            ? l.editorCompareAi
+            : l.editorCompare,
+        width: 800,
+        content: SizedBox(
+          height: 480,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (disk) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(l.editorChanged)),
+              Expanded(
+                child: TextChanges(
+                  before: before,
+                  after: after,
+                  caption: doc.source.path,
+                  onRevert: disk || doc.editorKey.currentState == null ? null : (h) => closeDialog(ctx, h),
+                ),
+              ),
+            ],
+          ),
+        ),
+        primaryAction: GlassButton(label: l.commonClose, onPressed: () => closeDialog<Hunk>(ctx)),
+      ),
+    );
+    if (hunk == null ||
+        !mounted ||
+        _resumeKey == null ||
+        selected?.active != doc ||
+        doc.controller.text != after ||
+        (ai ? doc.beforeAi : doc.saved) != before) {
+      return;
+    }
+    doc.editorKey.currentState?.replaceBuffer(revertHunk(before, after, hunk));
+  }
 
   Future<void> _git(_Folder folder) async {
     _refresh(folder);
@@ -1007,6 +1086,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                 for (final doc in folder.documents.where((d) => d.aiDraft && d.dirty).toList()) {
                                   if (!mounted || selected != folder || _resumeKey == null) return;
                                   await _writeDocument(doc);
+                                  if (doc.dirty) return;
                                 }
                               }),
                       ),
@@ -1159,9 +1239,20 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   Widget _codeArea(_Folder folder, AppLocalizations l, ThemeData theme) {
     final doc = folder.active;
     final documents = folder.documents;
-    if (doc == null) return Center(child: Text(l.editorPick));
+    if (doc == null) {
+      return Center(
+        child: TextButton.icon(
+          onPressed: busy ? null : () => _quick(folder),
+          icon: const Icon(Icons.search, size: 18),
+          label: Text(l.editorQuick),
+        ),
+      );
+    }
     return CallbackShortcuts(
       bindings: {
+        if (!busy)
+          for (final meta in [false, true])
+            SingleActivator(LogicalKeyboardKey.keyP, control: !meta, meta: meta): () => _quick(folder),
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): () => _save(folder),
         const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () => _save(folder),
       },
@@ -1169,39 +1260,70 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         children: [
           SizedBox(
             height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
+            child: Row(
               children: [
-                for (final item in documents)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: item == doc ? theme.colorScheme.surface : Colors.transparent,
-                      border: Border(
-                        bottom: BorderSide(
-                          color: item == doc ? theme.colorScheme.primary : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            foregroundColor: item == doc
-                                ? theme.colorScheme.onSurface
-                                : theme.colorScheme.onSurfaceVariant,
+                Expanded(
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (final item in documents)
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: item == doc ? theme.colorScheme.surface : Colors.transparent,
+                            border: Border(
+                              bottom: BorderSide(
+                                color: item == doc ? theme.colorScheme.primary : Colors.transparent,
+                                width: 2,
+                              ),
+                            ),
                           ),
-                          onPressed: () => setState(() => folder.active = item),
-                          child: Tooltip(message: item.source.path, child: Text((item.dirty ? '• ' : '') + item.name)),
+                          child: Row(
+                            children: [
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: item == doc
+                                      ? theme.colorScheme.onSurface
+                                      : theme.colorScheme.onSurfaceVariant,
+                                ),
+                                onPressed: () => setState(() => folder.active = item),
+                                child: Tooltip(
+                                  message: item.source.path,
+                                  child: Text((item.dirty ? '• ' : '') + item.name),
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close, size: 14),
+                                tooltip: l.commonClose,
+                                onPressed: busy ? null : () => _close(folder, item),
+                              ),
+                            ],
+                          ),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 14),
-                          tooltip: l.commonClose,
-                          onPressed: busy ? null : () => _close(folder, item),
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
+                ),
+                EditorToolbarButton(
+                  icon: Icons.manage_search,
+                  tooltip: l.editorQuick,
+                  onPressed: busy ? null : () => _quick(folder),
+                ),
+                if (editorLanguage(doc.name) != 'markdown' || !doc.markdownPreview)
+                  EditorToolbarButton(
+                    icon: Icons.search,
+                    tooltip: l.editorFind,
+                    onPressed: () => doc.editorKey.currentState?.find(),
+                  ),
+                if (doc.aiDraft && doc.beforeAi != null)
+                  EditorToolbarButton(
+                    icon: Icons.auto_fix_high_outlined,
+                    tooltip: l.editorCompareAi,
+                    onPressed: busy ? null : () => _run(() => _compare(doc, ai: true)),
+                  ),
+                EditorToolbarButton(
+                  icon: Icons.difference_outlined,
+                  tooltip: l.editorCompare,
+                  onPressed: busy || !doc.dirty ? null : () => _run(() => _compare(doc)),
+                ),
               ],
             ),
           ),
@@ -1213,10 +1335,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 for (final item in documents)
                   WorkspaceCodeEditor(
                     key: ObjectKey(item),
+                    editorKey: item.editorKey,
+                    baseline: item == doc && folder == selected && item.dirty ? item.saved : null,
                     fieldKey: ValueKey(item.source.path),
                     path: item.name,
                     initialMarkdownPreview: item.markdownPreview,
-                    onMarkdownPreview: (value) => item.markdownPreview = value,
+                    onMarkdownPreview: (value) => setState(() => item.markdownPreview = value),
                     onOpenFileLink: (href) => _run(() async {
                       final origin = item.files;
                       final path = resolveMarkdownFile(origin.paths, origin.root, item.source.path, href);
@@ -1228,7 +1352,16 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                     onCopySelection: (value) => copyPrivateWithNotice(context, ref, value, notify: false),
                     onChanged: (value) {
                       final dirty = item.pendingCreation || value != item.saved;
-                      if (dirty != item.dirty) setState(() => item.dirty = dirty);
+                      final restored = item.aiDraft && (!dirty || value == item.beforeAi);
+                      if (dirty != item.dirty || restored) {
+                        setState(() {
+                          item.dirty = dirty;
+                          if (restored) {
+                            item.aiDraft = false;
+                            item.beforeAi = null;
+                          }
+                        });
+                      }
                       _scheduleAutoSave(item);
                     },
                   ),

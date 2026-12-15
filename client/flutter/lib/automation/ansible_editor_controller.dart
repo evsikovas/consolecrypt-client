@@ -269,14 +269,69 @@ class AnsibleEditorDocument extends ChangeNotifier {
     );
   }
 
-  void indent({required bool outdent, required int width}) {
+  bool replaceSource(int start, int end, String value) {
+    if (_disposed || readOnly || source.value.isComposingRangeValid) return false;
+    return _apply(start, end, value);
+  }
+
+  void highlightMatch(bool enabled) {
+    if (_disposed) return;
+    _writing = true;
+    try {
+      display.showMatch(enabled ? display.selection : null);
+    } finally {
+      _writing = false;
+    }
+  }
+
+  void selectRange(int start, int end) {
+    if (_disposed || source.value.isComposingRangeValid) return;
+    for (final r in regions) {
+      if (start < r.hiddenEnd && end >= r.hiddenStart) collapsed.remove(r.headerOffset);
+    }
+    _syncSelection(TextSelection(baseOffset: start, extentOffset: end));
+    _rebuild();
+    notifyListeners();
+  }
+
+  void comment(String marker) {
+    if (readOnly || _disposed || source.value.isComposingRangeValid) return;
+    final s = selectedSource, text = source.text;
+    final start = s.start == 0 ? 0 : text.lastIndexOf('\n', s.start - 1) + 1;
+    final next = text.indexOf('\n', s.isCollapsed ? s.start : s.end - 1);
+    final end = next < 0 ? text.length : next;
+    final lines = text.substring(start, end).split('\n');
+    final content = lines.where((line) => line.trim().isNotEmpty);
+    final remove = content.isNotEmpty && content.every((line) => line.trimLeft().startsWith(marker));
+    final result = lines
+        .map((line) {
+          final value = line.trimLeft();
+          if (value.isEmpty && lines.length > 1) return line;
+          final indent = line.substring(0, line.length - value.length);
+          if (!remove) return '$indent$marker $value';
+          return indent + value.substring(marker.length + (value.startsWith('$marker ') ? 1 : 0));
+        })
+        .join('\n');
+    _apply(
+      start,
+      end,
+      result,
+      selection: s.isCollapsed
+          ? TextSelection.collapsed(
+              offset: (s.start + result.length - (end - start)).clamp(start, start + result.length),
+            )
+          : TextSelection(baseOffset: start, extentOffset: start + result.length),
+    );
+  }
+
+  void indent({required bool outdent, required int width, bool tabs = false}) {
     if (readOnly || _disposed) return;
     final selection = selectedSource;
     final text = source.text;
     final start = selection.start;
     final first = start == 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
     if (selection.isCollapsed && !outdent) {
-      replaceSelection(' ' * (width - (start - first) % width));
+      replaceSelection(tabs ? '\t' : ' ' * (width - (start - first) % width));
       return;
     }
 
@@ -300,7 +355,11 @@ class AnsibleEditorDocument extends ChangeNotifier {
           }
         }
       }
-      final prefix = outdent ? '' : ' ' * width;
+      final prefix = outdent
+          ? ''
+          : tabs
+          ? '\t'
+          : ' ' * width;
       int adjustment(int position) => position < offset ? 0 : prefix.length - (position - offset).clamp(0, removed);
       base += adjustment(selection.baseOffset);
       extent += adjustment(selection.extentOffset);

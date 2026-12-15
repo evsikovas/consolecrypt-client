@@ -19,6 +19,8 @@ class WorkspaceCodeEditor extends ConsumerWidget {
   const WorkspaceCodeEditor({
     super.key,
     required this.controller,
+    this.editorKey,
+    this.baseline,
     required this.path,
     required this.onCopySelection,
     this.readOnly = false,
@@ -31,8 +33,9 @@ class WorkspaceCodeEditor extends ConsumerWidget {
     required this.fieldKey,
     required this.maxBytes,
   });
+  final GlobalKey<AnsibleCodeEditorState>? editorKey;
   final TextEditingController controller;
-  final String? path, limitMessage;
+  final String? path, limitMessage, baseline;
   final bool readOnly, initialMarkdownPreview;
   final ValueChanged<bool>? onMarkdownPreview;
   final int maxBytes;
@@ -48,6 +51,8 @@ class WorkspaceCodeEditor extends ConsumerWidget {
         ref.watch(localSettingsProvider.select((s) => s.value?.editorFontSize)) ?? settings.currentLocal.editorFontSize;
     final font = ref.watch(editorFontProvider);
     final source = AnsibleCodeEditor(
+      key: editorKey,
+      baseline: baseline,
       controller: controller,
       path: path,
       fieldKey: fieldKey,

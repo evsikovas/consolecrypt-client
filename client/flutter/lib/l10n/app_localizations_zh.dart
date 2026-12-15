@@ -1580,6 +1580,42 @@ class AppLocalizationsZh extends AppLocalizations {
   String get editorStart => '打开项目文件夹以编辑文件。';
 
   @override
+  String get editorFind => '在文件中查找';
+
+  @override
+  String get editorPrevious => '上一个匹配项';
+
+  @override
+  String get editorCase => '区分大小写';
+
+  @override
+  String get editorLine => '转到行';
+
+  @override
+  String get editorQuick => '按名称打开文件';
+
+  @override
+  String get editorCompareAi => '与 AI 编辑前的草稿比较';
+
+  @override
+  String get editorCompare => '与已保存的版本比较';
+
+  @override
+  String get editorCompareRemote => '与磁盘上的文件比较';
+
+  @override
+  String get editorSearchLimit => '请缩小搜索范围或缩短替换文本';
+
+  @override
+  String get editorPartial => '仅显示部分文件';
+
+  @override
+  String get editorSimpleDiff => '简化比较';
+
+  @override
+  String get editorUndoBlock => '还原此更改';
+
+  @override
   String get editorPick => '在项目树中选择一个文件。';
 
   @override

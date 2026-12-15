@@ -2,6 +2,7 @@
 # (see docs/adr/ADR-0001). Crate ownership: CLIENT_ARCHITECTURE.md §Crates.
 [workspace]
 resolver = "2"
+exclude = ["editor-core/vendor/rscode"]
 members = [
     "crypto-core",
     "platform-core",
@@ -16,6 +17,7 @@ members = [
     "tunnel-core",
     "sftp-core",
     "search-core",
+    "editor-core",
     "ai-core",
     "k8s-core",
     "db-core",
@@ -68,6 +70,7 @@ cc-rdp-core = { path = "rdp-core" }
 cc-tunnel-core = { path = "tunnel-core" }
 cc-sftp-core = { path = "sftp-core" }
 cc-automation-core = { path = "automation-core" }
+cc-editor-core = { path = "editor-core" }
 cc-search-core = { path = "search-core" }
 cc-ai-core = { path = "ai-core" }
 cc-k8s-core = { path = "k8s-core" }

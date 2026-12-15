@@ -3028,6 +3028,78 @@ abstract class AppLocalizations {
   /// **'Open a project folder to edit its files.'**
   String get editorStart;
 
+  /// Code editor: Find in file
+  ///
+  /// In en, this message translates to:
+  /// **'Find in file'**
+  String get editorFind;
+
+  /// Code editor: Previous match
+  ///
+  /// In en, this message translates to:
+  /// **'Previous match'**
+  String get editorPrevious;
+
+  /// Code editor: Match case
+  ///
+  /// In en, this message translates to:
+  /// **'Match case'**
+  String get editorCase;
+
+  /// Code editor: Go to line
+  ///
+  /// In en, this message translates to:
+  /// **'Go to line'**
+  String get editorLine;
+
+  /// Code editor: Open file by name
+  ///
+  /// In en, this message translates to:
+  /// **'Open file by name'**
+  String get editorQuick;
+
+  /// Compare with the active draft captured before AI edits
+  ///
+  /// In en, this message translates to:
+  /// **'Compare with the draft before AI edits'**
+  String get editorCompareAi;
+
+  /// Code editor: Compare with saved version
+  ///
+  /// In en, this message translates to:
+  /// **'Compare with saved version'**
+  String get editorCompare;
+
+  /// Code editor: Compare with file on disk
+  ///
+  /// In en, this message translates to:
+  /// **'Compare with file on disk'**
+  String get editorCompareRemote;
+
+  /// Code editor: Narrow your search or shorten the replacement
+  ///
+  /// In en, this message translates to:
+  /// **'Narrow your search or shorten the replacement'**
+  String get editorSearchLimit;
+
+  /// Code editor: Showing a partial list of files
+  ///
+  /// In en, this message translates to:
+  /// **'Showing a partial list of files'**
+  String get editorPartial;
+
+  /// Code editor: Simplified comparison
+  ///
+  /// In en, this message translates to:
+  /// **'Simplified comparison'**
+  String get editorSimpleDiff;
+
+  /// Code editor: Revert this change
+  ///
+  /// In en, this message translates to:
+  /// **'Revert this change'**
+  String get editorUndoBlock;
+
   /// Local project editor: Select a file in the project tree.
   ///
   /// In en, this message translates to:

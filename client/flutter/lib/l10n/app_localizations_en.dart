@@ -1623,6 +1623,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editorStart => 'Open a project folder to edit its files.';
 
   @override
+  String get editorFind => 'Find in file';
+
+  @override
+  String get editorPrevious => 'Previous match';
+
+  @override
+  String get editorCase => 'Match case';
+
+  @override
+  String get editorLine => 'Go to line';
+
+  @override
+  String get editorQuick => 'Open file by name';
+
+  @override
+  String get editorCompareAi => 'Compare with the draft before AI edits';
+
+  @override
+  String get editorCompare => 'Compare with saved version';
+
+  @override
+  String get editorCompareRemote => 'Compare with file on disk';
+
+  @override
+  String get editorSearchLimit => 'Narrow your search or shorten the replacement';
+
+  @override
+  String get editorPartial => 'Showing a partial list of files';
+
+  @override
+  String get editorSimpleDiff => 'Simplified comparison';
+
+  @override
+  String get editorUndoBlock => 'Revert this change';
+
+  @override
   String get editorPick => 'Select a file in the project tree.';
 
   @override

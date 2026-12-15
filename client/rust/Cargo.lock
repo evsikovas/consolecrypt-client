@@ -1060,6 +1060,7 @@ version = "0.1.0"
 dependencies = [
  "cc-app-core",
  "cc-db-core",
+ "cc-editor-core",
  "cc-models",
  "cc-protocol",
  "cc-sftp-core",
@@ -1202,6 +1203,15 @@ dependencies = [
  "tokio",
  "tokio-util",
  "zeroize",
+]
+
+[[package]]
+name = "cc-editor-core"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "rscode-editor",
+ "serde_json",
 ]
 
 [[package]]
@@ -6748,6 +6758,10 @@ dependencies = [
  "spki 0.8.1",
  "zeroize",
 ]
+
+[[package]]
+name = "rscode-editor"
+version = "0.1.0"
 
 [[package]]
 name = "rsqlite-vfs"

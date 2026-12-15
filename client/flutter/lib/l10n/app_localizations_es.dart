@@ -1634,6 +1634,42 @@ class AppLocalizationsEs extends AppLocalizations {
   String get editorStart => 'Abre una carpeta de proyecto para editar sus archivos.';
 
   @override
+  String get editorFind => 'Buscar en el archivo';
+
+  @override
+  String get editorPrevious => 'Coincidencia anterior';
+
+  @override
+  String get editorCase => 'Distinguir mayúsculas';
+
+  @override
+  String get editorLine => 'Ir a la línea';
+
+  @override
+  String get editorQuick => 'Abrir archivo por nombre';
+
+  @override
+  String get editorCompareAi => 'Comparar con el borrador anterior a la edición de la IA';
+
+  @override
+  String get editorCompare => 'Comparar con la versión guardada';
+
+  @override
+  String get editorCompareRemote => 'Comparar con el archivo en disco';
+
+  @override
+  String get editorSearchLimit => 'Acota la búsqueda o acorta el reemplazo';
+
+  @override
+  String get editorPartial => 'Se muestra una lista parcial de archivos';
+
+  @override
+  String get editorSimpleDiff => 'Comparación simplificada';
+
+  @override
+  String get editorUndoBlock => 'Revertir este cambio';
+
+  @override
   String get editorPick => 'Elige un archivo del árbol del proyecto.';
 
   @override
