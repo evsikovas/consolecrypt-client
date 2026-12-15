@@ -2674,7 +2674,7 @@ void main() {
   }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
 
   testWidgets('embedded job footer stays opaque and fixed when the job details scroll', (tester) async {
-    await _open(tester, _PolledResults());
+    await _open(tester, _PolledResults(), libraryOnly: true);
     await tapKey(tester, 'automation-workspace-jobs');
     await tapKey(tester, 'automation-job-details-job-fixture');
     await tester.ensureVisible(find.text('Results for approved hosts'));
@@ -2703,7 +2703,7 @@ void main() {
       await captureAutomationWorkspace(tester, 'jobs-footer-$fraction');
     }
     expect(tester.takeException(), isNull);
-  });
+  }, variant: allClientPlatforms);
 
   testWidgets('polling retains approved-host expansion and scroll through multiple five-second refreshes', (
     tester,

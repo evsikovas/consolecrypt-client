@@ -920,7 +920,7 @@ void main() {
     expect(find.text('Another project'), findsOneWidget);
     expect(find.byKey(const ValueKey('automation-file-playbook.yml')), findsOneWidget);
     expect(tester.takeException(), isNull);
-  });
+  }, variant: allClientPlatforms);
 
   testWidgets('library plus respects unsaved edits before creating another project', (tester) async {
     final service = _LibraryProjects();
@@ -960,7 +960,7 @@ void main() {
     expect(find.byKey(const ValueKey('automation-project-p')), findsOneWidget);
     expect(service.reads, ['p']);
     expect(tester.takeException(), isNull);
-  });
+  }, variant: allClientPlatforms);
 
   testWidgets('library does not offer removal for a protected row or future catalog', (tester) async {
     final service = _LibraryProjects()

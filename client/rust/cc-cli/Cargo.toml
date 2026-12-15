@@ -31,7 +31,6 @@ tokio = { workspace = true, features = ["process", "io-std", "signal"] }
 clap = { version = "4", features = ["derive", "env"] }
 rpassword = "7"
 crossterm = "0.29"
-semver = "1"
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true

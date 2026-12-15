@@ -153,6 +153,24 @@ fn safe_file(path: &Path) -> R<Option<String>> {
 fn digest(text: &str) -> String {
     hex::encode(Sha256::digest(text.as_bytes()))
 }
+// Accept the release identity from bump-version.py and older guides without a build.
+fn skill_version(value: &str) -> bool {
+    fn number(part: &str) -> bool {
+        !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())
+    }
+    let release = match value.split_once('+') {
+        Some((release, build)) if number(build) && !build.starts_with('0') => release,
+        Some(_) => return false,
+        None => value,
+    };
+    let base = match release.split_once("-dev.") {
+        Some((base, revision)) if number(revision) && !revision.starts_with('0') => base,
+        Some(_) => return false,
+        None => release,
+    };
+    base.split('.').count() == 3 && base.split('.').all(number)
+}
+
 fn version(guide: &str) -> Option<&str> {
     guide
         .strip_prefix("---\n")?
@@ -160,7 +178,7 @@ fn version(guide: &str) -> Option<&str> {
         .next()?
         .lines()
         .find_map(|s| s.strip_prefix("  version: ").map(|v| v.trim_matches('"')))
-        .filter(|s| s.len() <= 64 && semver::Version::parse(s).is_ok())
+        .filter(|s| s.len() <= 64 && skill_version(s))
 }
 
 fn write_file(path: &Path, text: &str, fresh: bool) -> R {
@@ -323,4 +341,21 @@ pub fn run(action: &Skill) -> R<i32> {
         "installed_version":installed_version,"preserved_legacy":old.preserved})
     );
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{skill_version, version, GUIDE};
+
+    #[test]
+    fn guide_versions_follow_client_builds_and_allow_legacy_installs() {
+        let guide = GUIDE.replace("\r\n", "\n");
+        assert_eq!(version(&guide), Some(env!("CC_APP_VERSION")));
+        for valid in ["1.5.3", "1.5.5+122049", "1.5.5-dev.2+92"] {
+            assert!(skill_version(valid));
+        }
+        for invalid in ["", "1.5", "1..3", "1.5.3+", "1.5.3+1+2", "1.5.3-dev.x+3"] {
+            assert!(!skill_version(invalid));
+        }
+    }
 }

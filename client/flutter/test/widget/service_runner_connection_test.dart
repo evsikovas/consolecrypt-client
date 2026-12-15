@@ -16,7 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/automation_ui_proof.dart';
-import '../helpers/test_app.dart' show settle, tapKey;
+import '../helpers/test_app.dart' show allClientPlatforms, settle, tapKey;
 
 const _scope = AutomationScope('owned-service-profile', true);
 const _identity = 'fd6afef1-3dc9-449c-8d8b-dcaa37477dda';
@@ -440,7 +440,7 @@ void main() {
       expect(tester.takeException(), isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());
-  }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS, TargetPlatform.android}));
+  }, variant: allClientPlatforms);
 
   testWidgets('a discovered agent can be added without upgrading it', (tester) async {
     final service = _Upgrade();
@@ -465,7 +465,7 @@ void main() {
     expect(service.disconnects, 0);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
-  }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS, TargetPlatform.android}));
+  }, variant: allClientPlatforms);
 
   testWidgets('a saved agent on the same host is not added twice', (tester) async {
     final host = Host.create(name: 'Lab', address: 'example.invalid');
@@ -506,7 +506,7 @@ void main() {
     expect(service.savedConfig?['agent_manifest_sha256'], 'a' * 64);
     expect(service.savedConfig?['agent_current'], isNull);
     await tester.pumpWidget(const SizedBox.shrink());
-  });
+  }, variant: allClientPlatforms);
 
   testWidgets('a fresh host installs both roles with the bundled package and can save the discovered service', (
     tester,

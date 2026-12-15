@@ -8,6 +8,14 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+const allClientPlatforms = TargetPlatformVariant({
+  TargetPlatform.windows,
+  TargetPlatform.macOS,
+  TargetPlatform.linux,
+  TargetPlatform.android,
+  TargetPlatform.iOS,
+});
+
 /// A zero-latency, seeded mock backend (no timers left pending).
 MockBackend testBackend({bool seed = true}) => MockBackend(config: MockConfig.test(seedDemoData: seed));
 

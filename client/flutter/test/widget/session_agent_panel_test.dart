@@ -279,7 +279,7 @@ void main() {
     expect(find.byType(CliAccessForm), findsOneWidget);
     expect(scope.read(terminalTabsProvider).tabs, isEmpty);
     expect(service.operations, isNot(contains('probe')));
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  }, variant: TargetPlatformVariant.desktop());
 
   testWidgets('add a read-only host to an active execute profile', (tester) async {
     final backend = testBackend();
@@ -761,7 +761,10 @@ void main() {
     final first = scope.read(terminalTabsProvider).active!;
     final secondParent = await tabs.open(host);
     await settle(tester);
-    await tapKey(tester, 'nav-agent');
+    await tapKey(
+      tester,
+      find.byKey(const ValueKey('terminal-tool-agent')).evaluate().isNotEmpty ? 'terminal-tool-agent' : 'nav-agent',
+    );
     final card = find.byKey(const ValueKey('agent-card-demo'));
     final open = find.descendant(of: card, matching: find.text('Open'));
 
@@ -802,7 +805,7 @@ void main() {
     expect(service.channels.keys, unorderedEquals([first.sessionId, firstParent.sessionId, secondParent.sessionId]));
     expect(service.operations, isNot(contains('close')));
     expect(backend.services.settings.currentLocal.agentTabs, isNotEmpty);
-  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+  }, variant: allClientPlatforms);
 
   testWidgets('an attached viewer reports its own pane size and leaves device replies to the server', (tester) async {
     final backend = testBackend();

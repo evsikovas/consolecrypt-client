@@ -109,7 +109,7 @@ void main() {
     await tester.pump();
     expect(option, findsNothing);
     expect(_container(tester).read(aiChatControllerProvider).messages, isEmpty);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  }, variant: TargetPlatformVariant.desktop());
   testWidgets('a cc-cli plan in the transcript opens its review panel', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);
