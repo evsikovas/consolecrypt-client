@@ -1,0 +1,55 @@
+name: Check Android SDK on the Mac release runner
+
+on:
+  workflow_dispatch:
+    inputs:
+      repair:
+        description: Install missing SDK components using existing licenses
+        type: boolean
+        default: false
+
+permissions: {}
+jobs:
+  sdk:
+    if: github.repository == 'evsikovas/consolecrypt-client' && github.actor == 'evsikovas' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macOS, ARM64, consolecrypt, client]
+    timeout-minutes: 30
+    env:
+      ANDROID_HOME: ${{ vars.ANDROID_HOME }}
+      JAVA_HOME: ${{ vars.JAVA_HOME }}
+      REPAIR: ${{ inputs.repair }}
+    steps:
+      - name: Check release SDK and JDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$JAVA_HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+          df -h "$HOME"
+          test -x "$JAVA_HOME/bin/java" && "$JAVA_HOME/bin/java" -version || echo "Configured JDK missing"
+          test -f "${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore" && echo "Direct signing file present" || echo "Direct signing file missing"
+          manager=""
+          for sdk in "$ANDROID_HOME" "$HOME/Library/Android/sdk" /opt/homebrew/share/android-commandlinetools /usr/local/share/android-commandlinetools; do
+            if [[ ! -d "$sdk" ]]; then echo "Missing SDK directory: $sdk"; continue; fi
+            echo "SDK components at $sdk"
+            for component in "platforms/android-*" "build-tools/*" "ndk/*" "cmake/*"; do
+              for path in "$sdk"/$component; do [[ ! -d "$path" ]] || echo "$path"; done
+            done
+            if [[ -f "$sdk/licenses/android-sdk-license" ]]; then echo "Existing license record found"; fi
+            for tool in "$sdk"/cmdline-tools/*/bin/sdkmanager; do
+              if [[ -x "$tool" ]]; then echo "$tool"; manager="$tool"; break; fi
+            done
+          done
+          if [[ -z "$manager" ]]; then manager=$(command -v sdkmanager || true); fi
+          if [[ -n "$manager" ]]; then echo "SDK manager: $manager"; fi
+          if [[ "$REPAIR" == true ]]; then
+            [[ "$ANDROID_HOME" == "$HOME/.cache/consolecrypt-android-sdk" || "$ANDROID_HOME" == "$HOME/Library/Android/sdk" ]]
+            test -x "$manager"
+            test -s "$ANDROID_HOME/licenses/android-sdk-license"
+            "$manager" --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1' </dev/null
+          fi
+          for component in platforms/android-36/android.jar build-tools/36.0.0/apksigner ndk/28.2.13676358/source.properties cmake/3.22.1/bin/cmake platform-tools/adb; do
+            test -f "$ANDROID_HOME/$component" || { echo "Missing $component"; exit 1; }
+          done
+          test -x "$JAVA_HOME/bin/java"
+          test -f "${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore"
+
