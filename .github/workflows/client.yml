@@ -10,6 +10,10 @@ on:
         type: choice
         default: all
         options: [all, macos, windows, linux, linux_arm64, android, android_rustore, ios]
+      hosted_apple_silicon:
+        description: Use GitHub macOS 26 ARM64 for macOS and iOS candidates
+        type: boolean
+        default: false
       hosted_linux_arm64:
         description: Use an isolated GitHub ARM64 runner when osaka is unavailable
         type: boolean
@@ -101,7 +105,7 @@ jobs:
   macos:
     needs: validate
     if: github.event_name != 'workflow_dispatch' || !inputs.candidate_platform || inputs.candidate_platform == 'all' || inputs.candidate_platform == 'macos'
-    runs-on: ${{ fromJSON(vars.MACOS_BUILD_RUNNER || '["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.hosted_apple_silicon && 'macos-26' || fromJSON(vars.MACOS_BUILD_RUNNER || '["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     # Intel builds include regression tests and two distinct native architectures.
     timeout-minutes: 360
     env:
@@ -298,8 +302,10 @@ jobs:
   ios:
     needs: validate
     if: github.event_name != 'workflow_dispatch' || !inputs.candidate_platform || inputs.candidate_platform == 'all' || inputs.candidate_platform == 'ios'
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-15-intel"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
-    timeout-minutes: 180
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.hosted_apple_silicon && 'macos-26' || github.event_name == 'workflow_dispatch' && fromJSON('["macos-15-intel"]') || fromJSON('["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
+    timeout-minutes: 360
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

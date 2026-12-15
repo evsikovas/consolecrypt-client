@@ -46,5 +46,8 @@ if [[ "${1:-}" == '--xcode' && -z "${XCODE_XCCONFIG_FILE:-}" ]]; then
   cc_xcconfig="$(mktemp -d "$RUNNER_TEMP/cc-compiler.XXXXXXXX")/rust.xcconfig"
   printf 'RUSTC = %s\nRUSTDOC = %s\n' "$(rustup which --toolchain stable rustc)" \
     "$(rustup which --toolchain stable rustdoc)" > "$cc_xcconfig"
+  if [[ "${CARGO_PROFILE_DEV_DEBUG:-}" == 0 ]]; then
+    echo 'CARGO_PROFILE_DEV_DEBUG = 0' >> "$cc_xcconfig"
+  fi
   echo "XCODE_XCCONFIG_FILE=$cc_xcconfig" >> "$GITHUB_ENV"
 fi

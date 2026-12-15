@@ -9,6 +9,8 @@ validation gate, uses a new build number and never publishes. Dispatches on othe
 are rejected before persistent runners receive code. Candidates do not publish
 releases, sign update feeds or send announcements. Branch pushes do not start
 release packaging.
+For manual macOS and iOS builds, select `hosted_apple_silicon` to use a GitHub
+macOS 26 ARM64 runner. Tag builds keep their configured runners.
 No pull request code executes on persistent native runners.
 
 | Runner | Jobs | Required tools |

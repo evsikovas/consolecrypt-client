@@ -77,8 +77,10 @@ if not types:
 PY
 simulator_id="$(xcrun simctl create "ConsoleCrypt-CI-${CI_JOB_ID:-local}-$(date +%s)" "$(cat "$task_dir/device-type")" "$(cat "$task_dir/runtime")")"
 export CI_TEST_DEVICES="$simulator_id"
-xcrun simctl boot "$simulator_id"
-xcrun simctl bootstatus "$simulator_id" -b >/dev/null
+boot_simulator() {
+  xcrun simctl boot "$simulator_id"
+  xcrun simctl bootstatus "$simulator_id" -b >/dev/null
+}
 rust_targets=(aarch64-apple-ios-sim x86_64-apple-ios)
 toolchains=("" stable)
 for toolchain in "${toolchains[@]}"; do
@@ -93,6 +95,7 @@ done
 cd -- "$client_dir/flutter"
 flutter pub get
 if [[ "$mode" == '--test-only' ]]; then
+  boot_simulator
   fixture_source="$client_dir/rust/ssh-core/tests/docker"
   fixture_hash="$(python3 - "$fixture_source" <<'PY'
 import hashlib
@@ -219,6 +222,8 @@ else
       --public-dir "$repo_dir/dist/ios/ci-preview"
   fi
   app='build/ios/iphonesimulator/Runner.app'
+  # Keep the Simulator out of memory during the native build.
+  boot_simulator
   xcrun simctl install "$simulator_id" "$app"
   xcrun simctl launch "$simulator_id" io.consolecrypt.consolecrypt
 fi
