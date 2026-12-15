@@ -5,9 +5,13 @@ import 'dart:ui' as ui show BoxWidthStyle;
 import 'package:consolecrypt/automation/ansible_editor_controller.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/editor/code_decorations.dart';
 import 'package:consolecrypt/editor/edit_commands.dart';
+import 'package:consolecrypt/editor/editor_extensions.dart';
 import 'package:consolecrypt/editor/editor_find.dart';
 import 'package:consolecrypt/editor/editor_language.dart';
+import 'package:consolecrypt/editor/editor_picker.dart';
+import 'package:consolecrypt/editor/source_tools.dart';
 import 'package:consolecrypt/editor/text_changes.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +28,12 @@ class AnsibleCodeEditor extends StatefulWidget {
     this.readOnly = false,
     this.path,
     this.baseline,
+    this.minimap = false,
+    this.sticky = true,
+    this.guides = true,
+    this.snippets = const {},
+    this.grammar,
+
     this.fieldKey = const ValueKey('automation-editor'),
     this.softWrap = false,
     this.showLineNumbers = true,
@@ -41,6 +51,9 @@ class AnsibleCodeEditor extends StatefulWidget {
     this.onZoom,
     this.maxBytes = 1024 * 1024,
   });
+  final bool minimap, sticky, guides;
+  final Map<String, String> snippets;
+  final List<GrammarRule>? grammar;
   final TextEditingController controller;
   final bool softWrap;
   final bool readOnly, showLineNumbers, enableFolding, highlightSyntax;
@@ -67,6 +80,60 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
   GlobalKey<EditorFindState> findKey = GlobalKey<EditorFindState>();
   void replaceBuffer(String value) => document.replaceSource(0, document.source.text.length, value);
   void find([FindMode mode = FindMode.find]) => findKey.currentState?.open(mode);
+
+  void jump(int offset, {int? end}) {
+    if (offset < 0 || offset > document.source.text.length) return;
+    document.selectRange(offset, end ?? offset);
+    (widget.focusNode ?? ownFocus).requestFocus();
+    _reveal();
+  }
+
+  bool _expandSnippet() {
+    final s = document.selectedSource;
+    if (!s.isCollapsed || document.secondary.isNotEmpty || document.source.value.isComposingRangeValid) return false;
+    final text = document.source.text;
+    final start = s.start == 0 ? 0 : text.lastIndexOf('\n', s.start - 1) + 1;
+    final prefix = text.substring(start, s.start).trimLeft();
+    if (prefix.isEmpty || prefix.length > 120) return false;
+    final lang = document.display.language;
+    final alias = switch (prefix) {
+      'task' => 'Ansible · task',
+      'compose' => 'Docker Compose · service',
+      'k8s' => 'Kubernetes · Service',
+      _ => prefix,
+    };
+    final body = widget.snippets[prefix] ?? templatesFor(lang)[alias];
+    if (body == null) return false;
+    document.insertTemplate(body, prefix: prefix.length);
+    return true;
+  }
+
+  Future<void> suggest({bool snippetsOnly = false}) async {
+    final doc = document;
+    if (doc.readOnly) return;
+    final selected = doc.selectedSource;
+    final prefix = !snippetsOnly && selected.isCollapsed
+        ? RegExp(r'[\w.-]+$').firstMatch(doc.source.text.substring(0, selected.start))?.group(0) ?? ''
+        : '';
+    final lang = doc.display.language;
+    final items = <EditorChoice<String>>[
+      if (!snippetsOnly)
+        for (final word in suggestWords(doc.source.text, lang, prefix)) (name: word, detail: '', value: word),
+      for (final entry in {...templatesFor(lang), ...widget.snippets}.entries)
+        if (snippetsOnly || entry.key.toLowerCase().contains(prefix.toLowerCase()))
+          (name: entry.key, detail: context.l10n.navSnippets, value: entry.value),
+    ];
+    final rev = doc.revision;
+    final value = await pickEditorItem(
+      context,
+      snippetsOnly ? context.l10n.editorSnippet : context.l10n.editorComplete,
+      items,
+    );
+    if (!mounted || doc.disposed || value == null || doc.revision != rev || doc.selectedSource != selected) return;
+    doc.insertTemplate(value, prefix: prefix.length);
+    (widget.focusNode ?? ownFocus).requestFocus();
+    _reveal();
+  }
 
   void _reveal() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -112,6 +179,7 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
     findKey = GlobalKey<EditorFindState>();
     document = AnsibleEditorDocument(
       widget.controller,
+      language: widget.path == null ? 'yaml' : editorLanguage(widget.path!) ?? 'plain',
       maxBytes: widget.maxBytes,
       readOnly: widget.readOnly,
       onChanged: widget.onChanged,
@@ -176,7 +244,10 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
         ..readOnly = widget.readOnly
         ..onChanged = widget.onChanged;
       if (widget.baseline != oldWidget.baseline) _refreshMarks();
-      if (widget.path != oldWidget.path) document.reset();
+      if (widget.path != oldWidget.path) {
+        document.language = widget.path == null ? 'yaml' : editorLanguage(widget.path!) ?? 'plain';
+        document.reset();
+      }
       if (!widget.enableFolding && oldWidget.enableFolding) document.expandAll();
     }
   }
@@ -343,6 +414,7 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
     final lineHeight = MediaQuery.textScalerOf(context).scale(fontSize) * 1.5;
     document.display
       ..highlight = widget.highlightSyntax
+      ..grammar = widget.grammar
       ..language = widget.path == null ? 'yaml' : editorLanguage(widget.path!);
     final contentWidth = widget.softWrap ? 0.0 : _textWidth(style, MediaQuery.textScalerOf(context));
     final digits = math.max(2, '${document.projection.sourceLines.length}'.length);
@@ -356,6 +428,10 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
       if (!widget.readOnly)
         _IndentIntent: CallbackAction<_IndentIntent>(
           onInvoke: (intent) {
+            if (!intent.outdent && (document.advanceStop() || _expandSnippet())) {
+              _reveal();
+              return null;
+            }
             document.indent(outdent: intent.outdent, width: unit == '\t' ? 4 : unit.length, tabs: unit == '\t');
             return null;
           },
@@ -404,10 +480,23 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
     };
     return CallbackShortcuts(
       bindings: {
+        if (document.secondary.isNotEmpty || document.stops.isNotEmpty)
+          const SingleActivator(LogicalKeyboardKey.escape): document.clearExtras,
+        if (!widget.readOnly)
+          for (final copy in [false, true]) ...{
+            SingleActivator(LogicalKeyboardKey.arrowUp, alt: true, shift: copy): () =>
+                document.lines(-1, duplicate: copy),
+            SingleActivator(LogicalKeyboardKey.arrowDown, alt: true, shift: copy): () =>
+                document.lines(1, duplicate: copy),
+          },
         for (final meta in [false, true]) ...{
           SingleActivator(LogicalKeyboardKey.keyF, control: !meta, meta: meta): () => find(),
           SingleActivator(LogicalKeyboardKey.keyG, control: !meta, meta: meta): () => find(FindMode.line),
+          SingleActivator(LogicalKeyboardKey.bracketLeft, control: !meta, meta: meta, shift: true):
+              document.foldCurrent,
           if (!widget.readOnly) ...{
+            SingleActivator(LogicalKeyboardKey.keyD, control: !meta, meta: meta): document.selectNext,
+            SingleActivator(LogicalKeyboardKey.space, control: !meta, meta: meta): () => suggest(),
             SingleActivator(
               meta ? LogicalKeyboardKey.keyF : LogicalKeyboardKey.keyH,
               control: !meta,
@@ -441,148 +530,172 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, bounds) {
-                  final available = math.max(0.0, bounds.maxWidth - gutterWidth);
+                  final available = math.max(
+                    0.0,
+                    bounds.maxWidth - gutterWidth - (widget.minimap && bounds.maxWidth >= 320 ? 60 : 0),
+                  );
                   final width = widget.softWrap ? available : math.max(math.max(80.0, available), contentWidth);
                   final tops = widget.softWrap && gutterWidth > 0 ? _wrappedTops(context, style, width) : null;
                   final count = document.projection.lineNumbers.length;
                   double lineTop(int i) => tops != null && i < tops.length ? tops[i] : i * lineHeight;
-                  return Scrollbar(
-                    controller: vertical,
-                    child: CustomScrollView(
+                  return CodeOverview(
+                    doc: document,
+                    scroll: vertical,
+                    sticky: widget.sticky,
+                    map: widget.minimap && bounds.maxWidth >= 320,
+                    style: style,
+                    lineAt: (y) => _firstVisible(y, count, lineTop),
+                    child: Scrollbar(
                       controller: vertical,
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (gutterWidth > 0)
-                                SizedBox(
-                                  width: gutterWidth.toDouble(),
-                                  height: lineTop(count) + 16,
-                                  child: AnimatedBuilder(
-                                    animation: vertical,
-                                    builder: (context, _) {
-                                      final offset = (vertical.hasClients ? vertical.offset : 0.0) - 8;
-                                      final first = _firstVisible(offset, count, lineTop);
-                                      return Stack(
-                                        children: [
-                                          for (
-                                            var i = first;
-                                            i < count && lineTop(i) < offset + bounds.maxHeight + lineHeight;
-                                            i++
-                                          )
-                                            Positioned(
-                                              top: 8 + lineTop(i),
-                                              left: 0,
-                                              right: 0,
-                                              child: _gutter(context, i, lineHeight, style),
-                                            ),
-                                        ],
-                                      );
-                                    },
-                                  ),
-                                ),
-                              Expanded(
-                                child: SingleChildScrollView(
-                                  controller: horizontal,
-                                  scrollDirection: Axis.horizontal,
-                                  child: SizedBox(
-                                    width: width,
-                                    child: Shortcuts(
-                                      shortcuts: {
-                                        if (!widget.readOnly) ...const {
-                                          SingleActivator(LogicalKeyboardKey.tab): _IndentIntent(false),
-                                          SingleActivator(LogicalKeyboardKey.tab, shift: true): _IndentIntent(true),
-                                        },
-                                        ...const <ShortcutActivator, Intent>{
-                                          SingleActivator(LogicalKeyboardKey.equal, control: true): _EditorZoomIntent(
-                                            1,
-                                          ),
-                                          SingleActivator(LogicalKeyboardKey.equal, control: true, shift: true):
-                                              _EditorZoomIntent(1),
-                                          SingleActivator(LogicalKeyboardKey.add, control: true): _EditorZoomIntent(1),
-                                          SingleActivator(LogicalKeyboardKey.add, control: true, shift: true):
-                                              _EditorZoomIntent(1),
-                                          SingleActivator(LogicalKeyboardKey.numpadAdd, control: true):
-                                              _EditorZoomIntent(1),
-                                          SingleActivator(LogicalKeyboardKey.minus, control: true): _EditorZoomIntent(
-                                            -1,
-                                          ),
-                                          SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true):
-                                              _EditorZoomIntent(-1),
-                                          SingleActivator(LogicalKeyboardKey.equal, meta: true): _EditorZoomIntent(1),
-                                          SingleActivator(LogicalKeyboardKey.equal, meta: true, shift: true):
-                                              _EditorZoomIntent(1),
-                                          SingleActivator(LogicalKeyboardKey.add, meta: true): _EditorZoomIntent(1),
-                                          SingleActivator(LogicalKeyboardKey.add, meta: true, shift: true):
-                                              _EditorZoomIntent(1),
-                                          SingleActivator(LogicalKeyboardKey.numpadAdd, meta: true): _EditorZoomIntent(
-                                            1,
-                                          ),
-                                          SingleActivator(LogicalKeyboardKey.minus, meta: true): _EditorZoomIntent(-1),
-                                          SingleActivator(LogicalKeyboardKey.numpadSubtract, meta: true):
-                                              _EditorZoomIntent(-1),
-                                        },
+                      child: CustomScrollView(
+                        controller: vertical,
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (gutterWidth > 0)
+                                  SizedBox(
+                                    width: gutterWidth.toDouble(),
+                                    height: lineTop(count) + 16,
+                                    child: AnimatedBuilder(
+                                      animation: vertical,
+                                      builder: (context, _) {
+                                        final offset = (vertical.hasClients ? vertical.offset : 0.0) - 8;
+                                        final first = _firstVisible(offset, count, lineTop);
+                                        return Stack(
+                                          children: [
+                                            for (
+                                              var i = first;
+                                              i < count && lineTop(i) < offset + bounds.maxHeight + lineHeight;
+                                              i++
+                                            )
+                                              Positioned(
+                                                top: 8 + lineTop(i),
+                                                left: 0,
+                                                right: 0,
+                                                child: _gutter(context, i, lineHeight, style),
+                                              ),
+                                          ],
+                                        );
                                       },
-                                      child: Actions(
-                                        actions: actions,
-                                        child: TextField(
-                                          key: widget.fieldKey,
-                                          controller: document.display,
-                                          inputFormatters:
-                                              widget.readOnly || language == null || document.collapsed.isNotEmpty
-                                              ? null
-                                              : [CodePairs(unit, language)],
-                                          focusNode: widget.focusNode ?? ownFocus,
-                                          readOnly: widget.readOnly,
-                                          selectionWidthStyle: ui.BoxWidthStyle.tight,
-                                          maxLines: null,
-                                          minLines: 1,
-                                          style: style,
-                                          strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
-                                          textAlignVertical: TextAlignVertical.top,
-                                          textDirection: TextDirection.ltr,
-                                          autocorrect: false,
-                                          enableSuggestions: false,
-                                          enableIMEPersonalizedLearning: false,
-                                          smartDashesType: SmartDashesType.disabled,
-                                          smartQuotesType: SmartQuotesType.disabled,
-                                          contextMenuBuilder: _toolbar,
-                                          decoration: const InputDecoration(
-                                            filled: false,
-                                            border: InputBorder.none,
-                                            enabledBorder: InputBorder.none,
-                                            focusedBorder: InputBorder.none,
-                                            disabledBorder: InputBorder.none,
-                                            isDense: true,
-                                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    ),
+                                  ),
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    controller: horizontal,
+                                    scrollDirection: Axis.horizontal,
+                                    child: SizedBox(
+                                      width: width,
+                                      child: Shortcuts(
+                                        shortcuts: {
+                                          if (!widget.readOnly) ...const {
+                                            SingleActivator(LogicalKeyboardKey.tab): _IndentIntent(false),
+                                            SingleActivator(LogicalKeyboardKey.tab, shift: true): _IndentIntent(true),
+                                          },
+                                          ...const <ShortcutActivator, Intent>{
+                                            SingleActivator(LogicalKeyboardKey.equal, control: true): _EditorZoomIntent(
+                                              1,
+                                            ),
+                                            SingleActivator(LogicalKeyboardKey.equal, control: true, shift: true):
+                                                _EditorZoomIntent(1),
+                                            SingleActivator(LogicalKeyboardKey.add, control: true): _EditorZoomIntent(
+                                              1,
+                                            ),
+                                            SingleActivator(LogicalKeyboardKey.add, control: true, shift: true):
+                                                _EditorZoomIntent(1),
+                                            SingleActivator(LogicalKeyboardKey.numpadAdd, control: true):
+                                                _EditorZoomIntent(1),
+                                            SingleActivator(LogicalKeyboardKey.minus, control: true): _EditorZoomIntent(
+                                              -1,
+                                            ),
+                                            SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true):
+                                                _EditorZoomIntent(-1),
+                                            SingleActivator(LogicalKeyboardKey.equal, meta: true): _EditorZoomIntent(1),
+                                            SingleActivator(LogicalKeyboardKey.equal, meta: true, shift: true):
+                                                _EditorZoomIntent(1),
+                                            SingleActivator(LogicalKeyboardKey.add, meta: true): _EditorZoomIntent(1),
+                                            SingleActivator(LogicalKeyboardKey.add, meta: true, shift: true):
+                                                _EditorZoomIntent(1),
+                                            SingleActivator(LogicalKeyboardKey.numpadAdd, meta: true):
+                                                _EditorZoomIntent(1),
+                                            SingleActivator(LogicalKeyboardKey.minus, meta: true): _EditorZoomIntent(
+                                              -1,
+                                            ),
+                                            SingleActivator(LogicalKeyboardKey.numpadSubtract, meta: true):
+                                                _EditorZoomIntent(-1),
+                                          },
+                                        },
+                                        child: Actions(
+                                          actions: actions,
+                                          child: CodeDecorations(
+                                            doc: document,
+                                            unit: unit.length,
+                                            guides: widget.guides,
+                                            scroll: vertical,
+                                            viewport: bounds.maxHeight,
+                                            child: TextField(
+                                              key: widget.fieldKey,
+                                              controller: document.display,
+                                              inputFormatters:
+                                                  widget.readOnly ||
+                                                      language == null ||
+                                                      document.collapsed.isNotEmpty ||
+                                                      document.secondary.isNotEmpty
+                                                  ? null
+                                                  : [CodePairs(unit, language)],
+                                              focusNode: widget.focusNode ?? ownFocus,
+                                              readOnly: widget.readOnly,
+                                              selectionWidthStyle: ui.BoxWidthStyle.tight,
+                                              maxLines: null,
+                                              minLines: 1,
+                                              style: style,
+                                              strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
+                                              textAlignVertical: TextAlignVertical.top,
+                                              textDirection: TextDirection.ltr,
+                                              autocorrect: false,
+                                              enableSuggestions: false,
+                                              enableIMEPersonalizedLearning: false,
+                                              smartDashesType: SmartDashesType.disabled,
+                                              smartQuotesType: SmartQuotesType.disabled,
+                                              contextMenuBuilder: _toolbar,
+                                              decoration: const InputDecoration(
+                                                filled: false,
+                                                border: InputBorder.none,
+                                                enabledBorder: InputBorder.none,
+                                                focusedBorder: InputBorder.none,
+                                                disabledBorder: InputBorder.none,
+                                                isDense: true,
+                                                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.text,
-                            child: GestureDetector(
-                              excludeFromSemantics: true,
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                document.display.selection = TextSelection.collapsed(
-                                  offset: document.display.text.length,
-                                );
-                                (widget.focusNode ?? ownFocus).requestFocus();
-                              },
+                              ],
                             ),
                           ),
-                        ),
-                      ],
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.text,
+                              child: GestureDetector(
+                                excludeFromSemantics: true,
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  document.display.selection = TextSelection.collapsed(
+                                    offset: document.display.text.length,
+                                  );
+                                  (widget.focusNode ?? ownFocus).requestFocus();
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 },

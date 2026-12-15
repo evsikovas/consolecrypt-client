@@ -127,6 +127,10 @@ final class RustSftpBrowserService implements SftpBrowserService {
   }
 
   @override
+  Future<Uint8List?> editorGitHead(SftpSessionId session, String directory, String name) =>
+      guard(() => rs_sftp.sftpEditorHead(sftpId: session.value, directory: directory, name: name));
+
+  @override
   Future<String?> editorGitRefs(SftpSessionId session, String directory) =>
       guard(() => rs_sftp.sftpEditorGit(sftpId: session.value, directory: directory));
 

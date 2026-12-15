@@ -508,6 +508,36 @@ impl AppCore {
         }
     }
 
+    /// Read one committed blob without filters, text conversion or a working tree write.
+    pub async fn sftp_editor_head(
+        &self,
+        id: String,
+        directory: String,
+        name: String,
+    ) -> AppResult<Option<Vec<u8>>> {
+        let path = remote_path_arg("path", &directory)?;
+        let name = remote_path_arg("name", &name)?;
+        if !path.starts_with('/') || name.contains('/') || matches!(name.as_str(), "." | "..") {
+            return Err(AppError::invalid("name", "expected a file name"));
+        }
+        let (_, unlocked) = self.unlocked().await?;
+        let session = unlocked.ssh.sftp_transport(&id).await?;
+        let command = format!(
+            "cd '{}' || exit 1; export GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1; git cat-file blob 'HEAD:./{}'",
+            path.replace('\'', "'\\''"),
+            name.replace('\'', "'\\''")
+        );
+        let output = session
+            .exec_bounded(
+                &command,
+                4 * 1024 * 1024 + 1,
+                tokio::time::sleep(std::time::Duration::from_secs(15)),
+            )
+            .await?
+            .ok_or(AppError::Cancelled)?;
+        Ok((output.exit_status == Some(0)).then_some(output.stdout))
+    }
+
     pub async fn sftp_editor_git(
         &self,
         id: String,

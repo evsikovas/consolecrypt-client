@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -92,12 +94,45 @@ abstract class ProjectFiles {
   Future<void> importFile(String localPath, String directory);
   Future<ProjectText> read(String path);
   Future<ProjectText> save(ProjectText original, String text);
+  Future<ProjectText?> head(String path) async => null;
   Future<ProjectBranches?> branches();
   Future<void> close() async {}
 }
 
 class LocalProjectFiles extends ProjectFiles {
   LocalProjectFiles(String root) : super(root, p.context);
+
+  @override
+  Future<ProjectText?> head(String path) async {
+    checkChild(path);
+    await _check(paths.dirname(path));
+    try {
+      final process = await Process.start(
+        'git',
+        ['-C', paths.dirname(path), 'cat-file', 'blob', 'HEAD:./${paths.basename(path)}'],
+        environment: {'GIT_OPTIONAL_LOCKS': '0', 'GIT_NO_LAZY_FETCH': '1'},
+      );
+      final timer = Timer(const Duration(seconds: 15), process.kill);
+      try {
+        final errors = process.stderr.drain<void>();
+        final bytes = BytesBuilder(copy: false);
+        await for (final chunk in process.stdout) {
+          if (bytes.length + chunk.length > editorFileLimit) {
+            process.kill();
+            throw EditorIssue.unsupported;
+          }
+          bytes.add(chunk);
+        }
+        await errors;
+        if (await process.exitCode != 0) return null;
+        return ProjectText.decode(path, bytes.takeBytes());
+      } finally {
+        timer.cancel();
+      }
+    } on ProcessException {
+      throw EditorIssue.gitMissing;
+    }
+  }
 
   @override
   Future<ProjectBranches?> branches() => ProjectBranches.read(root);

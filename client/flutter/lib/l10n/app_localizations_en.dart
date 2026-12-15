@@ -1659,6 +1659,105 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editorUndoBlock => 'Revert this change';
 
   @override
+  String get editorCommands => 'Command palette';
+
+  @override
+  String get editorSearchFiles => 'Find in project';
+
+  @override
+  String get editorSearchMore => 'Show more results';
+
+  @override
+  String get editorSearchSkipped => 'Some files were skipped';
+
+  @override
+  String get editorSplit => 'Open beside current file';
+
+  @override
+  String get editorUnsplit => 'Close split view';
+
+  @override
+  String get editorCompareHead => 'Compare with Git HEAD';
+
+  @override
+  String get editorNoHead => 'File not found in Git HEAD';
+
+  @override
+  String get editorMerge => 'Merge changes';
+
+  @override
+  String get editorMine => 'My edits';
+
+  @override
+  String get editorTheirs => 'On disk';
+
+  @override
+  String get editorBase => 'Original';
+
+  @override
+  String get editorUseMerge => 'Use merged draft';
+
+  @override
+  String get editorConflict => 'Choose a version for each conflict';
+
+  @override
+  String get editorHistory => 'History for this session';
+
+  @override
+  String get editorRestoreDraft => 'Restore as draft';
+
+  @override
+  String get editorEmptyHistory => 'No earlier versions in this session';
+
+  @override
+  String get editorComplete => 'Suggestions';
+
+  @override
+  String get editorSnippet => 'Insert snippet';
+
+  @override
+  String get editorNextMatch => 'Add next occurrence';
+
+  @override
+  String get editorMoveUp => 'Move lines up';
+
+  @override
+  String get editorMoveDown => 'Move lines down';
+
+  @override
+  String get editorCopyUp => 'Duplicate lines above';
+
+  @override
+  String get editorCopyDown => 'Duplicate lines below';
+
+  @override
+  String get editorToggleFold => 'Toggle current block';
+
+  @override
+  String get editorFoldAll => 'Collapse all blocks';
+
+  @override
+  String get editorExpandAll => 'Expand all blocks';
+
+  @override
+  String get editorMinimap => 'Minimap';
+
+  @override
+  String get editorGuides => 'Indent guides';
+
+  @override
+  String get editorSticky => 'Pin enclosing block';
+
+  @override
+  String get editorExtension => 'Load VS Code snippets and grammars for this session';
+
+  @override
+  String get editorUnload => 'Unload editor extensions';
+
+  @override
+  String get editorExtensionError => 'No supported snippets or grammars found';
+
+  @override
   String get editorPick => 'Select a file in the project tree.';
 
   @override

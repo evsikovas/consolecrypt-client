@@ -43,6 +43,15 @@ class _MarkdownDocumentState extends ConsumerState<MarkdownDocument> {
   late bool preview = widget.initialPreview;
   late bool openedSource = !widget.initialPreview;
 
+  @override
+  void didUpdateWidget(MarkdownDocument oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialPreview != oldWidget.initialPreview) {
+      preview = widget.initialPreview;
+      if (!preview) openedSource = true;
+    }
+  }
+
   Future<void> _openLink(String? href) async {
     if (href == null || href.isEmpty) return;
     var uri = Uri.tryParse(href);

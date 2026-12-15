@@ -1,6 +1,7 @@
 import 'package:consolecrypt/automation/ansible_code_editor.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
+import 'package:consolecrypt/editor/editor_extensions.dart';
 import 'package:consolecrypt/editor/editor_language.dart';
 import 'package:consolecrypt/editor/markdown_document.dart';
 import 'package:consolecrypt/terminal/terminal_fonts.dart';
@@ -21,6 +22,11 @@ class WorkspaceCodeEditor extends ConsumerWidget {
     required this.controller,
     this.editorKey,
     this.baseline,
+    this.minimap = false,
+    this.sticky = true,
+    this.guides = true,
+    this.snippets = const {},
+    this.grammar,
     required this.path,
     required this.onCopySelection,
     this.readOnly = false,
@@ -34,6 +40,9 @@ class WorkspaceCodeEditor extends ConsumerWidget {
     required this.maxBytes,
   });
   final GlobalKey<AnsibleCodeEditorState>? editorKey;
+  final bool minimap, sticky, guides;
+  final Map<String, String> snippets;
+  final List<GrammarRule>? grammar;
   final TextEditingController controller;
   final String? path, limitMessage, baseline;
   final bool readOnly, initialMarkdownPreview;
@@ -53,6 +62,11 @@ class WorkspaceCodeEditor extends ConsumerWidget {
     final source = AnsibleCodeEditor(
       key: editorKey,
       baseline: baseline,
+      minimap: minimap,
+      sticky: sticky,
+      guides: guides,
+      snippets: snippets,
+      grammar: grammar,
       controller: controller,
       path: path,
       fieldKey: fieldKey,

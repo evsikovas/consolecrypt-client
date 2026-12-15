@@ -7,6 +7,7 @@ import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/automation/ansible_code_editor.dart';
+import 'package:consolecrypt/automation/ansible_editor_controller.dart';
 import 'package:consolecrypt/core/bridge/mapping.dart' show hostFromJson, hostToJson;
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/error_messages.dart';
@@ -18,12 +19,17 @@ import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/core/widgets/native_drag_drop.dart';
 import 'package:consolecrypt/core/widgets/sudo_password_dialog.dart';
 import 'package:consolecrypt/editor/editor_ai.dart';
+import 'package:consolecrypt/editor/editor_extensions.dart';
+import 'package:consolecrypt/editor/editor_find.dart';
 import 'package:consolecrypt/editor/editor_language.dart';
+import 'package:consolecrypt/editor/editor_picker.dart';
 import 'package:consolecrypt/editor/editor_resume.dart';
 import 'package:consolecrypt/editor/editor_sftp_requests.dart';
 import 'package:consolecrypt/editor/editor_toolbar_button.dart';
+import 'package:consolecrypt/editor/merge_editor.dart';
 import 'package:consolecrypt/editor/project_files.dart';
 import 'package:consolecrypt/editor/project_move_dialog.dart';
+import 'package:consolecrypt/editor/project_search.dart';
 import 'package:consolecrypt/editor/project_terminal.dart';
 import 'package:consolecrypt/editor/project_tree.dart';
 import 'package:consolecrypt/editor/quick_open.dart';
@@ -35,6 +41,7 @@ import 'package:consolecrypt/hosts/host_picker.dart';
 import 'package:consolecrypt/sftp/sftp_providers.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/dart.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
@@ -42,6 +49,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+part 'editor_tools.dart';
 part 'editor_workspace_state.dart';
 
 final editorFolderPickerProvider = Provider<Future<String?> Function()>(
@@ -57,6 +65,8 @@ class _Document {
   final editorKey = GlobalKey<AnsibleCodeEditorState>();
   final TextEditingController controller;
   String saved;
+  final versions = <({DateTime at, SecretBox box})>[];
+  bool manualSave = false;
   bool dirty = false;
   bool pendingCreation = false;
   bool aiDraft = false;
@@ -84,7 +94,7 @@ class _Folder {
   final chatHistory = EditorChatHistory();
   final documents = <_Document>[];
   final expanded = <String>{};
-  _Document? active;
+  _Document? active, beside;
   int revision = 0;
   ProjectChange? change;
   bool showTree = true;
@@ -136,6 +146,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   final folders = <_Folder>[];
   _Folder? selected;
   bool busy = false;
+  bool minimap = false, guides = true, sticky = true;
+  EditorExtension? extensionData;
+  void _updateTools(VoidCallback update) => setState(update);
   double? _treeWidth;
   final _terminalOverrides = [terminalTabsProvider.overrideWith(TerminalTabsController.new)];
 
@@ -345,6 +358,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     setState(() {
       final index = folders.indexOf(folder);
       folders.removeAt(index);
+      for (final f in folders) {
+        if (folder.documents.contains(f.beside)) f.beside = null;
+      }
       if (selected == folder) selected = folders.isEmpty ? null : folders[index.clamp(0, folders.length - 1)];
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => folder.dispose());
@@ -360,6 +376,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     }
     setState(() {
       if (existing == null) folder.documents.add(doc);
+      if (folder.beside == doc) folder.beside = folder.active;
       folder.active = doc;
       folder.showTree = false;
     });
@@ -468,6 +485,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     for (final tab in folders) {
       detached.addAll(tab.documents.where(removing.contains));
       tab.documents.removeWhere(removing.contains);
+      if (removing.contains(tab.beside) || closing.any((f) => f.documents.contains(tab.beside))) tab.beside = null;
       if (removing.contains(tab.active)) tab.active = tab.documents.lastOrNull;
       if (_sameHost(project, tab.project)) {
         tab.change = change;
@@ -701,7 +719,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   void _scheduleAutoSave(_Document doc) {
     doc.cancelAutoSave();
     final delay = ref.read(settingsServiceProvider).currentLocal.editorAutoSaveDelay;
-    if (!doc.dirty || doc.aiDraft || delay == null || _resumeKey == null) return;
+    if (!doc.dirty || doc.aiDraft || doc.manualSave || delay == null || _resumeKey == null) return;
     doc.autoSaveTimer = Timer(delay, () {
       doc.autoSaveDue = true;
       _saveDueDocument();
@@ -751,7 +769,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       verifyAccess?.call();
       result = await files.save(doc.source, text);
     } on EditorIssue catch (issue) {
-      if (issue == EditorIssue.changed && !automatic && mounted && selected?.active == doc) {
+      if (issue == EditorIssue.changed && !automatic && mounted && _visible(doc)) {
         await _compare(doc, disk: true);
         return;
       }
@@ -763,7 +781,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       result = saved;
     }
     if (!mounted) return;
+    if (doc.saved != text) _rememberVersion(doc, doc.saved);
     setState(() {
+      doc.manualSave = false;
       doc.source = result;
       doc.saved = text;
       doc.aiDraft = false;
@@ -819,19 +839,24 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     }
     setState(() {
       folder.documents.remove(doc);
+      for (final f in folders) {
+        if (f.beside == doc) f.beside = null;
+      }
       if (folder.active == doc) folder.active = folder.documents.lastOrNull;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => doc.dispose());
   });
 
-  Future<void> _quick(_Folder folder) => _run(() async {
+  Future<void> _quick(_Folder folder, [String? directory]) => _run(() async {
     final path = await showAppDialog<String>(
       context,
       builder: (_) => QuickOpen(
         project: folder.project,
+        directory: directory,
         initial: [
-          for (final doc in folder.documents)
-            if (identical(doc.files, folder.project) && !doc.pendingCreation) doc.source.path,
+          if (directory == null)
+            for (final doc in folder.documents)
+              if (identical(doc.files, folder.project) && !doc.pendingCreation) doc.source.path,
         ],
         expanded: folder.expanded.toList(),
       ),
@@ -841,15 +866,16 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
 
   Future<void> _compare(_Document doc, {bool disk = false, bool ai = false}) async {
     final after = doc.controller.text;
-    final before = disk
-        ? (await doc.files.read(doc.source.path)).text
+    final external = disk ? await doc.files.read(doc.source.path) : null;
+    final before = external != null
+        ? external.text
         : ai
         ? doc.beforeAi!
         : doc.saved;
     if (!mounted || _resumeKey == null) return;
-    if (doc.controller.text != after || selected?.active != doc) throw EditorIssue.changed;
+    if (doc.controller.text != after || !_visible(doc)) throw EditorIssue.changed;
     final l = context.l10n;
-    final hunk = await showAppDialog<Hunk>(
+    final hunk = await showAppDialog<Object>(
       context,
       builder: (ctx) => GlassDialog(
         title: disk
@@ -869,16 +895,27 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   before: before,
                   after: after,
                   caption: doc.source.path,
-                  onRevert: disk || doc.editorKey.currentState == null ? null : (h) => closeDialog(ctx, h),
+                  onRevert: disk || doc.editorKey.currentState == null ? null : (h) => closeDialog<Object>(ctx, h),
                 ),
               ),
             ],
           ),
         ),
-        primaryAction: GlassButton(label: l.commonClose, onPressed: () => closeDialog<Hunk>(ctx)),
+        secondaryActions: [
+          if (disk) GlassButton(label: l.editorMerge, onPressed: () => closeDialog<Object>(ctx, true)),
+        ],
+        primaryAction: GlassButton(label: l.commonClose, onPressed: () => closeDialog<Object>(ctx)),
       ),
     );
-    if (hunk == null ||
+    if (external != null && hunk == true && mounted && _resumeKey != null && _visible(doc)) {
+      final result = await showAppDialog<String>(
+        context,
+        builder: (_) => MergeEditor(base: doc.saved, mine: after, disk: external.text),
+      );
+      if (result != null) _restoreDraft(doc, after, result, external);
+      return;
+    }
+    if (hunk is! Hunk ||
         !mounted ||
         _resumeKey == null ||
         selected?.active != doc ||
@@ -1200,15 +1237,20 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  active == null
-                      ? current.paths.basename(current.root)
-                      : identical(active.files, current)
-                      ? current.paths.relative(active.source.path, from: current.root)
-                      : active.source.path,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child:
+                    active != null &&
+                        identical(active.files, current) &&
+                        current.paths.dirname(active.source.path) != current.root
+                    ? _crumbs(folder, active)
+                    : Text(
+                        active == null
+                            ? current.paths.basename(current.root)
+                            : identical(active.files, current)
+                            ? current.paths.relative(active.source.path, from: current.root)
+                            : active.source.path,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
               ),
               if (!compact && active != null)
                 Padding(
@@ -1241,10 +1283,20 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     final documents = folder.documents;
     if (doc == null) {
       return Center(
-        child: TextButton.icon(
-          onPressed: busy ? null : () => _quick(folder),
-          icon: const Icon(Icons.search, size: 18),
-          label: Text(l.editorQuick),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            TextButton.icon(
+              onPressed: busy ? null : () => _quick(folder),
+              icon: const Icon(Icons.search, size: 18),
+              label: Text(l.editorQuick),
+            ),
+            TextButton.icon(
+              onPressed: busy ? null : () => _search(folder),
+              icon: const Icon(Icons.manage_search, size: 18),
+              label: Text(l.editorSearchFiles),
+            ),
+          ],
         ),
       );
     }
@@ -1253,6 +1305,13 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         if (!busy)
           for (final meta in [false, true])
             SingleActivator(LogicalKeyboardKey.keyP, control: !meta, meta: meta): () => _quick(folder),
+        if (!busy)
+          for (final meta in [false, true]) ...{
+            SingleActivator(LogicalKeyboardKey.keyP, control: !meta, meta: meta, shift: true): () =>
+                _commands(folder, doc),
+            SingleActivator(LogicalKeyboardKey.keyF, control: !meta, meta: meta, shift: true): () => _search(folder),
+            SingleActivator(LogicalKeyboardKey.backslash, control: !meta, meta: meta): () => _split(folder, doc),
+          },
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): () => _save(folder),
         const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () => _save(folder),
       },
@@ -1285,7 +1344,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                                       ? theme.colorScheme.onSurface
                                       : theme.colorScheme.onSurfaceVariant,
                                 ),
-                                onPressed: () => setState(() => folder.active = item),
+                                onPressed: () => setState(() {
+                                  if (folder.beside == item) folder.beside = folder.active;
+                                  folder.active = item;
+                                }),
                                 child: Tooltip(
                                   message: item.source.path,
                                   child: Text((item.dirty ? '• ' : '') + item.name),
@@ -1301,6 +1363,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                         ),
                     ],
                   ),
+                ),
+                EditorToolbarButton(
+                  icon: Icons.more_horiz,
+                  tooltip: l.editorCommands,
+                  onPressed: busy ? null : () => _commands(folder, doc),
                 ),
                 EditorToolbarButton(
                   icon: Icons.manage_search,
@@ -1328,48 +1395,68 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
             ),
           ),
           Expanded(
-            child: IndexedStack(
-              index: documents.indexOf(doc),
-              sizing: StackFit.expand,
-              children: [
-                for (final item in documents)
-                  WorkspaceCodeEditor(
-                    key: ObjectKey(item),
-                    editorKey: item.editorKey,
-                    baseline: item == doc && folder == selected && item.dirty ? item.saved : null,
-                    fieldKey: ValueKey(item.source.path),
-                    path: item.name,
-                    initialMarkdownPreview: item.markdownPreview,
-                    onMarkdownPreview: (value) => setState(() => item.markdownPreview = value),
-                    onOpenFileLink: (href) => _run(() async {
-                      final origin = item.files;
-                      final path = resolveMarkdownFile(origin.paths, origin.root, item.source.path, href);
-                      if (path != null) await _open(folder, path, origin: origin);
-                    }),
-                    controller: item.controller,
-                    maxBytes: editorFileLimit,
-                    limitMessage: l.editorUnsupported,
-                    onCopySelection: (value) => copyPrivateWithNotice(context, ref, value, notify: false),
-                    onChanged: (value) {
-                      final dirty = item.pendingCreation || value != item.saved;
-                      final restored = item.aiDraft && (!dirty || value == item.beforeAi);
-                      if (dirty != item.dirty || restored) {
-                        setState(() {
-                          item.dirty = dirty;
-                          if (restored) {
-                            item.aiDraft = false;
-                            item.beforeAi = null;
-                          }
-                        });
-                      }
-                      _scheduleAutoSave(item);
-                    },
+            child: LayoutBuilder(
+              builder: (_, box) => Flex(
+                direction: box.maxWidth >= 680 ? Axis.horizontal : Axis.vertical,
+                children: [
+                  Expanded(
+                    child: IndexedStack(
+                      index: documents.indexOf(doc),
+                      sizing: StackFit.expand,
+                      children: [for (final item in documents) _editor(folder, item, l)],
+                    ),
                   ),
-              ],
+                  if (folder.beside case final other?
+                      when other != doc && folders.any((f) => f.documents.contains(other))) ...[
+                    if (box.maxWidth >= 680) const VerticalDivider(width: 1) else const Divider(height: 1),
+                    Expanded(child: _side(folder, other, l)),
+                  ],
+                ],
+              ),
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _editor(_Folder folder, _Document item, AppLocalizations l, {bool side = false}) => WorkspaceCodeEditor(
+    key: ObjectKey(item),
+    editorKey: side ? null : item.editorKey,
+    minimap: minimap,
+    sticky: sticky,
+    guides: guides,
+    snippets: extensionData?.snippetsFor(item.name) ?? const {},
+    grammar: extensionData?.grammarFor(item.name),
+    baseline: (side || item == folder.active && folder == selected) && item.dirty ? item.saved : null,
+    fieldKey: side ? ObjectKey(item.controller) : ValueKey(item.source.path),
+    path: item.name,
+    initialMarkdownPreview: !side && item.markdownPreview,
+    onMarkdownPreview: side ? null : (value) => setState(() => item.markdownPreview = value),
+    onOpenFileLink: side
+        ? null
+        : (href) => _run(() async {
+            final origin = item.files;
+            final path = resolveMarkdownFile(origin.paths, origin.root, item.source.path, href);
+            if (path != null) await _open(folder, path, origin: origin);
+          }),
+    controller: item.controller,
+    maxBytes: editorFileLimit,
+    limitMessage: l.editorUnsupported,
+    onCopySelection: (value) => copyPrivateWithNotice(context, ref, value, notify: false),
+    onChanged: (value) {
+      final dirty = item.pendingCreation || value != item.saved;
+      final restored = item.aiDraft && (!dirty || value == item.beforeAi);
+      if (dirty != item.dirty || restored) {
+        setState(() {
+          item.dirty = dirty;
+          if (restored) {
+            item.aiDraft = false;
+            item.beforeAi = null;
+          }
+        });
+      }
+      _scheduleAutoSave(item);
+    },
+  );
 }

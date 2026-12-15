@@ -187,6 +187,13 @@ class SshProject extends ProjectFiles {
   }
 
   @override
+  Future<ProjectText?> head(String path) async {
+    await _checkFilePath(path);
+    final bytes = await browser.editorGitHead(await _connection.session, paths.dirname(path), paths.basename(path));
+    return bytes == null ? null : ProjectText.decode(path, bytes);
+  }
+
+  @override
   Future<ProjectBranches?> branches() async {
     final raw = await browser.editorGitRefs(await _connection.session, root);
     if (raw == null) return null;

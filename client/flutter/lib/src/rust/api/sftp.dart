@@ -59,6 +59,10 @@ Future<bool> sftpEditorSaveSudo({
   password: password,
 );
 
+/// Read the blob at HEAD for the active SSH document.
+Future<Uint8List?> sftpEditorHead({required String sftpId, required String directory, required String name}) =>
+    RustLib.instance.api.crateApiSftpSftpEditorHead(sftpId: sftpId, directory: directory, name: name);
+
 /// Read branch metadata through the SSH connection that owns this SFTP session.
 Future<String?> sftpEditorGit({required String sftpId, required String directory}) =>
     RustLib.instance.api.crateApiSftpSftpEditorGit(sftpId: sftpId, directory: directory);

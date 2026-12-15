@@ -27,6 +27,12 @@ Map<String, Object?> _workspaceSnapshot(List<_Folder> folders, _Folder? selected
               'base': doc.controller.selection.baseOffset,
               'extent': doc.controller.selection.extentOffset,
               'preview': doc.markdownPreview,
+              if (doc.manualSave) 'manualSave': true,
+              if (doc.versions.isNotEmpty)
+                'versions': [
+                  for (final v in doc.versions)
+                    {'at': v.at.millisecondsSinceEpoch, 'data': base64Encode(v.box.concatenation())},
+                ],
             },
         ],
       },
@@ -64,6 +70,13 @@ Iterable<_Folder> _restoreFolders(Map<String, dynamic> state, WidgetRef ref) syn
         ..pendingCreation = entry['new'] == true
         ..aiDraft = entry['aiDraft'] == true
         ..dirty = draft != null || entry['new'] == true;
+      doc.manualSave = entry['manualSave'] == true;
+      for (final v in (entry['versions'] as List? ?? const []).cast<Map<String, dynamic>>()) {
+        doc.versions.add((
+          at: DateTime.fromMillisecondsSinceEpoch(v['at'] as int),
+          box: SecretBox.fromConcatenation(base64Decode(v['data'] as String), nonceLength: 12, macLength: 16),
+        ));
+      }
       doc.controller.value = TextEditingValue(
         text: draft ?? source.text,
         selection: TextSelection(baseOffset: entry['base'] as int, extentOffset: entry['extent'] as int),

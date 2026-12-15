@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:consolecrypt/automation/ansible_editor_folding.dart';
+import 'package:consolecrypt/editor/editor_extensions.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_highlight/languages/all.dart';
 import 'package:re_highlight/re_highlight.dart';
@@ -196,11 +199,17 @@ List<AnsibleSyntaxToken> ansibleSyntaxTokens(String source) {
   return out;
 }
 
-TextSpan ansibleSyntaxSpan(String text, TextStyle? style, ColorScheme colors, {bool enabled = true}) {
+TextSpan ansibleSyntaxSpan(
+  String text,
+  TextStyle? style,
+  ColorScheme colors, {
+  bool enabled = true,
+  Iterable<AnsibleSyntaxToken>? tokens,
+}) {
   if (!enabled) return TextSpan(text: text, style: style);
   final spans = <InlineSpan>[];
   var cursor = 0;
-  for (final token in ansibleSyntaxTokens(text)) {
+  for (final token in tokens ?? ansibleSyntaxTokens(text)) {
     if (token.start > cursor) spans.add(TextSpan(text: text.substring(cursor, token.start)));
     final color = switch (token.kind) {
       AnsibleTokenKind.comment => colors.onSurfaceVariant,
@@ -231,6 +240,39 @@ TextSpan ansibleSyntaxSpan(String text, TextStyle? style, ColorScheme colors, {b
 class AnsibleSyntaxController extends TextEditingController {
   AnsibleSyntaxController({super.text});
   bool highlight = true;
+  List<GrammarRule>? grammar;
+  Timer? _timer;
+  int _revision = 0;
+  (String, List<GrammarRule>)? _request;
+  List<AnsibleSyntaxToken>? _custom;
+
+  void _highlightExtension() {
+    final rules = grammar, source = text;
+    final request = rules == null || !highlight || source.length > 200000 ? null : (source, rules);
+    if (_request == request) return;
+    _request = request;
+    _timer?.cancel();
+    final rev = ++_revision;
+    _custom = null;
+    if (request == null || rules == null) return;
+    _timer = Timer(const Duration(milliseconds: 200), () async {
+      bool active() => _revision == rev;
+      final matches = await grammarMatches(source, rules, active);
+      if (!active() || matches.isEmpty) return;
+      _custom = [
+        for (final m in matches)
+          AnsibleSyntaxToken(m.start, m.end, switch (m.scope.split('.').first) {
+            'comment' => AnsibleTokenKind.comment,
+            'string' => AnsibleTokenKind.string,
+            'constant' || 'variable' => AnsibleTokenKind.scalar,
+            'keyword' || 'storage' => AnsibleTokenKind.keyword,
+            _ => AnsibleTokenKind.key,
+          }),
+      ];
+      notifyListeners();
+    });
+  }
+
   TextSelection? _match;
 
   // TextField hides its native selection while the query field owns focus.
@@ -280,6 +322,8 @@ class AnsibleSyntaxController extends TextEditingController {
 
   @override
   void dispose() {
+    _timer?.cancel();
+    _revision++;
     _span = null;
     _last = null;
     super.dispose();
@@ -295,6 +339,8 @@ class AnsibleSyntaxController extends TextEditingController {
   }
 
   TextSpan _syntax(TextStyle? style, ThemeData theme) {
+    _highlightExtension();
+    if (_custom != null) return ansibleSyntaxSpan(text, style, theme.colorScheme, tokens: _custom);
     final lang = language;
     if (!highlight || lang == null || text.length > 200000) return TextSpan(text: text, style: style);
     if (lang == 'yaml' || lang == 'jinja') return ansibleSyntaxSpan(text, style, theme.colorScheme);

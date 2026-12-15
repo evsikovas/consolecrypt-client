@@ -81,6 +81,7 @@ abstract interface class SftpBrowserService {
     Uint8List bytes, {
     SecretText? sudoPassword,
   });
+  Future<Uint8List?> editorGitHead(SftpSessionId session, String directory, String name);
   Future<String?> editorGitRefs(SftpSessionId session, String directory);
 
   // Transfers --------------------------------------------------------------------
@@ -265,6 +266,9 @@ final class SftpBrowserFallback implements SftpBrowserService {
     Uint8List bytes, {
     SecretText? sudoPassword,
   }) async => _unsupported('editor save'); // l10n-ignore: internal operation name
+  @override
+  Future<Uint8List?> editorGitHead(SftpSessionId session, String directory, String name) async => _unsupported('Git');
+
   @override
   Future<String?> editorGitRefs(SftpSessionId session, String directory) async => _unsupported('Git');
 

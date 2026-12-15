@@ -2,10 +2,13 @@ import 'package:consolecrypt/app/theme.dart';
 import 'package:consolecrypt/automation/ansible_editor_controller.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/editor/edit_commands.dart';
+import 'package:consolecrypt/editor/editor_extensions.dart';
 import 'package:consolecrypt/editor/project_files.dart';
 import 'package:consolecrypt/editor/quick_open.dart';
 import 'package:consolecrypt/editor/text_changes.dart';
 import 'package:consolecrypt/src/rust/frb_generated.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -104,6 +107,61 @@ void main() {
     expect(opened, '/demo/nginx.conf');
   });
   const field = ValueKey('automation-editor');
+  testWidgets('Tab expands a YAML snippet, then selects the next field', (tester) async {
+    final raw = TextEditingController(text: '  task');
+    await tester.pumpWidget(harness(raw));
+    await tester.tap(find.byKey(field));
+    raw.selection = const TextSelection.collapsed(offset: 6);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(raw.selection.textInside(raw.text), 'Install package');
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(raw.selection.textInside(raw.text), 'nginx');
+    expect(raw.text, contains('\n    ansible.builtin.package:'));
+  });
+  testWidgets('Ctrl+D uses every selected occurrence for the next text input', (tester) async {
+    final raw = TextEditingController(text: 'red red');
+    await tester.pumpWidget(harness(raw));
+    await tester.tap(find.byKey(field));
+    raw.selection = const TextSelection.collapsed(offset: 1);
+    await tester.pump();
+    await ctrl(tester, LogicalKeyboardKey.keyD);
+    await ctrl(tester, LogicalKeyboardKey.keyD);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: 'X red', selection: TextSelection.collapsed(offset: 1)),
+    );
+    await tester.pump();
+    expect(raw.text, 'X X');
+  });
+  testWidgets('Alt click adds a second insertion point at the pointed character', (tester) async {
+    final raw = TextEditingController(text: 'one\ntwo');
+    await tester.pumpWidget(harness(raw));
+    await tester.tap(find.byKey(field), kind: PointerDeviceKind.mouse);
+    raw.selection = const TextSelection.collapsed(offset: 0);
+    await tester.pump();
+    final RenderEditable render = tester.state<EditableTextState>(find.byType(EditableText)).renderEditable;
+    final caret = render.getLocalRectForCaret(const TextPosition(offset: 4));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.tapAt(render.localToGlobal(caret.center), kind: PointerDeviceKind.mouse);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: 'Xone\ntwo', selection: TextSelection.collapsed(offset: 1)),
+    );
+    await tester.pump();
+    expect(raw.text, 'Xone\nXtwo');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  test('grammar highlights are ordered and never overlap', () async {
+    RustLib.initMock(api: _Native());
+    addTearDown(RustLib.dispose);
+    final matches = await grammarMatches('😀 red red', [
+      (scope: 'keyword', pattern: 'red'),
+      (scope: 'constant', pattern: 'red'),
+    ], () => true);
+    expect(matches.map((m) => m.start), [3, 7]);
+  });
   const query = ValueKey('editor-query');
   const replacement = ValueKey('editor-replacement');
 

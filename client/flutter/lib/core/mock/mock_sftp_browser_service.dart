@@ -195,6 +195,9 @@ final class MockSftpBrowserService implements SftpBrowserService, SftpBrowserDeb
   }
 
   @override
+  Future<Uint8List?> editorGitHead(SftpSessionId session, String directory, String name) async => null;
+
+  @override
   Future<String?> editorGitRefs(SftpSessionId session, String directory) async => null;
 
   // Transfers --------------------------------------------------------------------

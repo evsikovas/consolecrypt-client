@@ -26,7 +26,8 @@ int? fileScore(String path, String query) {
 }
 
 class QuickOpen extends StatefulWidget {
-  const QuickOpen({super.key, required this.project, required this.initial, required this.expanded});
+  const QuickOpen({super.key, required this.project, required this.initial, required this.expanded, this.directory});
+  final String? directory;
   final ProjectFiles project;
   final List<String> initial, expanded;
   @override
@@ -61,7 +62,7 @@ class _QuickOpenState extends State<QuickOpen> {
 
   Future<void> _list() async {
     final project = widget.project;
-    final dirs = Queue.of([project.root, ...widget.expanded]);
+    final dirs = Queue.of([widget.directory ?? project.root, if (widget.directory == null) ...widget.expanded]);
     final seen = <String>{};
     while (dirs.isNotEmpty && seen.length < 96 && files.length < 5000) {
       if (!active) return;

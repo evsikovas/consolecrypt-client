@@ -3100,6 +3100,204 @@ abstract class AppLocalizations {
   /// **'Revert this change'**
   String get editorUndoBlock;
 
+  /// Code editor action: Command palette
+  ///
+  /// In en, this message translates to:
+  /// **'Command palette'**
+  String get editorCommands;
+
+  /// Code editor action: Find in project
+  ///
+  /// In en, this message translates to:
+  /// **'Find in project'**
+  String get editorSearchFiles;
+
+  /// Code editor action: Show more results
+  ///
+  /// In en, this message translates to:
+  /// **'Show more results'**
+  String get editorSearchMore;
+
+  /// Code editor action: Some files were skipped
+  ///
+  /// In en, this message translates to:
+  /// **'Some files were skipped'**
+  String get editorSearchSkipped;
+
+  /// Code editor action: Open beside current file
+  ///
+  /// In en, this message translates to:
+  /// **'Open beside current file'**
+  String get editorSplit;
+
+  /// Code editor action: Close split view
+  ///
+  /// In en, this message translates to:
+  /// **'Close split view'**
+  String get editorUnsplit;
+
+  /// Code editor action: Compare with Git HEAD
+  ///
+  /// In en, this message translates to:
+  /// **'Compare with Git HEAD'**
+  String get editorCompareHead;
+
+  /// Code editor action: File not found in Git HEAD
+  ///
+  /// In en, this message translates to:
+  /// **'File not found in Git HEAD'**
+  String get editorNoHead;
+
+  /// Code editor action: Merge changes
+  ///
+  /// In en, this message translates to:
+  /// **'Merge changes'**
+  String get editorMerge;
+
+  /// Code editor action: My edits
+  ///
+  /// In en, this message translates to:
+  /// **'My edits'**
+  String get editorMine;
+
+  /// Code editor action: On disk
+  ///
+  /// In en, this message translates to:
+  /// **'On disk'**
+  String get editorTheirs;
+
+  /// Code editor action: Original
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get editorBase;
+
+  /// Code editor action: Use merged draft
+  ///
+  /// In en, this message translates to:
+  /// **'Use merged draft'**
+  String get editorUseMerge;
+
+  /// Code editor action: Choose a version for each conflict
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a version for each conflict'**
+  String get editorConflict;
+
+  /// Code editor action: History for this session
+  ///
+  /// In en, this message translates to:
+  /// **'History for this session'**
+  String get editorHistory;
+
+  /// Code editor action: Restore as draft
+  ///
+  /// In en, this message translates to:
+  /// **'Restore as draft'**
+  String get editorRestoreDraft;
+
+  /// Code editor action: No earlier versions in this session
+  ///
+  /// In en, this message translates to:
+  /// **'No earlier versions in this session'**
+  String get editorEmptyHistory;
+
+  /// Code editor action: Suggestions
+  ///
+  /// In en, this message translates to:
+  /// **'Suggestions'**
+  String get editorComplete;
+
+  /// Code editor action: Insert snippet
+  ///
+  /// In en, this message translates to:
+  /// **'Insert snippet'**
+  String get editorSnippet;
+
+  /// Code editor action: Add next occurrence
+  ///
+  /// In en, this message translates to:
+  /// **'Add next occurrence'**
+  String get editorNextMatch;
+
+  /// Code editor action: Move lines up
+  ///
+  /// In en, this message translates to:
+  /// **'Move lines up'**
+  String get editorMoveUp;
+
+  /// Code editor action: Move lines down
+  ///
+  /// In en, this message translates to:
+  /// **'Move lines down'**
+  String get editorMoveDown;
+
+  /// Code editor action: Duplicate lines above
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate lines above'**
+  String get editorCopyUp;
+
+  /// Code editor action: Duplicate lines below
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate lines below'**
+  String get editorCopyDown;
+
+  /// Code editor action: Toggle current block
+  ///
+  /// In en, this message translates to:
+  /// **'Toggle current block'**
+  String get editorToggleFold;
+
+  /// Code editor action: Collapse all blocks
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse all blocks'**
+  String get editorFoldAll;
+
+  /// Code editor action: Expand all blocks
+  ///
+  /// In en, this message translates to:
+  /// **'Expand all blocks'**
+  String get editorExpandAll;
+
+  /// Code editor action: Minimap
+  ///
+  /// In en, this message translates to:
+  /// **'Minimap'**
+  String get editorMinimap;
+
+  /// Code editor action: Indent guides
+  ///
+  /// In en, this message translates to:
+  /// **'Indent guides'**
+  String get editorGuides;
+
+  /// Code editor action: Pin enclosing block
+  ///
+  /// In en, this message translates to:
+  /// **'Pin enclosing block'**
+  String get editorSticky;
+
+  /// Code editor action: Load VS Code snippets and grammars for this session
+  ///
+  /// In en, this message translates to:
+  /// **'Load VS Code snippets and grammars for this session'**
+  String get editorExtension;
+
+  /// Code editor action: Unload editor extensions
+  ///
+  /// In en, this message translates to:
+  /// **'Unload editor extensions'**
+  String get editorUnload;
+
+  /// Code editor action: No supported snippets or grammars found
+  ///
+  /// In en, this message translates to:
+  /// **'No supported snippets or grammars found'**
+  String get editorExtensionError;
+
   /// Local project editor: Select a file in the project tree.
   ///
   /// In en, this message translates to:
