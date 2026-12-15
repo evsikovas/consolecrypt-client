@@ -268,10 +268,10 @@ abstract class AppLocalizations {
   /// **'No published ports'**
   String get cliDeployNoPorts;
 
-  /// Port on host в†’ port in container
+  /// Port on host → port in container
   ///
   /// In en, this message translates to:
-  /// **'Port on host в†’ port in container'**
+  /// **'Port on host → port in container'**
   String get cliDeployPorts;
 
   /// CLI access

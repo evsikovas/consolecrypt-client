@@ -1286,8 +1286,6 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
     }
   }
 
-  static const _changedDuringScan = 'invalid automation configuration: project changed while capturing';
-
   Future<void> _select(AutomationProject selected, {bool Function()? originalCurrent}) async {
     if (busy ||
         originalCurrent?.call() == false ||
@@ -1324,7 +1322,10 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
       } on AppException catch (failure) {
         // Retry only a read whose snapshot changed during capture. Never
         // retry unsupported paths or follow links to recover a project.
-        if (failure.args['field'] != 'automation' || failure.args['rule'] != _changedDuringScan) rethrow;
+        if (failure.args['field'] != 'automation' ||
+            failure.args['rule'] != AutomationValidationRule.projectChangedDuringScan) {
+          rethrow;
+        }
         if (!valid() || !identical(widget.service, service)) return;
         result = await service.files(selected.id);
       }
@@ -2472,11 +2473,10 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
       // Match only the fixed, non-sensitive reasons from ProjectRoot. Never
       // display native diagnostics, paths or filenames in a load error.
       return switch (failure.args['rule']) {
-        'invalid automation configuration: select an absolute project folder, not a link' =>
-          l.automationProjectLocalFolder,
-        'invalid automation configuration: project contains a symlink' ||
-        'invalid automation configuration: project contains a special file or hardlink' => l.automationProjectLinks,
-        _changedDuringScan => l.automationProjectChangedWhileLoading,
+        AutomationValidationRule.projectLocalFolder => l.automationProjectLocalFolder,
+        AutomationValidationRule.projectSymlink || AutomationValidationRule.projectSpecialFile =>
+          l.automationProjectLinks,
+        AutomationValidationRule.projectChangedDuringScan => l.automationProjectChangedWhileLoading,
         _ => l.automationProjectLoadFailed,
       };
     }

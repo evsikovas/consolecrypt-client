@@ -122,7 +122,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cliDeployNoPorts => 'No published ports';
 
   @override
-  String get cliDeployPorts => 'Port on host в†’ port in container';
+  String get cliDeployPorts => 'Port on host → port in container';
 
   @override
   String get cliAccessTitle => 'CLI access';

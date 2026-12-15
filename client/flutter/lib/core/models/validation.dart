@@ -11,6 +11,10 @@ final class ValidationError {
 
 /// Wire values returned in the native automation validation error's reason field.
 abstract final class AutomationValidationRule {
+  static const projectChangedDuringScan = 'invalid automation configuration: project changed while capturing';
+  static const projectLocalFolder = 'invalid automation configuration: select an absolute project folder, not a link';
+  static const projectSymlink = 'invalid automation configuration: project contains a symlink';
+  static const projectSpecialFile = 'invalid automation configuration: project contains a special file or hardlink';
   static const grantExpired = 'Runner grant expired or inventory changed; disconnect and reconnect Runner';
   static const connectSelectedRunner = 'connect the selected Runner first';
   static const deviceChanged = 'device identity changed; reconnect Runner';

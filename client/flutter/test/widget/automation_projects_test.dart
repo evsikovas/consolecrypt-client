@@ -1040,6 +1040,9 @@ void main() {
     service.failure = 'invalid automation configuration: project contains a symlink';
     await tapKey(tester, 'automation-project-load-retry');
     expect(find.textContaining('ссылка или специальный файл'), findsOneWidget);
+    service.failure = 'invalid automation configuration: project contains a special file or hardlink';
+    await tapKey(tester, 'automation-project-load-retry');
+    expect(find.textContaining('ссылка или специальный файл'), findsOneWidget);
     service.failure = 'private native details';
     await tapKey(tester, 'automation-project-load-retry');
     expect(find.textContaining('private native details'), findsNothing);
