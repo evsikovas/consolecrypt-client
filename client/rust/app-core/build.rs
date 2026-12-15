@@ -46,7 +46,15 @@ fn main() {
             hex::encode(Sha256::digest(archive)),
             "Runner package {id} checksum mismatch"
         );
-        table.push_str(&format!("({id:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../session-agent/bundle/services/{name}\"))),\n"));
+        // A universal binary would embed the same compressed archives twice.
+        let source = if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
+            && env::var("PROFILE").as_deref() == Ok("release")
+        {
+            format!("Archive::Resource({name:?})")
+        } else {
+            format!(r#"Archive::Embedded(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../session-agent/bundle/services/{name}")))"#)
+        };
+        table.push_str(&format!("({id:?}, {source}),\n"));
     }
     table.push(']');
     fs::write(

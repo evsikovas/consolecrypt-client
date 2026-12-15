@@ -5,7 +5,7 @@ application = defines['app']  # noqa: F821 — injected by dmgbuild
 terminal = defines['terminal']  # noqa: F821
 files = [application, terminal]
 symlinks = {'Applications': '/Applications'}
-format = 'UDZO'
+format = 'ULMO'  # LZMA, supported by all targeted macOS versions.
 filesystem = 'HFS+'
 background = defines['background']  # noqa: F821
 # Finder uses points. The arrow in the Retina artwork is centered at (484, 359) pt.

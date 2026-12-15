@@ -108,6 +108,10 @@ ACTUAL_BUILD="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$BUILT_APP/C
 [[ "$ACTUAL_VERSION+$ACTUAL_BUILD" == "$BUILD_VERSION" ]] || { echo 'Native macOS metadata does not match the reserved build.' >&2; exit 1; }
 rm -rf "$OUT/ConsoleCrypt.app"
 ditto "$BUILT_APP" "$OUT/ConsoleCrypt.app"
+if [[ "$MODE" == release ]]; then
+  python3 "$SRC/client/scripts/bundle-macos-runners.py" \
+    "$SRC/client/session-agent/bundle/services" "$OUT/ConsoleCrypt.app/Contents/Resources/Runner"
+fi
 if [[ -f "$SRC/LICENSE" ]]; then
   cp "$SRC/LICENSE" "$OUT/ConsoleCrypt.app/Contents/Resources/LICENSE"
 else
@@ -179,6 +183,10 @@ rm -f "$OUT/ConsoleCrypt-macos.zip" "$OUT/ConsoleCrypt.dmg"
 ditto -c -k --keepParent "$OUT/ConsoleCrypt.app" "$OUT/ConsoleCrypt-macos.zip"
 if [[ "$MODE" == release ]]; then
   bash "$SRC/client/scripts/package-macos.sh" "$OUT/ConsoleCrypt.app" "$OUT/ConsoleCrypt.dmg" "$SIGN_IDENTITY"
+  if (( $(stat -f %z "$OUT/ConsoleCrypt.dmg") > 500 * 1024 * 1024 )); then
+    echo "Universal DMG exceeds the 500 MiB update limit" >&2
+    exit 1
+  fi
 fi
 
 

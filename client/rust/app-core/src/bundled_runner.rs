@@ -13,10 +13,53 @@ const INSTALLER: &[u8] = concat!(
     include_str!("../../../../runner/deployment/host_install.py")
 ).as_bytes();
 const RECEIVER: &str = include_str!("runner_package_receiver.py");
+#[derive(Clone, Copy)]
+enum Archive {
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Embedded(&'static [u8]),
+    #[cfg(any(target_os = "macos", test))]
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Resource(&'static str),
+}
+
+impl Archive {
+    async fn read(self) -> AppResult<std::borrow::Cow<'static, [u8]>> {
+        match self {
+            Self::Embedded(data) => Ok(std::borrow::Cow::Borrowed(data)),
+            #[cfg(any(target_os = "macos", test))]
+            Self::Resource(name) => {
+                let exe = std::env::current_exe().map_err(|_| invalid("invalid_package"))?;
+                let contents = exe.parent().and_then(|p| p.parent())
+                    .ok_or_else(|| invalid("invalid_package"))?;
+                read_resource(&contents.join("Resources/Runner").join(name))
+                    .await
+                    .map(std::borrow::Cow::Owned)
+            }
+        }
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+async fn read_resource(path: &std::path::Path) -> AppResult<Vec<u8>> {
+    use tokio::io::AsyncReadExt;
+    const MAX: u64 = 64 * 1024 * 1024;
+    let metadata = tokio::fs::symlink_metadata(path).await.map_err(|_| invalid("invalid_package"))?;
+    if !metadata.is_file() || metadata.len() > MAX || metadata.len() == 0 {
+        return Err(invalid("invalid_package"));
+    }
+    let file = tokio::fs::File::open(path).await.map_err(|_| invalid("invalid_package"))?;
+    let mut data = Vec::with_capacity(metadata.len() as usize);
+    file.take(MAX + 1).read_to_end(&mut data).await.map_err(|_| invalid("invalid_package"))?;
+    if data.len() as u64 != metadata.len() {
+        return Err(invalid("invalid_package"));
+    }
+    Ok(data)
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-const PACKAGES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/service_packages.rs"));
+const PACKAGES: &[(&str, Archive)] = include!(concat!(env!("OUT_DIR"), "/service_packages.rs"));
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-const PACKAGES: &[(&str, &[u8])] = &[];
+const PACKAGES: &[(&str, Archive)] = &[];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -80,7 +123,7 @@ fn compatible(target: &Target, host: &Value) -> bool {
             .is_none_or(|version| host["version"] == *version)
 }
 
-fn package(host: &Value) -> AppResult<Option<(Entry, &'static [u8])>> {
+fn package(host: &Value) -> AppResult<Option<(Entry, Archive)>> {
     let index: BTreeMap<String, Entry> =
         serde_json::from_str(CATALOG).map_err(|_| invalid("invalid_package"))?;
     let mut matched = index
@@ -102,7 +145,7 @@ fn package(host: &Value) -> AppResult<Option<(Entry, &'static [u8])>> {
     for (name, mut entry) in matched {
         if let Some((_, data)) = PACKAGES.iter().find(|(id, _)| *id == name) {
             entry.previous_manifest = previous_manifest(&name);
-            return Ok(Some((entry, data)));
+            return Ok(Some((entry, *data)));
         }
     }
     Ok(None)
@@ -263,6 +306,22 @@ mod tests {
         assert_eq!(centos["systemd"], 219);
         assert_eq!(centos["user_namespaces_disabled"], true);
         assert!(minimal_host("Linux\nx86_64\n").is_none());
+    }
+
+    #[tokio::test]
+    async fn runner_resource_is_bounded_and_matches_the_catalog() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../session-agent/bundle/services");
+        let index: BTreeMap<String, Entry> = serde_json::from_str(CATALOG).unwrap();
+        for (id, entry) in index {
+            let bytes = read_resource(&root.join(format!("{id}.tgz"))).await.unwrap();
+            assert_eq!(hex::encode(Sha256::digest(&bytes)), entry.sha256);
+        }
+        assert!(Archive::Resource("missing.tgz").read().await.is_err());
+        let file = tempfile::NamedTempFile::new().unwrap();
+        assert!(read_resource(file.path()).await.is_err());
+        file.as_file().set_len(64 * 1024 * 1024 + 1).unwrap();
+        assert!(read_resource(file.path()).await.is_err());
     }
 
     #[test]
@@ -444,13 +503,15 @@ async fn execute_package(
     ssh: &SshSession,
     host: &Value,
     entry: &Entry,
-    archive: &[u8],
+    archive: Archive,
     identity: Uuid,
     allow_ubuntu_profile: bool,
     maintenance: Option<(&str, &str)>,
     output: Option<super::SetupOutput>,
 ) -> AppResult<Value> {
     let removing = matches!(maintenance, Some(("remove", _)));
+    let data = archive.read().await?;
+    let archive: &[u8] = data.as_ref();
     if archive.len() > 64 * 1024 * 1024
         || hex::encode(Sha256::digest(archive)) != entry.sha256
         || entry.manifest_sha256.len() != 64

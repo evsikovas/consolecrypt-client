@@ -6,6 +6,9 @@ The desktop process policy is checked separately in an isolated test app;
 these tests cover integrity and exclusive writes on real files.
 """
 from pathlib import Path
+import hashlib
+import json
+import runpy
 import plistlib
 import shutil
 import subprocess
@@ -17,6 +20,25 @@ RUNNER = ROOT / "client/flutter/macos/Runner"
 
 
 class MacOSUpdateTests(unittest.TestCase):
+    def test_shared_runner_resources_reject_mismatched_and_missing_archives(self):
+        stage = runpy.run_path(str(ROOT / "client/scripts/bundle-macos-runners.py"))["stage"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "packages"
+            src.mkdir()
+            catalog = {"gnu-x86_64": {"sha256": hashlib.sha256(b"runner").hexdigest()}}
+            (src / "catalog.json").write_text(json.dumps(catalog))
+            archive = src / "gnu-x86_64.tgz"
+            archive.write_bytes(b"runner")
+            stage(src, root / "Resources/Runner")
+            self.assertEqual((root / "Resources/Runner" / archive.name).read_bytes(), b"runner")
+            archive.write_bytes(b"corrupt")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                stage(src, root / "wrong")
+            archive.unlink()
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                stage(src, root / "missing")
+
     @unittest.skipUnless(shutil.which("swiftc"), "Swift compiler unavailable")
     def test_verified_export_preserves_existing_files_rejects_links_and_cleans_corrupt_output(self):
         source = (RUNNER / "UpdateBridge.swift").read_text()
