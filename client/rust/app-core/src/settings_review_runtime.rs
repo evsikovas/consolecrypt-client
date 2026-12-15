@@ -41,6 +41,11 @@ impl Drop for OwnedSettingsReviewRegistration {
     }
 }
 impl SettingsReviewRuntime {
+    #[cfg(test)]
+    pub(crate) async fn wait_until_idle(&self) {
+        drop(self.permits.acquire_many(8).await.unwrap());
+    }
+
     pub(crate) fn begin_owned(
         unlock: Weak<crate::session::Unlocked>,
     ) -> AppResult<(OwnedSettingsReviewRegistration, CancellationToken)> {

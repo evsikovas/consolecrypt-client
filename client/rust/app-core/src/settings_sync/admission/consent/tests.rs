@@ -210,9 +210,15 @@ async fn actual_original_deadline_retires_review_and_releases_same_budget() {
     assert!(handle.details_json().await.is_err());
     assert!(handle.confirm().await.is_err());
     let (_, u) = f.app.unlocked().await.unwrap();
+    // retire() signals cancellation before dropping the registration. Another
+    // worker can wake us before that drop has returned the last permit.
+    tokio::time::timeout(Duration::from_secs(2), u.settings_reviews.wait_until_idle())
+        .await
+        .expect("expired review must release its original permit");
     let leases: Vec<_> = (0..8)
         .map(|_| SettingsReviewRuntime::begin_owned(Arc::downgrade(&u)).unwrap())
         .collect();
+    assert!(SettingsReviewRuntime::begin_owned(Arc::downgrade(&u)).is_err());
     drop(leases);
     drop(u);
     f.app.shutdown().await.unwrap();
