@@ -44,6 +44,8 @@ printf 'new test artifact' > build/app/outputs/flutter-apk/app-direct-release.ap
         android_user.mkdir()
         (android_user / 'debug.keystore').write_bytes(b'synthetic marker; not opened')
         self.environment.update({
+            'GITHUB_REF': 'refs/heads/main',
+            'CC_ANDROID_APP_SIGNING_PROPERTIES': '',
             'HOME': str(self.base),
             'ANDROID_HOME': str(sdk),
             'ANDROID_USER_HOME': str(android_user),
@@ -93,6 +95,34 @@ printf 'new test artifact' > build/app/outputs/flutter-apk/app-direct-release.ap
         self.assertFalse(signer.exists())
         self.assertFalse((self.flutter / 'build').exists())
         self.assertEqual(self.alias.read_bytes(), b'previous test artifact')
+
+    def test_tag_cannot_fall_back_to_preview(self):
+        self.environment['GITHUB_REF'] = 'refs/tags/v1.5.6'
+        result = self.run_packaging()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('App signing properties are required', result.stderr)
+        self.assertFalse((self.flutter / 'build').exists())
+
+    def test_tag_requires_matching_app_certificate_before_publishing(self):
+        props = self.base / 'app.properties'
+        props.write_text('fixture')
+        (Path(self.environment['ANDROID_USER_HOME']) / 'debug.keystore').unlink()
+        self.environment.update(GITHUB_REF='refs/tags/v1.5.6', CC_ANDROID_APP_SIGNING_PROPERTIES=str(props))
+        signer = Path(self.environment['ANDROID_HOME']) / 'build-tools/36.0.0/apksigner'
+        self.executable(signer, '''#!/bin/sh
+set -eu
+test "$CC_ANDROID_SIGNING_PROPERTIES" = "$CC_ANDROID_APP_SIGNING_PROPERTIES"
+echo "Signer #1 certificate SHA-256 digest: $TEST_DIGEST"
+''')
+        self.environment['TEST_DIGEST'] = '0' * 64
+        result = self.run_packaging()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Unexpected Android release signing certificate', result.stderr)
+        self.assertEqual(self.alias.read_bytes(), b'previous test artifact')
+        self.environment['TEST_DIGEST'] = 'dc05b80a3cd71cfe1636f70340ac4aab25ba725158832c53a1ddd5cfdde36a6a'
+        result = self.run_packaging()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.alias.read_bytes(), b'new test artifact')
 
     def test_failed_copy_preserves_alias_and_cleans_staging(self):
         self.executable(self.binaries / 'cp', '#!/bin/sh\nexit 23\n')

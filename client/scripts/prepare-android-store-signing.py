@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Materialize CI signing secrets in a private temporary directory, never log them."""
+import argparse
 import base64
+import hashlib
 import os
 from pathlib import Path
+import shutil
+import ssl
 import subprocess
 import tempfile
 
@@ -22,7 +26,22 @@ def property_value(value):
 
 
 def main():
-    for role in ('APP', 'UPLOAD'):
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--app-only', action='store_true')
+    mode.add_argument('--cleanup', action='store_true')
+    args = parser.parse_args()
+    if args.cleanup:
+        value = os.environ.get('CC_ANDROID_PRIVATE_DIRECTORY')
+        if value:
+            target = Path(value).resolve()
+            root = Path(os.environ['RUNNER_TEMP']).resolve()
+            if target.parent != root or not target.name.startswith('cc-android-signing-'):
+                raise SystemExit('Refusing unsafe signing cleanup path')
+            shutil.rmtree(target)
+        return
+    roles = ('APP',) if args.app_only else ('APP', 'UPLOAD')
+    for role in roles:
         for suffix in ('KEYSTORE_BASE64', 'KEYSTORE_PASSWORD'):
             if not os.environ.get(f'ANDROID_{role}_{suffix}'):
                 raise SystemExit(f'Missing Android signing secret: ANDROID_{role}_{suffix}')
@@ -30,7 +49,7 @@ def main():
     directory.chmod(0o700)
     with Path(os.environ['GITHUB_ENV']).open('a', encoding='utf-8') as exports:
         exports.write(f'CC_ANDROID_PRIVATE_DIRECTORY={directory}\n')
-        for role in ('APP', 'UPLOAD'):
+        for role in roles:
             alias = os.environ.get(f'ANDROID_{role}_KEY_ALIAS') or f'consolecrypt-{role.lower()}'
             password = os.environ[f'ANDROID_{role}_KEYSTORE_PASSWORD']
             key_password = os.environ.get(f'ANDROID_{role}_KEY_PASSWORD') or password
@@ -48,6 +67,10 @@ def main():
                 '-file', str(certificate), '-storepass:env', f'ANDROID_{role}_KEYSTORE_PASSWORD'], capture_output=True)
             if result.returncode:
                 raise SystemExit(f'Cannot export {role.lower()} certificate; check the supplied signing secrets')
+            if role == 'APP':
+                der = ssl.PEM_cert_to_DER_cert(certificate.read_text(encoding='ascii'))
+                if hashlib.sha256(der).hexdigest() != 'dc05b80a3cd71cfe1636f70340ac4aab25ba725158832c53a1ddd5cfdde36a6a':
+                    raise SystemExit('App signing certificate does not match the published RuStore APK')
             exports.write(f'CC_ANDROID_{role}_SIGNING_PROPERTIES={properties}\n')
             exports.write(f'CC_ANDROID_{role}_CERT={certificate}\n')
     print('Private Android signing files prepared; no secret values printed')

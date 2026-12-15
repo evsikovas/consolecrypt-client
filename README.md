@@ -25,6 +25,8 @@ Pick up the same SSH session after a disconnect or check how an Ansible job fini
 | Android 11+ · ARM64 | Install the direct APK or use [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt). The release also includes a separate APK and AAB for the store. |
 | iOS Simulator | Open the universal Simulator ZIP on a Mac with Xcode. This package runs only in Simulator. |
 
+> The direct Android APK has a new signing key. Before uninstalling the old direct APK, save an encrypted backup outside the app and verify you can restore it. Install 1.5.6 and restore your data. If you installed via RuStore, update through the store.
+
 To verify a download, compare its SHA-256 checksum with the entry for that filename. [SHA-256 checksums for 1.5.6](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.5.6/SHA256SUMS-1.5.6.txt).
 
 ## First connection

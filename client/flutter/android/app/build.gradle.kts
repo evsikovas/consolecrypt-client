@@ -71,7 +71,7 @@ android {
 
     buildTypes {
         release {
-            // Preserve direct-preview update compatibility; RuStore is guarded below.
+            // Only local and test builds may use the preview signer.
             signingConfig = signingConfigs.getByName(if (hasReleaseSigning) "privateRelease" else "debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -79,9 +79,10 @@ android {
 }
 
 gradle.taskGraph.whenReady {
-    if (allTasks.any { it.project == project && it.name.contains("rustore", ignoreCase = true) &&
+    val tagged = System.getenv("GITHUB_REF")?.startsWith("refs/tags/v") == true
+    if (allTasks.any { it.project == project && (tagged || it.name.contains("rustore", ignoreCase = true)) &&
             it.name.contains("release", ignoreCase = true) } && !hasReleaseSigning) {
-        throw GradleException("RuStore release requires CC_ANDROID_SIGNING_PROPERTIES with a private release key")
+        throw GradleException("Tagged and RuStore releases require CC_ANDROID_SIGNING_PROPERTIES with a private release key")
     }
 }
 

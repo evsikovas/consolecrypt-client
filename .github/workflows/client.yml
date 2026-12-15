@@ -54,6 +54,7 @@ jobs:
           python3 -m unittest discover -s client/scripts -p 'test_windows_file_version.py' -v
           python3 -m unittest discover -s client/scripts -p 'test_github_release.py' -v
           python3 -m unittest discover -s client/scripts -p 'test_arm64_release.py' -v
+          python3 -m unittest discover -s client/scripts -p 'test_android_packaging.py' -v
           python3 -m unittest discover -s client/scripts -p 'test_github_build_number.py' -v
           python3 -m unittest discover -s client/scripts -p 'test_announce_telegram.py' -v
           python3 -m unittest discover -s client/scripts/release_mail -p 'test_release_mail.py' -v
@@ -278,8 +279,19 @@ jobs:
               -alias androiddebugkey -keypass android -keyalg RSA -keysize 3072 -validity 1 \
               -dname 'CN=ConsoleCrypt Test,O=ConsoleCrypt,C=US'
           fi
-      - name: Build APK with the candidate signer
+      - name: Prepare only the app signing key for the direct release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          ANDROID_APP_KEYSTORE_BASE64: ${{ secrets.ANDROID_APP_KEYSTORE_BASE64 }}
+          ANDROID_APP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_APP_KEYSTORE_PASSWORD }}
+          ANDROID_APP_KEY_ALIAS: ${{ secrets.ANDROID_APP_KEY_ALIAS }}
+          ANDROID_APP_KEY_PASSWORD: ${{ secrets.ANDROID_APP_KEY_PASSWORD }}
+        run: python3 client/scripts/prepare-android-store-signing.py --app-only
+      - name: Build and verify direct APK
         run: bash client/scripts/build-android.sh
+      - name: Remove this job's private signing files
+        if: always() && github.event_name == 'push'
+        run: python3 client/scripts/prepare-android-store-signing.py --cleanup
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android

@@ -26,7 +26,6 @@ jobs:
           export PATH="$JAVA_HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
           df -h "$HOME"
           test -x "$JAVA_HOME/bin/java" && "$JAVA_HOME/bin/java" -version || echo "Configured JDK missing"
-          test -f "${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore" && echo "Direct signing file present" || echo "Direct signing file missing"
           manager=""
           for sdk in "$ANDROID_HOME" "$HOME/Library/Android/sdk" /opt/homebrew/share/android-commandlinetools /usr/local/share/android-commandlinetools; do
             if [[ ! -d "$sdk" ]]; then echo "Missing SDK directory: $sdk"; continue; fi
@@ -51,5 +50,4 @@ jobs:
             test -f "$ANDROID_HOME/$component" || { echo "Missing $component"; exit 1; }
           done
           test -x "$JAVA_HOME/bin/java"
-          test -f "${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore"
 

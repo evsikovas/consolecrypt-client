@@ -25,6 +25,8 @@ ConsoleCrypt 是一款开源的服务器管理客户端。你可以在同一个�
 | Android 11 及以上 · ARM64 | 可以直接安装 APK，也可以从 [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt) 下载。发行文件中还包含商店专用的 APK 和 AAB。 |
 | iOS Simulator | 在安装了 Xcode 的 Mac 上解压通用 ZIP。此包仅供模拟器使用。 |
 
+> Android 直装 APK 已更换签名。卸载旧版前，请将加密备份保存在应用之外，并确认备份可以恢复。重新安装 1.5.6 后恢复数据。通过 RuStore 安装的用户请在商店内更新。
+
 下载后，计算文件的 SHA-256 校验值，并与清单中同名文件的值进行比对。 [1.5.6 版 SHA-256 校验清单](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.5.6/SHA256SUMS-1.5.6.txt)。
 
 ## 首次连接

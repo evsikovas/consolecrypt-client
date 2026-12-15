@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local ARM64 preview for Pixel and other 64-bit Android 11+ phones.
+# Direct ARM64 releases and local previews for 64-bit Android 11+ phones.
 set -euo pipefail
 client_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 repo_dir="$(cd -- "$client_dir/.." && pwd)"
@@ -21,9 +21,15 @@ for attempt in 1 2 3 4 5; do
   [[ $attempt == 5 ]] && { echo 'rustup target add failed (stable)' >&2; exit 1; }
   sleep $((attempt * 15))
 done
-# Reuse the existing preview signer; never generate a replacement key silently.
-signer_home="${ANDROID_USER_HOME:-$HOME/.android}"
-[[ -f "$signer_home/debug.keystore" ]] || { echo 'Existing Android preview signer is required; no key is created.' >&2; exit 1; }
+# A release must never fall back to the local preview keystore.
+if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+  : "${CC_ANDROID_APP_SIGNING_PROPERTIES:?App signing properties are required for a release}"
+  [[ -s "$CC_ANDROID_APP_SIGNING_PROPERTIES" ]] || exit 1
+  export CC_ANDROID_SIGNING_PROPERTIES="$CC_ANDROID_APP_SIGNING_PROPERTIES"
+else
+  signer_home="${ANDROID_USER_HOME:-$HOME/.android}"
+  [[ -f "$signer_home/debug.keystore" ]] || { echo 'Existing Android preview signer is required; no key is created.' >&2; exit 1; }
+fi
 cd -- "$client_dir/flutter"
 build_version="$(python3 "$client_dir/scripts/bump-version.py" --root "$repo_dir")"
 echo "==> version $build_version"
@@ -32,7 +38,14 @@ if [[ -n "${CC_FLUTTER_RUSTC:-}" ]]; then
 fi
 flutter build apk --release --flavor direct --target-platform android-arm64 --dart-define=CC_MOCK=false
 apk='build/app/outputs/flutter-apk/app-direct-release.apk'
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+signatures=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk")
+if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+  signer=$(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]+)$/\1/p' <<< "$signatures")
+  [[ "$signer" == dc05b80a3cd71cfe1636f70340ac4aab25ba725158832c53a1ddd5cfdde36a6a ]] || {
+    echo "Unexpected Android release signing certificate" >&2
+    exit 1
+  }
+fi
 "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
 # Check every native library, including Flutter, SQLCipher/OpenSSL in the
 # Rust library, and the Dart AOT image. No 4 KiB-only ELF may ship.

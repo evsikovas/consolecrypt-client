@@ -18,7 +18,7 @@ No pull request code executes on persistent native runners.
 | Dedicated `self-hosted, macOS, ARM64, consolecrypt, client` | Android, iOS Simulator; macOS unless overridden | Flutter 3.47.5, Rust 1.98, Python; Android SDK 36, build-tools 36.0.0, NDK 28.2.13676358, CMake 3.22.1; full Xcode and CocoaPods |
 | GitHub-hosted `windows-2025` | Windows x64 | MSVC C++/ATL and Windows SDK; `ci-windows.ps1` provisions Flutter, Perl and Inno Setup |
 | GitHub-hosted `ubuntu-24.04` | Linux x64 DEB/RPM | Isolated Ubuntu 22.04 Docker builder, native Secret Service/FFI tests, Kubernetes acceptance and Linux CPU local-AI inference smoke |
-| ARC `cc-linux-arm64-osaka`, pinned to `osaka` | Linux ARM64 DEB/RPM (experimental) | Ubuntu 24.04 ARM64, glibc 2.39+, Flutter 3.47.5, Rust 1.98/stable; persistent dependency/build cache, native CLI and Xvfb window smoke |
+| GitHub-hosted Ubuntu 24.04 ARM64 | Linux ARM64 DEB/RPM | Native CLI and Xvfb window smoke test |
 
 Repository variable `MACOS_BUILD_RUNNER` overrides only the macOS job using a
 JSON label array, for example `["macos-15-intel"]`. Tagged Android and iOS builds
@@ -104,10 +104,7 @@ on its first attempt; many retries can reach it sooner. The limit applies to bot
   SDK and JDK on the Mac runner when they are outside standard locations.
 - No GitHub repository secret is required for compilation. The short-lived
   workflow token fetches source and uploads CI artifacts.
-- The Mac runner must retain the existing Android preview
-  `$ANDROID_USER_HOME/debug.keystore` (default `$HOME/.android/debug.keystore`).
-  `build-android.sh` refuses to silently replace it. A replacement key prevents
-  upgrades over an installed APK.
+- Tagged direct APKs use the same application signing key as the RuStore APK. The direct job receives only the app keystore. CI checks the pinned SHA-256 certificate fingerprint. Local previews use a separate debug keystore.
 - Optional repository variable `CC_CODESIGN_IDENTITY` selects an existing
   macOS keychain signing identity by name or SHA-1. Without it, builds retain
   the previous ad-hoc behavior. Developer ID distribution needs notarization.
@@ -233,8 +230,7 @@ live user containers.
 release notes, отправьте коммит в `main`, затем тег `vX.Y.Z` на этот коммит.
 Ручной запуск на `main` собирает тестового кандидата. Для стабильного тега после
 успеха всех заданий CI публикует GitHub Release и запускает обновление подписанной ленты.
-Прямой Android APK подписывается прежним ключом раннера, APK и AAB для RuStore —
-ключами подписи приложения и загрузки. Сборка iOS проходит проверку в Xcode Simulator на Mac и выходит в ZIP.
+Прямой APK и APK для RuStore подписываются ключом приложения. Для AAB используется отдельный ключ загрузки. Сборка iOS проходит проверку в Xcode Simulator на Mac и выходит в ZIP.
 
 После публикации задание `announce` объявляет выпуск в каналах, которые
 настроил владелец: Telegram-канал проекта (`TELEGRAM_BOT_TOKEN`,

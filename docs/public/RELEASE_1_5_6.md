@@ -2,7 +2,7 @@
 
 ## Русский
 
-После обрыва связи вернитесь к той же SSH-сессии или откройте результат задания Ansible. В чате можно попросить ИИ проверить сервер через `$cc-cli`. Вы выбираете хосты, права и срок доступа.
+У прямого APK для Android новая подпись. Перед удалением старой версии сохраните зашифрованную резервную копию вне приложения и проверьте, что можете её восстановить. Установите 1.5.6 заново и восстановите данные. Если вы установили приложение из RuStore, обновите его через магазин. После обрыва связи вернитесь к той же SSH-сессии или откройте результат задания Ansible. В чате можно попросить ИИ проверить сервер через `$cc-cli`. Вы выбираете хосты, права и срок доступа.
 
 - **Собственный агент SSH-сессий**. На Linux агент хранит именованные сессии и журнал вывода. Оставьте процесс в фоне и подключитесь с другого устройства под тем же пользователем Linux. Агент использует один псевдотерминал на оболочку. После перезагрузки сервера процесс нужно запустить заново.
 - **Автоматизация**. Агент автоматизации работает вместе с агентом SSH-сессий. Запущенные на агенте задания Ansible продолжают выполняться без клиента. В разделе «Задания» проверьте журнал и код завершения перед повторным запуском.
@@ -16,7 +16,7 @@
 
 ## English
 
-Pick up the same SSH session after a disconnect or check how an Ansible job finished. Ask AI to inspect a server with `$cc-cli` in chat. You choose the hosts, permissions and time limit.
+The direct Android APK has a new signing key. Before uninstalling the old direct APK, save an encrypted backup outside the app and verify you can restore it. Install 1.5.6 and restore your data. If you installed via RuStore, update through the store. Pick up the same SSH session after a disconnect or check how an Ansible job finished. Ask AI to inspect a server with `$cc-cli` in chat. You choose the hosts, permissions and time limit.
 
 - **SSH session agent**. The ConsoleCrypt agent keeps named sessions and output history on Linux. Leave a process running and reconnect from another device with the same Linux account. Each shell uses one pseudoterminal. A server reboot stops the process.
 - **Ansible automation**. The automation agent works alongside the SSH session agent. Jobs started on the agent keep running after you disconnect. Open Jobs to check the log and exit code before retrying.
@@ -30,7 +30,7 @@ Pick up the same SSH session after a disconnect or check how an Ansible job fini
 
 ## Español
 
-Retoma la misma sesión SSH tras un corte de conexión o consulta el resultado de una tarea de Ansible. Pide a la IA que revise un servidor con `$cc-cli` en el chat. Tú eliges los equipos, los permisos y el plazo de acceso.
+El APK de descarga directa para Android cambia de firma. Antes de desinstalar la versión anterior, guarda una copia de seguridad cifrada fuera de la aplicación y comprueba que puedes restaurarla. Instala la versión 1.5.6 y recupera tus datos. Si instalaste la aplicación desde RuStore, actualízala en la tienda. Retoma la misma sesión SSH tras un corte de conexión o consulta el resultado de una tarea de Ansible. Pide a la IA que revise un servidor con `$cc-cli` en el chat. Tú eliges los equipos, los permisos y el plazo de acceso.
 
 - **Agente de sesiones SSH**. El agente de ConsoleCrypt guarda las sesiones con nombre y el historial de salida en Linux. Deja un proceso en segundo plano y vuelve a conectarte desde otro dispositivo con la misma cuenta de Linux. Cada shell usa un pseudoterminal. Al reiniciar el servidor se detiene el proceso.
 - **Automatización con Ansible**. El agente de automatización trabaja junto al de sesiones SSH. Las tareas iniciadas en el agente siguen en ejecución aunque se pierda la conexión. Consulta el registro y el código de salida antes de volver a lanzarlas.
@@ -44,7 +44,7 @@ Retoma la misma sesión SSH tras un corte de conexión o consulta el resultado d
 
 ## 简体中文
 
-断线后可以重新进入原来的 SSH 会话，也可以查看 Ansible 任务的结果。在聊天中使用 `$cc-cli` 请 AI 检查服务器。由你选择主机、权限和访问时限。
+Android 直装 APK 已更换签名。卸载旧版前，请将加密备份保存在应用之外，并确认备份可以恢复。重新安装 1.5.6 后恢复数据。通过 RuStore 安装的用户请在商店内更新。 断线后可以重新进入原来的 SSH 会话，也可以查看 Ansible 任务的结果。在聊天中使用 `$cc-cli` 请 AI 检查服务器。由你选择主机、权限和访问时限。
 
 - **SSH 会话代理**。ConsoleCrypt 自带的代理在 Linux 主机上保存命名会话和输出记录。让进程在后台运行，然后用同一个 Linux 账号从另一台设备重新连接。每个 Shell 使用一个伪终端。重启服务器后需要重新启动进程。
 - **Ansible 自动化**。自动化代理与 SSH 会话代理协同工作。断开连接后，已在代理上启动的任务会继续运行。重试前请在任务列表中查看日志和退出码。
