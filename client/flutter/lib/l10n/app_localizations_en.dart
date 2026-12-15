@@ -549,7 +549,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentUpgradeAutomationHint =>
-      'The update stops active jobs, removes the old version and installs the new one. Saved jobs and schedules continue to use this Runner.';
+      'The update stops active jobs. The Runner keeps its identity, saved jobs and schedules.';
 
   @override
   String get agentRolesDescription => 'The ConsoleCrypt agent manages SSH sessions and runs Ansible playbooks.';
@@ -16398,6 +16398,51 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get automationNoProjects => 'No projects yet.';
+
+  @override
+  String get automationProjectReadOnly =>
+      'Only project details are available on this device. You can open a local folder as a separate project.';
+
+  @override
+  String get automationProjectLoadFailed =>
+      'Could not load the project files. Check the folder and permissions, then try again.';
+
+  @override
+  String get automationProjectLocalFolder =>
+      'The saved path is unavailable on this device. Open a local folder without symbolic links as a separate project.';
+
+  @override
+  String get automationProjectLinks =>
+      'The project contains a link or a special file. Use a copy with regular files and folders only.';
+
+  @override
+  String get automationProjectChangedWhileLoading =>
+      'The project changed while loading. Try again once the files stop changing.';
+
+  @override
+  String get automationRunnerSyncFailed => 'Could not sync the runner list. Reopen runner settings to retry.';
+
+  @override
+  String get automationSyncedRunners => 'From other devices';
+
+  @override
+  String get automationVerifyRunner => 'Check via SSH';
+
+  @override
+  String get automationRuntimeMismatch =>
+      'The installed Python files do not match this Runner package. Check the host and retry the update.';
+
+  @override
+  String get automationServiceUnreadable =>
+      'Cannot verify the runner list on this host. Check SSH read access to /etc/consolecrypt-service.';
+
+  @override
+  String get automationServiceConflict =>
+      'Cannot safely update this installation. Check the runner instances and their shared Python environment.';
+
+  @override
+  String get automationIncompleteRunner =>
+      'Runner files found without a registered service. Retry installation to verify the environment.';
 
   @override
   String get automationNewerSchema => 'This catalog was created by a newer version. Editing is unavailable.';

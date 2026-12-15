@@ -745,6 +745,8 @@ Future<T> _automationGuard<T>(Future<T> Function() action) async {
           'service_install_busy',
           'sandbox_binary_conflict',
           'service_install_failed',
+          'service_catalog_unreadable',
+          'service_identity_conflict',
           'service_not_ready',
           'runner_systemd_required',
           'runner_identity_conflict',

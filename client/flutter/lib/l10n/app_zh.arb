@@ -159,7 +159,7 @@
   "agentCurrentInstance": "最新版本",
   "agentUpgradeAutomation": "更新自动化",
   "agentInstallAutomation": "安装自动化",
-  "agentUpgradeAutomationHint": "更新将停止活动任务、删除旧版本并安装新版本。已保存的任务和计划将继续使用此 Runner。",
+  "agentUpgradeAutomationHint": "更新将停止活动任务，并保留运行器标识、已保存的任务和计划。",
   "agentRolesDescription": "ConsoleCrypt 代理管理 SSH 会话并运行 Ansible 剧本。",
   "agentEnableAutomation": "启用自动化",
   "agentManageAutomation": "配置自动化",
@@ -4821,6 +4821,33 @@
   "automationChooseFile": "选择要编辑的项目和文件。",
   "automationProjectHint": "在不安装 Ansible 的情况下创建和编辑Playbook。文件会留在此设备上。",
   "automationNoProjects": "还没有项目。",
+  "automationProjectReadOnly": "\u6b64\u8bbe\u5907\u4e0a\u53ea\u80fd\u67e5\u770b\u9879\u76ee\u8be6\u60c5\u3002\u4f60\u53ef\u4ee5\u5c06\u672c\u5730\u6587\u4ef6\u5939\u4f5c\u4e3a\u72ec\u7acb\u9879\u76ee\u6253\u5f00\u3002",
+  "@automationProjectReadOnly": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationProjectLoadFailed": "\u65e0\u6cd5\u52a0\u8f7d\u9879\u76ee\u6587\u4ef6\u3002\u8bf7\u68c0\u67e5\u6587\u4ef6\u5939\u548c\u8bbf\u95ee\u6743\u9650\uff0c\u7136\u540e\u91cd\u8bd5\u3002",
+  "@automationProjectLoadFailed": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationProjectLocalFolder": "\u6b64\u8bbe\u5907\u65e0\u6cd5\u4f7f\u7528\u4fdd\u5b58\u7684\u8def\u5f84\u3002\u8bf7\u5c06\u4e0d\u542b\u7b26\u53f7\u94fe\u63a5\u7684\u672c\u5730\u6587\u4ef6\u5939\u4f5c\u4e3a\u72ec\u7acb\u9879\u76ee\u6253\u5f00\u3002",
+  "@automationProjectLocalFolder": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationProjectLinks": "\u9879\u76ee\u5305\u542b\u94fe\u63a5\u6216\u7279\u6b8a\u6587\u4ef6\u3002\u8bf7\u4f7f\u7528\u4ec5\u5305\u542b\u666e\u901a\u6587\u4ef6\u548c\u6587\u4ef6\u5939\u7684\u526f\u672c\u3002",
+  "@automationProjectLinks": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationProjectChangedWhileLoading": "\u9879\u76ee\u5728\u52a0\u8f7d\u671f\u95f4\u53d1\u751f\u4e86\u53d8\u5316\u3002\u8bf7\u5728\u6587\u4ef6\u505c\u6b62\u66f4\u6539\u540e\u91cd\u8bd5\u3002",
+  "@automationProjectChangedWhileLoading": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationRunnerSyncFailed": "无法同步运行器列表。请重新打开运行器设置重试。",
+  "automationSyncedRunners": "来自其他设备",
+  "automationVerifyRunner": "通过 SSH 检查",
+  "automationRuntimeMismatch": "主机上的 Python 文件与运行器包的校验和不符。请检查主机并重试更新。",
+  "automationServiceUnreadable": "无法验证主机上的运行器列表。请检查 SSH 对 /etc/consolecrypt-service 的访问权限。",
+  "automationServiceConflict": "更新已停止。请检查运行器实例及其共享 Python 环境。",
+  "automationIncompleteRunner": "找到运行器文件，但服务未注册。请重新安装以验证环境。",
   "automationNewerSchema": "此目录由更新的版本创建。无法编辑。",
   "automationUnsaved": "要保存此文件的更改吗 ?",
   "automationDiscard": "丢弃",

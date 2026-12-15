@@ -16,6 +16,7 @@ import 'package:consolecrypt/core/services/app_services.dart';
 import 'package:consolecrypt/core/widgets/common.dart' show PageScaffold;
 import 'package:consolecrypt/core/widgets/secret_exposure.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -787,6 +788,57 @@ Future<void> toolbarAction(WidgetTester tester, String key) async {
   await tapKey(tester, key);
 }
 
+class _LibraryProjects extends _MenuProjects implements AutomationProjectRemovalService {
+  final reads = <String>[];
+  String? failure;
+  bool recoverAfterFirstRead = false;
+  final removed = <(String, int)>[];
+  @override
+  Future<AutomationProject> createProject({required String name, String? directory}) async {
+    final created = AutomationProject(id: 'created', name: name, readOnly: false, revision: 1);
+    items.add(created);
+    return created;
+  }
+
+  final items = [
+    const AutomationProject(id: 'p', name: 'проверка 1', readOnly: false, revision: 1),
+    const AutomationProject(id: 'local', name: '32', readOnly: true, revision: 1, canRemove: true),
+    AutomationProject.fromJson({
+      'id': 'import',
+      'name': 'йцу',
+      'read_only': true,
+      'revision': 3,
+      'import_state': 'ready',
+      'can_remove': true,
+    }),
+  ];
+
+  @override
+  Future<AutomationProjectCatalog> projects() async =>
+      AutomationProjectCatalog(version: 1, readOnly: futureCatalog, deviceLocal: true, projects: List.of(items));
+
+  @override
+  Future<void> removeProject(String id, {required int revision}) async {
+    removed.add((id, revision));
+    items.removeWhere((item) => item.id == id);
+  }
+
+  @override
+  Future<AutomationProjectRevision> files(String projectId) async {
+    reads.add(projectId);
+    if (failure case final rule?) {
+      if (recoverAfterFirstRead) failure = null;
+      throw AppException(
+        AppErrorCode.validation,
+        'private native details',
+        reason: AppErrorReason.invalidField,
+        args: {'field': 'automation', 'rule': rule},
+      );
+    }
+    return super.files(projectId);
+  }
+}
+
 class _MenuProjects extends _Sources
     implements
         AutomationInventoryService,
@@ -846,6 +898,160 @@ Future<ProviderContainer> _open(
 }
 
 void main() {
+  testWidgets('library plus creates a separate project even if the current source is read-only', (tester) async {
+    final service = _LibraryProjects();
+    await _open(tester, service);
+    await tapKey(tester, 'automation-create-menu');
+    expect(find.byKey(const ValueKey('automation-create-playbook')), findsOneWidget);
+    await tapKey(tester, 'automation-create-project');
+    await tester.tap(find.text('Cancel').last);
+    await settle(tester);
+    expect(service.items, hasLength(3));
+    await tapKey(tester, 'automation-project-picker-toggle');
+    await tapKey(tester, 'automation-project-local');
+    await tapKey(tester, 'automation-create-menu');
+    expect(find.byKey(const ValueKey('automation-create-playbook')), findsNothing);
+    await tapKey(tester, 'automation-create-project');
+    await tester.enterText(find.byType(TextField).last, 'Another project');
+    await tester.tap(find.text('Save').last);
+    await settle(tester);
+    expect(service.items, hasLength(4));
+    expect(service.reads, ['p', 'created']);
+    expect(find.text('Another project'), findsOneWidget);
+    expect(find.byKey(const ValueKey('automation-file-playbook.yml')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('library plus respects unsaved edits before creating another project', (tester) async {
+    final service = _LibraryProjects();
+    await _open(tester, service);
+    await tapKey(tester, 'automation-file-playbook.yml');
+    await enterKey(tester, 'automation-editor', 'unsaved text');
+    await tapKey(tester, 'automation-create-menu');
+    await tapKey(tester, 'automation-create-project');
+    await tester.tap(find.text('Cancel').last);
+    await settle(tester);
+    expect(service.items, hasLength(3));
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('automation-editor'))).controller!.text, 'unsaved text');
+  });
+
+  testWidgets('library removal of inaccessible projects needs confirmation and keeps unrelated rows', (tester) async {
+    final service = _LibraryProjects();
+    await _open(tester, service, locale: AppLocale.ru);
+    await tapKey(tester, 'automation-project-picker-toggle');
+    await tester.tap(find.byKey(const ValueKey('automation-project-local')), buttons: kSecondaryMouseButton);
+    await settle(tester);
+    await tester.tap(find.text('Удалить из библиотеки'));
+    await settle(tester);
+    expect(find.textContaining('«32»'), findsOneWidget);
+    expect(service.removed, isEmpty);
+    await tester.tap(find.text('Отмена'));
+    await settle(tester);
+    expect(service.removed, isEmpty);
+    await tapKey(tester, 'automation-project-import');
+    await tapKey(tester, 'automation-project-remove-unavailable');
+    expect(find.textContaining('«йцу»'), findsOneWidget);
+    expect(service.removed, isEmpty);
+    await tester.tap(find.descendant(of: find.byType(FilledButton), matching: find.text('Удалить из библиотеки')).last);
+    await settle(tester);
+    expect(service.removed, [('import', 3)]);
+    expect(find.byKey(const ValueKey('automation-project-import')), findsNothing);
+    expect(find.byKey(const ValueKey('automation-project-local')), findsOneWidget);
+    expect(find.byKey(const ValueKey('automation-project-p')), findsOneWidget);
+    expect(service.reads, ['p']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('library does not offer removal for a protected row or future catalog', (tester) async {
+    final service = _LibraryProjects()
+      ..items.add(const AutomationProject(id: 'future', name: 'Future', readOnly: true, revision: 1));
+    final container = await _open(tester, service);
+    await tapKey(tester, 'automation-project-picker-toggle');
+    await tapKey(tester, 'automation-project-future');
+    expect(find.byKey(const ValueKey('automation-project-remove-unavailable')), findsNothing);
+    service.futureCatalog = true;
+    container.invalidate(automationProjectsProvider);
+    await settle(tester);
+    await tapKey(tester, 'automation-project-picker-toggle');
+    await tapKey(tester, 'automation-project-local');
+    expect(find.byKey(const ValueKey('automation-project-remove-unavailable')), findsNothing);
+    expect(service.removed, isEmpty);
+    expect(isEnabled(tester, 'automation-create-menu'), isFalse);
+  });
+
+  testWidgets('library retries a changing snapshot once and keeps persistent failures bounded', (tester) async {
+    const changed = 'invalid automation configuration: project changed while capturing';
+    final service = _LibraryProjects()
+      ..failure = changed
+      ..recoverAfterFirstRead = true;
+    await _open(tester, service);
+    expect(service.reads, ['p', 'p']);
+    expect(find.byKey(const ValueKey('automation-file-playbook.yml')), findsOneWidget);
+    service
+      ..recoverAfterFirstRead = false
+      ..failure = changed;
+    await tapKey(tester, 'automation-project-picker-toggle');
+    await tapKey(tester, 'automation-project-p');
+    expect(service.reads, ['p', 'p', 'p', 'p']);
+    expect(find.textContaining('The project changed while loading'), findsOneWidget);
+    expect(isEnabled(tester, 'automation-open-run'), isFalse);
+  });
+
+  testWidgets('library selects read-only and ready imported projects without opening untrusted sources', (
+    tester,
+  ) async {
+    final service = _LibraryProjects();
+    await _open(tester, service, locale: AppLocale.ru);
+    await tapKey(tester, 'automation-file-playbook.yml');
+    for (final (id, name) in [('local', '32'), ('import', 'йцу')]) {
+      await tapKey(tester, 'automation-project-picker-toggle');
+      await tapKey(tester, 'automation-project-$id');
+      expect(
+        find.descendant(of: find.byKey(const ValueKey('automation-project-header')), matching: find.text(name)),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('automation-project-unavailable')), findsOneWidget);
+      expect(find.byKey(const ValueKey('automation-editor')), findsNothing);
+      expect(find.byKey(const ValueKey('automation-file-playbook.yml')), findsNothing);
+      expect(isEnabled(tester, 'automation-open-run'), isFalse);
+      expect(isEnabled(tester, 'automation-create-menu'), isTrue);
+      expect(find.byKey(const ValueKey('automation-project-load-retry')), findsNothing);
+      expect(service.reads, ['p']);
+    }
+    await captureAutomationWorkspace(tester, 'library-import');
+    await tapKey(tester, 'automation-project-picker-toggle');
+    await tapKey(tester, 'automation-project-p');
+    expect(service.reads, ['p', 'p']);
+    expect(find.byKey(const ValueKey('automation-project-unavailable')), findsNothing);
+    expect(isEnabled(tester, 'automation-open-run'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('library file load failures can be retried and are never presented as an empty project', (tester) async {
+    final service = _LibraryProjects()
+      ..failure = 'invalid automation configuration: select an absolute project folder, not a link';
+    await _open(tester, service, locale: AppLocale.ru);
+    expect(find.textContaining('Сохранённый путь недоступен'), findsOneWidget);
+    expect(find.textContaining('automation: недопустимое значение'), findsNothing);
+    expect(find.textContaining('В проекте пока нет файлов'), findsNothing);
+    expect(find.byKey(const ValueKey('automation-project-open-local')), findsOneWidget);
+    expect(isEnabled(tester, 'automation-open-run'), isFalse);
+    await captureAutomationWorkspace(tester, 'library-load');
+    service.failure = 'invalid automation configuration: project contains a symlink';
+    await tapKey(tester, 'automation-project-load-retry');
+    expect(find.textContaining('ссылка или специальный файл'), findsOneWidget);
+    service.failure = 'private native details';
+    await tapKey(tester, 'automation-project-load-retry');
+    expect(find.textContaining('private native details'), findsNothing);
+    expect(find.textContaining('Не удалось загрузить файлы проекта'), findsOneWidget);
+    service.failure = null;
+    await tapKey(tester, 'automation-project-load-retry');
+    expect(find.byKey(const ValueKey('automation-project-unavailable')), findsNothing);
+    expect(find.byKey(const ValueKey('automation-file-playbook.yml')), findsOneWidget);
+    expect(isEnabled(tester, 'automation-open-run'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('project automation uses the Editor font settings and saves keyboard zoom', (tester) async {
     final container = await _open(tester, _MenuProjects());
     final settings = container.read(settingsServiceProvider);
@@ -937,7 +1143,12 @@ void main() {
           (trigger: 'automation-settings-menu', rows: ['automation-runners-open', 'automation-inventory-open']),
           (
             trigger: 'automation-create-menu',
-            rows: ['automation-create-playbook', 'automation-create-role', 'automation-create-file'],
+            rows: [
+              'automation-create-project',
+              'automation-create-playbook',
+              'automation-create-role',
+              'automation-create-file',
+            ],
           ),
           (
             trigger: 'automation-project-menu',

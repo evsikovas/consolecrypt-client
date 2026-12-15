@@ -147,6 +147,28 @@ class _FirstInstall extends _Service {
   }
 }
 
+class _Synced extends _FirstInstall {
+  _Synced(this.host);
+  final Host host;
+  final response = Completer<AutomationJson>();
+
+  @override
+  Future<AutomationRunnerCatalog> runners() async => AutomationRunnerCatalog.fromJson({
+    'read_only': false,
+    'runners': <AutomationJson>[],
+    'synced': [
+      {'name': 'Build farm', 'host_id': host.id.value, 'kind': 'service_remote'},
+    ],
+  });
+
+  @override
+  Future<AutomationJson> setupRunner(AutomationJson target, {required String operationId, bool install = false}) {
+    expect(install, isFalse);
+    requests.add(target);
+    return response.future;
+  }
+}
+
 class _Upgrade extends _Service {
   static const replacement = 'b0324a98-7120-4819-afa6-759151fdde52';
   final created = <AutomationJson>[];
@@ -200,6 +222,7 @@ Future<void> _open(
   _Legacy service, {
   Locale locale = const Locale('en'),
   Host? agentHost,
+  List<Host> inventory = const [],
   bool edit = true,
 }) async {
   await loadAutomationProofFonts(tester);
@@ -211,7 +234,7 @@ Future<void> _open(
         automationScopeProvider.overrideWithValue(_scope),
         automationRunnerServiceProvider.overrideWithValue(service),
         terminalServiceProvider.overrideWithValue(_Terminal()),
-        hostsProvider.overrideWith((ref) => Stream.value([])),
+        hostsProvider.overrideWith((ref) => Stream.value(inventory)),
       ],
       child: MaterialApp(
         theme: AppTheme.dark(platform: TargetPlatform.linux),
@@ -293,7 +316,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('updating the agent replaces the existing saved runner', (tester) async {
+  testWidgets('updating the agent saves the identity verified by discovery', (tester) async {
     final service = _Upgrade();
     await _open(tester, service);
     await tapKey(tester, 'automation-service-discover');
@@ -302,7 +325,7 @@ void main() {
       'Update automation',
     );
     await tapKey(tester, 'automation-service-install');
-    expect(find.textContaining('removes the old version'), findsOneWidget);
+    expect(find.textContaining('keeps its identity'), findsOneWidget);
     await tapKey(tester, 'confirm-ok');
     await tapKey(tester, 'automation-runner-save');
     expect(service.created, isEmpty);
@@ -340,6 +363,44 @@ void main() {
     expect(find.text('service_install_failed; task=Start automation service; rc=2'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  for (final state in ['active', 'stopped', 'missing']) {
+    final installed = state != 'missing';
+    testWidgets('synced runners need an explicit check before save ($state)', (tester) async {
+      final host = Host.create(name: 'Lab', address: 'example.invalid');
+      final service = _Synced(host);
+      await _open(tester, service, edit: false, inventory: [host]);
+      if (state == 'active') await captureAutomationDialog(tester, 'runner-from-device');
+      expect(find.text('Build farm'), findsOneWidget);
+      expect(service.requests, isEmpty);
+      await tester.tap(find.text('Check via SSH'));
+      await tester.pump();
+      await tester.pump();
+      expect(service.requests, [
+        {'kind': 'service_remote', 'host_id': host.id.value},
+      ]);
+      GlassButton save() => tester.widget<GlassButton>(find.byKey(const ValueKey('automation-runner-save')));
+      expect(save().onPressed, isNull);
+      service.response.complete({
+        'instances': [if (installed) _identity],
+        if (installed) 'current_instance': _identity,
+        'active_instances': [if (state == 'active') _identity],
+        'incomplete_installation': !installed,
+        'bundled_installer': true,
+        'session_active': true,
+      });
+      await settle(tester);
+      expect(service.created, isFalse);
+      if (state == 'active') {
+        expect(save().onPressed, isNotNull);
+        await tapKey(tester, 'automation-runner-save');
+        expect(service.created, isTrue);
+      } else {
+        expect(save().onPressed, isNull);
+        if (!installed) expect(find.textContaining('without a registered service'), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
   testWidgets('a fresh host installs both roles with the bundled package and can save the discovered service', (
     tester,
   ) async {

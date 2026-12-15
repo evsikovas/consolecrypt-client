@@ -317,8 +317,8 @@
   "agentInstallAutomation": "Install automation",
   "@agentInstallAutomation": {"description": "Install automation when no Agent instances remain"},
   "@agentUpgradeAutomation": {"description": "Upgrade automation for new runs"},
-  "agentUpgradeAutomationHint": "The update stops active jobs, removes the old version and installs the new one. Saved jobs and schedules continue to use this Runner.",
-  "@agentUpgradeAutomationHint": {"description": "An upgrade replaces the old service identity and keeps the saved Runner configuration"},
+  "agentUpgradeAutomationHint": "The update stops active jobs. The Runner keeps its identity, saved jobs and schedules.",
+  "@agentUpgradeAutomationHint": {"description": "An upgrade preserves the service identity and saved jobs"},
   "agentRolesDescription": "The ConsoleCrypt agent manages SSH sessions and runs Ansible playbooks.",
   "@agentRolesDescription": {"description": "The ConsoleCrypt agent manages SSH sessions and runs Ansible playbooks."},
   "agentEnableAutomation": "Enable automation",
@@ -20871,6 +20871,40 @@
   "@automationNoProjects": {
     "description": "Automation project workspace"
   },
+  "automationProjectReadOnly": "Only project details are available on this device. You can open a local folder as a separate project.",
+  "@automationProjectReadOnly": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationProjectLoadFailed": "Could not load the project files. Check the folder and permissions, then try again.",
+  "@automationProjectLoadFailed": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationProjectLocalFolder": "The saved path is unavailable on this device. Open a local folder without symbolic links as a separate project.",
+  "@automationProjectLocalFolder": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationProjectLinks": "The project contains a link or a special file. Use a copy with regular files and folders only.",
+  "@automationProjectLinks": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationProjectChangedWhileLoading": "The project changed while loading. Try again once the files stop changing.",
+  "@automationProjectChangedWhileLoading": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationRunnerSyncFailed": "Could not sync the runner list. Reopen runner settings to retry.",
+  "@automationRunnerSyncFailed": {"description": "Could not sync the runner list. Reopen runner settings to retry."},
+  "automationSyncedRunners": "From other devices",
+  "@automationSyncedRunners": {"description": "From other devices"},
+  "automationVerifyRunner": "Check via SSH",
+  "@automationVerifyRunner": {"description": "Check via SSH"},
+  "automationRuntimeMismatch": "The installed Python files do not match this Runner package. Check the host and retry the update.",
+  "@automationRuntimeMismatch": {"description": "The installed Python files do not match this Runner package. Check the host and retry the update."},
+  "automationServiceUnreadable": "Cannot verify the runner list on this host. Check SSH read access to /etc/consolecrypt-service.",
+  "@automationServiceUnreadable": {"description": "Cannot verify the runner list on this host. Check SSH read access to /etc/consolecrypt-service."},
+  "automationServiceConflict": "Cannot safely update this installation. Check the runner instances and their shared Python environment.",
+  "@automationServiceConflict": {"description": "Cannot safely update this installation. Check the runner instances and their shared Python environment."},
+  "automationIncompleteRunner": "Runner files found without a registered service. Retry installation to verify the environment.",
+  "@automationIncompleteRunner": {"description": "Runner files found without a registered service. Retry installation to verify the environment."},
   "automationNewerSchema": "This catalog was created by a newer version. Editing is unavailable.",
   "@automationNewerSchema": {
     "description": "Automation project workspace"

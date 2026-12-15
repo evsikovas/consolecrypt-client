@@ -550,7 +550,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get agentUpgradeAutomationHint =>
-      'La actualización detendrá las tareas activas, eliminará la versión anterior e instalará la nueva. Las tareas y programaciones guardadas seguirán usando este Runner.';
+      'La actualización detendrá las tareas activas. Se conservarán la identidad del Runner, las tareas guardadas y las programaciones.';
 
   @override
   String get agentRolesDescription => 'El agente de ConsoleCrypt gestiona sesiones SSH y ejecuta playbooks de Ansible.';
@@ -16533,6 +16533,52 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get automationNoProjects => 'Todavía no hay proyectos.';
+
+  @override
+  String get automationProjectReadOnly =>
+      'En este dispositivo solo se muestran los datos del proyecto. Puedes abrir una carpeta local como otro proyecto.';
+
+  @override
+  String get automationProjectLoadFailed =>
+      'No se pudieron cargar los archivos del proyecto. Revisa la carpeta y los permisos e inténtalo de nuevo.';
+
+  @override
+  String get automationProjectLocalFolder =>
+      'La ruta guardada no está disponible en este dispositivo. Abre una carpeta local sin enlaces simbólicos como otro proyecto.';
+
+  @override
+  String get automationProjectLinks =>
+      'El proyecto contiene un enlace o un archivo especial. Usa una copia con archivos y carpetas normales.';
+
+  @override
+  String get automationProjectChangedWhileLoading =>
+      'El proyecto cambió durante la carga. Vuelve a intentarlo cuando los archivos dejen de cambiar.';
+
+  @override
+  String get automationRunnerSyncFailed =>
+      'No se pudo sincronizar la lista de runners. Vuelve a abrir la configuración.';
+
+  @override
+  String get automationSyncedRunners => 'De otros dispositivos';
+
+  @override
+  String get automationVerifyRunner => 'Verificar por SSH';
+
+  @override
+  String get automationRuntimeMismatch =>
+      'Los archivos Python no coinciden con el paquete del Runner. Comprueba el host y vuelve a actualizar.';
+
+  @override
+  String get automationServiceUnreadable =>
+      'No se pudo verificar la lista de runners. Comprueba el acceso por SSH a /etc/consolecrypt-service.';
+
+  @override
+  String get automationServiceConflict =>
+      'Actualización detenida. Comprueba las instancias del Runner y su entorno Python compartido.';
+
+  @override
+  String get automationIncompleteRunner =>
+      'Hay archivos del Runner sin un servicio registrado. Repite la instalación para verificar el entorno.';
 
   @override
   String get automationNewerSchema =>

@@ -41,6 +41,67 @@ pub(crate) struct GitImportActive {
 mod catalog_removal_tests {
     use super::*;
 
+    #[test]
+    fn unlink_requires_known_catalog_and_completed_import() {
+        let id = Uuid::new_v4().to_string();
+        let mut catalog = Catalog::default();
+        let mut row = json!({"version":1,"revision":3,"source":{"kind":"managed","status":"ready"}});
+        assert!(removable_link(&catalog, &id, &row));
+        for state in ["importing", "importPreparing", "importPrepared", "unknown"] {
+            row["source"]["status"] = json!(state);
+            assert!(!removable_link(&catalog, &id, &row));
+        }
+        row["source"]["status"] = json!("ready");
+        row["portableImport"] = json!({"version":99});
+        assert!(!removable_link(&catalog, &id, &row));
+        row.as_object_mut().unwrap().remove("portableImport");
+        row["version"] = json!(99);
+        assert!(!removable_link(&catalog, &id, &row));
+        row["version"] = json!(1);
+        catalog.version = 2;
+        assert!(!removable_link(&catalog, &id, &row));
+    }
+
+    #[tokio::test]
+    async fn removing_stale_links_preserves_files_and_other_projects() {
+        let fixture = tempfile::tempdir().unwrap();
+        let app = AppCore::new(crate::AppConfig::for_tests(fixture.path().join("profile").to_string_lossy())).unwrap();
+        app.create_local_profile("Stale links".into(), "synthetic fixture passphrase 42".into()).await.unwrap();
+        let keep = app.automation_project_create("Keep".into(), None).await.unwrap();
+        let external = fixture.path().join("unrelated");
+        std::fs::create_dir(&external).unwrap();
+        std::fs::write(external.join("playbook.yml"), "---\n").unwrap();
+        let ids = [Uuid::new_v4().to_string(), Uuid::new_v4().to_string()];
+        let (owner, _) = app.unlocked().await.unwrap();
+        let mut catalog: Catalog = owner.storage().unwrap().setting_get(PROJECTS).await.unwrap().unwrap();
+        for (i, id) in ids.iter().enumerate() {
+            let name = ["32", "йцу"][i];
+            let mut row = json!({"version":1,"name":name,"revision":3,
+                "source":{"kind":"managed","path":external}});
+            if i == 1 {
+                row["source"]["status"] = json!("ready");
+            }
+            catalog.records.insert(id.clone(), row);
+        }
+        owner.storage().unwrap().write(move |tx| {
+            tx.setting_set(PROJECTS, &catalog)?;
+            Ok::<_, AppError>(())
+        }).await.unwrap();
+        for id in ids {
+            let listing = app.automation_projects().await.unwrap();
+            let item = listing.projects.iter().find(|item| item.id == id).unwrap();
+            assert!(item.read_only);
+            assert_eq!(item.can_remove, Some(true));
+            assert!(app.automation_project_files(id.clone()).await.is_err());
+            assert!(app.automation_project_remove(id.clone(), 2).await.is_err());
+            app.automation_project_remove(id, 3).await.unwrap();
+        }
+        let listing = app.automation_projects().await.unwrap();
+        assert_eq!(listing.projects.len(), 1);
+        assert_eq!(listing.projects[0].id, keep.id);
+        assert_eq!(std::fs::read_to_string(external.join("playbook.yml")).unwrap(), "---\n");
+    }
+
     #[tokio::test]
     async fn removing_project_checks_revision_and_preserves_directory() {
         let fixture = tempfile::tempdir().unwrap();
@@ -114,6 +175,9 @@ pub struct AutomationProjectSummary {
     pub import_state: Option<String>,
     pub import_error: Option<String>,
     pub git_source: Option<Value>,
+    /// Only catalog listings can describe whether this link can be removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_remove: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -192,6 +256,24 @@ fn supported(row: &Value) -> bool {
                     .is_some_and(cc_models::automation::is_digest))
 }
 
+// Removing a library link never opens the saved path or edits the project.
+// Allow stale paths and unusable local metadata, but never drop a pending
+// publication/import, an unknown schema or a row without a revision fence.
+fn removable_link(catalog: &Catalog, id: &str, row: &Value) -> bool {
+    catalog.version == 1
+        && catalog.extra.is_empty()
+        && project_id(id).is_ok()
+        && matches!(row.get("version").and_then(Value::as_u64), Some(1 | 2))
+        && row.get("revision").and_then(Value::as_u64).is_some_and(|v| v > 0)
+        && matches!(
+            row.pointer("/source/kind").and_then(Value::as_str),
+            Some("directory" | "managed" | "git")
+        )
+        && row.pointer("/source/status").is_none_or(|status| status == "ready")
+        && managed::marker(row).is_ok()
+        && portable::import_catalog::ready_provenance(id, row).is_ok()
+}
+
 fn summary(id: &str, row: &Value, read_only: bool) -> AutomationProjectSummary {
     AutomationProjectSummary {
         id: id.into(),
@@ -215,6 +297,7 @@ fn summary(id: &str, row: &Value, read_only: bool) -> AutomationProjectSummary {
             .and_then(Value::as_str)
             .map(str::to_owned),
         git_source: row.pointer("/source/git").cloned(),
+        can_remove: None,
     }
 }
 
@@ -236,7 +319,13 @@ impl AppCore {
             projects: document
                 .records
                 .iter()
-                .map(|(id, row)| summary(id, row, document.version != 1 || managed::validate_path(owner.dir.as_deref(), id, row).is_err()))
+                .map(|(id, row)| {
+                    let read_only = document.version != 1
+                        || managed::validate_path(owner.dir.as_deref(), id, row).is_err();
+                    let mut item = summary(id, row, read_only);
+                    item.can_remove = Some(removable_link(&document, id, row));
+                    item
+                })
                 .collect(),
         })
     }
@@ -394,15 +483,12 @@ impl AppCore {
     pub async fn automation_project_remove(&self, id: String, expected_revision: u64) -> AppResult<()> {
         project_id(&id)?;
         let (owner, unlocked) = self.unlocked().await?;
-        let profile_path = owner.dir.clone();
         let _profile = self.hold_session(&owner).await?;
         let _generation = owner.hold_unlocked(&unlocked).await?;
         owner.storage()?.write(move |transaction| {
             let mut catalog: Catalog = transaction.setting_get(PROJECTS)?.unwrap_or_default();
             let row = catalog.records.get(&id).ok_or_else(|| AppError::not_found("automation project", &id))?;
-            if catalog.version != 1
-                || !managed::supported_at(profile_path.as_deref(), &id, row)
-                || summary(&id, row, false).read_only
+            if !removable_link(&catalog, &id, row)
                 || row.get("revision").and_then(Value::as_u64) != Some(expected_revision) {
                 return Err(AppError::invalid("automation_project", "project changed or is read-only"));
             }

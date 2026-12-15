@@ -527,7 +527,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentInstallAutomation => '安装自动化';
 
   @override
-  String get agentUpgradeAutomationHint => '更新将停止活动任务、删除旧版本并安装新版本。已保存的任务和计划将继续使用此 Runner。';
+  String get agentUpgradeAutomationHint => '更新将停止活动任务，并保留运行器标识、已保存的任务和计划。';
 
   @override
   String get agentRolesDescription => 'ConsoleCrypt 代理管理 SSH 会话并运行 Ansible 剧本。';
@@ -15794,6 +15794,42 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get automationNoProjects => '还没有项目。';
+
+  @override
+  String get automationProjectReadOnly => '此设备上只能查看项目详情。你可以将本地文件夹作为独立项目打开。';
+
+  @override
+  String get automationProjectLoadFailed => '无法加载项目文件。请检查文件夹和访问权限，然后重试。';
+
+  @override
+  String get automationProjectLocalFolder => '此设备无法使用保存的路径。请将不含符号链接的本地文件夹作为独立项目打开。';
+
+  @override
+  String get automationProjectLinks => '项目包含链接或特殊文件。请使用仅包含普通文件和文件夹的副本。';
+
+  @override
+  String get automationProjectChangedWhileLoading => '项目在加载期间发生了变化。请在文件停止更改后重试。';
+
+  @override
+  String get automationRunnerSyncFailed => '无法同步运行器列表。请重新打开运行器设置重试。';
+
+  @override
+  String get automationSyncedRunners => '来自其他设备';
+
+  @override
+  String get automationVerifyRunner => '通过 SSH 检查';
+
+  @override
+  String get automationRuntimeMismatch => '主机上的 Python 文件与运行器包的校验和不符。请检查主机并重试更新。';
+
+  @override
+  String get automationServiceUnreadable => '无法验证主机上的运行器列表。请检查 SSH 对 /etc/consolecrypt-service 的访问权限。';
+
+  @override
+  String get automationServiceConflict => '更新已停止。请检查运行器实例及其共享 Python 环境。';
+
+  @override
+  String get automationIncompleteRunner => '找到运行器文件，但服务未注册。请重新安装以验证环境。';
 
   @override
   String get automationNewerSchema => '此目录由更新的版本创建。无法编辑。';

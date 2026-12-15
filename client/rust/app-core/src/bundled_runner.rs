@@ -145,6 +145,22 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn update_keeps_the_discovered_identity_and_rejects_ambiguous_targets() {
+        let id = Uuid::new_v4();
+        let digest = "a".repeat(64);
+        let mut host = json!({"agent_update_available":true, "instances":[id],
+            "installed_packages":{id.to_string():digest}});
+        assert_eq!(upgrade_target(&host).unwrap(), Some((id, digest.as_str())));
+        host["installed_packages"][id.to_string()] = Value::Null;
+        assert!(upgrade_target(&host).is_err());
+        host["installed_packages"][id.to_string()] = json!(digest);
+        host["instances"] = json!([id, Uuid::new_v4()]);
+        assert!(upgrade_target(&host).is_err());
+        host["agent_update_available"] = json!(false);
+        assert!(upgrade_target(&host).unwrap().is_none());
+    }
+
+    #[test]
     fn legacy_gnu_kit_stays_pinned_after_a_host_upgrade() {
         let index: BTreeMap<String, Entry> = serde_json::from_str(CATALOG).unwrap();
         let legacy = &index["gnu-legacy-x86_64"].manifest_sha256;
@@ -289,6 +305,11 @@ mod tests {
 pub(super) async fn discover(ssh: &SshSession) -> AppResult<Value> {
     let host = match crate::ssh_api::discover_runner_services(ssh).await {
         Ok(report) => report,
+        Err(AppError::InvalidInput { field, reason })
+            if field == "session_agent" && reason == "service_catalog_unreadable" =>
+        {
+            return Err(invalid("service_catalog_unreadable"));
+        }
         Err(error @ AppError::InvalidInput { .. })
             if matches!(&error, AppError::InvalidInput { field, reason } if field == "session_agent" &&
                 matches!(reason.as_str(), "python_required" | "host_probe_failed")) =>
@@ -426,16 +447,16 @@ async fn execute_package(
     archive: &[u8],
     identity: Uuid,
     allow_ubuntu_profile: bool,
-    remove_manifest: Option<&str>,
+    maintenance: Option<(&str, &str)>,
     output: Option<super::SetupOutput>,
 ) -> AppResult<Value> {
-    let removing = remove_manifest.is_some();
+    let removing = matches!(maintenance, Some(("remove", _)));
     if archive.len() > 64 * 1024 * 1024
         || hex::encode(Sha256::digest(archive)) != entry.sha256
         || entry.manifest_sha256.len() != 64
         || !entry.manifest_sha256.bytes().all(|c| c.is_ascii_hexdigit())
-        || remove_manifest.is_some_and(|digest| {
-            digest.len() != 64 || !digest.bytes().all(|c| c.is_ascii_hexdigit())
+        || maintenance.is_some_and(|(action, digest)| {
+            !matches!(action, "remove" | "update") || digest.len() != 64 || !digest.bytes().all(|c| c.is_ascii_hexdigit())
         })
     {
         return Err(invalid("invalid_package"));
@@ -484,8 +505,8 @@ async fn execute_package(
         identity,
         u8::from(allow_ubuntu_profile)
     );
-    if let Some(manifest) = remove_manifest {
-        command.push_str(&format!(" remove {manifest}"));
+    if let Some((action, manifest)) = maintenance {
+        command.push_str(&format!(" {action} {manifest}"));
     }
     let out = if let Some(output) = output {
         ssh.exec_bounded_input_streaming(
@@ -549,7 +570,7 @@ async fn execute_package(
             Some("package_manager_failed" | "controller_package_required") => {
                 "system_package_install_failed"
             }
-            Some("service_identity_conflict") => "runner_identity_conflict",
+            Some("service_identity_conflict") => "service_identity_conflict",
             Some("service_install_timeout") if removing => "service_remove_timeout",
             Some(
                 reason @ ("service_install_busy"
@@ -604,7 +625,7 @@ pub(super) async fn remove(
         archive,
         identity,
         false,
-        Some(&installed),
+        Some(("remove", &installed)),
         output,
     )
     .await
@@ -633,6 +654,25 @@ pub(super) async fn remove(
         return Err(invalid("service_remove_failed"));
     }
     Ok(())
+}
+
+// Only an explicit delete may remove an instance or its state. A package
+// update must compare the original pointer and keep the same identity.
+fn upgrade_target(host: &Value) -> AppResult<Option<(Uuid, &str)>> {
+    if host["agent_update_available"] != true {
+        return Ok(None);
+    }
+    let conflict = || invalid("service_identity_conflict");
+    let [id] = host["instances"].as_array().ok_or_else(conflict)?.as_slice() else {
+        return Err(conflict());
+    };
+    let id = id.as_str().ok_or_else(conflict)?;
+    let identity = Uuid::parse_str(id).ok().filter(|u| !u.is_nil() && u.to_string() == id)
+        .ok_or_else(conflict)?;
+    let digest = host["installed_packages"][id].as_str().filter(|s| {
+        s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    }).ok_or_else(conflict)?;
+    Ok(Some((identity, digest)))
 }
 
 pub(super) async fn install(
@@ -669,19 +709,7 @@ pub(super) async fn install(
         host = crate::ssh_api::discover_runner_services(ssh).await?;
         host = discover_with_catalog(host)?;
     }
-    let previous: Vec<Uuid> = host["instances"]
-        .as_array()
-        .ok_or_else(|| invalid("installation_failed"))?
-        .iter()
-        .filter_map(|id| id.as_str().and_then(|id| Uuid::parse_str(id).ok()))
-        .collect();
-    let removed_previous = host["agent_update_available"] == true;
-    if removed_previous {
-        for old in &previous {
-            remove(ssh, *old, output.clone()).await?;
-        }
-        host = discover(ssh).await?;
-    }
+    let upgrade = upgrade_target(&host)?;
     let ids = host["instances"]
         .as_array()
         .ok_or_else(|| invalid("installation_failed"))?;
@@ -697,9 +725,9 @@ pub(super) async fn install(
             &host,
             &entry,
             archive,
-            repair.unwrap_or_else(Uuid::new_v4),
+            repair.or_else(|| upgrade.map(|(id, _)| id)).unwrap_or_else(Uuid::new_v4),
             allow_ubuntu_profile,
-            None,
+            upgrade.map(|(_, digest)| ("update", digest)),
             output.clone(),
         )
         .await?;
@@ -728,17 +756,12 @@ pub(super) async fn install(
     {
         return Err(invalid("installation_failed"));
     }
-    if !removed_previous {
-        if let Some(current) = current_identity.as_deref() {
-            for old in previous {
-                if old.to_string() != current {
-                    remove(ssh, old, output.clone()).await?;
-                }
-            }
+    if let Some((id, _)) = upgrade {
+        if created.as_deref() != Some(id.to_string().as_str())
+            || after["current_instance"] != id.to_string() || after["repair_instance"].is_string()
+        {
+            return Err(invalid("service_not_ready"));
         }
-    }
-    if removed_previous {
-        after = discover(ssh).await?;
     }
     if session.is_err() {
         after["session_setup_failed"] = true.into();

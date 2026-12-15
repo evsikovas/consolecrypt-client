@@ -18,7 +18,7 @@ def receive():
         raise ValueError("service_admin_required")
     bundle_sha, installer_sha, manifest_sha, identity, policy = sys.argv[1:6]
     maintenance = sys.argv[6:]
-    if maintenance and (len(maintenance) != 2 or maintenance[0] != 'remove' or
+    if maintenance and (len(maintenance) != 2 or maintenance[0] not in ('remove', 'update') or
                         not re.fullmatch(r'[a-f0-9]{64}', maintenance[1])):
         raise ValueError("invalid_package")
     source = sys.stdin.buffer
@@ -56,7 +56,7 @@ def receive():
             raise ValueError("invalid_package")
         entry = directory / "host_install.py"
         entry.write_bytes(installer)
-        request = dict(version=1, action="remove" if maintenance else "install", identityId=identity,
+        request = dict(version=1, action=maintenance[0] if maintenance else "install", identityId=identity,
                        manifestSha256=manifest_sha, allowUbuntuBwrapProfile=policy == "1")
         if maintenance:
             request["instanceManifestSha256"] = maintenance[1]

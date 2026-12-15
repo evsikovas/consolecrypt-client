@@ -236,21 +236,29 @@ def remove_version(name):
     directory.rmdir()
 
 
-def ansible_pointers(read_digests=False):
+def ansible_pointers(read_digests=False, directory_path="/etc/consolecrypt-service"):
     # These are public installation hints. The Runner verifies identity over
     # its original SSH route before it accepts a job or returns a result.
     try:
-        fd = os.open("/etc/consolecrypt-service", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        fd = os.open(directory_path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return {}
     except OSError:
+        if read_digests:
+            fail("service_catalog_unreadable")
         return {}
     try:
         directory = os.fstat(fd)
         if directory.st_uid != 0 or directory.st_mode & 0o022:
+            if read_digests:
+                fail("service_catalog_unreadable")
             return {}
         instances = {}
         with os.scandir(fd) as entries:
             for index, entry in enumerate(entries):
-                if index >= 256:
+                if index >= 4096 or len(instances) >= 256:
+                    if read_digests:
+                        fail("service_catalog_unreadable")
                     break
                 if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json", entry.name):
                     continue
@@ -266,13 +274,23 @@ def ansible_pointers(read_digests=False):
                                 current = os.fstat(stream.fileno())
                                 if (current.st_dev, current.st_ino) != (metadata.st_dev, metadata.st_ino):
                                     continue
-                                digest = json.loads(stream.read(4097)).get("bundle")
+                                value = json.loads(stream.read(4097))
+                                if (not isinstance(value, dict) or set(value) != {"version", "bundle"} or
+                                        type(value["version"]) is not int or value["version"] != 1):
+                                    continue
+                                digest = value["bundle"]
                             if isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest):
                                 instances[identity] = digest
                         except (OSError, ValueError, AttributeError):
                             continue
+                elif read_digests:
+                    fail("service_catalog_unreadable")
+        if read_digests and None in instances.values():
+            fail("service_catalog_unreadable")
         return instances
     except OSError:
+        if read_digests:
+            fail("service_catalog_unreadable")
         return {}
     finally:
         os.close(fd)
@@ -296,6 +314,7 @@ def dispatch(op, args):
         session = environment()
         pointers = ansible_pointers(read_digests=True)
         stopped = {}
+        running = []
         if pointers:
             units = {"consolecrypt-service@" + key + ".service": key for key in pointers}
             for key, digest in pointers.items():
@@ -305,16 +324,23 @@ def dispatch(op, args):
             try:
                 status = subprocess.run(["/usr/bin/systemctl", "show", "-p", "Id", "-p", "ActiveState", *units],
                                         check=True, capture_output=True, text=True, timeout=5)
+                active_units = set()
                 for block in status.stdout.strip().split("\n\n"):
                     fields = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
                     key = units.get(fields.get("Id"))
+                    if key and fields.get("ActiveState") == "active":
+                        active_units.add(fields["Id"])
                     if key and fields.get("ActiveState") in {"inactive", "failed"} and pointers[key]:
                         stopped[key] = pointers[key]
+                inactive = {key for unit, key in units.items() if unit not in active_units}
+                running = sorted(set(pointers) - inactive)
             except (OSError, subprocess.SubprocessError):
                 pass
-        return {"instances": sorted(pointers), "installed_packages": pointers, "stopped_packages": stopped,
+        return {"instances": sorted(pointers), "active_instances": running, "installed_packages": pointers, "stopped_packages": stopped,
                 "system": platform.system(), "libc": libc,
                 "systemd": version, "login_uid": os.getuid(),
+                "incomplete_installation": not pointers and (os.path.lexists("/opt/cc-runtime") or
+                    os.path.lexists("/opt/consolecrypt/service-bundles")),
                 "session_installed": session["installed"], "session_active": session["active"],
                 "session_policy": session["policy_reason"],
                 "distribution": release.get("ID", ""), "version": release.get("VERSION_ID", ""),

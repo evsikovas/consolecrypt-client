@@ -57,6 +57,7 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
   String? errorRunner;
   bool creating = false, scanOnOpen = false;
   AutomationRunnerProfile? editing;
+  ({SyncedRunner link, Host host})? importing;
   final removalLines = ValueNotifier<List<String>>(const []);
   final removalScroll = ScrollController();
   final runnersScroll = ScrollController();
@@ -70,6 +71,12 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
     super.initState();
     creating = widget.agentInstance != null || widget.agentHost != null;
     scanOnOpen = widget.scanOnOpen;
+    // The parent screen may have cached the catalog before the last vault sync.
+    if (!creating && widget.initialRunner == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (current) ref.invalidate(automationRunnersProvider);
+      });
+    }
     final initial = widget.initialRunner;
     if (initial != null &&
         !initial.readOnly &&
@@ -208,6 +215,9 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
   Widget build(BuildContext context) {
     final l = context.l10n;
     final catalog = ref.watch(automationRunnersProvider);
+    final hosts = (catalog.value?.synced.isNotEmpty ?? false)
+        ? ref.watch(hostsProvider).value ?? const <Host>[]
+        : const <Host>[];
     return AlertDialog(
       title: Text(widget.agentHost == null ? l.automationRunners : l.sessionAgentTitle),
       content: SizedBox(
@@ -220,6 +230,7 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
                 scope: widget.scope,
                 service: widget.service,
                 initial: editing,
+                importing: importing,
                 agentInstance: widget.agentInstance,
                 agentHost: widget.agentHost,
                 scanOnOpen: scanOnOpen,
@@ -231,7 +242,10 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
                       callback(saved);
                       Navigator.pop(context);
                     } else {
-                      setState(() => creating = false);
+                      setState(() {
+                        importing = null;
+                        creating = false;
+                      });
                     }
                   }
                 },
@@ -250,7 +264,62 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
                     ...catalog.when(
                       data: (value) => [
                         if (value?.readOnly == true) Text(l.automationNewerSchema),
-                        if (value?.runners.isEmpty ?? false) Text(l.automationNoRunners),
+                        if (value?.syncFailed == true)
+                          InfoBanner(message: l.automationRunnerSyncFailed, tone: BannerTone.warning),
+                        if (value?.runners.isEmpty == true && value?.synced.isEmpty == true)
+                          Text(l.automationNoRunners),
+                        if (value?.synced.isNotEmpty == true) Text(l.automationSyncedRunners),
+                        for (final link in value?.synced ?? const <SyncedRunner>[])
+                          if (hosts.where((h) => h.id.value == link.hostId).firstOrNull case final selected?)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final action = GlassButton(
+                                    key: ValueKey('automation-verify-${link.hostId}-${link.kind}-${link.name}'),
+                                    label: l.automationVerifyRunner,
+                                    size: GlassControlSize.sm,
+                                    onPressed:
+                                        value?.readOnly == true ||
+                                            checking != null ||
+                                            widget.service is! AutomationRunnerSetupService
+                                        ? null
+                                        : () => setState(() {
+                                            editing = null;
+                                            importing = (link: link, host: selected);
+                                            creating = true;
+                                          }),
+                                  );
+                                  final details = Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(link.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                      Text(
+                                        selected.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context).textTheme.bodySmall,
+                                      ),
+                                    ],
+                                  );
+                                  if (constraints.maxWidth < 360) {
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [details, const SizedBox(height: 6), action],
+                                    );
+                                  }
+                                  return Row(
+                                    children: [
+                                      const Icon(Icons.cloud_outlined, size: 18),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: details),
+                                      const SizedBox(width: 8),
+                                      action,
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
                         for (final runner in value?.runners ?? <AutomationRunnerProfile>[])
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -494,7 +563,14 @@ class _AutomationRunnersDialogState extends ConsumerState<AutomationRunnersDialo
                   busy: state.busy,
                   onPressed: state.busy || !state.canSave ? null : () => runnerFormKey.currentState?.save(),
                 ),
-              if (creating) TextButton(onPressed: () => setState(() => creating = false), child: Text(l.commonBack)),
+              if (creating)
+                TextButton(
+                  onPressed: () => setState(() {
+                    importing = null;
+                    creating = false;
+                  }),
+                  child: Text(l.commonBack),
+                ),
               TextButton(onPressed: () => Navigator.pop(context), child: Text(l.commonClose)),
             ],
           ),
@@ -646,6 +722,7 @@ class _RunnerForm extends ConsumerStatefulWidget {
     required this.onCreated,
     required this.actions,
     this.initial,
+    this.importing,
     this.agentInstance,
     this.agentHost,
     this.scanOnOpen = false,
@@ -655,6 +732,7 @@ class _RunnerForm extends ConsumerStatefulWidget {
   final ValueChanged<AutomationRunnerProfile> onCreated;
   final ValueNotifier<({bool busy, bool canSave})> actions;
   final AutomationRunnerProfile? initial;
+  final ({SyncedRunner link, Host host})? importing;
   final bool scanOnOpen;
   final String? agentInstance;
   final Host? agentHost;
@@ -692,6 +770,18 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
     publishActions();
   }
 
+  bool get verifiedImport {
+    if (widget.importing == null) return true;
+    if (host?.id.value != widget.importing!.link.hostId || mode != widget.importing!.link.kind) return false;
+    if (!serviceMode) return detected != null && !needsUpdate;
+    final id = serviceIdentity.text.trim();
+    return (serviceReport?['instances'] as List?)?.contains(id) == true &&
+        (serviceReport?['active_instances'] as List?)?.contains(id) == true &&
+        serviceReport?['repair_instance'] != id &&
+        serviceReport?['agent_update_available'] != true &&
+        serviceReport?['current_instance'] == id;
+  }
+
   void publishActions() {
     if (!mounted || !actionsReady) return;
     final ready = serviceMode
@@ -700,7 +790,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
               validServiceIdentity &&
               (host != null || savedHostId != null)
         : ![python, module, root].any((field) => field.text.isEmpty);
-    widget.actions.value = (busy: busy, canSave: ready);
+    widget.actions.value = (busy: busy, canSave: ready && verifiedImport);
   }
 
   AutomationJson? detected;
@@ -731,6 +821,20 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
         publishActions();
       }
     });
+    if (widget.importing case final imported?) {
+      mode = imported.link.kind;
+      name.text = imported.link.name;
+      host = imported.host;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!current) return;
+        if (serviceMode) {
+          discoverServices();
+        } else {
+          detect();
+        }
+      });
+      return;
+    }
     final initial = widget.initial, configuration = widget.initial?.configuration;
     if (initial == null || configuration == null) {
       if (widget.agentInstance != null || widget.agentHost != null) {
@@ -1243,7 +1347,8 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
 
   Future<void> save() async {
     if (busy || !current) return;
-    if (name.text.trim().isEmpty ||
+    if (!verifiedImport ||
+        name.text.trim().isEmpty ||
         serviceMode && (!serviceCapability || !validServiceIdentity || host == null && savedHostId == null) ||
         !serviceMode && [python, module, root].any((field) => field.text.trim().isEmpty) ||
         mode == 'wsl' && (distribution == null || user.text.trim().isEmpty) ||
@@ -1394,7 +1499,10 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                     'sandbox_binary_conflict' => l.automationRunnerSandboxBinaryConflict,
                     'service_not_ready' => l.agentServiceNotReady,
                     'service_install_timeout' => l.agentInstallTimeout,
-                    'service_install_failed' => l.automationServiceInstallIncomplete,
+                    final rule when rule.contains('preflight=dependency_files_digest') => l.automationRuntimeMismatch,
+                    final rule when rule.startsWith('service_install_failed') => l.automationServiceInstallIncomplete,
+                    'service_catalog_unreadable' => l.automationServiceUnreadable,
+                    'service_identity_conflict' => l.automationServiceConflict,
                     'service_user_namespaces_disabled' => l.agentUserNamespacesDisabled,
                     'setup_bootstrap_failed' => l.automationSetupBootstrapFailed,
                     'setup_command_too_large' => l.automationSetupCommandTooLarge,
@@ -1441,7 +1549,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                 key: const ValueKey('automation-runner-mode'),
                 value: mode,
                 expand: true,
-                onChanged: busy
+                onChanged: busy || widget.importing != null
                     ? null
                     : (value) => setState(() {
                         mode = value;
@@ -1598,7 +1706,7 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                   key: const ValueKey('automation-runner-choose-host'),
                   label: host?.name ?? savedHostId ?? l.automationChooseRunnerHost,
                   icon: Icons.dns_outlined,
-                  onPressed: busy ? null : chooseHost,
+                  onPressed: busy || widget.importing != null ? null : chooseHost,
                 ),
                 const SizedBox(height: 12),
               ],
@@ -1616,11 +1724,17 @@ class _RunnerFormState extends ConsumerState<_RunnerForm> {
                     const SizedBox(height: 8),
                     if (report['bootstrap_python'] == true && report['bundled_installer'] == true)
                       Text(l.automationServiceNeedsPython)
+                    else if (report['incomplete_installation'] == true)
+                      Text(l.automationIncompleteRunner)
                     else if (report['bootstrap_python'] != true &&
                         (report['instances'] as List).isEmpty &&
                         !installingService)
                       Text(l.automationServiceNotInstalled),
-                    if ((report['instances'] as List).length == 1)
+                    if ((report['instances'] as List).length == 1 &&
+                        report['active_instances'] is List &&
+                        (report['active_instances'] as List).isEmpty)
+                      Text(l.agentServiceNotReady)
+                    else if ((report['instances'] as List).length == 1)
                       SelectableText(l.automationBundledServiceReady(serviceIdentity.text)),
                     if ((report['instances'] as List).length > 1)
                       GlassDropdownField<String>(

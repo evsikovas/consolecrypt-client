@@ -548,7 +548,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get agentUpgradeAutomationHint =>
-      'Обновление остановит активные задания, удалит старую версию и установит новую. Сохранённые задания и расписания продолжат использовать этот Runner.';
+      'Обновление остановит активные задания. Идентификатор раннера, сохранённые задания и расписания останутся прежними.';
 
   @override
   String get agentRolesDescription => 'Агент ConsoleCrypt управляет SSH-сессиями и запускает плейбуки Ansible.';
@@ -16733,6 +16733,52 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get automationNoProjects => 'Пока нет проектов.';
+
+  @override
+  String get automationProjectReadOnly =>
+      'На этом устройстве доступны только сведения о проекте. Локальную папку можно открыть как отдельный проект.';
+
+  @override
+  String get automationProjectLoadFailed =>
+      'Не удалось загрузить файлы проекта. Проверьте папку и права доступа, затем повторите попытку.';
+
+  @override
+  String get automationProjectLocalFolder =>
+      'Сохранённый путь недоступен на этом устройстве. Откройте локальную папку без символических ссылок как отдельный проект.';
+
+  @override
+  String get automationProjectLinks =>
+      'В проекте есть ссылка или специальный файл. Откройте копию, содержащую только обычные файлы и папки.';
+
+  @override
+  String get automationProjectChangedWhileLoading =>
+      'Файлы изменились во время загрузки. Повторите попытку после завершения изменений.';
+
+  @override
+  String get automationRunnerSyncFailed =>
+      'Не удалось синхронизировать список раннеров. Откройте настройки раннеров ещё раз.';
+
+  @override
+  String get automationSyncedRunners => 'С других устройств';
+
+  @override
+  String get automationVerifyRunner => 'Проверить по SSH';
+
+  @override
+  String get automationRuntimeMismatch =>
+      'Файлы Python на хосте не совпадают с контрольными суммами пакета Runner. Проверьте хост и повторите обновление.';
+
+  @override
+  String get automationServiceUnreadable =>
+      'Не удалось проверить список раннеров на хосте. Проверьте доступ по SSH к /etc/consolecrypt-service.';
+
+  @override
+  String get automationServiceConflict =>
+      'Обновление остановлено. Проверьте список экземпляров Runner и общее окружение Python на хосте.';
+
+  @override
+  String get automationIncompleteRunner =>
+      'На хосте есть файлы Runner, но служба не зарегистрирована. Повторите установку для проверки окружения.';
 
   @override
   String get automationNewerSchema => 'Каталог создан более новой версией. Изменения недоступны.';

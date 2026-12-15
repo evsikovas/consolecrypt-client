@@ -26,6 +26,8 @@ final automationRunnersProvider = FutureProvider.autoDispose<AutomationRunnerCat
   if (!AppPlatform.isMobile) return catalog;
   return AutomationRunnerCatalog(
     readOnly: catalog.readOnly,
+    synced: catalog.synced,
+    syncFailed: catalog.syncFailed,
     runners: catalog.runners.where((runner) => runner.configuration?['kind'] != 'local').toList(),
   );
 });

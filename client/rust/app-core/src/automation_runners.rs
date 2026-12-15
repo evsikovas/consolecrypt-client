@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 pub(crate) const RUNNERS: &str = "automation.runners.v1";
 mod cleanup;
+mod roster;
 pub(crate) mod dependency;
 pub(crate) mod owned_setup;
 mod service_results;
@@ -1263,6 +1264,7 @@ impl AppCore {
             .automation
             .dependencies
             .revoke_runner(&dependency_runner);
+        let _ = roster::reconcile(&owner, &unlocked).await;
         Ok(())
     }
 
@@ -1331,11 +1333,13 @@ impl AppCore {
             .automation
             .dependencies
             .revoke_runner(&dependency_runner);
+        let _ = roster::reconcile(&owner, &unlocked).await;
         Ok(())
     }
 
     pub async fn automation_runners(&self) -> AppResult<Value> {
         let (owner, unlocked) = self.unlocked().await?;
+        let _serial = owner.automation.connect_gate.lock().await;
         let catalog: Catalog = owner
             .storage()?
             .setting_get(RUNNERS)
@@ -1348,8 +1352,9 @@ impl AppCore {
             .collect();
         let _profile = self.hold_session(&owner).await?;
         let _unlock = owner.hold_unlocked(&unlocked).await?;
+        let links = roster::reconcile(&owner, &unlocked).await;
         Ok(
-            json!({"schema_version":catalog.version,"read_only":catalog.version != 1,"device_local":true,"runners":profiles}),
+            json!({"synced":links.as_ref().ok(),"sync_failed":links.is_err(),"schema_version":catalog.version,"read_only":catalog.version != 1,"device_local":true,"runners":profiles}),
         )
     }
 
@@ -1385,6 +1390,7 @@ impl AppCore {
                 Ok::<_, AppError>(())
             })
             .await?;
+        let _ = roster::reconcile(&owner, &unlocked).await;
         Ok(result)
     }
 
@@ -1452,6 +1458,7 @@ impl AppCore {
             .automation
             .dependencies
             .revoke_runner(&dependency_runner);
+        let _ = roster::reconcile(&owner, &unlocked).await;
         Ok(result)
     }
 

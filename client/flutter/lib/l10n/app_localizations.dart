@@ -1048,10 +1048,10 @@ abstract class AppLocalizations {
   /// **'Install automation'**
   String get agentInstallAutomation;
 
-  /// An upgrade replaces the old service identity and keeps the saved Runner configuration
+  /// An upgrade preserves the service identity and saved jobs
   ///
   /// In en, this message translates to:
-  /// **'The update stops active jobs, removes the old version and installs the new one. Saved jobs and schedules continue to use this Runner.'**
+  /// **'The update stops active jobs. The Runner keeps its identity, saved jobs and schedules.'**
   String get agentUpgradeAutomationHint;
 
   /// The ConsoleCrypt agent manages SSH sessions and runs Ansible playbooks.
@@ -29007,6 +29007,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No projects yet.'**
   String get automationNoProjects;
+
+  /// Automation project file availability in the library
+  ///
+  /// In en, this message translates to:
+  /// **'Only project details are available on this device. You can open a local folder as a separate project.'**
+  String get automationProjectReadOnly;
+
+  /// Automation project file availability in the library
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the project files. Check the folder and permissions, then try again.'**
+  String get automationProjectLoadFailed;
+
+  /// Automation project file availability in the library
+  ///
+  /// In en, this message translates to:
+  /// **'The saved path is unavailable on this device. Open a local folder without symbolic links as a separate project.'**
+  String get automationProjectLocalFolder;
+
+  /// Automation project file availability in the library
+  ///
+  /// In en, this message translates to:
+  /// **'The project contains a link or a special file. Use a copy with regular files and folders only.'**
+  String get automationProjectLinks;
+
+  /// Automation project file availability in the library
+  ///
+  /// In en, this message translates to:
+  /// **'The project changed while loading. Try again once the files stop changing.'**
+  String get automationProjectChangedWhileLoading;
+
+  /// Could not sync the runner list. Reopen runner settings to retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not sync the runner list. Reopen runner settings to retry.'**
+  String get automationRunnerSyncFailed;
+
+  /// From other devices
+  ///
+  /// In en, this message translates to:
+  /// **'From other devices'**
+  String get automationSyncedRunners;
+
+  /// Check via SSH
+  ///
+  /// In en, this message translates to:
+  /// **'Check via SSH'**
+  String get automationVerifyRunner;
+
+  /// The installed Python files do not match this Runner package. Check the host and retry the update.
+  ///
+  /// In en, this message translates to:
+  /// **'The installed Python files do not match this Runner package. Check the host and retry the update.'**
+  String get automationRuntimeMismatch;
+
+  /// Cannot verify the runner list on this host. Check SSH read access to /etc/consolecrypt-service.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot verify the runner list on this host. Check SSH read access to /etc/consolecrypt-service.'**
+  String get automationServiceUnreadable;
+
+  /// Cannot safely update this installation. Check the runner instances and their shared Python environment.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot safely update this installation. Check the runner instances and their shared Python environment.'**
+  String get automationServiceConflict;
+
+  /// Runner files found without a registered service. Retry installation to verify the environment.
+  ///
+  /// In en, this message translates to:
+  /// **'Runner files found without a registered service. Retry installation to verify the environment.'**
+  String get automationIncompleteRunner;
 
   /// Automation project workspace
   ///

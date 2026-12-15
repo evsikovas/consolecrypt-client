@@ -225,7 +225,8 @@ final class AutomationProject {
     this.importState,
     this.importError,
     this.gitSource,
-  });
+    bool? canRemove,
+  }) : canRemove = canRemove ?? !readOnly;
   factory AutomationProject.fromJson(AutomationJson value) => AutomationProject(
     id: value['id'] as String,
     name: value['name'] as String?,
@@ -236,11 +237,13 @@ final class AutomationProject {
     importState: value['import_state'] as String?,
     importError: value['import_error'] as String?,
     gitSource: value['git_source'] as AutomationJson?,
+    canRemove: value['can_remove'] as bool?,
   );
   final String id;
   final String? name, sourceKind, path;
   final int? revision;
   final bool readOnly;
+  final bool canRemove;
   final String? importState, importError;
   final AutomationJson? gitSource;
 }
@@ -342,14 +345,29 @@ final class AutomationRunnerProfile {
   final AutomationJson? configuration;
 }
 
+typedef SyncedRunner = ({String name, String hostId, String kind});
+
 final class AutomationRunnerCatalog {
-  const AutomationRunnerCatalog({required this.readOnly, required this.runners});
+  const AutomationRunnerCatalog({
+    required this.readOnly,
+    required this.runners,
+    this.synced = const [],
+    this.syncFailed = false,
+  });
   factory AutomationRunnerCatalog.fromJson(AutomationJson value) => AutomationRunnerCatalog(
     readOnly: value['read_only'] as bool,
+    syncFailed: value['sync_failed'] == true,
+    synced: [
+      for (final entry in value['synced'] as List? ?? const [])
+        if (entry case {'name': final String name, 'host_id': final String hostId, 'kind': final String kind})
+          if (const {'remote', 'service_remote'}.contains(kind)) (name: name, hostId: hostId, kind: kind),
+    ],
     runners: [for (final row in value['runners'] as List) AutomationRunnerProfile.fromJson(row as AutomationJson)],
   );
   final bool readOnly;
   final List<AutomationRunnerProfile> runners;
+  final List<SyncedRunner> synced;
+  final bool syncFailed;
 }
 
 enum AutomationRunnerLinkFailure {

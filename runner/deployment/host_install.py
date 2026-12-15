@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
 """Root-side entry point for a ConsoleCrypt-delivered, verified install kit."""
+from contextlib import contextmanager, nullcontext
 import fcntl
 import hashlib
 import json
@@ -82,14 +83,14 @@ def checked_request(raw):
     obj = json.loads(raw, object_pairs_hook=unique)
     require(isinstance(obj, dict) and set(obj) == {
         'version', 'action', 'identityId', 'manifestSha256', 'allowUbuntuBwrapProfile'
-    } | ({'instanceManifestSha256'} if isinstance(obj, dict) and obj.get('action') == 'remove' else set()), 'invalid_request')
+    } | ({'instanceManifestSha256'} if isinstance(obj, dict) and obj.get('action') in ('remove', 'update') else set()), 'invalid_request')
     require(type(obj['version']) is int and obj['version'] == 1 and
-            obj['action'] in ('inspect', 'install', 'remove') and type(obj['allowUbuntuBwrapProfile']) is bool,
+            obj['action'] in ('inspect', 'install', 'remove', 'update') and type(obj['allowUbuntuBwrapProfile']) is bool,
             'invalid_request')
     identity = uuid.UUID(obj['identityId'])
     require(identity.int and str(identity) == obj['identityId'] and
             re.fullmatch('[a-f0-9]{64}', obj['manifestSha256']), 'invalid_request')
-    if obj['action'] == 'remove':
+    if obj['action'] in ('remove', 'update'):
         require(re.fullmatch('[a-f0-9]{64}', obj['instanceManifestSha256']), 'invalid_request')
     return obj
 
@@ -138,11 +139,102 @@ def restricted_ubuntu_sandbox(kit):
     return not runpy.run_path(str(helper))['bwrap_usable']()
 
 
+def require_private_runtime(config, identity, pointer):
+    # All instances share the interpreter. Never switch it under a second
+    # installation, including an unknown or unreadable pointer format.
+    if not os.path.lexists(config):
+        require(not pointer, 'service_identity_conflict')
+        return
+    info = config.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
+            'service_identity_conflict')
+    with os.scandir(config) as entries:
+        for index, entry in enumerate(entries):
+            require(index < 4096 and (not entry.name.endswith('.json') or
+                    (pointer and entry.name == identity + '.json')), 'service_identity_conflict')
+
+
+def prepare_candidate(kit, stage):
+    # Keep /opt/cc-runtime as the absolute prefix (venv shebangs and receipts)
+    # inside a private mount namespace while the old service is still running.
+    portable = (kit / 'portable_runtime.py').is_file()
+    script = kit / ('portable_runtime.py' if portable else 'debian_runtime.py')
+    lock = b''
+    if not portable:
+        tag = '312' if platform.freedesktop_os_release()['ID'] == 'ubuntu' else '313'
+        lock = (kit / ('requirements-linux-' + platform.machine() + '-py' + tag + '.lock')).read_bytes()
+    result = subprocess.run(['/usr/bin/systemd-run', '--quiet', '--collect', '--wait', '--pipe',
+                             '--property=BindPaths=' + str(stage) + ':/opt', '--',
+                             sys.executable if portable else '/usr/bin/python3', '-I', str(script)],
+                            input=lock, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1200)
+    require(result.returncode == 0 and (stage / 'cc-runtime/bin/python').is_file(),
+            'locked_packages_failed')
+
+
+@contextmanager
+def runtime_switch(kit, identity, pointer, selected_manifest, verifier, execute,
+                   root=Path('/opt'), config=Path('/etc/consolecrypt-service')):
+    prefix = root / 'cc-runtime'
+    exists = os.path.lexists(prefix)
+    if not exists and not pointer:
+        yield  # Initial installation uses the kit's regular bootstrap.
+        return
+    require_private_runtime(config, identity, pointer)
+    for path in ([root, prefix] if exists else [root]):
+        info = path.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
+                'service_identity_conflict')
+    if exists:
+        require((prefix / 'bin/python').is_file() and
+                (any(prefix.glob('lib/python*/site-packages/ansible_core-*.dist-info'))
+                 or any((prefix / name).is_file() for name in ('.cc-installing', '.cc-portable-installing'))),
+                'service_identity_conflict')
+    stage = Path(tempfile.mkdtemp(prefix='.cc-runner-runtime-', dir=root))
+    prepare_candidate(kit, stage)
+    require_private_runtime(config, identity, pointer)
+    require(current_pointer(identity, selected_manifest, verifier) == pointer, 'service_identity_conflict')
+    service = 'consolecrypt-service@' + identity + '.service'
+    supervisor = 'consolecrypt-runs-' + identity + '.service'
+    retention = 'consolecrypt-service-retention@' + identity
+    restore = []
+    previous = stage / 'previous'
+    switched = False
+    try:
+        if pointer:
+            for unit in (retention + '.timer', retention + '.service', supervisor, service):
+                if subprocess.run(['/usr/bin/systemctl', 'is-active', '--quiet', unit], timeout=10).returncode == 0:
+                    if unit != retention + '.service':
+                        restore.append(unit)
+                    execute(['/usr/bin/systemctl', 'stop', unit], 'service_install_failed', 120)
+        require_private_runtime(config, identity, pointer)
+        require(current_pointer(identity, selected_manifest, verifier) == pointer, 'service_identity_conflict')
+        if exists:
+            prefix.rename(previous)
+        (stage / 'cc-runtime').rename(prefix)
+        switched = True
+        yield
+    except BaseException:
+        # Never roll back the interpreter underneath a newly committed pointer.
+        try:
+            unchanged = current_pointer(identity, selected_manifest, verifier) == pointer
+        except InstallationError:
+            unchanged = False
+        if unchanged:
+            if switched:
+                prefix.rename(stage / 'failed')
+            if previous.exists():
+                previous.rename(prefix)
+            if restore:
+                execute(['/usr/bin/systemctl', 'start', *reversed(restore)], 'service_not_ready', 120)
+        raise
+
+
 def install_local(kit, request, verifier):
     identity = request['identityId']
     manifest = request['manifestSha256']
     removing = request['action'] == 'remove'
-    selected_manifest = request['instanceManifestSha256'] if removing else manifest
+    updating = request['action'] == 'update'
+    selected_manifest = request.get('instanceManifestSha256', manifest)
     has_supervisor = (kit / 'bundle/runner/consolecrypt_runner/service/run_contexts.py').is_file()
     fd = os.open('/run/consolecrypt-runner-installer.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
@@ -151,7 +243,7 @@ def install_local(kit, request, verifier):
         except BlockingIOError:
             raise InstallationError('service_install_busy') from None
         pointer = current_pointer(identity, selected_manifest, verifier)
-        if removing:
+        if removing or updating:
             require(pointer is not None, 'service_identity_conflict')
         if not pointer and not removing:
             config = Path('/etc/consolecrypt-service')
@@ -172,7 +264,7 @@ def install_local(kit, request, verifier):
                         if compatible and active(other):
                             identity, pointer = other, compatible
                             break
-        if not removing and pointer and active(identity) and (not has_supervisor or active(identity, supervisor=True)):
+        if not removing and not updating and pointer and active(identity) and (not has_supervisor or active(identity, supervisor=True)):
             return identity
         with tempfile.TemporaryDirectory(prefix='cc-local-controller-', dir='/run') as work:
             config_file = Path(work) / 'ansible.cfg'
@@ -229,7 +321,7 @@ def install_local(kit, request, verifier):
                 for argv in native['package_commands'](manager, [native['_PACKAGES'][manager]['controller']]):
                     execute(argv, 'package_manager_failed', 900)
             variables = dict(ansible_python_interpreter=interpreter,
-                             service_operation='remove' if removing else 'start' if pointer else 'install',
+                             service_operation=request['action'] if removing or updating else 'start' if pointer else 'install',
                              service_identity_id=identity, service_bundle_sha256=manifest)
             if removing:
                 variables['service_delete_state'] = True
@@ -238,19 +330,37 @@ def install_local(kit, request, verifier):
             else:
                 variables.update(service_start_after_install=True,
                                  allow_ubuntu_bwrap_profile=request['allowUbuntuBwrapProfile'])
-            try:
+            def run_playbook():
                 execute([*controller, '-i', 'localhost,', '-c', 'local', '--extra-vars',
                          json.dumps(variables), str(kit / 'service.yml')],
                         'service_remove_failed' if removing else 'service_install_failed',
                         2700 if platform.machine() == 'aarch64' else 1200)
+
+            def replacement():
+                return runtime_switch(kit, identity, pointer, selected_manifest, verifier, execute)
+
+            try:
+                with replacement() if updating or not pointer else nullcontext():
+                    run_playbook()
+                    if updating:
+                        require(current_pointer(identity, manifest, verifier), 'service_identity_conflict')
+                        execute(['/usr/bin/systemctl', 'start', 'consolecrypt-service@' + identity + '.service'],
+                                'service_not_ready', 120)
             except InstallationError as error:
-                if (removing and str(error) == 'service_remove_failed'
+                if (variables['service_operation'] == 'start' and error.debug and
+                        error.debug.get('task') == 'Verify the runtime and initialize a private service Runner'):
+                    # A stopped service may already have the current pointer
+                    # but an incompatible shared Python environment.
+                    with replacement():
+                        run_playbook()
+                elif (removing and str(error) == 'service_remove_failed'
                         and current_pointer(identity, selected_manifest, verifier) is None
                         and not active(identity) and not active(identity, supervisor=True)):
                     return identity
-                if not pointer and not request['allowUbuntuBwrapProfile'] and restricted_ubuntu_sandbox(kit):
+                elif not pointer and not request['allowUbuntuBwrapProfile'] and restricted_ubuntu_sandbox(kit):
                     raise InstallationError('namespaces_apparmor') from None
-                raise
+                else:
+                    raise
         if removing:
             if active(identity) or active(identity, supervisor=True):
                 raise InstallationError('service_remove_failed')
@@ -291,7 +401,7 @@ def main():
         raise InstallationError('invalid_install_kit') from None
     inspect_target(manifest['target'])
     identity = request['identityId']
-    if request['action'] in ('install', 'remove'):
+    if request['action'] in ('install', 'remove', 'update'):
         identity = install_local(kit, request, verifier)
         state = 'removed' if request['action'] == 'remove' else 'running'
     else:

@@ -114,6 +114,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
 
   String? newPath;
   Object? error;
+  Object? projectLoadError;
   bool busy = false, dirty = false;
   bool requirementsSavedPending = false;
   static const _fileTreeMinWidth = 184.0;
@@ -219,7 +220,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
   }
 
   Future<void> _run(AutomationJobService service, {AutomationJson? initialExtraVars, bool scheduleOnly = false}) async {
-    if (busy || project == null) return;
+    if (busy || project?.readOnly != false || revision == null) return;
     if (dirty && !await _save()) return;
     if (!current) return;
     final paths = [
@@ -1285,6 +1286,8 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
     }
   }
 
+  static const _changedDuringScan = 'invalid automation configuration: project changed while capturing';
+
   Future<void> _select(AutomationProject selected, {bool Function()? originalCurrent}) async {
     if (busy ||
         originalCurrent?.call() == false ||
@@ -1298,7 +1301,9 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
       busy = true;
       error = null;
       project = selected;
+      projectLoadError = null;
       projectsExpanded = false;
+      libraryQuery = '';
       _showPhoneEditor = false;
       repairOrigin = null;
       revision = null;
@@ -1309,10 +1314,23 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
       editor.clear();
     });
     try {
-      final result = await widget.service.files(selected.id);
-      if (current && token == request && originalCurrent?.call() != false) setState(() => revision = result);
+      // A catalog entry can be selected without granting access to its source.
+      if (selected.readOnly) return;
+      bool valid() => current && token == request && originalCurrent?.call() != false;
+      final service = widget.service;
+      AutomationProjectRevision result;
+      try {
+        result = await service.files(selected.id);
+      } on AppException catch (failure) {
+        // Retry only a read whose snapshot changed during capture. Never
+        // retry unsupported paths or follow links to recover a project.
+        if (failure.args['field'] != 'automation' || failure.args['rule'] != _changedDuringScan) rethrow;
+        if (!valid() || !identical(widget.service, service)) return;
+        result = await service.files(selected.id);
+      }
+      if (valid()) setState(() => revision = result);
     } catch (e) {
-      if (current && token == request && originalCurrent?.call() != false) setState(() => error = e);
+      if (current && token == request && originalCurrent?.call() != false) setState(() => projectLoadError = e);
     } finally {
       if (current && token == request) setState(() => busy = false);
     }
@@ -1686,11 +1704,19 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
     }
   }
 
+  bool _canSelect(AutomationProject item) => !item.readOnly || item.importState == null || item.importState == 'ready';
+
+  bool _canRemove(AutomationProject item) =>
+      item.canRemove &&
+      item.revision != null &&
+      widget.service is AutomationProjectRemovalService &&
+      ref.read(automationProjectsProvider).asData?.value?.readOnly == false;
+
   Future<void> _projectEntryMenu(AutomationProject item, Offset position) async {
     if (busy || !current) return;
     final l = context.l10n;
     final service = widget.service;
-    var token = request;
+    final token = request;
     bool valid() => current && request == token && identical(widget.service, service);
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
     final offset = overlay.globalToLocal(position);
@@ -1699,66 +1725,75 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
       context: context,
       position: RelativeRect.fromSize(offset & Size.zero, overlay.size),
       items: [
-        _automationMenuItem(value: 'open', label: l.commonOpen, icon: Icons.folder_open, enabled: !item.readOnly),
+        _automationMenuItem(value: 'open', label: l.commonOpen, icon: Icons.folder_open, enabled: _canSelect(item)),
         if (item.path?.isNotEmpty == true)
           _automationMenuItem(value: 'copy', label: l.automationProjectCopyFolder, icon: Icons.copy_outlined),
         if (editable) _automationMenuItem(value: 'rename', label: l.commonRename, icon: Icons.edit_outlined),
-        if (editable && service is AutomationProjectRemovalService)
+        if (_canRemove(item))
           _automationMenuItem(value: 'remove', label: l.automationProjectRemove, icon: Icons.delete_outline),
       ],
     );
     if (!valid() || busy) return;
     switch (action) {
       case 'open':
-        if (project?.id != item.id) await _select(item);
+        if (project?.id != item.id || revision == null) await _select(item);
       case 'copy':
         if (!mounted) return;
         await copyPrivateWithNotice(context, ref, item.path!);
       case 'rename':
         await _rename(item);
       case 'remove':
-        final accepted = await _dialog<bool>(
-          (context) => AlertDialog(
-            title: Text(l.automationProjectRemove),
-            content: Text(l.automationProjectRemoveConfirm(item.name ?? item.id)),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l.commonCancel)),
-              FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(l.automationProjectRemove)),
-            ],
-          ),
-        );
-        if (accepted != true || !valid() || busy) return;
-        if (project?.id == item.id &&
-            !await _leaveFile(originalCurrent: valid, ownSaveRequest: (next) => token = next)) {
-          return;
-        }
-        if (!valid() || busy) return;
+        await _removeProject(item);
+    }
+  }
+
+  Future<void> _removeProject(AutomationProject item) async {
+    if (!current || busy || !_canRemove(item)) return;
+    final l = context.l10n;
+    final service = widget.service;
+    var token = request;
+    bool valid() => current && request == token && identical(widget.service, service);
+    final accepted = await _dialog<bool>(
+      (context) => AlertDialog(
+        title: Text(l.automationProjectRemove),
+        content: Text(l.automationProjectRemoveConfirm(item.name ?? item.id)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l.commonCancel)),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(l.automationProjectRemove)),
+        ],
+      ),
+    );
+    if (accepted != true || !valid() || busy) return;
+    if (project?.id == item.id && !await _leaveFile(originalCurrent: valid, ownSaveRequest: (next) => token = next)) {
+      return;
+    }
+    if (!valid() || busy || !_canRemove(item)) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await (service as AutomationProjectRemovalService).removeProject(item.id, revision: item.revision!);
+      if (!valid()) return;
+      if (project?.id == item.id) {
         setState(() {
-          busy = true;
-          error = null;
+          project = null;
+          projectLoadError = null;
+          revision = null;
+          file = null;
+          newPath = null;
+          aiDraft = null;
+          repairOrigin = null;
+          requirementsSavedPending = false;
+          dirty = false;
+          editor.clear();
         });
-        try {
-          await (service as AutomationProjectRemovalService).removeProject(item.id, revision: item.revision!);
-          if (!valid()) return;
-          if (project?.id == item.id) {
-            setState(() {
-              project = null;
-              revision = null;
-              file = null;
-              newPath = null;
-              aiDraft = null;
-              repairOrigin = null;
-              requirementsSavedPending = false;
-              dirty = false;
-              editor.clear();
-            });
-          }
-          ref.invalidate(automationProjectsProvider);
-        } catch (failure) {
-          if (valid()) setState(() => error = failure);
-        } finally {
-          if (valid()) setState(() => busy = false);
-        }
+      }
+      ref.invalidate(automationProjectsProvider);
+    } catch (failure) {
+      if (valid()) setState(() => error = failure);
+    } finally {
+      if (valid()) setState(() => busy = false);
     }
   }
 
@@ -2428,6 +2463,27 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
     );
   }
 
+  String _projectLoadMessage(BuildContext context) {
+    final l = context.l10n;
+    if (project!.readOnly) return l.automationProjectReadOnly;
+    final failure = projectLoadError;
+    if (failure is AutomationFileConflict) return l.automationProjectChangedWhileLoading;
+    if (failure is AppException && failure.args['field'] == 'automation') {
+      // Match only the fixed, non-sensitive reasons from ProjectRoot. Never
+      // display native diagnostics, paths or filenames in a load error.
+      return switch (failure.args['rule']) {
+        'invalid automation configuration: select an absolute project folder, not a link' =>
+          l.automationProjectLocalFolder,
+        'invalid automation configuration: project contains a symlink' ||
+        'invalid automation configuration: project contains a special file or hardlink' => l.automationProjectLinks,
+        _changedDuringScan => l.automationProjectChangedWhileLoading,
+        _ => l.automationProjectLoadFailed,
+      };
+    }
+    if (failure is AppException && failure.code != AppErrorCode.validation) return errorMessage(l, failure);
+    return l.automationProjectLoadFailed;
+  }
+
   ({List<Widget> actions, Widget body}) _buildProjects(BuildContext context) {
     final l = context.l10n;
     final catalog = ref.watch(automationProjectsProvider);
@@ -2441,6 +2497,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
         current &&
         !busy &&
         project?.readOnly == false &&
+        revision != null &&
         project?.id == menuProject?.id &&
         project?.revision == menuProject?.revision &&
         request == menuRequest;
@@ -2461,7 +2518,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                   label: l.automationRun,
                   icon: Icons.play_arrow,
                   size: _automationControlSize(context),
-                  onPressed: busy || project == null ? null : () => _run(jobService),
+                  onPressed: projectMenuCurrent() ? () => _run(jobService) : null,
                 ),
               ],
               _AutomationActionMenu(
@@ -2674,6 +2731,46 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                 // Leave room for the editor after the file tree and its resize handle.
                 final compact = constraints.maxWidth < _fileTreeMinWidth + GlassSpacing.s8 + 360;
                 final showTree = !fileTreeCollapsed || file == null && newPath == null;
+                final unavailable = project != null && revision == null && !busy;
+                Widget projectStatus() => Padding(
+                  key: const ValueKey('automation-project-unavailable'),
+                  padding: const EdgeInsets.all(GlassSpacing.s16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_projectLoadMessage(context), textAlign: TextAlign.center),
+                      const SizedBox(height: GlassSpacing.s8),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: GlassSpacing.s8,
+                        runSpacing: GlassSpacing.s8,
+                        children: [
+                          if (!project!.readOnly)
+                            GlassButton(
+                              key: const ValueKey('automation-project-load-retry'),
+                              label: l.commonRetry,
+                              icon: Icons.refresh,
+                              onPressed: () => _select(project!),
+                            ),
+                          if (catalog.asData?.value?.readOnly == false)
+                            GlassButton(
+                              key: const ValueKey('automation-project-open-local'),
+                              label: l.automationOpenFolder,
+                              icon: Icons.folder_open,
+                              onPressed: () => _create(folder: true),
+                            ),
+                          if (_canRemove(project!))
+                            GlassButton(
+                              key: const ValueKey('automation-project-remove-unavailable'),
+                              label: l.automationProjectRemove,
+                              icon: Icons.delete_outline,
+                              onPressed: () => _removeProject(project!),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
                 final tree = ContentSurface(
                   key: const ValueKey('automation-project-tree'),
                   padding: EdgeInsets.zero,
@@ -2717,9 +2814,19 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                                 const SizedBox(width: 4),
                                 _AutomationActionMenu(
                                   triggerKey: const ValueKey('automation-create-menu'),
-                                  enabled: !busy && !project!.readOnly,
+                                  enabled: !busy && catalog.asData?.value?.readOnly == false,
                                   tooltip: l.commonCreate,
                                   onSelected: (value) {
+                                    if (!current ||
+                                        busy ||
+                                        request != menuRequest ||
+                                        ref.read(automationProjectsProvider).asData?.value?.readOnly != false) {
+                                      return;
+                                    }
+                                    if (value == 'new') {
+                                      unawaited(_create());
+                                      return;
+                                    }
                                     if (!projectMenuCurrent()) return;
                                     if (value == 'playbook') {
                                       _newFile(playbook: true);
@@ -2731,21 +2838,28 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                                   },
                                   entries: [
                                     _automationMenuItem(
-                                      key: const ValueKey('automation-create-playbook'),
-                                      value: 'playbook',
-                                      label: l.automationNewPlaybook,
+                                      key: const ValueKey('automation-create-project'),
+                                      value: 'new',
+                                      label: l.automationNewProject,
                                     ),
-                                    if (widget.service is AutomationScaffoldService)
+                                    if (projectMenuCurrent()) ...[
                                       _automationMenuItem(
-                                        key: const ValueKey('automation-create-role'),
-                                        value: 'role',
-                                        label: l.automationCreateRole,
+                                        key: const ValueKey('automation-create-playbook'),
+                                        value: 'playbook',
+                                        label: l.automationNewPlaybook,
                                       ),
-                                    _automationMenuItem(
-                                      key: const ValueKey('automation-create-file'),
-                                      value: 'file',
-                                      label: l.automationOtherFile,
-                                    ),
+                                      if (widget.service is AutomationScaffoldService)
+                                        _automationMenuItem(
+                                          key: const ValueKey('automation-create-role'),
+                                          value: 'role',
+                                          label: l.automationCreateRole,
+                                        ),
+                                      _automationMenuItem(
+                                        key: const ValueKey('automation-create-file'),
+                                        value: 'file',
+                                        label: l.automationOtherFile,
+                                      ),
+                                    ],
                                   ],
                                   icon: Icons.add,
                                 ),
@@ -2753,7 +2867,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                                 _AutomationActionMenu(
                                   triggerKey: const ValueKey('automation-project-menu'),
                                   tooltip: l.glassMoreActions,
-                                  enabled: !busy && !project!.readOnly,
+                                  enabled: projectMenuCurrent(),
                                   icon: Icons.more_horiz,
                                   onSelected: (value) {
                                     if (!projectMenuCurrent()) return;
@@ -2859,7 +2973,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                                             'interrupted' => l.automationStateInterrupted,
                                             _ => l.automationNewerSchema,
                                           }),
-                                    onTap: busy || item.readOnly ? null : () => _select(item),
+                                    onTap: busy || !_canSelect(item) ? null : () => _select(item),
                                   ),
                                 ),
                             ],
@@ -2875,13 +2989,14 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                             ],
                           ),
                         ],
-                        if (project != null) ...[
+                        if (_phoneWorkspace && unavailable) projectStatus(),
+                        if (project != null && revision != null) ...[
                           const Divider(height: 8),
                           AutomationLibraryFiles(
                             scope: widget.scope,
                             projectId: project!.id,
-                            digest: revision?.digest ?? '',
-                            entries: revision?.entries ?? const [],
+                            digest: revision!.digest,
+                            entries: revision!.entries,
                             selectedPath: file?.path ?? newPath,
                             enabled: !busy,
                             onRead: (path) => unawaited(_read(path)),
@@ -2918,7 +3033,16 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                   kind: ContentSurfaceKind.solid,
                   padding: const EdgeInsets.all(GlassSpacing.s8),
                   child: file == null && newPath == null
-                      ? Center(child: Text(l.automationChooseFile))
+                      ? Center(
+                          child: unavailable
+                              ? SingleChildScrollView(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 480),
+                                    child: projectStatus(),
+                                  ),
+                                )
+                              : Text(l.automationChooseFile),
+                        )
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

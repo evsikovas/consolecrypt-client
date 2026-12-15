@@ -159,7 +159,7 @@
   "agentCurrentInstance": "Versión actualizada",
   "agentUpgradeAutomation": "Actualizar la automatización",
   "agentInstallAutomation": "Instalar la automatización",
-  "agentUpgradeAutomationHint": "La actualización detendrá las tareas activas, eliminará la versión anterior e instalará la nueva. Las tareas y programaciones guardadas seguirán usando este Runner.",
+  "agentUpgradeAutomationHint": "La actualización detendrá las tareas activas. Se conservarán la identidad del Runner, las tareas guardadas y las programaciones.",
   "agentRolesDescription": "El agente de ConsoleCrypt gestiona sesiones SSH y ejecuta playbooks de Ansible.",
   "agentEnableAutomation": "Activar la automatización",
   "agentManageAutomation": "Configurar la automatización",
@@ -4821,6 +4821,33 @@
   "automationChooseFile": "Elija un proyecto y un archivo para editar.",
   "automationProjectHint": "Crear y editar libros de texto sin instalar Ansible. Los archivos permanecen en este dispositivo.",
   "automationNoProjects": "Todavía no hay proyectos.",
+  "automationProjectReadOnly": "En este dispositivo solo se muestran los datos del proyecto. Puedes abrir una carpeta local como otro proyecto.",
+  "@automationProjectReadOnly": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationProjectLoadFailed": "No se pudieron cargar los archivos del proyecto. Revisa la carpeta y los permisos e int\u00e9ntalo de nuevo.",
+  "@automationProjectLoadFailed": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationProjectLocalFolder": "La ruta guardada no est\u00e1 disponible en este dispositivo. Abre una carpeta local sin enlaces simb\u00f3licos como otro proyecto.",
+  "@automationProjectLocalFolder": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationProjectLinks": "El proyecto contiene un enlace o un archivo especial. Usa una copia con archivos y carpetas normales.",
+  "@automationProjectLinks": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationProjectChangedWhileLoading": "El proyecto cambi\u00f3 durante la carga. Vuelve a intentarlo cuando los archivos dejen de cambiar.",
+  "@automationProjectChangedWhileLoading": {
+    "description": "Automation project file availability in the library"
+  },
+  "automationRunnerSyncFailed": "No se pudo sincronizar la lista de runners. Vuelve a abrir la configuración.",
+  "automationSyncedRunners": "De otros dispositivos",
+  "automationVerifyRunner": "Verificar por SSH",
+  "automationRuntimeMismatch": "Los archivos Python no coinciden con el paquete del Runner. Comprueba el host y vuelve a actualizar.",
+  "automationServiceUnreadable": "No se pudo verificar la lista de runners. Comprueba el acceso por SSH a /etc/consolecrypt-service.",
+  "automationServiceConflict": "Actualización detenida. Comprueba las instancias del Runner y su entorno Python compartido.",
+  "automationIncompleteRunner": "Hay archivos del Runner sin un servicio registrado. Repite la instalación para verificar el entorno.",
   "automationNewerSchema": "Este catálogo fue creado por una versión más reciente. Editar no está disponible.",
   "automationUnsaved": "Guardar cambios en este archivo?",
   "automationDiscard": "Divulgación",
