@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/app/gate.dart';
@@ -18,6 +19,7 @@ import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/core/widgets/native_drag_drop.dart';
 import 'package:consolecrypt/core/widgets/sudo_password_dialog.dart';
+import 'package:consolecrypt/editor/edit_commands.dart';
 import 'package:consolecrypt/editor/editor_ai.dart';
 import 'package:consolecrypt/editor/editor_extensions.dart';
 import 'package:consolecrypt/editor/editor_find.dart';
@@ -44,7 +46,6 @@ import 'package:cryptography/cryptography.dart';
 import 'package:cryptography/dart.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -986,9 +987,136 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final l = context.l10n, theme = Theme.of(context);
     final folder = selected;
     final active = folder?.active;
+    final commands = ref.watch(editorCommandsProvider);
+    if (!busy && ref.watch(editorToolRequestProvider) != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || busy) return;
+        final tool = ref.read(editorToolRequestProvider);
+        if (tool == null) return;
+        ref.read(editorToolRequestProvider.notifier).clear();
+        if (_resumeKey == null || ref.read(routerProvider).state.matchedLocation != AppRoutes.editor) return;
+        final project = selected;
+        if (project == null || tool == EditorTool.palette) {
+          unawaited(_commands(project));
+        } else if (tool == EditorTool.quick) {
+          unawaited(_quick(project));
+        } else {
+          unawaited(_search(project));
+        }
+      });
+    }
+    return CallbackShortcuts(
+      bindings: {
+        if (!busy && _resumeKey != null) ...{
+          ?commands[AppCommandId.editorCommands]?.keyboardActivator: () => _commands(folder),
+          if (folder != null) ...{
+            ?commands[AppCommandId.editorQuick]?.keyboardActivator: () => _quick(folder),
+            ?commands[AppCommandId.editorSearchFiles]?.keyboardActivator: () => _search(folder),
+            if (active != null) ...{
+              ?commands[AppCommandId.editorSplit]?.keyboardActivator: () => _split(folder, active),
+              ?commands[AppCommandId.editorSave]?.keyboardActivator: () => _save(folder),
+              if (active.dirty)
+                ?commands[AppCommandId.editorCompare]?.keyboardActivator: () => _run(() => _compare(active)),
+            },
+          },
+        },
+      },
+      child: Focus(autofocus: true, child: _body(folder, active)),
+    );
+  }
+
+  Widget _projectActions(_Folder? folder, {bool compact = false}) {
+    final l = context.l10n;
+    final doc = folder?.active;
+    final source = doc != null && (editorLanguage(doc.name) != 'markdown' || !doc.markdownPreview);
+    return Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        if (folder != null) ...[
+          if (compact)
+            EditorToolbarButton(
+              tooltip: l.editorFiles,
+              selected: folder.showTree,
+              onPressed: () => setState(() => folder.showTree = !folder.showTree),
+              icon: Icons.folder_outlined,
+            ),
+          EditorToolbarButton(
+            tooltip: l.editorOpen,
+            onPressed: busy ? null : _project,
+            icon: Icons.folder_open_outlined,
+          ),
+          EditorToolbarButton(
+            tooltip: l.editorOpenSsh,
+            onPressed: busy ? null : _remoteProject,
+            icon: Icons.dns_outlined,
+          ),
+          EditorToolbarButton(
+            tooltip: l.editorNew,
+            onPressed: busy ? null : () => _newFile(folder),
+            icon: Icons.note_add_outlined,
+          ),
+          EditorToolbarButton(
+            tooltip: l.sftpRefresh,
+            onPressed: busy ? null : () => _refresh(folder),
+            icon: Icons.refresh,
+          ),
+          EditorToolbarButton(
+            tooltip: l.commonSave,
+            onPressed: busy || folder.active?.dirty != true ? null : () => _save(folder),
+            icon: Icons.save_outlined,
+          ),
+          if (folder.documents.where((doc) => doc.aiDraft && doc.dirty).length > 1)
+            EditorToolbarButton(
+              tooltip: l.editorAiSaveFiles,
+              icon: Icons.save_as_outlined,
+              onPressed: busy
+                  ? null
+                  : () => _run(() async {
+                      for (final doc in folder.documents.where((d) => d.aiDraft && d.dirty).toList()) {
+                        if (!mounted || selected != folder || _resumeKey == null) return;
+                        await _writeDocument(doc);
+                        if (doc.dirty) return;
+                      }
+                    }),
+            ),
+          const SizedBox(height: 32, child: VerticalDivider(width: 10, indent: 6, endIndent: 6)),
+        ],
+        EditorToolbarButton(
+          icon: Icons.more_horiz,
+          tooltip: l.editorCommands,
+          onPressed: busy ? null : () => _commands(folder),
+        ),
+        EditorToolbarButton(
+          icon: Icons.manage_search,
+          tooltip: l.editorQuick,
+          onPressed: busy || folder == null ? null : () => _quick(folder),
+        ),
+        EditorToolbarButton(
+          icon: Icons.search,
+          tooltip: l.editorFind,
+          onPressed: busy || !source ? null : () => doc.editorKey.currentState?.find(),
+        ),
+        if (doc != null && doc.aiDraft && doc.beforeAi != null)
+          EditorToolbarButton(
+            icon: Icons.auto_fix_high_outlined,
+            tooltip: l.editorCompareAi,
+            onPressed: busy ? null : () => _run(() => _compare(doc, ai: true)),
+          ),
+        EditorToolbarButton(
+          icon: Icons.difference_outlined,
+          tooltip: l.editorCompare,
+          onPressed: busy || doc == null || !doc.dirty ? null : () => _run(() => _compare(doc)),
+        ),
+      ],
+    );
+  }
+
+  Widget _body(_Folder? folder, _Document? active) {
+    final l = context.l10n, theme = Theme.of(context);
     final EditorAiTarget? target = folder == null
         ? null
         : (
@@ -1030,30 +1158,41 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     if (folder == null) {
       return _openDropTarget(
         null,
-        Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.code_rounded, size: 36),
-              const SizedBox(height: 12),
-              Text(l.editorTitle, style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 8),
-              Text(l.editorStart),
-              const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 12,
-                children: [
-                  choose(),
-                  TextButton.icon(
-                    onPressed: busy ? null : _remoteProject,
-                    icon: const Icon(Icons.dns_outlined, size: 18),
-                    label: Text(l.editorOpenSsh),
-                  ),
-                ],
+        Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Align(alignment: AlignmentDirectional.centerEnd, child: _projectActions(null)),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.code_rounded, size: 36),
+                    const SizedBox(height: 12),
+                    Text(l.editorTitle, style: theme.textTheme.headlineSmall),
+                    const SizedBox(height: 8),
+                    Text(l.editorStart),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 12,
+                      children: [
+                        choose(),
+                        TextButton.icon(
+                          onPressed: busy ? null : _remoteProject,
+                          icon: const Icon(Icons.dns_outlined, size: 18),
+                          label: Text(l.editorOpenSsh),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     }
@@ -1077,58 +1216,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 activeIndex: folders.indexOf(folder),
                 onSelect: (i) => setState(() => selected = folders[i]),
                 onClose: busy ? null : (i) => _closeFolder(folders[i]),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 4,
-                  children: [
-                    if (compact)
-                      EditorToolbarButton(
-                        tooltip: l.editorFiles,
-                        selected: folder.showTree,
-                        onPressed: () => setState(() => folder.showTree = !folder.showTree),
-                        icon: Icons.folder_outlined,
-                      ),
-                    EditorToolbarButton(
-                      tooltip: l.editorOpen,
-                      onPressed: busy ? null : _project,
-                      icon: Icons.folder_open_outlined,
-                    ),
-                    EditorToolbarButton(
-                      tooltip: l.editorOpenSsh,
-                      onPressed: busy ? null : _remoteProject,
-                      icon: Icons.dns_outlined,
-                    ),
-                    EditorToolbarButton(
-                      tooltip: l.editorNew,
-                      onPressed: busy ? null : () => _newFile(folder),
-                      icon: Icons.note_add_outlined,
-                    ),
-                    EditorToolbarButton(
-                      tooltip: l.sftpRefresh,
-                      onPressed: busy ? null : () => _refresh(folder),
-                      icon: Icons.refresh,
-                    ),
-                    EditorToolbarButton(
-                      tooltip: l.commonSave,
-                      onPressed: busy || folder.active?.dirty != true ? null : () => _save(folder),
-                      icon: Icons.save_outlined,
-                    ),
-                    if (folder.documents.where((doc) => doc.aiDraft && doc.dirty).length > 1)
-                      EditorToolbarButton(
-                        tooltip: l.editorAiSaveFiles,
-                        icon: Icons.save_as_outlined,
-                        onPressed: busy
-                            ? null
-                            : () => _run(() async {
-                                for (final doc in folder.documents.where((d) => d.aiDraft && d.dirty).toList()) {
-                                  if (!mounted || selected != folder || _resumeKey == null) return;
-                                  await _writeDocument(doc);
-                                  if (doc.dirty) return;
-                                }
-                              }),
-                      ),
-                  ],
-                ),
+                trailing: _projectActions(folder, compact: compact),
               ),
             ),
             const Divider(height: 1),
@@ -1288,141 +1376,104 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           children: [
             TextButton.icon(
               onPressed: busy ? null : () => _quick(folder),
-              icon: const Icon(Icons.search, size: 18),
+              icon: const Icon(Icons.manage_search, size: 18),
               label: Text(l.editorQuick),
             ),
             TextButton.icon(
               onPressed: busy ? null : () => _search(folder),
-              icon: const Icon(Icons.manage_search, size: 18),
+              icon: const Icon(Icons.search, size: 18),
               label: Text(l.editorSearchFiles),
             ),
           ],
         ),
       );
     }
-    return CallbackShortcuts(
-      bindings: {
-        if (!busy)
-          for (final meta in [false, true])
-            SingleActivator(LogicalKeyboardKey.keyP, control: !meta, meta: meta): () => _quick(folder),
-        if (!busy)
-          for (final meta in [false, true]) ...{
-            SingleActivator(LogicalKeyboardKey.keyP, control: !meta, meta: meta, shift: true): () =>
-                _commands(folder, doc),
-            SingleActivator(LogicalKeyboardKey.keyF, control: !meta, meta: meta, shift: true): () => _search(folder),
-            SingleActivator(LogicalKeyboardKey.backslash, control: !meta, meta: meta): () => _split(folder, doc),
-          },
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): () => _save(folder),
-        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () => _save(folder),
-      },
-      child: Column(
-        children: [
-          SizedBox(
-            height: 36,
-            child: Row(
-              children: [
-                Expanded(
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final item in documents)
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: item == doc ? theme.colorScheme.surface : Colors.transparent,
-                            border: Border(
-                              bottom: BorderSide(
-                                color: item == doc ? theme.colorScheme.primary : Colors.transparent,
-                                width: 2,
-                              ),
+    return Column(
+      children: [
+        SizedBox(
+          height: 36,
+          child: Row(
+            children: [
+              Expanded(
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (final item in documents)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: item == doc ? theme.colorScheme.surface : Colors.transparent,
+                          border: Border(
+                            bottom: BorderSide(
+                              color: item == doc ? theme.colorScheme.primary : Colors.transparent,
+                              width: 2,
                             ),
                           ),
-                          child: Row(
-                            children: [
-                              TextButton(
-                                style: TextButton.styleFrom(
-                                  foregroundColor: item == doc
-                                      ? theme.colorScheme.onSurface
-                                      : theme.colorScheme.onSurfaceVariant,
-                                ),
-                                onPressed: () => setState(() {
-                                  if (folder.beside == item) folder.beside = folder.active;
-                                  folder.active = item;
-                                }),
-                                child: Tooltip(
-                                  message: item.source.path,
-                                  child: Text((item.dirty ? '• ' : '') + item.name),
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.close, size: 14),
-                                tooltip: l.commonClose,
-                                onPressed: busy ? null : () => _close(folder, item),
-                              ),
-                            ],
-                          ),
                         ),
-                    ],
+                        child: Row(
+                          children: [
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                foregroundColor: item == doc
+                                    ? theme.colorScheme.onSurface
+                                    : theme.colorScheme.onSurfaceVariant,
+                              ),
+                              onPressed: () => setState(() {
+                                if (folder.beside == item) folder.beside = folder.active;
+                                folder.active = item;
+                              }),
+                              child: Tooltip(
+                                message: item.source.path,
+                                child: Text((item.dirty ? '• ' : '') + item.name),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close, size: 14),
+                              tooltip: l.commonClose,
+                              onPressed: busy ? null : () => _close(folder, item),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (_, box) => Flex(
+              direction: box.maxWidth >= 680 ? Axis.horizontal : Axis.vertical,
+              children: [
+                Expanded(
+                  child: IndexedStack(
+                    index: documents.indexOf(doc),
+                    sizing: StackFit.expand,
+                    children: [for (final item in documents) _editor(folder, item, l)],
                   ),
                 ),
-                EditorToolbarButton(
-                  icon: Icons.more_horiz,
-                  tooltip: l.editorCommands,
-                  onPressed: busy ? null : () => _commands(folder, doc),
-                ),
-                EditorToolbarButton(
-                  icon: Icons.manage_search,
-                  tooltip: l.editorQuick,
-                  onPressed: busy ? null : () => _quick(folder),
-                ),
-                if (editorLanguage(doc.name) != 'markdown' || !doc.markdownPreview)
-                  EditorToolbarButton(
-                    icon: Icons.search,
-                    tooltip: l.editorFind,
-                    onPressed: () => doc.editorKey.currentState?.find(),
-                  ),
-                if (doc.aiDraft && doc.beforeAi != null)
-                  EditorToolbarButton(
-                    icon: Icons.auto_fix_high_outlined,
-                    tooltip: l.editorCompareAi,
-                    onPressed: busy ? null : () => _run(() => _compare(doc, ai: true)),
-                  ),
-                EditorToolbarButton(
-                  icon: Icons.difference_outlined,
-                  tooltip: l.editorCompare,
-                  onPressed: busy || !doc.dirty ? null : () => _run(() => _compare(doc)),
-                ),
+                if (folder.beside case final other?
+                    when other != doc && folders.any((f) => f.documents.contains(other))) ...[
+                  if (box.maxWidth >= 680) const VerticalDivider(width: 1) else const Divider(height: 1),
+                  Expanded(child: _side(folder, other, l)),
+                ],
               ],
             ),
           ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (_, box) => Flex(
-                direction: box.maxWidth >= 680 ? Axis.horizontal : Axis.vertical,
-                children: [
-                  Expanded(
-                    child: IndexedStack(
-                      index: documents.indexOf(doc),
-                      sizing: StackFit.expand,
-                      children: [for (final item in documents) _editor(folder, item, l)],
-                    ),
-                  ),
-                  if (folder.beside case final other?
-                      when other != doc && folders.any((f) => f.documents.contains(other))) ...[
-                    if (box.maxWidth >= 680) const VerticalDivider(width: 1) else const Divider(height: 1),
-                    Expanded(child: _side(folder, other, l)),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   Widget _editor(_Folder folder, _Document item, AppLocalizations l, {bool side = false}) => WorkspaceCodeEditor(
     key: ObjectKey(item),
     editorKey: side ? null : item.editorKey,
+    editShortcuts: (editor) {
+      final commands = ref.read(editorCommandsProvider);
+      return {
+        for (final entry in _editingActions(editor).entries) ?commands[entry.key]?.keyboardActivator: entry.value,
+      };
+    },
     minimap: minimap,
     sticky: sticky,
     guides: guides,

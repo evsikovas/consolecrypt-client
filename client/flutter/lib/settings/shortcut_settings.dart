@@ -19,7 +19,8 @@ class ShortcutSettingsSection extends ConsumerWidget {
     if (AppWindowLayout.isPhone(context)) return const SizedBox.shrink();
     final l = context.l10n;
     final tokens = GlassTokens.of(context);
-    final commands = ref.watch(appCommandsProvider);
+    final commands = ref.watch(shortcutCommandsProvider);
+    final firstEditor = commands.where((command) => command.id.editorOnly).firstOrNull;
     final firstNavigation = commands.where((command) => command.id.section != null).firstOrNull;
     final overrides = ref.watch(localSettingsProvider.select((s) => s.value?.shortcutOverrides)) ?? const {};
     final settings = ref.read(settingsServiceProvider);
@@ -41,12 +42,15 @@ class ShortcutSettingsSection extends ConsumerWidget {
         child: Column(
           children: [
             for (final command in commands) ...[
-              if (command == firstNavigation)
+              if (command == firstNavigation || command == firstEditor)
                 Padding(
                   padding: const EdgeInsets.only(top: 16, bottom: 8),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: Text(l.shortcutQuickNavigation, style: tokens.typography.bodyEmph),
+                    child: Text(
+                      command == firstEditor ? l.editorTitle : l.shortcutQuickNavigation,
+                      style: tokens.typography.bodyEmph,
+                    ),
                   ),
                 ),
               Builder(
@@ -66,7 +70,7 @@ class ShortcutSettingsSection extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        if (command.binding?.reserved ?? false)
+                        if (command.binding?.reservedFor(command.id) ?? false)
                           Padding(
                             padding: const EdgeInsets.only(right: GlassSpacing.s8),
                             child: Tooltip(
@@ -230,9 +234,9 @@ class _CaptureDialogState extends State<_CaptureDialog> {
                 key: const ValueKey('shortcut-capture-conflict'),
                 style: TextStyle(color: tokens.palette.danger),
               ),
-            if (binding?.reserved ?? false)
+            if (binding?.reservedFor(widget.command.id) ?? false)
               Text(
-                l.settingsShortcutReserved,
+                widget.command.id.editorOnly ? l.settingsShortcutReservedBadge : l.settingsShortcutReserved,
                 key: const ValueKey('shortcut-capture-reserved'),
                 style: TextStyle(color: tokens.palette.warning),
               ),

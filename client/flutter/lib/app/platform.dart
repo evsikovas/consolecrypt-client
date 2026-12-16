@@ -54,6 +54,9 @@ abstract final class AppPlatform {
     final name = switch (key) {
       LogicalKeyboardKey.comma => ',',
       LogicalKeyboardKey.period => '.',
+      LogicalKeyboardKey.space => 'Space',
+      LogicalKeyboardKey.arrowUp => '↑',
+      LogicalKeyboardKey.arrowDown => '↓',
       LogicalKeyboardKey.enter => usesMeta ? '↩' : 'Enter',
       _ => key.keyLabel.length == 1 ? key.keyLabel.toUpperCase() : key.keyLabel,
     };

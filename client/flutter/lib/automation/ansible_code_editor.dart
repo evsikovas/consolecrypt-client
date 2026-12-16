@@ -49,8 +49,10 @@ class AnsibleCodeEditor extends StatefulWidget {
     this.fontFamily,
     this.fontFallback,
     this.onZoom,
+    this.editShortcuts,
     this.maxBytes = 1024 * 1024,
   });
+  final Map<ShortcutActivator, VoidCallback> Function(AnsibleCodeEditorState)? editShortcuts;
   final bool minimap, sticky, guides;
   final Map<String, String> snippets;
   final List<GrammarRule>? grammar;
@@ -482,30 +484,34 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
       bindings: {
         if (document.secondary.isNotEmpty || document.stops.isNotEmpty)
           const SingleActivator(LogicalKeyboardKey.escape): document.clearExtras,
-        if (!widget.readOnly)
-          for (final copy in [false, true]) ...{
-            SingleActivator(LogicalKeyboardKey.arrowUp, alt: true, shift: copy): () =>
-                document.lines(-1, duplicate: copy),
-            SingleActivator(LogicalKeyboardKey.arrowDown, alt: true, shift: copy): () =>
-                document.lines(1, duplicate: copy),
-          },
-        for (final meta in [false, true]) ...{
-          SingleActivator(LogicalKeyboardKey.keyF, control: !meta, meta: meta): () => find(),
-          SingleActivator(LogicalKeyboardKey.keyG, control: !meta, meta: meta): () => find(FindMode.line),
-          SingleActivator(LogicalKeyboardKey.bracketLeft, control: !meta, meta: meta, shift: true):
-              document.foldCurrent,
-          if (!widget.readOnly) ...{
-            SingleActivator(LogicalKeyboardKey.keyD, control: !meta, meta: meta): document.selectNext,
-            SingleActivator(LogicalKeyboardKey.space, control: !meta, meta: meta): () => suggest(),
-            SingleActivator(
-              meta ? LogicalKeyboardKey.keyF : LogicalKeyboardKey.keyH,
-              control: !meta,
-              meta: meta,
-              alt: meta,
-            ): () =>
-                find(FindMode.replace),
-            if (marker != null)
-              SingleActivator(LogicalKeyboardKey.slash, control: !meta, meta: meta): () => document.comment(marker),
+        if (widget.editShortcuts case final shortcuts?)
+          ...shortcuts(this)
+        else ...{
+          if (!widget.readOnly)
+            for (final copy in [false, true]) ...{
+              SingleActivator(LogicalKeyboardKey.arrowUp, alt: true, shift: copy): () =>
+                  document.lines(-1, duplicate: copy),
+              SingleActivator(LogicalKeyboardKey.arrowDown, alt: true, shift: copy): () =>
+                  document.lines(1, duplicate: copy),
+            },
+          for (final meta in [false, true]) ...{
+            SingleActivator(LogicalKeyboardKey.keyF, control: !meta, meta: meta): () => find(),
+            SingleActivator(LogicalKeyboardKey.keyG, control: !meta, meta: meta): () => find(FindMode.line),
+            SingleActivator(LogicalKeyboardKey.bracketLeft, control: !meta, meta: meta, shift: true):
+                document.foldCurrent,
+            if (!widget.readOnly) ...{
+              SingleActivator(LogicalKeyboardKey.keyD, control: !meta, meta: meta): document.selectNext,
+              SingleActivator(LogicalKeyboardKey.space, control: !meta, meta: meta): () => suggest(),
+              SingleActivator(
+                meta ? LogicalKeyboardKey.keyF : LogicalKeyboardKey.keyH,
+                control: !meta,
+                meta: meta,
+                alt: meta,
+              ): () =>
+                  find(FindMode.replace),
+              if (marker != null)
+                SingleActivator(LogicalKeyboardKey.slash, control: !meta, meta: meta): () => document.comment(marker),
+            },
           },
         },
       },

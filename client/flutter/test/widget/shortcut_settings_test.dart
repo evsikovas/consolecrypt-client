@@ -10,6 +10,13 @@ import 'package:material_ui/material_ui.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  testWidgets('editor bindings do not reserve shell-only keys', (tester) async {
+    const selectNext = ShortcutBinding(LogicalKeyboardKey.keyD);
+    expect(selectNext.reservedFor(AppCommandId.editorNextMatch), isFalse);
+    expect(selectNext.reservedFor(AppCommandId.commandPalette), isTrue);
+    expect(const ShortcutBinding(LogicalKeyboardKey.keyC).reservedFor(AppCommandId.editorQuick), isTrue);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('holding the platform modifier reveals the currently assigned sidebar digits', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);

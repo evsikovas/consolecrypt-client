@@ -1,5 +1,7 @@
 import 'package:consolecrypt/ai/ai_chat_screen.dart';
+import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/app/features.dart';
+import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/app/symbols.dart';
@@ -178,6 +180,28 @@ class WorkspaceToolRail extends ConsumerWidget {
                 onPressed: () => ref.read(workspaceToolsProvider.notifier).toggle(tool),
               ),
               const SizedBox(height: GlassSpacing.s8),
+            ],
+            if (branch == ShellBranch.terminal && ref.watch(editorCommandsProvider).isNotEmpty) ...[
+              const Divider(height: 12),
+              for (final (tool, icon, label) in [
+                (EditorTool.palette, Icons.more_horiz, l.editorCommands),
+                (EditorTool.quick, Icons.manage_search, l.editorQuick),
+                (EditorTool.search, Icons.search, l.editorSearchFiles),
+              ]) ...[
+                GlassSidebarItem(
+                  key: ValueKey('terminal-editor-${tool.name}'),
+                  icon: icon,
+                  label: '${l.editorTitle} · $label',
+                  compact: true,
+                  selected: false,
+                  onPressed: () {
+                    ref.read(workspaceToolsProvider.notifier).close();
+                    ref.read(routerProvider).go(AppRoutes.editor);
+                    ref.read(editorToolRequestProvider.notifier).open(tool);
+                  },
+                ),
+                const SizedBox(height: GlassSpacing.s8),
+              ],
             ],
           ],
         ),

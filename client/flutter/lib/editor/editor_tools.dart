@@ -71,10 +71,7 @@ extension _WorkspaceTools on _EditorScreenState {
     }
 
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): save,
-        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): save,
-      },
+      bindings: {?ref.watch(editorCommandsProvider)[AppCommandId.editorSave]?.keyboardActivator: save},
       child: Column(
         children: [
           SizedBox(
@@ -228,41 +225,74 @@ extension _WorkspaceTools on _EditorScreenState {
     showSnack(context, p.basename(path));
   });
 
-  Future<void> _commands(_Folder folder, _Document doc) async {
+  Map<AppCommandId, VoidCallback> _editingActions(AnsibleCodeEditorState editor) {
+    final buffer = editor.document;
+    return {
+      AppCommandId.editorFind: editor.find,
+      AppCommandId.editorReplace: () => editor.find(FindMode.replace),
+      AppCommandId.editorLine: () => editor.find(FindMode.line),
+      AppCommandId.editorComplete: editor.suggest,
+      AppCommandId.editorNextMatch: buffer.selectNext,
+      AppCommandId.editorMoveUp: () => buffer.lines(-1),
+      AppCommandId.editorMoveDown: () => buffer.lines(1),
+      AppCommandId.editorCopyUp: () => buffer.lines(-1, duplicate: true),
+      AppCommandId.editorCopyDown: () => buffer.lines(1, duplicate: true),
+      if (commentMarker(buffer.display.language) case final marker?)
+        AppCommandId.editorComment: () => buffer.comment(marker),
+      AppCommandId.editorToggleFold: buffer.foldCurrent,
+    };
+  }
+
+  Future<void> _commands(_Folder? folder) async {
     final l = context.l10n;
+    final doc = folder?.active;
+    final editor = doc?.editorKey.currentState;
+    final commands = ref.read(editorCommandsProvider);
     final choices = <EditorChoice<VoidCallback>>[];
     void add(String name, VoidCallback action, [String detail = '']) =>
         choices.add((name: name, detail: detail, value: action));
-    add(l.editorSearchFiles, () => _search(folder), 'Ctrl+Shift+F');
-    add(l.editorQuick, () => _quick(folder), 'Ctrl+P');
-    add(l.editorSplit, () => _split(folder, doc), 'Ctrl+\\');
-    if (folder.beside != null) add(l.editorUnsplit, () => _updateTools(() => folder.beside = null));
-    add(l.editorCompareHead, () => _review(doc));
-    add(l.editorHistory, () => _review(doc, history: true));
-    final editor = doc.editorKey.currentState;
-    if (editor != null && (editorLanguage(doc.name) != 'markdown' || !doc.markdownPreview)) {
-      final buffer = editor.document;
-      add(l.editorFind, editor.find, 'Ctrl+F');
-      add(l.dbFindReplace, () => editor.find(FindMode.replace), 'Ctrl+H');
-      add(l.editorLine, () => editor.find(FindMode.line), 'Ctrl+G');
-      add(l.editorComplete, editor.suggest, 'Ctrl+Space');
-      add(l.editorSnippet, () => editor.suggest(snippetsOnly: true));
-      add(l.editorNextMatch, buffer.selectNext, 'Ctrl+D');
-      add(l.editorMoveUp, () => buffer.lines(-1), 'Alt+↑');
-      add(l.editorMoveDown, () => buffer.lines(1), 'Alt+↓');
-      add(l.editorCopyUp, () => buffer.lines(-1, duplicate: true), 'Alt+Shift+↑');
-      add(l.editorCopyDown, () => buffer.lines(1, duplicate: true), 'Alt+Shift+↓');
-      add(l.editorToggleFold, buffer.foldCurrent);
-      add(l.editorFoldAll, buffer.collapseAll);
-      add(l.editorExpandAll, buffer.expandAll);
+    void command(AppCommandId id, VoidCallback action) {
+      final item = commands[id]!;
+      add(item.label(l), action, item.shortcutLabel);
     }
+
+    if (folder != null) {
+      command(AppCommandId.editorSearchFiles, () => _search(folder));
+      command(AppCommandId.editorQuick, () => _quick(folder));
+      if (doc != null) {
+        command(AppCommandId.editorSplit, () => _split(folder, doc));
+        if (folder.beside != null) add(l.editorUnsplit, () => _updateTools(() => folder.beside = null));
+        if (doc.dirty) {
+          command(AppCommandId.editorSave, () => _save(folder));
+          command(AppCommandId.editorCompare, () => _run(() => _compare(doc)));
+        }
+        add(l.editorCompareHead, () => _review(doc));
+        add(l.editorHistory, () => _review(doc, history: true));
+        if (editor != null && (editorLanguage(doc.name) != 'markdown' || !doc.markdownPreview)) {
+          _editingActions(editor).forEach(command);
+          add(l.editorSnippet, () => editor.suggest(snippetsOnly: true));
+          add(l.editorFoldAll, editor.document.collapseAll);
+          add(l.editorExpandAll, editor.document.expandAll);
+        }
+      }
+      add(l.editorNew, () => _newFile(folder));
+      add(l.sftpRefresh, () => _refresh(folder));
+      add(l.editorBranches, () => _git(folder));
+    }
+    add(l.editorOpen, _project);
+    add(l.editorOpenSsh, _remoteProject);
     add(l.editorMinimap, () => _updateTools(() => minimap = !minimap), minimap ? '✓' : '');
     add(l.editorSticky, () => _updateTools(() => sticky = !sticky), sticky ? '✓' : '');
     add(l.editorGuides, () => _updateTools(() => guides = !guides), guides ? '✓' : '');
     add(l.editorExtension, _loadExtension);
     if (extensionData != null) add(l.editorUnload, () => _updateTools(() => extensionData = null));
     final action = await pickEditorItem(context, l.editorCommands, choices);
-    if (mounted && selected?.active == doc && _resumeKey != null && !busy && editor == doc.editorKey.currentState) {
+    if (mounted &&
+        selected == folder &&
+        selected?.active == doc &&
+        _resumeKey != null &&
+        !busy &&
+        editor == doc?.editorKey.currentState) {
       action?.call();
     }
   }

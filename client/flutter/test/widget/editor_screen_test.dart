@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/automation/ansible_code_editor.dart';
 import 'package:consolecrypt/core/glass/glass_tab_strip.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
@@ -13,6 +14,7 @@ import 'package:consolecrypt/editor/editor_toolbar_button.dart';
 import 'package:consolecrypt/editor/markdown_document.dart';
 import 'package:consolecrypt/editor/project_move_dialog.dart';
 import 'package:consolecrypt/editor/project_tree.dart';
+import 'package:consolecrypt/editor/quick_open.dart';
 import 'package:consolecrypt/editor/ssh_folder_picker.dart';
 import 'package:consolecrypt/editor/ssh_project.dart';
 import 'package:consolecrypt/editor/workspace_code_editor.dart';
@@ -31,6 +33,88 @@ import '../helpers/automation_ui_proof.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  testWidgets('editor toolbar and terminal actions work before opening a file', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    await pumpApp(tester, backend, size: const Size(1424, 860));
+    Future<void> escape() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+    }
+
+    await tapKey(tester, 'nav-terminal');
+    await tapKey(tester, 'terminal-editor-palette');
+    expect(find.text('Command palette'), findsOneWidget);
+    await escape();
+    await tester.tap(find.text('Open SSH folder'));
+    await settle(tester);
+    await pickHost(tester, 'prod-web-1');
+    await tester.tap(find.widgetWithText(FilledButton, 'Open'));
+    await settle(tester);
+    final palette = find.byTooltip('Command palette');
+    final open = find.byTooltip('Open SSH folder');
+    for (final name in ['Command palette', 'Open file by name', 'Find in file', 'Compare with saved version']) {
+      expect(tester.getCenter(find.byTooltip(name)).dy, tester.getCenter(open).dy);
+    }
+    await tester.tap(palette);
+    await settle(tester);
+    expect(find.text('Command palette'), findsOneWidget);
+    expect(find.text('History for this session'), findsNothing);
+    await escape();
+    for (final tool in ['quick', 'search', 'palette']) {
+      await tapKey(tester, 'nav-terminal');
+      await tapKey(tester, 'terminal-editor-$tool');
+      expect(find.byType(EditorScreen), findsOneWidget);
+      expect(switch (tool) {
+        'quick' => find.byType(QuickOpen),
+        'search' => find.byKey(const ValueKey('editor-project-query')),
+        _ => find.text('Command palette'),
+      }, findsOneWidget);
+      await escape();
+    }
+    await tester.ensureVisible(find.text('notes.txt'));
+    await tester.tap(find.text('notes.txt'));
+    await settle(tester);
+    expect(tester.getCenter(palette).dy, tester.getCenter(open).dy);
+    tester.view.physicalSize = const Size(620, 760);
+    await settle(tester);
+    expect(palette.hitTestable(), findsOneWidget);
+    await tester.tap(palette);
+    await settle(tester);
+    expect(find.text('Ctrl+Space'), findsOneWidget);
+    await escape();
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('editor palette shortcut can be reassigned before choosing a folder', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    await pumpApp(tester, backend);
+    Future<void> ctrl(LogicalKeyboardKey key, {bool shift = false}) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(key);
+      if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await settle(tester);
+    }
+
+    await tapKey(tester, 'nav-settings');
+    await tapKey(tester, 'shortcut-change-editorCommands');
+    await ctrl(LogicalKeyboardKey.keyJ);
+    await tapKey(tester, 'shortcut-capture-assign');
+    await tapKey(tester, 'nav-terminal');
+    await ctrl(LogicalKeyboardKey.keyJ);
+    expect(find.byType(EditorScreen), findsNothing);
+    await tapKey(tester, 'nav-editor');
+    await ctrl(LogicalKeyboardKey.keyP, shift: true);
+    expect(find.text('Command palette'), findsNothing);
+    await ctrl(LogicalKeyboardKey.keyJ);
+    expect(find.text('Command palette'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('project search, session history and conflict resolution keep remote writes explicit', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);
@@ -161,6 +245,12 @@ void main() {
     addTearDown(backend.dispose);
     await backend.debugSignInDemoAndUnlock();
     await pumpApp(tester, backend);
+    final settings = backend.services.settings;
+    await settings.updateLocal(
+      settings.currentLocal.copyWith(
+        shortcutOverrides: {'editorSave': const ShortcutBinding(LogicalKeyboardKey.keyJ).encode()},
+      ),
+    );
     await tapKey(tester, 'nav-editor');
     final editor = find.byType(EditorScreen);
     Finder inside(Finder finder) => find.descendant(of: editor, matching: finder);
@@ -189,6 +279,20 @@ void main() {
     await tester.enterText(inside(find.byType(TextField)).hitTestable().last, 'side draft');
     await settle(tester);
     expect(tester.widget<WorkspaceCodeEditor>(field.last).controller.text, 'side draft');
+    final sideSave = inside(find.byTooltip('Save')).last;
+    bool canSaveSide() =>
+        tester
+            .widget<EditorToolbarButton>(find.ancestor(of: sideSave, matching: find.byType(EditorToolbarButton)))
+            .onPressed !=
+        null;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await settle(tester);
+    expect(canSaveSide(), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await settle(tester);
+    expect(canSaveSide(), isFalse);
     await tester.tap(inside(find.byTooltip('Close split view')));
     await settle(tester);
     final before = tester.widget<WorkspaceCodeEditor>(field).controller;

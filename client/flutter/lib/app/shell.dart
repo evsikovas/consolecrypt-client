@@ -211,9 +211,9 @@ class _AppShellState extends ConsumerState<AppShell> {
         final sidebarRect = toolbarOnTop
             ? Rect.fromLTWH(0, band - inset, sidebarLayoutWidth, h - band + inset)
             : Rect.fromLTWH(0, 0, sidebarLayoutWidth, h);
-        final toolbarRect = toolbarOnTop
-            ? Rect.fromLTWH(0, 0, w - railWidth - inset, band)
-            : Rect.fromLTWH(contentLeft, 0, available, band);
+        // The tool rail starts below the toolbar, so only the sidebar shares its row.
+        final toolbarLeft = toolbarOnTop ? 0.0 : contentLeft;
+        final toolbarRect = Rect.fromLTWH(toolbarLeft, 0, w - toolbarLeft, band);
         final contentRect = Rect.fromLTWH(contentLeft, top, contentWidth, h - top);
         return Stack(
           children: [

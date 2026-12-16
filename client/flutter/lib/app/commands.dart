@@ -35,6 +35,23 @@ enum AppCommandId {
   nextTerminalTab,
   toggleTerminalMinimalMode,
   customizeSidebar,
+  editorCommands.editor(),
+  editorQuick.editor(),
+  editorSearchFiles.editor(),
+  editorSave.editor(),
+  editorSplit.editor(),
+  editorCompare.editor(),
+  editorFind.editor(),
+  editorReplace.editor(),
+  editorLine.editor(),
+  editorComplete.editor(),
+  editorNextMatch.editor(),
+  editorMoveUp.editor(),
+  editorMoveDown.editor(),
+  editorCopyUp.editor(),
+  editorCopyDown.editor(),
+  editorToggleFold.editor(),
+  editorComment.editor(),
   goTerminal(ShellBranch.terminal),
   goEditor(ShellBranch.editor),
   goQueues(ShellBranch.queues),
@@ -58,7 +75,9 @@ enum AppCommandId {
   goSync(ShellBranch.sync),
   goBackups(ShellBranch.backups);
 
-  const AppCommandId([this.section]);
+  const AppCommandId([this.section]) : editorOnly = false;
+  const AppCommandId.editor() : editorOnly = true, section = null;
+  final bool editorOnly;
   final ShellBranch? section;
 }
 
@@ -130,8 +149,8 @@ final class ShortcutBinding {
     );
   }
 
-  /// Taken by the OS or by the terminal (copy/paste, shell editing).
-  bool get reserved {
+  /// Terminal-only shortcuts remain available in the editor.
+  bool reservedFor(AppCommandId id) {
     String k(LogicalKeyboardKey key, {bool shift = false}) => ShortcutBinding(key, shift: shift).encode();
     final taken = AppPlatform.usesMeta
         ? {
@@ -155,15 +174,19 @@ final class ShortcutBinding {
               LogicalKeyboardKey.keyC,
               LogicalKeyboardKey.keyV,
               LogicalKeyboardKey.keyZ,
-              LogicalKeyboardKey.keyD,
-              LogicalKeyboardKey.keyR,
               LogicalKeyboardKey.keyA,
-              LogicalKeyboardKey.keyE,
-              LogicalKeyboardKey.keyU,
+              if (id.editorOnly) ...[
+                LogicalKeyboardKey.keyX,
+                LogicalKeyboardKey.keyY,
+              ] else ...[
+                LogicalKeyboardKey.keyD,
+                LogicalKeyboardKey.keyR,
+                LogicalKeyboardKey.keyE,
+                LogicalKeyboardKey.keyU,
+              ],
             ])
               k(key),
-            k(LogicalKeyboardKey.keyC, shift: true),
-            k(LogicalKeyboardKey.keyV, shift: true),
+            if (!id.editorOnly) ...[k(LogicalKeyboardKey.keyC, shift: true), k(LogicalKeyboardKey.keyV, shift: true)],
             const ShortcutBinding(LogicalKeyboardKey.f4, primary: false, alt: true).encode(),
           };
     return taken.contains(encode());
@@ -201,14 +224,14 @@ class _PhysicalCommandActivator extends ShortcutActivator {
           state.isShiftPressed == binding.shift);
 }
 
-/// A global command with its shortcut. Shown in the macOS menu bar and
-/// handled in-app everywhere. [binding] is null when the user turned the
-/// shortcut off.
+/// A configurable command. Editor commands are registered only in the editor.
 final class AppCommand {
-  const AppCommand(this.id, this.binding);
+  const AppCommand(this.id, this._binding, {this.macBinding});
 
   final AppCommandId id;
-  final ShortcutBinding? binding;
+  final ShortcutBinding? _binding;
+  final ShortcutBinding? macBinding;
+  ShortcutBinding? get binding => macBinding != null && AppPlatform.usesMeta ? macBinding : _binding;
 
   SingleActivator? get activator => binding?.activator;
 
@@ -217,6 +240,8 @@ final class AppCommand {
     if (shortcut == null) return null;
     final physical = switch (shortcut.key) {
       LogicalKeyboardKey.comma => PhysicalKeyboardKey.comma,
+      LogicalKeyboardKey.slash => PhysicalKeyboardKey.slash,
+      LogicalKeyboardKey.backslash => PhysicalKeyboardKey.backslash,
       LogicalKeyboardKey.bracketLeft => PhysicalKeyboardKey.bracketLeft,
       LogicalKeyboardKey.bracketRight => PhysicalKeyboardKey.bracketRight,
       _ => null,
@@ -243,6 +268,23 @@ final class AppCommand {
     AppCommandId.previousTerminalTab => l.terminalPreviousTab,
     AppCommandId.nextTerminalTab => l.terminalNextTab,
     AppCommandId.toggleTerminalMinimalMode => l.terminalMinimalMode,
+    AppCommandId.editorCommands => l.editorCommands,
+    AppCommandId.editorQuick => l.editorQuick,
+    AppCommandId.editorSearchFiles => l.editorSearchFiles,
+    AppCommandId.editorSave => l.commonSave,
+    AppCommandId.editorSplit => l.editorSplit,
+    AppCommandId.editorCompare => l.editorCompare,
+    AppCommandId.editorFind => l.editorFind,
+    AppCommandId.editorReplace => l.dbFindReplace,
+    AppCommandId.editorLine => l.editorLine,
+    AppCommandId.editorComplete => l.editorComplete,
+    AppCommandId.editorNextMatch => l.editorNextMatch,
+    AppCommandId.editorMoveUp => l.editorMoveUp,
+    AppCommandId.editorMoveDown => l.editorMoveDown,
+    AppCommandId.editorCopyUp => l.editorCopyUp,
+    AppCommandId.editorCopyDown => l.editorCopyDown,
+    AppCommandId.editorToggleFold => l.editorToggleFold,
+    AppCommandId.editorComment => l.dbComment,
     _ => shellBranchLabel(id.section!, l),
   };
 }
@@ -264,6 +306,33 @@ const appCommands = [
   AppCommand(AppCommandId.previousTerminalTab, ShortcutBinding(LogicalKeyboardKey.arrowLeft)),
   AppCommand(AppCommandId.nextTerminalTab, ShortcutBinding(LogicalKeyboardKey.arrowRight)),
   AppCommand(AppCommandId.toggleTerminalMinimalMode, ShortcutBinding(LogicalKeyboardKey.keyM, shift: true)),
+  AppCommand(AppCommandId.editorCommands, ShortcutBinding(LogicalKeyboardKey.keyP, shift: true)),
+  AppCommand(AppCommandId.editorQuick, ShortcutBinding(LogicalKeyboardKey.keyP)),
+  AppCommand(AppCommandId.editorSearchFiles, ShortcutBinding(LogicalKeyboardKey.keyF, shift: true)),
+  AppCommand(AppCommandId.editorSave, ShortcutBinding(LogicalKeyboardKey.keyS)),
+  AppCommand(AppCommandId.editorSplit, ShortcutBinding(LogicalKeyboardKey.backslash)),
+  AppCommand(AppCommandId.editorCompare, null),
+  AppCommand(AppCommandId.editorFind, ShortcutBinding(LogicalKeyboardKey.keyF)),
+  AppCommand(
+    AppCommandId.editorReplace,
+    ShortcutBinding(LogicalKeyboardKey.keyH),
+    macBinding: ShortcutBinding(LogicalKeyboardKey.keyF, alt: true),
+  ),
+  AppCommand(AppCommandId.editorLine, ShortcutBinding(LogicalKeyboardKey.keyG)),
+  AppCommand(AppCommandId.editorComplete, ShortcutBinding(LogicalKeyboardKey.space)),
+  AppCommand(AppCommandId.editorNextMatch, ShortcutBinding(LogicalKeyboardKey.keyD)),
+  AppCommand(AppCommandId.editorMoveUp, ShortcutBinding(LogicalKeyboardKey.arrowUp, primary: false, alt: true)),
+  AppCommand(AppCommandId.editorMoveDown, ShortcutBinding(LogicalKeyboardKey.arrowDown, primary: false, alt: true)),
+  AppCommand(
+    AppCommandId.editorCopyUp,
+    ShortcutBinding(LogicalKeyboardKey.arrowUp, primary: false, alt: true, shift: true),
+  ),
+  AppCommand(
+    AppCommandId.editorCopyDown,
+    ShortcutBinding(LogicalKeyboardKey.arrowDown, primary: false, alt: true, shift: true),
+  ),
+  AppCommand(AppCommandId.editorComment, ShortcutBinding(LogicalKeyboardKey.slash)),
+  AppCommand(AppCommandId.editorToggleFold, ShortcutBinding(LogicalKeyboardKey.bracketLeft, shift: true)),
   AppCommand(AppCommandId.goTerminal, ShortcutBinding(LogicalKeyboardKey.digit1)),
   AppCommand(AppCommandId.goEditor, ShortcutBinding(LogicalKeyboardKey.digit2)),
   AppCommand(AppCommandId.goPasswords, ShortcutBinding(LogicalKeyboardKey.digit3)),
@@ -308,14 +377,32 @@ List<AppCommand> resolveAppCommands(Map<String, String> overrides) {
   ];
 }
 
-final appCommandsProvider = Provider<List<AppCommand>>((ref) {
+// Resolve conflicts across both scopes without registering editor keys globally.
+final appCommandsProvider = Provider<List<AppCommand>>(
+  (ref) => ref.watch(shortcutCommandsProvider).where((c) => !c.id.editorOnly).toList(),
+);
+
+final editorCommandsProvider = Provider<Map<AppCommandId, AppCommand>>(
+  (ref) => {
+    for (final command in ref.watch(shortcutCommandsProvider))
+      if (command.id.editorOnly) command.id: command,
+  },
+);
+
+final shortcutCommandsProvider = Provider<List<AppCommand>>((ref) {
   final overrides = ref.watch(localSettingsProvider.select((s) => s.value?.shortcutOverrides)) ?? const {};
   final synced = ref.watch(activeProfileProvider.select((p) => p?.isSynced ?? false));
   final available = {
     for (final item in ref.watch(availableNavigationSectionsProvider))
       if (!item.syncedOnly || synced) item.branch,
   };
-  return resolveAppCommands(overrides).where((c) => c.id.section == null || available.contains(c.id.section)).toList();
+  return resolveAppCommands(overrides)
+      .where(
+        (c) => c.id.editorOnly
+            ? available.contains(ShellBranch.editor)
+            : c.id.section == null || available.contains(c.id.section),
+      )
+      .toList();
 });
 
 /// True while the settings capture a new shortcut: app shortcuts and the
@@ -331,6 +418,23 @@ final class ShortcutCapture extends Notifier<bool> {
 
 AppCommand commandFor(AppCommandId id, [List<AppCommand> commands = appCommands]) =>
     commands.firstWhere((c) => c.id == id);
+
+// A terminal action may precede the first editor mount or workspace restore.
+enum EditorTool { palette, quick, search }
+
+final editorToolRequestProvider = NotifierProvider<EditorToolRequest, EditorTool?>(EditorToolRequest.new);
+
+class EditorToolRequest extends Notifier<EditorTool?> {
+  @override
+  EditorTool? build() {
+    ref.watch(activeProfileProvider.select((p) => p?.id));
+    ref.watch(appStageProvider);
+    return null;
+  }
+
+  void open(EditorTool tool) => state = tool;
+  void clear() => state = null;
+}
 
 // The document is owned by the mounted editor. Keyboard and native menu
 // dispatch use the same request and keep the existing user shortcut binding.

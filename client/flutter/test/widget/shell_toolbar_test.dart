@@ -29,11 +29,13 @@ void main() {
     final title = find.byKey(const ValueKey('toggle-sidebar'));
     Finder titleGroup() => title;
     expect(tester.getRect(titleGroup()).left, leading);
+    expect(tester.getRect(find.byType(GlassToolbar)).right, tester.view.physicalSize.width);
     expect(tester.getRect(find.byKey(const ValueKey('toggle-sidebar'))).left, greaterThanOrEqualTo(leading));
     leading = 132;
     tester.view.physicalSize = const Size(1000, 800);
     await settle(tester);
     expect(tester.getRect(titleGroup()).left, leading);
+    expect(tester.getRect(find.byType(GlassToolbar)).right, tester.view.physicalSize.width);
     expect(tester.takeException(), isNull);
     await tapKey(tester, 'toggle-sidebar');
     expect(tester.getRect(titleGroup()).left, greaterThan(GlassSizes.sidebarWidth));
@@ -61,6 +63,7 @@ void main() {
         final search = find.byKey(const ValueKey('open-palette'));
         expect(tester.getSize(search).width, width == 1600 ? greaterThan(420) : greaterThan(150));
         final toolbar = tester.getRect(find.byType(GlassToolbar));
+        expect(toolbar.right, width);
         final menu = tester.getRect(find.byKey(const ValueKey('shell-menu')));
         expect(
           toolbar.right - menu.right,

@@ -21,6 +21,7 @@ class WorkspaceCodeEditor extends ConsumerWidget {
     super.key,
     required this.controller,
     this.editorKey,
+    this.editShortcuts,
     this.baseline,
     this.minimap = false,
     this.sticky = true,
@@ -40,6 +41,7 @@ class WorkspaceCodeEditor extends ConsumerWidget {
     required this.maxBytes,
   });
   final GlobalKey<AnsibleCodeEditorState>? editorKey;
+  final Map<ShortcutActivator, VoidCallback> Function(AnsibleCodeEditorState)? editShortcuts;
   final bool minimap, sticky, guides;
   final Map<String, String> snippets;
   final List<GrammarRule>? grammar;
@@ -61,6 +63,7 @@ class WorkspaceCodeEditor extends ConsumerWidget {
     final font = ref.watch(editorFontProvider);
     final source = AnsibleCodeEditor(
       key: editorKey,
+      editShortcuts: editShortcuts,
       baseline: baseline,
       minimap: minimap,
       sticky: sticky,
