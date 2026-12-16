@@ -49,6 +49,15 @@ def release(version='0.9.3'):
     return data, '\n'.join(sums) + '\n'
 
 
+class StableGuide(unittest.TestCase):
+    def test_exact_tag_link_replaces_versioned_readme(self):
+        link = '<a href="https://github.com/evsikovas/consolecrypt-client/releases/tag/v1.2.3">Release notes</a>'
+        self.assertEqual(update.linked_release(link), '1.2.3')
+        for page in ('', link.replace('client', 'server'), link + link.replace('1.2.3', '1.2.4')):
+            with self.assertRaises(SystemExit):
+                update.linked_release(page)
+
+
 class VerifyReleaseTests(unittest.TestCase):
     def test_a_complete_release_lists_every_installer_with_its_checksum(self):
         verified = verify.validate(*release())

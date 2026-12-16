@@ -58,8 +58,11 @@ def ready(contents, version, urls):
                       for link in page.links)
     heading = re.search(r'Текущий релиз · ' + re.escape(version) + r'(?![\w.])',
                         ' '.join(' '.join(page.text).split()))
+    release_link = f'https://github.com/evsikovas/consolecrypt-client/releases/tag/v{version}'
+    has_label = 'Текущий релиз ·' in ' '.join(' '.join(page.text).split())
+    current = heading is not None if has_label else release_link in page.links
     return (bool(expected) and None not in expected and expected <= page.links
-            and not store_files and heading is not None)
+            and not store_files and current)
 
 
 def public_links(verified):

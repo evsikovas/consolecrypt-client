@@ -16,6 +16,13 @@ class DownloadReadiness(unittest.TestCase):
         self.links = ''.join(f'<a href="{url}">Download</a>' for url in self.urls)
         self.heading = '<p>Текущий релиз · 1.0.0</p>'
 
+    def test_versionless_page_requires_the_exact_release_link_and_all_packages(self):
+        tag = '<a href="https://github.com/evsikovas/consolecrypt-client/releases/tag/v1.0.0">Описание выпуска</a>'
+        self.assertTrue(website.ready(tag + self.links, '1.0.0', self.urls))
+        for page in (self.links, tag.replace('v1.0.0', 'v1.0.01') + self.links,
+                     tag + self.links.replace('61015-ios', '61025-ios')):
+            self.assertFalse(website.ready(page, '1.0.0', self.urls))
+
     def test_complete_current_page_is_ready_with_encoded_or_literal_plus(self):
         self.assertTrue(website.ready(self.heading + self.links, '1.0.0', self.urls))
         self.assertTrue(website.ready(self.heading + self.links.replace('%2B', '+'), '1.0.0', self.urls))
