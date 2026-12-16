@@ -63,3 +63,4 @@ jobs:
             dist/windows/*-setup.exe
             dist/windows/ConsoleCrypt-windows.zip
             dist/windows/*.sha256
+            dist/windows/ConsoleCrypt.version
