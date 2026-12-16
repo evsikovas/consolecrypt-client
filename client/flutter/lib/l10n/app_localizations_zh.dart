@@ -1721,6 +1721,111 @@ class AppLocalizationsZh extends AppLocalizations {
   String get editorFiles => '文件';
 
   @override
+  String get editorGitChanges => '更改';
+
+  @override
+  String get editorGitStaged => '已暂存';
+
+  @override
+  String get editorGitWorking => '工作区';
+
+  @override
+  String get editorGitConflicts => '冲突';
+
+  @override
+  String get editorGitStage => '暂存文件';
+
+  @override
+  String get editorGitUnstage => '取消暂存';
+
+  @override
+  String get editorGitHistory => '提交历史';
+
+  @override
+  String get editorGitMessage => '提交说明';
+
+  @override
+  String get editorGitCommit => '提交';
+
+  @override
+  String get editorGitNewBranch => '新建分支';
+
+  @override
+  String get editorGitSwitch => '切换分支';
+
+  @override
+  String get editorGitTrack => '跟踪远程分支';
+
+  @override
+  String get editorGitFetch => '获取';
+
+  @override
+  String get editorGitPull => '拉取';
+
+  @override
+  String get editorGitPush => '推送';
+
+  @override
+  String get editorGitPublish => '发布分支到 origin';
+
+  @override
+  String get editorGitClean => '没有待处理的更改';
+
+  @override
+  String get editorGitEmpty => '暂无提交';
+
+  @override
+  String get editorGitSelect => '选择文件或提交以查看更改';
+
+  @override
+  String get editorGitDraft => 'Git 使用磁盘上的文件。请先保存更改再切换分支或拉取。';
+
+  @override
+  String get editorGitMissing => '当前环境中没有 Git。';
+
+  @override
+  String get editorGitFailed => 'Git 操作失败。请在项目终端中检查仓库。';
+
+  @override
+  String get editorGitIdentity => '请先设置 Git 的 user.name 和 user.email。';
+
+  @override
+  String get editorGitAuth => '请检查项目所在主机的 Git 权限。交互式登录请使用终端。';
+
+  @override
+  String get editorGitUpstream => '请配置上游分支或将当前分支发布到 origin。';
+
+  @override
+  String get editorGitDiverged => '分支已分叉。请在终端合并更改。';
+
+  @override
+  String get editorGitConflict => '请先解决冲突或保存本地更改。';
+
+  @override
+  String get editorGitBranchError => '请检查分支名称，分支可能已存在。';
+
+  @override
+  String get editorGitEncoding => 'Git 返回的数据不是 UTF-8。';
+
+  @override
+  String get editorGitDone => '操作完成';
+
+  @override
+  String get editorGitConfirmPush => '将本地提交推送到配置的远程仓库？';
+
+  @override
+  String get editorGitConfirmPull => '仅通过快进从上游分支更新文件？';
+
+  @override
+  String get editorGitConfirmCommit => '提交此仓库中的所有暂存更改？';
+
+  @override
+  String get editorGitReload => '部分文件已更改或删除，请从项目树重新打开。';
+
+  @override
+  String get editorGitChanged => 'Git 状态已更改，请再次检查文件列表。';
+
+  @override
   String get editorBranches => 'Git 分支';
 
   @override

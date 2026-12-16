@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/automation/ansible_code_editor.dart';
+import 'package:consolecrypt/core/glass/glass_button.dart';
 import 'package:consolecrypt/core/glass/glass_tab_strip.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/mock/mock_cloud.dart';
@@ -12,6 +13,7 @@ import 'package:consolecrypt/editor/editor_language.dart';
 import 'package:consolecrypt/editor/editor_screen.dart';
 import 'package:consolecrypt/editor/editor_toolbar_button.dart';
 import 'package:consolecrypt/editor/markdown_document.dart';
+import 'package:consolecrypt/editor/project_git.dart';
 import 'package:consolecrypt/editor/project_move_dialog.dart';
 import 'package:consolecrypt/editor/project_tree.dart';
 import 'package:consolecrypt/editor/quick_open.dart';
@@ -31,6 +33,19 @@ import 'package:path/path.dart' as p;
 
 import '../helpers/automation_ui_proof.dart';
 import '../helpers/test_app.dart';
+
+// The mock backend does not load the native bridge. Read the real temporary
+// repository in the same porcelain format used by the production adapter.
+class _TestGit extends ProjectGit {
+  _TestGit(super.project);
+  @override
+  Future<String> run(GitAction action, [String value = '']) async {
+    expect(action, GitAction.status);
+    final result = await Process.run('git', ['-C', project.root, 'status', '--porcelain=v1', '--branch', '-z']);
+    expect(result.exitCode, 0);
+    return result.stdout as String;
+  }
+}
 
 void main() {
   testWidgets('editor toolbar and terminal actions work before opening a file', (tester) async {
@@ -581,6 +596,7 @@ void main() {
       captureBoundary: true,
       overrides: [
         editorFolderPickerProvider.overrideWithValue(() async => folderToOpen.path),
+        editorGitProvider.overrideWithValue(_TestGit.new),
         markdownBrowserProvider.overrideWithValue((uri) async {
           launched.add(uri);
           return true;
@@ -705,8 +721,8 @@ void main() {
     await captureAutomationWorkspace(tester, 'editor-project-ru');
     await tester.tap(inside(find.text('main')));
     await waitFor(() => find.text('Локальные ветки').evaluate().isNotEmpty);
-    expect(find.text('main'), findsNWidgets(2));
-    await tester.tap(find.widgetWithText(TextButton, 'Закрыть'));
+    expect(find.text('main'), findsNWidgets(3));
+    await tester.tap(find.widgetWithText(GlassButton, 'Закрыть'));
     await settle(tester);
     await tester.enterText(surface, 'unsaved edit');
     await settle(tester);

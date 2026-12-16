@@ -541,7 +541,9 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
                     bounds.maxWidth - gutterWidth - (widget.minimap && bounds.maxWidth >= 320 ? 60 : 0),
                   );
                   final width = widget.softWrap ? available : math.max(math.max(80.0, available), contentWidth);
-                  final tops = widget.softWrap && gutterWidth > 0 ? _wrappedTops(context, style, width) : null;
+                  final tops = widget.softWrap && (gutterWidth > 0 || widget.minimap)
+                      ? _wrappedTops(context, style, width)
+                      : null;
                   final count = document.projection.lineNumbers.length;
                   double lineTop(int i) => tops != null && i < tops.length ? tops[i] : i * lineHeight;
                   return CodeOverview(
@@ -551,6 +553,8 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
                     map: widget.minimap && bounds.maxWidth >= 320,
                     style: style,
                     lineAt: (y) => _firstVisible(y, count, lineTop),
+                    lineHeight: lineHeight,
+                    lineTop: lineTop,
                     child: Scrollbar(
                       controller: vertical,
                       child: CustomScrollView(

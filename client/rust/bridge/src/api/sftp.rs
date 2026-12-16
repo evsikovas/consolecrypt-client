@@ -129,6 +129,19 @@ pub async fn sftp_editor_head(
     with_core(move |c| async move { Ok(c.sftp_editor_head(sftp_id, directory, name).await?) }).await
 }
 
+/// A named editor Git operation, locally or on the SSH transport owning the open folder.
+pub async fn sftp_editor_git_action(
+    sftp_id: Option<String>,
+    directory: String,
+    action: String,
+    value: String,
+) -> Result<String, BridgeError> {
+    with_core(move |c| async move {
+        to_json(&c.editor_git_action(sftp_id, directory, action, value).await?)
+    })
+    .await
+}
+
 /// Read branch metadata through the SSH connection that owns this SFTP session.
 pub async fn sftp_editor_git(
     sftp_id: String,

@@ -28,8 +28,10 @@ import 'package:consolecrypt/editor/editor_picker.dart';
 import 'package:consolecrypt/editor/editor_resume.dart';
 import 'package:consolecrypt/editor/editor_sftp_requests.dart';
 import 'package:consolecrypt/editor/editor_toolbar_button.dart';
+import 'package:consolecrypt/editor/git_panel.dart';
 import 'package:consolecrypt/editor/merge_editor.dart';
 import 'package:consolecrypt/editor/project_files.dart';
+import 'package:consolecrypt/editor/project_git.dart';
 import 'package:consolecrypt/editor/project_move_dialog.dart';
 import 'package:consolecrypt/editor/project_search.dart';
 import 'package:consolecrypt/editor/project_terminal.dart';
@@ -52,6 +54,8 @@ import 'package:path/path.dart' as p;
 
 part 'editor_tools.dart';
 part 'editor_workspace_state.dart';
+
+final editorGitProvider = Provider<ProjectGit Function(ProjectFiles)>((ref) => ProjectGit.new);
 
 final editorFolderPickerProvider = Provider<Future<String?> Function()>(
   (ref) =>
@@ -927,53 +931,95 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     doc.editorKey.currentState?.replaceBuffer(revertHunk(before, after, hunk));
   }
 
-  Future<void> _git(_Folder folder) async {
-    _refresh(folder);
-    final loaded = folder.branches;
-    final l = context.l10n;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l.editorBranches),
-        content: SizedBox(
-          width: 380,
-          child: FutureBuilder<ProjectBranches?>(
-            future: loaded,
-            builder: (context, snap) {
-              if (snap.hasError) return Text(_errorMessage(l, snap.error!));
-              if (snap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
-              final git = snap.data;
-              if (git == null) return Text(l.editorNoGit);
-              return ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final (title, names) in [(l.editorLocal, git.local), (l.editorRemote, git.remote)])
-                    if (names.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(title, style: Theme.of(context).textTheme.labelLarge),
-                      ),
-                      for (final name in names)
-                        ListTile(
-                          dense: true,
-                          title: SelectableText(name),
-                          leading: Icon(
-                            name == git.current && title == l.editorLocal ? Icons.check : Icons.account_tree_outlined,
-                            size: 16,
-                          ),
-                        ),
-                    ],
-                  if (!git.local.contains(git.current))
-                    SelectableText('HEAD · ${git.current}'), // l10n-ignore: Git reference
-                ],
-              );
-            },
-          ),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.commonClose))],
+  Future<void> _git(_Folder folder, {bool branchesFirst = false}) => _run(() async {
+    final project = folder.project;
+    final key = _resumeKey;
+    bool current() => mounted && key != null && identical(key, _resumeKey) && selected == folder;
+    if (!current()) return;
+
+    final git = ref.read(editorGitProvider)(project);
+    // A project can be a subdirectory. Switching branches also changes siblings
+    // that are open in another editor tab on the same machine.
+    var root = project.root;
+    if (folders
+        .expand((f) => f.documents)
+        .any((d) => _sameHost(project, d.files) && !project.paths.isWithin(root, d.source.path))) {
+      try {
+        final prefix = await git.prefix();
+        for (final _ in prefix.split('/').where((part) => part.isNotEmpty)) {
+          root = project.paths.dirname(root);
+        }
+      } catch (_) {
+        // Status in the panel will report a missing Git executable or repository.
+      }
+      if (!mounted || !current()) return;
+    }
+    List<(_Folder, _Document)> openDocuments() => [
+      for (final tab in folders)
+        for (final doc in tab.documents)
+          if (_sameHost(project, doc.files) && project.paths.isWithin(root, doc.source.path)) (tab, doc),
+    ];
+    Future<bool> reload() async {
+      var complete = true;
+      for (final (tab, doc) in openDocuments()) {
+        if (!current()) return false;
+        if (doc.dirty || !tab.documents.contains(doc)) continue;
+        ProjectText? source;
+        try {
+          source = await doc.files.read(doc.source.path);
+        } catch (_) {
+          complete = false;
+        }
+        if (!current()) return false;
+        final index = tab.documents.indexOf(doc);
+        if (index < 0 || doc.dirty) continue;
+        if (source != null && source.original == doc.source.original) continue;
+        // Start a fresh undo stack when the file changed on another branch.
+        final next = source == null ? null : _Document(doc.files, source);
+        if (next != null) {
+          next.controller.selection = TextSelection.collapsed(
+            offset: doc.controller.selection.extentOffset.clamp(0, next.saved.length),
+          );
+          next.markdownPreview = doc.markdownPreview;
+        }
+        setState(() {
+          if (next == null) {
+            tab.documents.removeAt(index);
+          } else {
+            tab.documents[index] = next;
+          }
+          if (tab.active == doc) tab.active = next ?? tab.documents.lastOrNull;
+          for (final other in folders) {
+            if (other.beside == doc) other.beside = next;
+          }
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) => doc.dispose());
+      }
+      return complete;
+    }
+
+    await showAppDialog<void>(
+      context,
+      barrierDismissible: false,
+      secure: true,
+      builder: (_) => GitPanel(
+        git: git,
+        title: project is SshProject ? '${project.host.name} · ${folder.name}' : folder.name,
+        dirty: openDocuments().any((item) => item.$2.dirty),
+        active: current,
+        onWorktreeChanged: reload,
+        branchesFirst: branchesFirst,
       ),
     );
-  }
+    if (current()) {
+      for (final tab in folders) {
+        if (_sameHost(project, tab.project) &&
+            (project.paths.equals(root, tab.project.root) || project.paths.isWithin(root, tab.project.root))) {
+          _refresh(tab);
+        }
+      }
+    }
+  });
 
   @override
   void dispose() {
@@ -1083,6 +1129,12 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                       }
                     }),
             ),
+          EditorToolbarButton(
+            key: const ValueKey('editor-git'),
+            tooltip: 'Git · ${l.editorGitChanges}', // l10n-ignore: Git
+            icon: Icons.account_tree_outlined,
+            onPressed: busy ? null : () => _git(folder),
+          ),
           const SizedBox(height: 32, child: VerticalDivider(width: 10, indent: 6, endIndent: 6)),
         ],
         EditorToolbarButton(
@@ -1350,7 +1402,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 builder: (context, snap) => Tooltip(
                   message: l.editorBranches,
                   child: TextButton.icon(
-                    onPressed: () => _git(folder),
+                    onPressed: busy ? null : () => _git(folder, branchesFirst: true),
                     icon: const Icon(Icons.account_tree_outlined, size: 16),
                     label: ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: box.maxWidth * 0.32),

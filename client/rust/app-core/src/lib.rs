@@ -238,6 +238,7 @@ mod secrets;
 
 mod session;
 
+mod editor_git;
 mod sftp_browser;
 
 mod sharing_api;

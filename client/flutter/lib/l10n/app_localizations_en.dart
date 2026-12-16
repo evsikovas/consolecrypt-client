@@ -1764,6 +1764,112 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editorFiles => 'Files';
 
   @override
+  String get editorGitChanges => 'Changes';
+
+  @override
+  String get editorGitStaged => 'Staged changes';
+
+  @override
+  String get editorGitWorking => 'Working tree';
+
+  @override
+  String get editorGitConflicts => 'Conflicts';
+
+  @override
+  String get editorGitStage => 'Stage file';
+
+  @override
+  String get editorGitUnstage => 'Unstage file';
+
+  @override
+  String get editorGitHistory => 'Commit history';
+
+  @override
+  String get editorGitMessage => 'Commit message';
+
+  @override
+  String get editorGitCommit => 'Commit';
+
+  @override
+  String get editorGitNewBranch => 'New branch';
+
+  @override
+  String get editorGitSwitch => 'Switch branch';
+
+  @override
+  String get editorGitTrack => 'Track remote branch';
+
+  @override
+  String get editorGitFetch => 'Fetch';
+
+  @override
+  String get editorGitPull => 'Pull';
+
+  @override
+  String get editorGitPush => 'Push';
+
+  @override
+  String get editorGitPublish => 'Publish branch to origin';
+
+  @override
+  String get editorGitClean => 'No pending changes';
+
+  @override
+  String get editorGitEmpty => 'No commits yet';
+
+  @override
+  String get editorGitSelect => 'Select a file or commit to view its changes';
+
+  @override
+  String get editorGitDraft => 'Git uses saved files. Save your edits before switching branches or pulling.';
+
+  @override
+  String get editorGitMissing => 'Git is unavailable in this environment.';
+
+  @override
+  String get editorGitFailed => 'Git could not complete the operation. Check the repository in the project terminal.';
+
+  @override
+  String get editorGitIdentity => 'Set user.name and user.email in Git before committing.';
+
+  @override
+  String get editorGitAuth =>
+      'Check Git access on the machine hosting the project. Interactive sign-in is unavailable here.';
+
+  @override
+  String get editorGitUpstream => 'Configure a tracking branch or publish this branch to origin.';
+
+  @override
+  String get editorGitDiverged => 'Branches have diverged. Reconcile the changes in the terminal.';
+
+  @override
+  String get editorGitConflict => 'Resolve conflicts or save local changes before continuing.';
+
+  @override
+  String get editorGitBranchError => 'Check the branch name. It may already exist.';
+
+  @override
+  String get editorGitEncoding => 'Git returned non-UTF-8 data.';
+
+  @override
+  String get editorGitDone => 'Operation completed';
+
+  @override
+  String get editorGitConfirmPush => 'Send local commits to the configured remote?';
+
+  @override
+  String get editorGitConfirmPull => 'Update files from the tracking branch using fast-forward only?';
+
+  @override
+  String get editorGitConfirmCommit => 'Commit all staged changes in this repository?';
+
+  @override
+  String get editorGitReload => 'Some open files changed or disappeared. Reopen them from the project tree.';
+
+  @override
+  String get editorGitChanged => 'The Git status changed. Review the file list again.';
+
+  @override
   String get editorBranches => 'Git branches';
 
   @override

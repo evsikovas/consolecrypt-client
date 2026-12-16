@@ -3310,6 +3310,216 @@ abstract class AppLocalizations {
   /// **'Files'**
   String get editorFiles;
 
+  /// Editor source control: Changes
+  ///
+  /// In en, this message translates to:
+  /// **'Changes'**
+  String get editorGitChanges;
+
+  /// Editor source control: Staged changes
+  ///
+  /// In en, this message translates to:
+  /// **'Staged changes'**
+  String get editorGitStaged;
+
+  /// Editor source control: Working tree
+  ///
+  /// In en, this message translates to:
+  /// **'Working tree'**
+  String get editorGitWorking;
+
+  /// Editor source control: Conflicts
+  ///
+  /// In en, this message translates to:
+  /// **'Conflicts'**
+  String get editorGitConflicts;
+
+  /// Editor source control: Stage file
+  ///
+  /// In en, this message translates to:
+  /// **'Stage file'**
+  String get editorGitStage;
+
+  /// Editor source control: Unstage file
+  ///
+  /// In en, this message translates to:
+  /// **'Unstage file'**
+  String get editorGitUnstage;
+
+  /// Editor source control: Commit history
+  ///
+  /// In en, this message translates to:
+  /// **'Commit history'**
+  String get editorGitHistory;
+
+  /// Editor source control: Commit message
+  ///
+  /// In en, this message translates to:
+  /// **'Commit message'**
+  String get editorGitMessage;
+
+  /// Editor source control: Commit
+  ///
+  /// In en, this message translates to:
+  /// **'Commit'**
+  String get editorGitCommit;
+
+  /// Editor source control: New branch
+  ///
+  /// In en, this message translates to:
+  /// **'New branch'**
+  String get editorGitNewBranch;
+
+  /// Editor source control: Switch branch
+  ///
+  /// In en, this message translates to:
+  /// **'Switch branch'**
+  String get editorGitSwitch;
+
+  /// Editor source control: Track remote branch
+  ///
+  /// In en, this message translates to:
+  /// **'Track remote branch'**
+  String get editorGitTrack;
+
+  /// Editor source control: Fetch
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch'**
+  String get editorGitFetch;
+
+  /// Editor source control: Pull
+  ///
+  /// In en, this message translates to:
+  /// **'Pull'**
+  String get editorGitPull;
+
+  /// Editor source control: Push
+  ///
+  /// In en, this message translates to:
+  /// **'Push'**
+  String get editorGitPush;
+
+  /// Editor source control: Publish branch to origin
+  ///
+  /// In en, this message translates to:
+  /// **'Publish branch to origin'**
+  String get editorGitPublish;
+
+  /// Editor source control: No pending changes
+  ///
+  /// In en, this message translates to:
+  /// **'No pending changes'**
+  String get editorGitClean;
+
+  /// Editor source control: No commits yet
+  ///
+  /// In en, this message translates to:
+  /// **'No commits yet'**
+  String get editorGitEmpty;
+
+  /// Editor source control: Select a file or commit to view its changes
+  ///
+  /// In en, this message translates to:
+  /// **'Select a file or commit to view its changes'**
+  String get editorGitSelect;
+
+  /// Editor source control: Git uses saved files. Save your edits before switching branches or pulling.
+  ///
+  /// In en, this message translates to:
+  /// **'Git uses saved files. Save your edits before switching branches or pulling.'**
+  String get editorGitDraft;
+
+  /// Editor source control: Git is unavailable in this environment.
+  ///
+  /// In en, this message translates to:
+  /// **'Git is unavailable in this environment.'**
+  String get editorGitMissing;
+
+  /// Editor source control: Git could not complete the operation. Check the repository in the project terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'Git could not complete the operation. Check the repository in the project terminal.'**
+  String get editorGitFailed;
+
+  /// Editor source control: Set user.name and user.email in Git before committing.
+  ///
+  /// In en, this message translates to:
+  /// **'Set user.name and user.email in Git before committing.'**
+  String get editorGitIdentity;
+
+  /// Editor source control: Check Git access on the machine hosting the project. Interactive sign-in is unavailable here.
+  ///
+  /// In en, this message translates to:
+  /// **'Check Git access on the machine hosting the project. Interactive sign-in is unavailable here.'**
+  String get editorGitAuth;
+
+  /// Editor source control: Configure a tracking branch or publish this branch to origin.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure a tracking branch or publish this branch to origin.'**
+  String get editorGitUpstream;
+
+  /// Editor source control: Branches have diverged. Reconcile the changes in the terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'Branches have diverged. Reconcile the changes in the terminal.'**
+  String get editorGitDiverged;
+
+  /// Editor source control: Resolve conflicts or save local changes before continuing.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve conflicts or save local changes before continuing.'**
+  String get editorGitConflict;
+
+  /// Editor source control: Check the branch name. It may already exist.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the branch name. It may already exist.'**
+  String get editorGitBranchError;
+
+  /// Editor source control: Git returned non-UTF-8 data.
+  ///
+  /// In en, this message translates to:
+  /// **'Git returned non-UTF-8 data.'**
+  String get editorGitEncoding;
+
+  /// Editor source control: Operation completed
+  ///
+  /// In en, this message translates to:
+  /// **'Operation completed'**
+  String get editorGitDone;
+
+  /// Editor source control: Send local commits to the configured remote?
+  ///
+  /// In en, this message translates to:
+  /// **'Send local commits to the configured remote?'**
+  String get editorGitConfirmPush;
+
+  /// Editor source control: Update files from the tracking branch using fast-forward only?
+  ///
+  /// In en, this message translates to:
+  /// **'Update files from the tracking branch using fast-forward only?'**
+  String get editorGitConfirmPull;
+
+  /// Editor source control: Commit all staged changes in this repository?
+  ///
+  /// In en, this message translates to:
+  /// **'Commit all staged changes in this repository?'**
+  String get editorGitConfirmCommit;
+
+  /// Editor source control: Some open files changed or disappeared. Reopen them from the project tree.
+  ///
+  /// In en, this message translates to:
+  /// **'Some open files changed or disappeared. Reopen them from the project tree.'**
+  String get editorGitReload;
+
+  /// Editor source control: The Git status changed. Review the file list again.
+  ///
+  /// In en, this message translates to:
+  /// **'The Git status changed. Review the file list again.'**
+  String get editorGitChanged;
+
   /// Local project editor: Git branches
   ///
   /// In en, this message translates to:

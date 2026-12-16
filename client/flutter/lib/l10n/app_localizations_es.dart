@@ -1775,6 +1775,115 @@ class AppLocalizationsEs extends AppLocalizations {
   String get editorFiles => 'Archivos';
 
   @override
+  String get editorGitChanges => 'Cambios';
+
+  @override
+  String get editorGitStaged => 'Cambios preparados';
+
+  @override
+  String get editorGitWorking => 'Árbol de trabajo';
+
+  @override
+  String get editorGitConflicts => 'Conflictos';
+
+  @override
+  String get editorGitStage => 'Preparar archivo';
+
+  @override
+  String get editorGitUnstage => 'Quitar de preparados';
+
+  @override
+  String get editorGitHistory => 'Historial de commits';
+
+  @override
+  String get editorGitMessage => 'Mensaje del commit';
+
+  @override
+  String get editorGitCommit => 'Crear commit';
+
+  @override
+  String get editorGitNewBranch => 'Nueva rama';
+
+  @override
+  String get editorGitSwitch => 'Cambiar de rama';
+
+  @override
+  String get editorGitTrack => 'Seguir rama remota';
+
+  @override
+  String get editorGitFetch => 'Fetch';
+
+  @override
+  String get editorGitPull => 'Pull';
+
+  @override
+  String get editorGitPush => 'Push';
+
+  @override
+  String get editorGitPublish => 'Publicar rama en origin';
+
+  @override
+  String get editorGitClean => 'Sin cambios pendientes';
+
+  @override
+  String get editorGitEmpty => 'Aún no hay commits';
+
+  @override
+  String get editorGitSelect => 'Selecciona un archivo o commit para ver sus cambios';
+
+  @override
+  String get editorGitDraft =>
+      'Git usa los archivos guardados. Guarda los cambios antes de cambiar de rama o hacer pull.';
+
+  @override
+  String get editorGitMissing => 'Git no está disponible en este entorno.';
+
+  @override
+  String get editorGitFailed =>
+      'Git no pudo completar la operación. Revisa el repositorio en la terminal del proyecto.';
+
+  @override
+  String get editorGitIdentity => 'Configura user.name y user.email en Git antes de crear un commit.';
+
+  @override
+  String get editorGitAuth =>
+      'Comprueba el acceso a Git en el equipo del proyecto. Usa la terminal para iniciar sesión.';
+
+  @override
+  String get editorGitUpstream => 'Configura la rama de seguimiento o publica esta rama en origin.';
+
+  @override
+  String get editorGitDiverged => 'Las ramas han divergido. Combina los cambios en la terminal.';
+
+  @override
+  String get editorGitConflict => 'Resuelve conflictos o guarda los cambios locales antes de continuar.';
+
+  @override
+  String get editorGitBranchError => 'Revisa el nombre de la rama. Puede que ya exista.';
+
+  @override
+  String get editorGitEncoding => 'Git devolvió datos en otra codificación.';
+
+  @override
+  String get editorGitDone => 'Operación completada';
+
+  @override
+  String get editorGitConfirmPush => '¿Enviar los commits locales al remoto configurado?';
+
+  @override
+  String get editorGitConfirmPull => '¿Actualizar desde la rama de seguimiento solo con avance rápido?';
+
+  @override
+  String get editorGitConfirmCommit => '¿Incluir todos los cambios preparados del repositorio en el commit?';
+
+  @override
+  String get editorGitReload =>
+      'Algunos archivos cambiaron o desaparecieron. Vuelve a abrirlos desde el árbol del proyecto.';
+
+  @override
+  String get editorGitChanged => 'El estado de Git cambió. Vuelve a revisar los archivos.';
+
+  @override
   String get editorBranches => 'Ramas de Git';
 
   @override

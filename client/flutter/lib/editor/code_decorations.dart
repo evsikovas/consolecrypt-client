@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:consolecrypt/automation/ansible_editor_controller.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -188,6 +191,8 @@ class CodeOverview extends StatelessWidget {
     required this.map,
     required this.style,
     required this.lineAt,
+    required this.lineHeight,
+    required this.lineTop,
   });
   final ScrollController scroll;
   final AnsibleEditorDocument doc;
@@ -195,6 +200,8 @@ class CodeOverview extends StatelessWidget {
   final bool sticky, map;
   final TextStyle style;
   final int Function(double) lineAt;
+  final double lineHeight;
+  final double Function(int) lineTop;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -256,65 +263,182 @@ class CodeOverview extends StatelessWidget {
             ],
           ),
         ),
-        if (map)
-          SizedBox(
-            width: 60,
-            child: LayoutBuilder(
-              builder: (context, bounds) {
-                void jump(double y) {
-                  if (!scroll.hasClients) return;
-                  final extent = scroll.position.maxScrollExtent;
-                  scroll.jumpTo(
-                    (y / bounds.maxHeight * (extent + bounds.maxHeight) - bounds.maxHeight / 2).clamp(0.0, extent),
-                  );
-                }
-
-                return Semantics(
-                  label: context.l10n.editorMinimap,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (d) => jump(d.localPosition.dy),
-                    onVerticalDragUpdate: (d) => jump(d.localPosition.dy),
-                    child: CustomPaint(painter: _MapPainter(doc, scroll, theme.colorScheme)),
-                  ),
-                );
-              },
-            ),
-          ),
+        if (map) SizedBox(width: 60, child: _Minimap(overview: this)),
       ],
     );
   }
 }
 
+// Adapted from RSCode's minimap.rs and minimap_view.rs. A short document keeps
+// its natural row pitch. Only a document taller than the track is sampled.
+class MinimapLayout {
+  MinimapLayout(double height, double rows, this.viewport, this.extent)
+    : track = math.min(math.max(0.0, height - 8), rows * 3);
+  final double track, viewport, extent;
+  static const inset = 4.0;
+  double get thumb => extent <= 0 ? 0 : (track * viewport / (extent + viewport)).clamp(math.min(track, 8.0), track);
+  double top(double offset) => inset + (extent <= 0 ? 0 : (track - thumb) * (offset / extent).clamp(0.0, 1.0));
+  double offset(double y, double anchor) =>
+      track <= thumb ? 0 : extent * ((y - inset - anchor) / (track - thumb)).clamp(0.0, 1.0);
+}
+
+class _Minimap extends StatefulWidget {
+  const _Minimap({required this.overview});
+  final CodeOverview overview;
+  @override
+  State<_Minimap> createState() => _MinimapState();
+}
+
+class _MinimapState extends State<_Minimap> {
+  double? anchor;
+  @override
+  Widget build(BuildContext context) {
+    final view = widget.overview;
+    final colors = Theme.of(context).colorScheme;
+    final scroll = view.scroll;
+    final lines = view.doc.projection.lineNumbers.length;
+    final rows = view.lineTop(lines) / view.lineHeight;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        MinimapLayout layout() {
+          final pos = scroll.hasClients ? scroll.position : null;
+          return MinimapLayout(
+            bounds.maxHeight,
+            rows,
+            bounds.maxHeight,
+            pos != null && pos.hasContentDimensions ? pos.maxScrollExtent : 0,
+          );
+        }
+
+        void move(double y) {
+          final metrics = layout();
+          if (metrics.extent <= 0 || anchor == null) return;
+          scroll.jumpTo(metrics.offset(y, anchor!));
+        }
+
+        void down(double y) {
+          final metrics = layout();
+          if (metrics.extent <= 0) return;
+          final delta = y - metrics.top(scroll.offset);
+          if (delta >= 0 && delta <= metrics.thumb) {
+            anchor = delta;
+          } else {
+            anchor = metrics.thumb / 2;
+            move(y);
+          }
+        }
+
+        return Semantics(
+          label: context.l10n.editorMinimap,
+          child: GestureDetector(
+            key: const ValueKey('editor-minimap'),
+            behavior: HitTestBehavior.opaque,
+            dragStartBehavior: DragStartBehavior.down,
+            onTapDown: (d) => down(d.localPosition.dy),
+            onVerticalDragStart: (d) => down(d.localPosition.dy),
+            onVerticalDragUpdate: (d) => move(d.localPosition.dy),
+            // Keep the token raster cached while only the viewport moves.
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                RepaintBoundary(child: CustomPaint(painter: _MapPainter(view, colors, layout, rows), isComplex: true)),
+                CustomPaint(painter: _MapViewport(scroll, colors, layout)),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _MapPainter extends CustomPainter {
-  static final _words = RegExp(r'\S+');
-  _MapPainter(this.doc, this.scroll, this.scheme) : super(repaint: scroll);
-  final AnsibleEditorDocument doc;
-  final ScrollController scroll;
+  _MapPainter(this.view, this.scheme, this.layout, this.rows);
+  final CodeOverview view;
   final ColorScheme scheme;
+  final MinimapLayout Function() layout;
+  final double rows;
+  static final _tokens = RegExp(r'\s+|[\w]+|[^\w\s]+');
   @override
   void paint(Canvas canvas, Size size) {
-    if (doc.disposed || size.height <= 0) return;
-    final p = Paint()..color = scheme.onSurface.withValues(alpha: .32);
-    final lines = doc.projection.lineNumbers;
-    for (var i = 0; i < lines.length; i += (lines.length / size.height).ceil().clamp(1, lines.length)) {
-      final n = lines[i];
-      if (n == null) continue;
-      final line = doc.projection.sourceLines[n - 1];
-      final y = i * size.height / lines.length;
-      final sample = line.text.substring(0, line.text.length.clamp(0, 90));
-      for (final token in _words.allMatches(sample)) {
-        canvas.drawLine(Offset(3 + token.start * .6, y), Offset(3 + token.end * .6, y), p);
+    final doc = view.doc;
+    if (doc.disposed || size.height <= 8 || rows <= 0) return;
+    final metrics = layout();
+    final paint = Paint()..isAntiAlias = false;
+    final pitch = metrics.track / rows;
+    final samples = math.min(rows.round(), math.max(1, metrics.track.floor()));
+    final projection = doc.projection;
+    final selection = doc.selectedSource;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    for (var i = 0; i < samples; i++) {
+      final visual = samples == 1 ? 0 : (i * (rows.round() - 1) / (samples - 1)).round();
+      final index = view.lineAt((visual + .5) * view.lineHeight);
+      if (index >= projection.lineNumbers.length) break;
+      final number = projection.lineNumbers[index];
+      final y = MinimapLayout.inset + visual * pitch;
+      if (number == null) {
+        canvas.drawRect(Rect.fromLTWH(4, y, 6, 1), paint..color = scheme.primary);
+        continue;
+      }
+      final row = projection.sourceLines[number - 1];
+      final wraps = math.max(1, ((view.lineTop(index + 1) - view.lineTop(index)) / view.lineHeight).round());
+      final segment = (visual - view.lineTop(index) / view.lineHeight).round().clamp(0, wraps - 1);
+      final width = (row.text.length / wraps).ceil();
+      final start = segment * width;
+      if (start >= row.text.length) continue;
+      final sample = row.text.substring(start, math.min(row.text.length, start + math.min(width, 70)));
+      final selected =
+          selection.isValid &&
+          selection.start <= row.start + start + sample.length &&
+          selection.end >= row.start + start;
+      if (selected) {
+        canvas.drawRect(
+          Rect.fromLTWH(0, y, size.width, math.max(1.0, pitch)),
+          paint..color = scheme.primary.withValues(alpha: .28),
+        );
+      }
+      var column = 0;
+      for (final token in _tokens.allMatches(sample)) {
+        final text = token[0]!;
+        final left = column;
+        column += text.length + 3 * '\t'.allMatches(text).length;
+        if (text.trim().isEmpty) continue;
+        final key = sample.startsWith(':', token.end);
+        paint.color = (key || selected ? scheme.primary : scheme.onSurface).withValues(alpha: selected ? .98 : .67);
+        canvas.drawRect(
+          Rect.fromLTWH(3 + left * .76, y, math.max(.85, (column - left) * .76 - .15), pitch.clamp(1.0, 1.8)),
+          paint,
+        );
       }
     }
-    if (!scroll.hasClients || !scroll.position.hasContentDimensions) return;
-    final ratio = size.height / (scroll.position.maxScrollExtent + size.height);
-    canvas.drawRect(
-      Rect.fromLTWH(0, scroll.offset * ratio, size.width, size.height * ratio),
-      p..color = scheme.primary.withValues(alpha: .16),
-    );
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_MapPainter old) => true;
+}
+
+class _MapViewport extends CustomPainter {
+  _MapViewport(this.scroll, this.scheme, this.layout) : super(repaint: scroll);
+  final ScrollController scroll;
+  final ColorScheme scheme;
+  final MinimapLayout Function() layout;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final metrics = layout();
+    final paint = Paint();
+    if (metrics.extent > 0) {
+      final top = metrics.top(scroll.offset);
+      canvas.drawRect(
+        Rect.fromLTWH(0, top, size.width, metrics.thumb),
+        paint..color = scheme.onSurface.withValues(alpha: .13),
+      );
+      canvas.drawRect(Rect.fromLTWH(0, top, 2, metrics.thumb), paint..color = scheme.primary.withValues(alpha: .78));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MapViewport old) => true;
 }

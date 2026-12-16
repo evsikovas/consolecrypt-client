@@ -26,6 +26,11 @@ class SshProject extends ProjectFiles {
   final SftpService sftp;
   final SftpBrowserService browser;
 
+  Future<String> gitSession() async {
+    await _directory(root);
+    return (await _connection.session).value;
+  }
+
   Future<void> _directory(String path) async {
     if (!(path == root || paths.isWithin(root, path)) ||
         paths.normalize(path) != path ||

@@ -1769,6 +1769,113 @@ class AppLocalizationsRu extends AppLocalizations {
   String get editorFiles => 'Файлы';
 
   @override
+  String get editorGitChanges => 'Изменения';
+
+  @override
+  String get editorGitStaged => 'В индексе';
+
+  @override
+  String get editorGitWorking => 'Рабочая копия';
+
+  @override
+  String get editorGitConflicts => 'Конфликты';
+
+  @override
+  String get editorGitStage => 'Добавить файл в индекс';
+
+  @override
+  String get editorGitUnstage => 'Убрать файл из индекса';
+
+  @override
+  String get editorGitHistory => 'История коммитов';
+
+  @override
+  String get editorGitMessage => 'Сообщение коммита';
+
+  @override
+  String get editorGitCommit => 'Создать коммит';
+
+  @override
+  String get editorGitNewBranch => 'Новая ветка';
+
+  @override
+  String get editorGitSwitch => 'Переключить ветку';
+
+  @override
+  String get editorGitTrack => 'Отслеживать удалённую ветку';
+
+  @override
+  String get editorGitFetch => 'Fetch';
+
+  @override
+  String get editorGitPull => 'Pull';
+
+  @override
+  String get editorGitPush => 'Push';
+
+  @override
+  String get editorGitPublish => 'Опубликовать ветку в origin';
+
+  @override
+  String get editorGitClean => 'Нет изменений';
+
+  @override
+  String get editorGitEmpty => 'Коммитов пока нет';
+
+  @override
+  String get editorGitSelect => 'Выберите файл или коммит для просмотра изменений';
+
+  @override
+  String get editorGitDraft => 'Git работает с файлами на диске. Сохраните правки перед сменой ветки или pull.';
+
+  @override
+  String get editorGitMissing => 'Git недоступен в окружении проекта.';
+
+  @override
+  String get editorGitFailed => 'Git не завершил операцию. Проверьте репозиторий в терминале проекта.';
+
+  @override
+  String get editorGitIdentity => 'Для коммита задайте в Git user.name и user.email.';
+
+  @override
+  String get editorGitAuth =>
+      'Проверьте доступ к Git на машине с проектом. Для интерактивного входа используйте терминал.';
+
+  @override
+  String get editorGitUpstream => 'Настройте отслеживаемую ветку или опубликуйте текущую в origin.';
+
+  @override
+  String get editorGitDiverged => 'Ветки разошлись. Объедините изменения в терминале.';
+
+  @override
+  String get editorGitConflict => 'Сначала разрешите конфликты или сохраните локальные изменения.';
+
+  @override
+  String get editorGitBranchError => 'Проверьте имя ветки. Возможно, она уже существует.';
+
+  @override
+  String get editorGitEncoding => 'Git вернул данные в кодировке, отличной от UTF-8.';
+
+  @override
+  String get editorGitDone => 'Операция выполнена';
+
+  @override
+  String get editorGitConfirmPush => 'Отправить локальные коммиты в настроенный удалённый репозиторий?';
+
+  @override
+  String get editorGitConfirmPull => 'Обновить файлы из отслеживаемой ветки без создания коммита слияния?';
+
+  @override
+  String get editorGitConfirmCommit => 'Включить в коммит все изменения в индексе этого репозитория?';
+
+  @override
+  String get editorGitReload =>
+      'Некоторые открытые файлы изменились или исчезли. Откройте их заново из дерева проекта.';
+
+  @override
+  String get editorGitChanged => 'Состояние Git изменилось. Проверьте список файлов ещё раз.';
+
+  @override
   String get editorBranches => 'Ветки Git';
 
   @override

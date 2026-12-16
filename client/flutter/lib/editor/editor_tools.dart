@@ -277,7 +277,8 @@ extension _WorkspaceTools on _EditorScreenState {
       }
       add(l.editorNew, () => _newFile(folder));
       add(l.sftpRefresh, () => _refresh(folder));
-      add(l.editorBranches, () => _git(folder));
+      add('Git · ${l.editorGitChanges}', () => _git(folder)); // l10n-ignore: Git
+      add(l.editorBranches, () => _git(folder, branchesFirst: true));
     }
     add(l.editorOpen, _project);
     add(l.editorOpenSsh, _remoteProject);

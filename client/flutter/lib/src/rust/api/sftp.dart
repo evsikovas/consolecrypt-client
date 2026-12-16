@@ -63,6 +63,19 @@ Future<bool> sftpEditorSaveSudo({
 Future<Uint8List?> sftpEditorHead({required String sftpId, required String directory, required String name}) =>
     RustLib.instance.api.crateApiSftpSftpEditorHead(sftpId: sftpId, directory: directory, name: name);
 
+/// A named editor Git operation, locally or on the SSH transport owning the open folder.
+Future<String> sftpEditorGitAction({
+  String? sftpId,
+  required String directory,
+  required String action,
+  required String value,
+}) => RustLib.instance.api.crateApiSftpSftpEditorGitAction(
+  sftpId: sftpId,
+  directory: directory,
+  action: action,
+  value: value,
+);
+
 /// Read branch metadata through the SSH connection that owns this SFTP session.
 Future<String?> sftpEditorGit({required String sftpId, required String directory}) =>
     RustLib.instance.api.crateApiSftpSftpEditorGit(sftpId: sftpId, directory: directory);
