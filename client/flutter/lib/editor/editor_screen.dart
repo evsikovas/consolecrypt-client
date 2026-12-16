@@ -8,7 +8,6 @@ import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/automation/ansible_code_editor.dart';
-import 'package:consolecrypt/automation/ansible_editor_controller.dart';
 import 'package:consolecrypt/core/bridge/mapping.dart' show hostFromJson, hostToJson;
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/error_messages.dart';
@@ -19,10 +18,8 @@ import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/core/widgets/native_drag_drop.dart';
 import 'package:consolecrypt/core/widgets/sudo_password_dialog.dart';
-import 'package:consolecrypt/editor/edit_commands.dart';
 import 'package:consolecrypt/editor/editor_ai.dart';
 import 'package:consolecrypt/editor/editor_extensions.dart';
-import 'package:consolecrypt/editor/editor_find.dart';
 import 'package:consolecrypt/editor/editor_language.dart';
 import 'package:consolecrypt/editor/editor_picker.dart';
 import 'package:consolecrypt/editor/editor_resume.dart';
@@ -41,6 +38,7 @@ import 'package:consolecrypt/editor/ssh_folder_picker.dart';
 import 'package:consolecrypt/editor/ssh_project.dart';
 import 'package:consolecrypt/editor/text_changes.dart';
 import 'package:consolecrypt/editor/workspace_code_editor.dart';
+import 'package:consolecrypt/editor/workspace_editor_toolbar.dart';
 import 'package:consolecrypt/hosts/host_picker.dart';
 import 'package:consolecrypt/sftp/sftp_providers.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
@@ -151,7 +149,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   final folders = <_Folder>[];
   _Folder? selected;
   bool busy = false;
-  bool minimap = false, guides = true, sticky = true;
+  final _view = EditorViewOptions();
   EditorExtension? extensionData;
   void _updateTools(VoidCallback update) => setState(update);
   double? _treeWidth;
@@ -1053,35 +1051,33 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         }
       });
     }
-    return CallbackShortcuts(
-      bindings: {
-        if (!busy && _resumeKey != null) ...{
-          ?commands[AppCommandId.editorCommands]?.keyboardActivator: () => _commands(folder),
-          if (folder != null) ...{
-            ?commands[AppCommandId.editorQuick]?.keyboardActivator: () => _quick(folder),
-            ?commands[AppCommandId.editorSearchFiles]?.keyboardActivator: () => _search(folder),
-            if (active != null) ...{
-              ?commands[AppCommandId.editorSplit]?.keyboardActivator: () => _split(folder, active),
-              ?commands[AppCommandId.editorSave]?.keyboardActivator: () => _save(folder),
-              if (active.dirty)
-                ?commands[AppCommandId.editorCompare]?.keyboardActivator: () => _run(() => _compare(active)),
-            },
-          },
-        },
-      },
-      child: Focus(autofocus: true, child: _body(folder, active)),
+    return _editorActions(folder).shortcuts(commands, _body(folder, active));
+  }
+
+  WorkspaceEditorActions _editorActions(_Folder? folder) {
+    final doc = folder?.active;
+    final source = doc != null && (editorLanguage(doc.name) != 'markdown' || !doc.markdownPreview);
+    return WorkspaceEditorActions(
+      enabled: !busy && _resumeKey != null,
+      openPalette: () => _commands(folder),
+      source: source ? () => doc.editorKey.currentState : null,
+      createFile: folder == null ? null : () => _newFile(folder),
+      refresh: folder == null ? null : () => _refresh(folder),
+      quick: folder == null ? null : () => _quick(folder),
+      search: folder == null ? null : () => _search(folder),
+      save: folder != null && doc?.dirty == true ? () => _save(folder) : null,
+      compare: doc != null && doc.dirty ? () => _run(() => _compare(doc)) : null,
+      split: folder != null && doc != null ? () => _split(folder, doc) : null,
     );
   }
 
   Widget _projectActions(_Folder? folder, {bool compact = false}) {
     final l = context.l10n;
     final doc = folder?.active;
-    final source = doc != null && (editorLanguage(doc.name) != 'markdown' || !doc.markdownPreview);
-    return Wrap(
-      alignment: WrapAlignment.end,
-      spacing: 4,
-      runSpacing: 4,
-      children: [
+    return WorkspaceEditorToolbar(
+      actions: _editorActions(folder),
+      compareAi: doc != null && doc.aiDraft && doc.beforeAi != null ? () => _run(() => _compare(doc, ai: true)) : null,
+      leading: [
         if (folder != null) ...[
           if (compact)
             EditorToolbarButton(
@@ -1100,21 +1096,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
             onPressed: busy ? null : _remoteProject,
             icon: Icons.dns_outlined,
           ),
-          EditorToolbarButton(
-            tooltip: l.editorNew,
-            onPressed: busy ? null : () => _newFile(folder),
-            icon: Icons.note_add_outlined,
-          ),
-          EditorToolbarButton(
-            tooltip: l.sftpRefresh,
-            onPressed: busy ? null : () => _refresh(folder),
-            icon: Icons.refresh,
-          ),
-          EditorToolbarButton(
-            tooltip: l.commonSave,
-            onPressed: busy || folder.active?.dirty != true ? null : () => _save(folder),
-            icon: Icons.save_outlined,
-          ),
+        ],
+      ],
+      afterSave: [
+        if (folder != null) ...[
           if (folder.documents.where((doc) => doc.aiDraft && doc.dirty).length > 1)
             EditorToolbarButton(
               tooltip: l.editorAiSaveFiles,
@@ -1135,34 +1120,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
             icon: Icons.account_tree_outlined,
             onPressed: busy ? null : () => _git(folder),
           ),
-          const SizedBox(height: 32, child: VerticalDivider(width: 10, indent: 6, endIndent: 6)),
         ],
-        EditorToolbarButton(
-          icon: Icons.more_horiz,
-          tooltip: l.editorCommands,
-          onPressed: busy ? null : () => _commands(folder),
-        ),
-        EditorToolbarButton(
-          icon: Icons.manage_search,
-          tooltip: l.editorQuick,
-          onPressed: busy || folder == null ? null : () => _quick(folder),
-        ),
-        EditorToolbarButton(
-          icon: Icons.search,
-          tooltip: l.editorFind,
-          onPressed: busy || !source ? null : () => doc.editorKey.currentState?.find(),
-        ),
-        if (doc != null && doc.aiDraft && doc.beforeAi != null)
-          EditorToolbarButton(
-            icon: Icons.auto_fix_high_outlined,
-            tooltip: l.editorCompareAi,
-            onPressed: busy ? null : () => _run(() => _compare(doc, ai: true)),
-          ),
-        EditorToolbarButton(
-          icon: Icons.difference_outlined,
-          tooltip: l.editorCompare,
-          onPressed: busy || doc == null || !doc.dirty ? null : () => _run(() => _compare(doc)),
-        ),
       ],
     );
   }
@@ -1268,6 +1226,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                 activeIndex: folders.indexOf(folder),
                 onSelect: (i) => setState(() => selected = folders[i]),
                 onClose: busy ? null : (i) => _closeFolder(folders[i]),
+                minInlineWidth: folders.length > 1 ? 920 : 720,
                 trailing: _projectActions(folder, compact: compact),
               ),
             ),
@@ -1520,15 +1479,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   Widget _editor(_Folder folder, _Document item, AppLocalizations l, {bool side = false}) => WorkspaceCodeEditor(
     key: ObjectKey(item),
     editorKey: side ? null : item.editorKey,
-    editShortcuts: (editor) {
-      final commands = ref.read(editorCommandsProvider);
-      return {
-        for (final entry in _editingActions(editor).entries) ?commands[entry.key]?.keyboardActivator: entry.value,
-      };
-    },
-    minimap: minimap,
-    sticky: sticky,
-    guides: guides,
+    view: _view,
     snippets: extensionData?.snippetsFor(item.name) ?? const {},
     grammar: extensionData?.grammarFor(item.name),
     baseline: (side || item == folder.active && folder == selected) && item.dirty ? item.saved : null,

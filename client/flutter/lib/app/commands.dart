@@ -436,9 +436,11 @@ class EditorToolRequest extends Notifier<EditorTool?> {
   void clear() => state = null;
 }
 
-// The document is owned by the mounted editor. Keyboard and native menu
+// Each workspace owns its document. Keyboard and native menu
 // dispatch use the same request and keep the existing user shortcut binding.
 final editorCloseTabRequestsProvider = NotifierProvider<EditorCloseTabRequests, int>(EditorCloseTabRequests.new);
+
+final automationCloseTabRequestsProvider = NotifierProvider<EditorCloseTabRequests, int>(EditorCloseTabRequests.new);
 
 class EditorCloseTabRequests extends Notifier<int> {
   @override
@@ -498,11 +500,15 @@ final class AppCommandDispatcher {
       case AppCommandId.newTerminalTab:
         if (context != null) unawaited(_newTab(context));
       case AppCommandId.closeTerminalTab:
-        if (router.state.matchedLocation == AppRoutes.editor) {
+        final location = router.state.matchedLocation;
+        if (location == AppRoutes.editor || location == AppRoutes.automation) {
           if (rootNavigatorKey.currentState?.canPop() == false) {
-            _ref.read(editorCloseTabRequestsProvider.notifier).request();
+            final target = location == AppRoutes.editor
+                ? editorCloseTabRequestsProvider
+                : automationCloseTabRequestsProvider;
+            _ref.read(target.notifier).request();
           }
-        } else if (router.state.matchedLocation.startsWith(AppRoutes.terminal)) {
+        } else if (location.startsWith(AppRoutes.terminal)) {
           unawaited(_ref.read(terminalTabsProvider.notifier).closeActive());
         }
       case AppCommandId.newHost:

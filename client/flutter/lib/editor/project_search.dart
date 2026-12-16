@@ -16,7 +16,7 @@ class SearchBatch {
   final seen = <String>{};
   ({String path, String text, int offset, int line})? continuation;
   bool get more => continuation != null || dirs.isNotEmpty || files.isNotEmpty;
-  final ProjectFiles project;
+  final SearchableProject project;
   final Map<String, String> drafts;
   final RegExp pattern;
   SearchBatch(this.project, this.drafts, String query)
@@ -74,7 +74,7 @@ class SearchBatch {
 
 class ProjectSearch extends StatefulWidget {
   const ProjectSearch({super.key, required this.project, required this.drafts});
-  final ProjectFiles project;
+  final SearchableProject project;
   final Map<String, String> drafts;
   @override
   State<ProjectSearch> createState() => _ProjectSearchState();

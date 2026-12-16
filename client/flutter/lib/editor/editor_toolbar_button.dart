@@ -7,9 +7,11 @@ class EditorToolbarButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.selected = false,
+    this.buttonKey,
     super.key,
   });
 
+  final Key? buttonKey;
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
@@ -17,6 +19,7 @@ class EditorToolbarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GlassIconButton(
+    key: buttonKey,
     icon: icon,
     tooltip: tooltip,
     onPressed: onPressed,

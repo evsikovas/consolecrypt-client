@@ -50,13 +50,22 @@ String? resolveMarkdownFile(p.Context paths, String root, String source, String 
   return path;
 }
 
-abstract class ProjectFiles {
-  ProjectFiles(this.root, this.paths);
+/// A project can supply a read-only view for search without exposing file mutations.
+abstract class SearchableProject {
+  SearchableProject(this.root, this.paths);
   String root;
   final p.Context paths;
+  Future<List<ProjectEntry>> children(String path);
+  Future<ProjectText> read(String path);
+  void checkChild(String path) {
+    if (!paths.isWithin(root, path) || paths.normalize(path) != path) throw EditorIssue.outside;
+  }
+}
+
+abstract class ProjectFiles extends SearchableProject {
+  ProjectFiles(super.root, super.paths);
   static Future<LocalProjectFiles> open(String path) async =>
       LocalProjectFiles(await Directory(path).resolveSymbolicLinks());
-  Future<List<ProjectEntry>> children(String path);
   Future<String> createPath(String path);
   Future<void> createDirectory(String path);
   Future<void> relocate(ProjectEntry entry, String target);
@@ -87,12 +96,7 @@ abstract class ProjectFiles {
     return paths.join(parent, name);
   }
 
-  void checkChild(String path) {
-    if (!paths.isWithin(root, path) || paths.normalize(path) != path) throw EditorIssue.outside;
-  }
-
   Future<void> importFile(String localPath, String directory);
-  Future<ProjectText> read(String path);
   Future<ProjectText> save(ProjectText original, String text);
   Future<ProjectText?> head(String path) async => null;
   Future<ProjectBranches?> branches();

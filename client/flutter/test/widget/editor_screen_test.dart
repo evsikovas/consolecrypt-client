@@ -20,6 +20,7 @@ import 'package:consolecrypt/editor/quick_open.dart';
 import 'package:consolecrypt/editor/ssh_folder_picker.dart';
 import 'package:consolecrypt/editor/ssh_project.dart';
 import 'package:consolecrypt/editor/workspace_code_editor.dart';
+import 'package:consolecrypt/editor/workspace_editor_toolbar.dart';
 import 'package:consolecrypt/terminal/terminal_pane.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -69,7 +70,14 @@ void main() {
     await settle(tester);
     final palette = find.byTooltip('Command palette');
     final open = find.byTooltip('Open SSH folder');
-    for (final name in ['Command palette', 'Open file by name', 'Find in file', 'Compare with saved version']) {
+    expect(find.byType(WorkspaceEditorToolbar), findsOneWidget);
+    for (final name in [
+      'Command palette',
+      'Open file by name',
+      'Find in project',
+      'Find in file',
+      'Compare with saved version',
+    ]) {
       expect(tester.getCenter(find.byTooltip(name)).dy, tester.getCenter(open).dy);
     }
     await tester.tap(palette);

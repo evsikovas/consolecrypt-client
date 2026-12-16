@@ -83,6 +83,7 @@ class GlassTabStrip extends StatelessWidget {
     this.onClose,
     this.onAdd,
     this.trailing,
+    this.minInlineWidth = 600,
     this.onContextMenu,
     this.onReorder,
   });
@@ -102,13 +103,16 @@ class GlassTabStrip extends StatelessWidget {
   /// Session toolbar group in the same row (SFTP, snippets, split, more).
   final Widget? trailing;
 
+  /// Reserve enough room for visible tabs when the action group is wide.
+  final double minInlineWidth;
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         // A narrow desktop workspace must keep space for its tabs and count.
         // Keep the track subtree stable when the session actions move below it.
-        final stackActions = trailing != null && constraints.maxWidth < 600;
+        final stackActions = trailing != null && constraints.maxWidth < minInlineWidth;
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' as io;
 
+import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/automation/automation_ai_draft.dart';
@@ -15,6 +16,9 @@ import 'package:consolecrypt/core/security/secure_clipboard.dart';
 import 'package:consolecrypt/core/services/app_services.dart';
 import 'package:consolecrypt/core/widgets/common.dart' show PageScaffold;
 import 'package:consolecrypt/core/widgets/secret_exposure.dart';
+import 'package:consolecrypt/editor/editor_toolbar_button.dart';
+import 'package:consolecrypt/editor/text_changes.dart';
+import 'package:consolecrypt/editor/workspace_editor_toolbar.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/services.dart';
@@ -65,6 +69,28 @@ class _Projects implements AutomationService {
   Future<AutomationProject> createProject({required String name, String? directory}) async => project;
   @override
   Future<AutomationProject> renameProject(String id, {required int revision, required String name}) async => project;
+}
+
+class _EditorProjects extends _MenuProjects {
+  @override
+  Future<AutomationProjectRevision> files(String projectId) async => const AutomationProjectRevision(
+    digest: 'fixture',
+    bytes: 98,
+    entries: [
+      AutomationFileEntry(path: 'playbook.yml', directory: false),
+      AutomationFileEntry(path: 'vars.yml', directory: false),
+    ],
+  );
+
+  @override
+  Future<AutomationProjectFile> readFile(String projectId, String path) async => path == 'vars.yml'
+      ? const AutomationProjectFile(
+          path: 'vars.yml',
+          text: 'ansible_password: hiddenvalue\nregion: west\n',
+          sha256: 'vars',
+          lineEndings: 'lf',
+        )
+      : super.readFile(projectId, path);
 }
 
 class _Scaffolds extends _Projects implements AutomationScaffoldService {
@@ -898,6 +924,161 @@ Future<ProviderContainer> _open(
 }
 
 void main() {
+  testWidgets('shared editor toolbar stays available and compares masked drafts without saving', (tester) async {
+    final service = _EditorProjects();
+    await _open(tester, service);
+    final toolbar = find.byType(WorkspaceEditorToolbar);
+    Finder tool(AppCommandId id) => find.descendant(of: toolbar, matching: find.byKey(ValueKey(id)));
+    bool enabled(AppCommandId id) => tester.widget<EditorToolbarButton>(tool(id)).onPressed != null;
+    expect(toolbar, findsOneWidget);
+    expect(enabled(AppCommandId.editorCommands), isTrue);
+    expect(enabled(AppCommandId.editorQuick), isTrue);
+    expect(enabled(AppCommandId.editorSearchFiles), isTrue);
+    expect(enabled(AppCommandId.editorFind), isFalse);
+    expect(enabled(AppCommandId.editorCompare), isFalse);
+    await tapKey(tester, 'automation-file-playbook.yml');
+    await tester.tap(tool(AppCommandId.editorFind));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('editor-query')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    await enterKey(tester, 'automation-editor', 'ansible_password: hiddenvalue\nregion: changed\n');
+    await tester.tap(find.descendant(of: toolbar, matching: find.byTooltip('Refresh')));
+    await settle(tester);
+    expect(enabled(AppCommandId.editorCompare), isTrue);
+    await tester.tap(tool(AppCommandId.editorCompare));
+    await settle(tester);
+    final diff = tester.widget<TextChanges>(find.byType(TextChanges));
+    expect(diff.before, service.text);
+    expect(diff.after, contains('region: changed'));
+    expect(diff.after, isNot(contains('hiddenvalue')));
+    expect(diff.onRevert, isNull);
+    expect(service.savedExpected, isNull);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('automation rail opens editor tools in the active project and guards dirty tabs', (tester) async {
+    await _open(tester, _EditorProjects());
+    for (final tool in ['palette', 'quick', 'search', 'run', 'inventory', 'runners']) {
+      expect(find.byKey(ValueKey('automation-rail-$tool')), findsOneWidget);
+    }
+    await tapKey(tester, 'automation-rail-palette');
+    expect(find.text('Open file by name'), findsOneWidget);
+    await tester.tap(find.text('Open file by name'));
+    await settle(tester);
+    await tester.tap(find.text('vars.yml').last);
+    await settle(tester);
+    await tapKey(tester, 'automation-file-playbook.yml');
+    expect(find.byKey(const ValueKey('editor-minimap')), findsOneWidget);
+    expect(find.byKey(const ValueKey('automation-tab-playbook.yml')), findsOneWidget);
+    await enterKey(tester, 'automation-editor', '---\n- hosts: example\n');
+    await tapKey(tester, 'automation-tab-vars.yml');
+    await tester.tap(find.text('Cancel').last);
+    await settle(tester);
+    final field = find.byKey(const ValueKey('automation-editor'));
+    expect(tester.widget<TextField>(field).controller!.text, contains('example'));
+    await tapKey(tester, 'automation-tab-vars.yml');
+    await tester.tap(find.text('Discard').last);
+    await settle(tester);
+    expect(tester.widget<TextField>(field).readOnly, isTrue);
+    expect(tester.widget<TextField>(field).controller!.text, isNot(contains('hiddenvalue')));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('automation uses remapped editor shortcuts and closing the last tab keeps tools available', (
+    tester,
+  ) async {
+    final service = _EditorProjects();
+    final container = await _open(tester, service);
+    final settings = container.read(settingsServiceProvider);
+    await settings.updateLocal(
+      settings.currentLocal.copyWith(
+        shortcutOverrides: {'editorSave': const ShortcutBinding(LogicalKeyboardKey.keyJ).encode()},
+      ),
+    );
+    await settle(tester);
+    await tapKey(tester, 'automation-file-playbook.yml');
+    await enterKey(tester, 'automation-editor', '---\n- hosts: changed\n');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await settle(tester);
+    expect(service.savedExpected, isNull);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await settle(tester);
+    expect(service.savedExpected, 'initial-hash');
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('automation-tab-playbook.yml')),
+        matching: find.byType(GlassIconButton),
+      ),
+    );
+    await settle(tester);
+    expect(find.byKey(const ValueKey('automation-editor')), findsNothing);
+    await tapKey(tester, 'automation-rail-quick');
+    await tester.tap(find.text('playbook.yml').last);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('automation-editor')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('automation-editor')));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('automation-editor')), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('locking cancels project search and drops late results', (tester) async {
+    final service = _Projects()..pendingRead = Completer<AutomationProjectFile>();
+    final container = await _open(tester, service);
+    await tapKey(tester, 'automation-rail-search');
+    await enterKey(tester, 'editor-project-query', 'delayed');
+    await tester.pump(const Duration(milliseconds: 400));
+    await container.read(vaultServiceProvider).lock();
+    await settle(tester);
+    service.pendingRead!.complete(
+      const AutomationProjectFile(path: 'playbook.yml', text: 'delayed result', sha256: 'hash', lineEndings: 'lf'),
+    );
+    await settle(tester);
+    expect(find.byKey(const ValueKey('editor-project-query')), findsNothing);
+    expect(find.textContaining('delayed result'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('automation project search includes the draft and masks password matches and previews', (tester) async {
+    await _open(tester, _EditorProjects());
+    await tapKey(tester, 'automation-file-playbook.yml');
+    await enterKey(tester, 'automation-editor', '---\n- hosts: draft-only\n');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await settle(tester);
+    Future<void> query(String value) async {
+      await enterKey(tester, 'editor-project-query', value);
+      await tester.pump(const Duration(milliseconds: 400));
+      await settle(tester);
+    }
+
+    await query('draft-only');
+    expect(find.text('playbook.yml:2'), findsOneWidget);
+    await query('hiddenvalue');
+    expect(find.text('vars.yml:1'), findsNothing);
+    await query('ansible_password');
+    expect(find.text('vars.yml:1'), findsOneWidget);
+    expect(find.textContaining('hiddenvalue'), findsNothing);
+    await query('west');
+    await tester.tap(find.text('vars.yml:2'));
+    await settle(tester);
+    await tester.tap(find.text('Discard').last);
+    await settle(tester);
+    final controller = tester.widget<TextField>(find.byKey(const ValueKey('automation-editor'))).controller!;
+    expect(controller.selection.textInside(controller.text), 'west');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('library plus creates a separate project even if the current source is read-only', (tester) async {
     final service = _LibraryProjects();
     await _open(tester, service);

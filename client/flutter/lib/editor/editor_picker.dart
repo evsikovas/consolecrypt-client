@@ -8,17 +8,17 @@ import 'package:material_ui/material_ui.dart';
 typedef EditorChoice<T> = ({String name, String detail, T value});
 
 Future<T?> pickEditorItem<T>(BuildContext context, String title, List<EditorChoice<T>> items) =>
-    showAppDialog<T>(context, builder: (_) => _Picker<T>(title, items));
+    showAppDialog<T>(context, builder: (_) => EditorPicker<T>(title, items));
 
-class _Picker<T> extends StatefulWidget {
-  const _Picker(this.title, this.items);
+class EditorPicker<T> extends StatefulWidget {
+  const EditorPicker(this.title, this.items, {super.key});
   final String title;
   final List<EditorChoice<T>> items;
   @override
-  State<_Picker<T>> createState() => _PickerState<T>();
+  State<EditorPicker<T>> createState() => _PickerState<T>();
 }
 
-class _PickerState<T> extends State<_Picker<T>> {
+class _PickerState<T> extends State<EditorPicker<T>> {
   late List<EditorChoice<T>> matches = widget.items;
   int active = 0;
   final scroll = ScrollController();

@@ -28,7 +28,7 @@ int? fileScore(String path, String query) {
 class QuickOpen extends StatefulWidget {
   const QuickOpen({super.key, required this.project, required this.initial, required this.expanded, this.directory});
   final String? directory;
-  final ProjectFiles project;
+  final SearchableProject project;
   final List<String> initial, expanded;
   @override
   State<QuickOpen> createState() => _QuickOpenState();

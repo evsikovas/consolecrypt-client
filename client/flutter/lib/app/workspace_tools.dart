@@ -8,6 +8,7 @@ import 'package:consolecrypt/app/symbols.dart';
 import 'package:consolecrypt/app/tool_icons.dart';
 import 'package:consolecrypt/app/workspace_forwards.dart';
 import 'package:consolecrypt/app/workspace_tools_controller.dart';
+import 'package:consolecrypt/automation/automation_screen.dart' show AutomationToolRailItems;
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/providers.dart' show activeProfileProvider, vaultStatusProvider;
@@ -181,6 +182,7 @@ class WorkspaceToolRail extends ConsumerWidget {
               ),
               const SizedBox(height: GlassSpacing.s8),
             ],
+            if (branch == ShellBranch.automation) const AutomationToolRailItems(),
             if (branch == ShellBranch.terminal && ref.watch(editorCommandsProvider).isNotEmpty) ...[
               const Divider(height: 12),
               for (final (tool, icon, label) in [

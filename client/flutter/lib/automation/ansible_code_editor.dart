@@ -536,12 +536,10 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, bounds) {
-                  final available = math.max(
-                    0.0,
-                    bounds.maxWidth - gutterWidth - (widget.minimap && bounds.maxWidth >= 320 ? 60 : 0),
-                  );
+                  final mapWidth = widget.minimap ? MinimapLayout.widthFor(bounds.maxWidth) : 0.0;
+                  final available = math.max(0.0, bounds.maxWidth - gutterWidth - mapWidth);
                   final width = widget.softWrap ? available : math.max(math.max(80.0, available), contentWidth);
-                  final tops = widget.softWrap && (gutterWidth > 0 || widget.minimap)
+                  final tops = widget.softWrap && (gutterWidth > 0 || mapWidth > 0)
                       ? _wrappedTops(context, style, width)
                       : null;
                   final count = document.projection.lineNumbers.length;
@@ -550,7 +548,7 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
                     doc: document,
                     scroll: vertical,
                     sticky: widget.sticky,
-                    map: widget.minimap && bounds.maxWidth >= 320,
+                    mapWidth: mapWidth,
                     style: style,
                     lineAt: (y) => _firstVisible(y, count, lineTop),
                     lineHeight: lineHeight,

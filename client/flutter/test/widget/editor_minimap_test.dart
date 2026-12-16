@@ -8,9 +8,38 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   test('short playbooks keep natural line pitch without a viewport overlay', () {
     final short = MinimapLayout(1330, 6, 1330, 0);
-    expect(short.track, 18);
+    expect(short.track, 24);
     expect(short.thumb, 0);
     expect(short.offset(640, 0), 0);
+  });
+  testWidgets('minimap scales with each editor pane and reserves the same space for wrapping', (tester) async {
+    final text = TextEditingController(text: 'key: ${'value ' * 40}');
+    addTearDown(text.dispose);
+    const mapKey = ValueKey('editor-minimap');
+    for (final (width, expected) in [(800.0, 180.0), (480.0, 120.0), (320.0, 80.0), (316.0, 0.0)]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(platform: TargetPlatform.windows),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: SizedBox(
+              width: width,
+              child: AnsibleCodeEditor(controller: text, minimap: true, softWrap: true),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final map = find.byKey(mapKey);
+      final editor = tester.widget<CodeOverview>(find.byType(CodeOverview));
+      expect(tester.getSize(find.byWidget(editor.child)).width, width - expected);
+      if (expected == 0) {
+        expect(map, findsNothing);
+      } else {
+        expect(tester.getSize(map).width, expected);
+      }
+    }
   });
   test('scroll position maps to both ends and preserves the grab offset', () {
     for (final rows in [200.0, 100000.0]) {

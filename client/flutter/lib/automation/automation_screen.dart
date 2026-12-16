@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'dart:io' show File, FileSystemEntity, FileSystemEntityType;
 import 'dart:math' as math;
 
+import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/app/critical_notice_owner.dart';
 import 'package:consolecrypt/app/critical_notice_providers.dart';
 import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/router.dart';
+import 'package:consolecrypt/automation/ansible_code_editor.dart';
 import 'package:consolecrypt/automation/automation_ai_dialog.dart';
 import 'package:consolecrypt/automation/automation_ai_draft.dart';
 import 'package:consolecrypt/automation/automation_ai_draft_errors.dart';
@@ -52,15 +54,23 @@ import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/widgets/common.dart' show PageScaffold;
 import 'package:consolecrypt/core/widgets/dialogs.dart';
-import 'package:consolecrypt/editor/project_files.dart' show EditorIssue, resolveMarkdownFile;
+import 'package:consolecrypt/editor/editor_language.dart';
+import 'package:consolecrypt/editor/editor_picker.dart';
+import 'package:consolecrypt/editor/project_files.dart'
+    show EditorIssue, ProjectEntry, ProjectText, SearchableProject, resolveMarkdownFile;
+import 'package:consolecrypt/editor/project_search.dart';
+import 'package:consolecrypt/editor/quick_open.dart';
+import 'package:consolecrypt/editor/text_changes.dart';
 import 'package:consolecrypt/editor/workspace_code_editor.dart';
+import 'package:consolecrypt/editor/workspace_editor_toolbar.dart';
 import 'package:consolecrypt/kubernetes/kube_yaml_editor.dart';
 import 'package:consolecrypt/kubernetes/kube_yaml_syntax.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+
+part 'automation_editor_tools.dart';
 
 class AutomationScreen extends ConsumerWidget {
   const AutomationScreen({super.key});
@@ -93,6 +103,16 @@ class _ProjectWorkspace extends ConsumerStatefulWidget {
 class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
   static const _executionPage = 4;
   final editor = KubeYamlController();
+  final _tabs = <String>[];
+  String? _tabProject, _activePath;
+  AutomationProjectRevision? _tabRevision;
+  Object? _railSnapshot;
+  var _editorKey = GlobalKey<AnsibleCodeEditorState>();
+  var _maskedKey = GlobalKey<AnsibleCodeEditorState>();
+  final _view = EditorViewOptions(minimap: true);
+  bool _preview = true;
+  void _updateTools(VoidCallback update) => setState(update);
+
   AutomationProject? project;
   AutomationProjectRevision? revision;
   AutomationProjectFile? file;
@@ -154,6 +174,9 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
   void initState() {
     super.initState();
     editor.addListener(_edited);
+    ref.listenManual(automationCloseTabRequestsProvider, (_, _) {
+      if (_ready && (!_phoneWorkspace || _showPhoneEditor) && _path != null) unawaited(_closeTab(_path!));
+    });
     ref.listenManual(criticalNoticeOpenIntentProvider, (_, intent) {
       if (intent?.target is! CriticalJobTarget) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2088,6 +2111,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
         );
       }
       if (!valid()) return;
+      _remapTabs(source, delete ? null : target);
       // The Native move keeps the exact CAS-checked bytes. Keep the editor at
       // the new path even if the following read-only tree refresh fails.
       if (movingSelection) {
@@ -2301,8 +2325,9 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
         onPressed: select,
       ),
     );
+    _syncTabs();
     final library = _buildProjects(context);
-    return PageScaffold(
+    final page = PageScaffold(
       title: l.automationTitle,
       subtitle: l.automationSubtitle,
       bottomPadding: executionJob != null && !fullConsole ? 0 : null,
@@ -2310,56 +2335,67 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: ContentSurface(
-              kind: ContentSurfaceKind.inset,
-              padding: const EdgeInsets.all(GlassSpacing.s4),
-              child: Wrap(
-                spacing: GlassSpacing.s4,
-                runSpacing: GlassSpacing.s4,
-                children: [
-                  navigation(
-                    'automation-workspace-projects',
-                    0,
-                    Icons.folder_open,
-                    l.automationLibrary,
-                    _phoneWorkspace && visiblePage == 0 && _showPhoneEditor ? _backToPhoneFiles : _showProjects,
-                  ),
-                  if (jobs != null)
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: GlassSpacing.s8,
+            runSpacing: GlassSpacing.s4,
+            children: [
+              ContentSurface(
+                kind: ContentSurfaceKind.inset,
+                padding: const EdgeInsets.all(GlassSpacing.s4),
+                child: Wrap(
+                  spacing: GlassSpacing.s4,
+                  runSpacing: GlassSpacing.s4,
+                  children: [
                     navigation(
-                      'automation-workspace-jobs',
-                      1,
-                      Icons.history,
-                      l.automationJobs,
-                      () => setState(() => workspacePage = 1),
+                      'automation-workspace-projects',
+                      0,
+                      Icons.folder_open,
+                      l.automationLibrary,
+                      _phoneWorkspace && visiblePage == 0 && _showPhoneEditor ? _backToPhoneFiles : _showProjects,
                     ),
-                  navigation(
-                    'automation-workspace-schedules',
-                    3,
-                    Icons.schedule_outlined,
-                    l.automationSchedulesTitle,
-                    () => setState(() => workspacePage = 3),
-                  ),
-                  if (runComposer != null)
+                    if (jobs != null)
+                      navigation(
+                        'automation-workspace-jobs',
+                        1,
+                        Icons.history,
+                        l.automationJobs,
+                        () => setState(() => workspacePage = 1),
+                      ),
                     navigation(
-                      'automation-workspace-run',
-                      2,
-                      Icons.play_arrow,
-                      l.automationRunSetup,
-                      () => setState(() => workspacePage = 2),
+                      'automation-workspace-schedules',
+                      3,
+                      Icons.schedule_outlined,
+                      l.automationSchedulesTitle,
+                      () => setState(() => workspacePage = 3),
                     ),
-                  if (executionJob != null && fullConsole && jobs != null)
-                    navigation(
-                      'automation-mobile-execution-open',
-                      _executionPage,
-                      Icons.terminal,
-                      l.automationExecutionOutput,
-                      () => setState(() => workspacePage = _executionPage),
-                    ),
-                ],
+                    if (runComposer != null)
+                      navigation(
+                        'automation-workspace-run',
+                        2,
+                        Icons.play_arrow,
+                        l.automationRunSetup,
+                        () => setState(() => workspacePage = 2),
+                      ),
+                    if (executionJob != null && fullConsole && jobs != null)
+                      navigation(
+                        'automation-mobile-execution-open',
+                        _executionPage,
+                        Icons.terminal,
+                        l.automationExecutionOutput,
+                        () => setState(() => workspacePage = _executionPage),
+                      ),
+                  ],
+                ),
               ),
-            ),
+              if (visiblePage == 0 && project?.readOnly == false && revision != null)
+                WorkspaceEditorToolbar(
+                  key: const ValueKey('automation-editor-actions'),
+                  actions: _editorActions(),
+                  saveKey: const ValueKey('automation-save'),
+                ),
+            ],
           ),
           const SizedBox(height: GlassSpacing.s8),
           Expanded(
@@ -2462,6 +2498,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
         ],
       ),
     );
+    return _editorActions().shortcuts(ref.watch(editorCommandsProvider), page);
   }
 
   String _projectLoadMessage(BuildContext context) {
@@ -2474,8 +2511,8 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
       // display native diagnostics, paths or filenames in a load error.
       return switch (failure.args['rule']) {
         AutomationValidationRule.projectLocalFolder => l.automationProjectLocalFolder,
-        AutomationValidationRule.projectSymlink || AutomationValidationRule.projectSpecialFile =>
-          l.automationProjectLinks,
+        AutomationValidationRule.projectSymlink ||
+        AutomationValidationRule.projectSpecialFile => l.automationProjectLinks,
         AutomationValidationRule.projectChangedDuringScan => l.automationProjectChangedWhileLoading,
         _ => l.automationProjectLoadFailed,
       };
@@ -2501,6 +2538,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
         project?.id == menuProject?.id &&
         project?.revision == menuProject?.revision &&
         request == menuRequest;
+    _publishRail(projectMenuCurrent);
     final actions = <Widget>[
       if (!editingOnPhone)
         Align(
@@ -3069,13 +3107,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                                       onPressed: () => setState(() => fileTreeCollapsed = !fileTreeCollapsed),
                                     ),
                                   ],
-                                  Expanded(
-                                    child: Text /* l10n-ignore: filename and dirty marker */ (
-                                      '${file?.path ?? newPath}${dirty ? ' •' : ''}', // l10n-ignore: document path and dirty marker
-                                      style: GlassTokens.of(context).typography.mono,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
+                                  Expanded(child: _fileTabs()),
                                   ConstrainedBox(
                                     constraints: BoxConstraints(maxWidth: toolbar.maxWidth * .65),
                                     child: Wrap(
@@ -3093,14 +3125,6 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                                             size: 40,
                                             onPressed: busy ? null : () => _run(jobs),
                                           ),
-                                        GlassIconButton(
-                                          key: const ValueKey('automation-save'),
-                                          tooltip: l.commonSave,
-                                          icon: Icons.save_outlined,
-                                          size: AppPlatform.isMobile ? 40 : 28,
-                                          iconSize: 16,
-                                          onPressed: !dirty || busy ? null : _save,
-                                        ),
                                         if (file != null &&
                                             project?.readOnly == false &&
                                             project?.revision != null &&
@@ -3158,38 +3182,29 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                             ),
                             const SizedBox(height: 8),
                             Expanded(
-                              child: Shortcuts(
-                                shortcuts: const {
-                                  SingleActivator(LogicalKeyboardKey.keyS, control: true): _SaveFileIntent(),
-                                  SingleActivator(LogicalKeyboardKey.keyS, meta: true): _SaveFileIntent(),
-                                },
-                                child: Actions(
-                                  actions: {
-                                    _SaveFileIntent: CallbackAction<_SaveFileIntent>(
-                                      onInvoke: (_) {
-                                        if (!busy && dirty) _save();
-                                        return null;
-                                      },
-                                    ),
-                                  },
-                                  child: AutomationSecretView(
-                                    key: ValueKey('secrets-${project?.id}-${file?.path ?? newPath}'),
-                                    controller: editor,
-                                    builder: (display, masked) => WorkspaceCodeEditor(
-                                      fieldKey: const ValueKey('automation-editor'),
-                                      maxBytes: 1024 * 1024,
-                                      key: ObjectKey(display),
-                                      controller: display,
-                                      onCopySelection: _copyEditorSelection,
-                                      onOpenFileLink: _openMarkdownLink,
-                                      readOnly: busy || masked,
-                                      path: file?.path ?? newPath,
-                                      foldTooltip: (collapsed, count) => collapsed
-                                          ? l.automationEditorExpandLines(count)
-                                          : l.automationEditorCollapseLines(count),
-                                      limitMessage: l.automationEditorLimit,
-                                    ),
-                                  ),
+                              child: AutomationSecretView(
+                                key: ValueKey('secrets-${project?.id}-${file?.path ?? newPath}'),
+                                controller: editor,
+                                builder: (display, masked) => WorkspaceCodeEditor(
+                                  fieldKey: const ValueKey('automation-editor'),
+                                  editorKey: masked ? _maskedKey : _editorKey,
+                                  view: _view,
+                                  baseline: !masked && dirty && file != null
+                                      ? maskAutomationPasswords(file!.text)
+                                      : null,
+                                  initialMarkdownPreview: _preview,
+                                  onMarkdownPreview: (value) => setState(() => _preview = value),
+                                  maxBytes: 1024 * 1024,
+                                  key: ObjectKey(display),
+                                  controller: display,
+                                  onCopySelection: _copyEditorSelection,
+                                  onOpenFileLink: _openMarkdownLink,
+                                  readOnly: busy || masked,
+                                  path: file?.path ?? newPath,
+                                  foldTooltip: (collapsed, count) => collapsed
+                                      ? l.automationEditorExpandLines(count)
+                                      : l.automationEditorCollapseLines(count),
+                                  limitMessage: l.automationEditorLimit,
                                 ),
                               ),
                             ),
@@ -3331,10 +3346,6 @@ class _AutomationActionMenu extends StatelessWidget {
 
 class _AiDraftStale implements Exception {
   const _AiDraftStale();
-}
-
-class _SaveFileIntent extends Intent {
-  const _SaveFileIntent();
 }
 
 class _NameDialog extends StatefulWidget {

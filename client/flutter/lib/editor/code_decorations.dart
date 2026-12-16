@@ -188,7 +188,7 @@ class CodeOverview extends StatelessWidget {
     required this.doc,
     required this.child,
     required this.sticky,
-    required this.map,
+    required this.mapWidth,
     required this.style,
     required this.lineAt,
     required this.lineHeight,
@@ -197,7 +197,8 @@ class CodeOverview extends StatelessWidget {
   final ScrollController scroll;
   final AnsibleEditorDocument doc;
   final Widget child;
-  final bool sticky, map;
+  final bool sticky;
+  final double mapWidth;
   final TextStyle style;
   final int Function(double) lineAt;
   final double lineHeight;
@@ -263,7 +264,11 @@ class CodeOverview extends StatelessWidget {
             ],
           ),
         ),
-        if (map) SizedBox(width: 60, child: _Minimap(overview: this)),
+        if (mapWidth > 0)
+          SizedBox(
+            width: mapWidth,
+            child: _Minimap(overview: this),
+          ),
       ],
     );
   }
@@ -273,9 +278,11 @@ class CodeOverview extends StatelessWidget {
 // its natural row pitch. Only a document taller than the track is sampled.
 class MinimapLayout {
   MinimapLayout(double height, double rows, this.viewport, this.extent)
-    : track = math.min(math.max(0.0, height - 8), rows * 3);
+    : track = math.min(math.max(0.0, height - 2 * inset), rows * 4);
   final double track, viewport, extent;
   static const inset = 4.0;
+  // Use the same pane width for wrapping, hit testing and painting in split editors.
+  static double widthFor(double paneWidth) => paneWidth < 320 ? 0 : math.min(180.0, paneWidth / 4);
   double get thumb => extent <= 0 ? 0 : (track * viewport / (extent + viewport)).clamp(math.min(track, 8.0), track);
   double top(double offset) => inset + (extent <= 0 ? 0 : (track - thumb) * (offset / extent).clamp(0.0, 1.0));
   double offset(double y, double anchor) =>
@@ -359,6 +366,7 @@ class _MapPainter extends CustomPainter {
   final MinimapLayout Function() layout;
   final double rows;
   static final _tokens = RegExp(r'\s+|[\w]+|[^\w\s]+');
+  static const _columns = 70;
   @override
   void paint(Canvas canvas, Size size) {
     final doc = view.doc;
@@ -366,6 +374,8 @@ class _MapPainter extends CustomPainter {
     final metrics = layout();
     final paint = Paint()..isAntiAlias = false;
     final pitch = metrics.track / rows;
+    final columnWidth = (size.width - 2 * MinimapLayout.inset) / _columns;
+    final strokeHeight = (pitch * .75).clamp(1.0, 3.0);
     final samples = math.min(rows.round(), math.max(1, metrics.track.floor()));
     final projection = doc.projection;
     final selection = doc.selectedSource;
@@ -378,7 +388,10 @@ class _MapPainter extends CustomPainter {
       final number = projection.lineNumbers[index];
       final y = MinimapLayout.inset + visual * pitch;
       if (number == null) {
-        canvas.drawRect(Rect.fromLTWH(4, y, 6, 1), paint..color = scheme.primary);
+        canvas.drawRect(
+          Rect.fromLTWH(MinimapLayout.inset, y, 6 * columnWidth, strokeHeight),
+          paint..color = scheme.primary,
+        );
         continue;
       }
       final row = projection.sourceLines[number - 1];
@@ -387,7 +400,7 @@ class _MapPainter extends CustomPainter {
       final width = (row.text.length / wraps).ceil();
       final start = segment * width;
       if (start >= row.text.length) continue;
-      final sample = row.text.substring(start, math.min(row.text.length, start + math.min(width, 70)));
+      final sample = row.text.substring(start, math.min(row.text.length, start + math.min(width, _columns)));
       final selected =
           selection.isValid &&
           selection.start <= row.start + start + sample.length &&
@@ -407,7 +420,12 @@ class _MapPainter extends CustomPainter {
         final key = sample.startsWith(':', token.end);
         paint.color = (key || selected ? scheme.primary : scheme.onSurface).withValues(alpha: selected ? .98 : .67);
         canvas.drawRect(
-          Rect.fromLTWH(3 + left * .76, y, math.max(.85, (column - left) * .76 - .15), pitch.clamp(1.0, 1.8)),
+          Rect.fromLTWH(
+            MinimapLayout.inset + left * columnWidth,
+            y,
+            math.max(1.0, (column - left - .2) * columnWidth),
+            strokeHeight,
+          ),
           paint,
         );
       }
