@@ -16,6 +16,7 @@ import 'api/credentials.dart';
 import 'api/database.dart';
 import 'api/database_designer.dart';
 import 'api/docker.dart';
+import 'api/editor.dart';
 import 'api/enrollment.dart';
 import 'api/error.dart';
 import 'api/host_metrics.dart';

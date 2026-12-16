@@ -1628,6 +1628,141 @@ class AppLocalizationsRu extends AppLocalizations {
   String get editorStart => 'Откройте папку проекта, чтобы редактировать файлы.';
 
   @override
+  String get editorFind => 'Найти в файле';
+
+  @override
+  String get editorPrevious => 'Предыдущее совпадение';
+
+  @override
+  String get editorCase => 'Учитывать регистр';
+
+  @override
+  String get editorLine => 'Перейти к строке';
+
+  @override
+  String get editorQuick => 'Открыть файл по имени';
+
+  @override
+  String get editorCompareAi => 'Сравнить с черновиком до правок ИИ';
+
+  @override
+  String get editorCompare => 'Сравнить с сохранённой версией';
+
+  @override
+  String get editorCompareRemote => 'Сравнить с файлом на диске';
+
+  @override
+  String get editorSearchLimit => 'Уточните запрос или сократите текст замены';
+
+  @override
+  String get editorPartial => 'Показана часть файлов';
+
+  @override
+  String get editorSimpleDiff => 'Упрощённое сравнение';
+
+  @override
+  String get editorUndoBlock => 'Отменить это изменение';
+
+  @override
+  String get editorCommands => 'Палитра команд';
+
+  @override
+  String get editorSearchFiles => 'Найти в проекте';
+
+  @override
+  String get editorSearchMore => 'Показать ещё';
+
+  @override
+  String get editorSearchSkipped => 'Часть файлов пропущена';
+
+  @override
+  String get editorSplit => 'Открыть рядом с текущим файлом';
+
+  @override
+  String get editorUnsplit => 'Убрать разделение';
+
+  @override
+  String get editorCompareHead => 'Сравнить с Git HEAD';
+
+  @override
+  String get editorNoHead => 'В Git HEAD нет такого файла';
+
+  @override
+  String get editorMerge => 'Объединить изменения';
+
+  @override
+  String get editorMine => 'Мои правки';
+
+  @override
+  String get editorTheirs => 'На диске';
+
+  @override
+  String get editorBase => 'Исходная версия';
+
+  @override
+  String get editorUseMerge => 'Применить к черновику';
+
+  @override
+  String get editorConflict => 'Выберите версию для каждого конфликта';
+
+  @override
+  String get editorHistory => 'История за сеанс';
+
+  @override
+  String get editorRestoreDraft => 'Восстановить в черновик';
+
+  @override
+  String get editorEmptyHistory => 'В этом сеансе нет предыдущих версий';
+
+  @override
+  String get editorComplete => 'Подсказки';
+
+  @override
+  String get editorSnippet => 'Вставить сниппет';
+
+  @override
+  String get editorNextMatch => 'Добавить следующее вхождение';
+
+  @override
+  String get editorMoveUp => 'Переместить строки вверх';
+
+  @override
+  String get editorMoveDown => 'Переместить строки вниз';
+
+  @override
+  String get editorCopyUp => 'Дублировать строки выше';
+
+  @override
+  String get editorCopyDown => 'Дублировать строки ниже';
+
+  @override
+  String get editorToggleFold => 'Свернуть или развернуть блок';
+
+  @override
+  String get editorFoldAll => 'Свернуть все блоки';
+
+  @override
+  String get editorExpandAll => 'Развернуть все блоки';
+
+  @override
+  String get editorMinimap => 'Миникарта';
+
+  @override
+  String get editorGuides => 'Линии отступов';
+
+  @override
+  String get editorSticky => 'Закреплять заголовок блока';
+
+  @override
+  String get editorExtension => 'Загрузить сниппеты и грамматики VS Code на этот сеанс';
+
+  @override
+  String get editorUnload => 'Выгрузить расширения редактора';
+
+  @override
+  String get editorExtensionError => 'Нет поддерживаемых сниппетов или грамматик';
+
+  @override
   String get editorPick => 'Выберите файл в дереве проекта.';
 
   @override

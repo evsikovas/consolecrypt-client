@@ -1634,6 +1634,141 @@ class AppLocalizationsEs extends AppLocalizations {
   String get editorStart => 'Abre una carpeta de proyecto para editar sus archivos.';
 
   @override
+  String get editorFind => 'Buscar en el archivo';
+
+  @override
+  String get editorPrevious => 'Coincidencia anterior';
+
+  @override
+  String get editorCase => 'Distinguir mayúsculas';
+
+  @override
+  String get editorLine => 'Ir a la línea';
+
+  @override
+  String get editorQuick => 'Abrir archivo por nombre';
+
+  @override
+  String get editorCompareAi => 'Comparar con el borrador anterior a la edición de la IA';
+
+  @override
+  String get editorCompare => 'Comparar con la versión guardada';
+
+  @override
+  String get editorCompareRemote => 'Comparar con el archivo en disco';
+
+  @override
+  String get editorSearchLimit => 'Acota la búsqueda o acorta el reemplazo';
+
+  @override
+  String get editorPartial => 'Se muestra una lista parcial de archivos';
+
+  @override
+  String get editorSimpleDiff => 'Comparación simplificada';
+
+  @override
+  String get editorUndoBlock => 'Revertir este cambio';
+
+  @override
+  String get editorCommands => 'Paleta de comandos';
+
+  @override
+  String get editorSearchFiles => 'Buscar en el proyecto';
+
+  @override
+  String get editorSearchMore => 'Mostrar más resultados';
+
+  @override
+  String get editorSearchSkipped => 'Se omitieron algunos archivos';
+
+  @override
+  String get editorSplit => 'Abrir al lado del archivo actual';
+
+  @override
+  String get editorUnsplit => 'Cerrar vista dividida';
+
+  @override
+  String get editorCompareHead => 'Comparar con Git HEAD';
+
+  @override
+  String get editorNoHead => 'El archivo no está en Git HEAD';
+
+  @override
+  String get editorMerge => 'Combinar cambios';
+
+  @override
+  String get editorMine => 'Mis cambios';
+
+  @override
+  String get editorTheirs => 'En disco';
+
+  @override
+  String get editorBase => 'Original';
+
+  @override
+  String get editorUseMerge => 'Usar borrador combinado';
+
+  @override
+  String get editorConflict => 'Elige una versión para cada conflicto';
+
+  @override
+  String get editorHistory => 'Historial de la sesión';
+
+  @override
+  String get editorRestoreDraft => 'Restaurar como borrador';
+
+  @override
+  String get editorEmptyHistory => 'Sin versiones anteriores en esta sesión';
+
+  @override
+  String get editorComplete => 'Sugerencias';
+
+  @override
+  String get editorSnippet => 'Insertar fragmento';
+
+  @override
+  String get editorNextMatch => 'Añadir siguiente coincidencia';
+
+  @override
+  String get editorMoveUp => 'Subir líneas';
+
+  @override
+  String get editorMoveDown => 'Bajar líneas';
+
+  @override
+  String get editorCopyUp => 'Duplicar líneas arriba';
+
+  @override
+  String get editorCopyDown => 'Duplicar líneas abajo';
+
+  @override
+  String get editorToggleFold => 'Alternar bloque actual';
+
+  @override
+  String get editorFoldAll => 'Contraer todos los bloques';
+
+  @override
+  String get editorExpandAll => 'Expandir todos los bloques';
+
+  @override
+  String get editorMinimap => 'Minimapa';
+
+  @override
+  String get editorGuides => 'Guías de sangría';
+
+  @override
+  String get editorSticky => 'Fijar bloque contenedor';
+
+  @override
+  String get editorExtension => 'Cargar fragmentos y gramáticas de VS Code para esta sesión';
+
+  @override
+  String get editorUnload => 'Descargar extensiones del editor';
+
+  @override
+  String get editorExtensionError => 'No hay fragmentos ni gramáticas compatibles';
+
+  @override
   String get editorPick => 'Elige un archivo del árbol del proyecto.';
 
   @override

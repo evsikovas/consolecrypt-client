@@ -1580,6 +1580,141 @@ class AppLocalizationsZh extends AppLocalizations {
   String get editorStart => '打开项目文件夹以编辑文件。';
 
   @override
+  String get editorFind => '在文件中查找';
+
+  @override
+  String get editorPrevious => '上一个匹配项';
+
+  @override
+  String get editorCase => '区分大小写';
+
+  @override
+  String get editorLine => '转到行';
+
+  @override
+  String get editorQuick => '按名称打开文件';
+
+  @override
+  String get editorCompareAi => '与 AI 编辑前的草稿比较';
+
+  @override
+  String get editorCompare => '与已保存的版本比较';
+
+  @override
+  String get editorCompareRemote => '与磁盘上的文件比较';
+
+  @override
+  String get editorSearchLimit => '请缩小搜索范围或缩短替换文本';
+
+  @override
+  String get editorPartial => '仅显示部分文件';
+
+  @override
+  String get editorSimpleDiff => '简化比较';
+
+  @override
+  String get editorUndoBlock => '还原此更改';
+
+  @override
+  String get editorCommands => '命令面板';
+
+  @override
+  String get editorSearchFiles => '在项目中查找';
+
+  @override
+  String get editorSearchMore => '显示更多结果';
+
+  @override
+  String get editorSearchSkipped => '已跳过部分文件';
+
+  @override
+  String get editorSplit => '在侧边打开';
+
+  @override
+  String get editorUnsplit => '关闭拆分视图';
+
+  @override
+  String get editorCompareHead => '与 Git HEAD 比较';
+
+  @override
+  String get editorNoHead => 'Git HEAD 中没有此文件';
+
+  @override
+  String get editorMerge => '合并更改';
+
+  @override
+  String get editorMine => '我的更改';
+
+  @override
+  String get editorTheirs => '磁盘版本';
+
+  @override
+  String get editorBase => '原始版本';
+
+  @override
+  String get editorUseMerge => '使用合并草稿';
+
+  @override
+  String get editorConflict => '为每个冲突选择版本';
+
+  @override
+  String get editorHistory => '本次会话历史';
+
+  @override
+  String get editorRestoreDraft => '恢复为草稿';
+
+  @override
+  String get editorEmptyHistory => '本次会话中没有历史版本';
+
+  @override
+  String get editorComplete => '建议';
+
+  @override
+  String get editorSnippet => '插入代码片段';
+
+  @override
+  String get editorNextMatch => '添加下一个匹配项';
+
+  @override
+  String get editorMoveUp => '上移行';
+
+  @override
+  String get editorMoveDown => '下移行';
+
+  @override
+  String get editorCopyUp => '向上复制行';
+
+  @override
+  String get editorCopyDown => '向下复制行';
+
+  @override
+  String get editorToggleFold => '折叠或展开当前块';
+
+  @override
+  String get editorFoldAll => '折叠所有块';
+
+  @override
+  String get editorExpandAll => '展开所有块';
+
+  @override
+  String get editorMinimap => '缩略图';
+
+  @override
+  String get editorGuides => '缩进参考线';
+
+  @override
+  String get editorSticky => '固定外层代码块';
+
+  @override
+  String get editorExtension => '为本次会话加载 VS Code 片段和语法';
+
+  @override
+  String get editorUnload => '卸载编辑器扩展';
+
+  @override
+  String get editorExtensionError => '没有可用的片段或语法';
+
+  @override
   String get editorPick => '在项目树中选择一个文件。';
 
   @override

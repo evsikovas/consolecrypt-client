@@ -31,6 +31,69 @@ import '../helpers/automation_ui_proof.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  testWidgets('project search, session history and conflict resolution keep remote writes explicit', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    await pumpApp(tester, backend, size: const Size(1500, 960));
+    await tapKey(tester, 'nav-editor');
+    await tester.tap(find.text('Open SSH folder'));
+    await settle(tester);
+    await pickHost(tester, 'prod-web-1');
+    final picker = tester.widget<SshFolderPicker>(find.byType(SshFolderPicker));
+    await tester.tap(find.widgetWithText(FilledButton, 'Open'));
+    await settle(tester);
+    await tester.ensureVisible(find.text('notes.txt'));
+    await tester.tap(find.text('notes.txt'));
+    await settle(tester);
+    final path = '${picker.home}/notes.txt';
+    final field = find.byKey(ValueKey(path));
+    final host = backend.inventory.currentHosts.firstWhere((h) => h.name == picker.host);
+    final remote = SshProject(picker.home, host, picker.session, backend.sftp, backend.sftpBrowser);
+    final original = (await remote.read(path)).text;
+    final controller = tester.widget<WorkspaceCodeEditor>(find.byType(WorkspaceCodeEditor)).controller;
+    Future<void> click(Finder finder) async {
+      await tester.tap(finder);
+      await settle(tester);
+    }
+
+    final save = find.descendant(of: find.byType(EditorScreen), matching: find.byTooltip('Save'));
+    await tester.enterText(field, 'new version');
+    await settle(tester);
+    await click(save);
+    await tester.enterText(field, 'draft needle');
+    await settle(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await settle(tester);
+    await click(find.text('Find in project'));
+    await tester.enterText(find.byKey(const ValueKey('editor-project-query')), 'needle');
+    await tester.pump(const Duration(milliseconds: 400));
+    await settle(tester);
+    await click(find.text('notes.txt:1'));
+    expect(controller.selection.textInside(controller.text), 'needle');
+    await click(find.byTooltip('Command palette'));
+    await click(find.text('History for this session'));
+    await click(find.textContaining(RegExp(r'\d{4}-\d\d-\d\d ')).last);
+    await click(find.text('Restore as draft'));
+    expect(controller.text, original);
+    expect((await remote.read(path)).text, 'new version');
+    await tester.enterText(field, 'keep mine');
+    await settle(tester);
+    await remote.save(await remote.read(path), 'external change');
+    await click(save);
+    await click(find.text('Merge changes'));
+    await click(find.text('My edits'));
+    await click(find.text('Use merged draft'));
+    expect(controller.text, 'keep mine');
+    expect((await remote.read(path)).text, 'external change');
+    await click(save);
+    expect((await remote.read(path)).text, 'keep mine');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('autosave waits for idle time, cancels when disabled and preserves conflicting drafts', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);
@@ -116,6 +179,18 @@ void main() {
       await settle(tester);
     }
     final field = inside(find.byType(WorkspaceCodeEditor));
+    await tester.tap(inside(find.byTooltip('Command palette')));
+    await settle(tester);
+    await tester.tap(find.text('Open beside current file'));
+    await settle(tester);
+    await tester.tap(find.textContaining('prod-web-1 · ').last);
+    await settle(tester);
+    expect(field, findsNWidgets(2));
+    await tester.enterText(inside(find.byType(TextField)).hitTestable().last, 'side draft');
+    await settle(tester);
+    expect(tester.widget<WorkspaceCodeEditor>(field.last).controller.text, 'side draft');
+    await tester.tap(inside(find.byTooltip('Close split view')));
+    await settle(tester);
     final before = tester.widget<WorkspaceCodeEditor>(field).controller;
     const expected = TextSelection(baseOffset: 2, extentOffset: 6);
     await tester.enterText(inside(find.byType(TextField)).hitTestable().last, 'unsaved editor draft');
@@ -644,6 +719,10 @@ void main() {
     await settle(tester);
     await tapKey(tester, 'confirm-ok');
     await waitFor(() => find.text(tester.element(editor).l10n.editorChanged).evaluate().isNotEmpty);
+    final l = tester.element(editor).l10n;
+    expect(find.text(l.editorCompareRemote), findsOneWidget);
+    await tester.tap(find.text(l.commonClose).hitTestable().last);
+    await settle(tester);
     expect(code().controller.text, 'unsaved edit');
     expect(moved.readAsStringSync(), 'changed externally while locked');
     expect(tester.takeException(), isNull);

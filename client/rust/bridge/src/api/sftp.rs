@@ -120,6 +120,15 @@ pub async fn sftp_editor_save_sudo(
     .await
 }
 
+/// Read the blob at HEAD for the active SSH document.
+pub async fn sftp_editor_head(
+    sftp_id: String,
+    directory: String,
+    name: String,
+) -> Result<Option<Vec<u8>>, BridgeError> {
+    with_core(move |c| async move { Ok(c.sftp_editor_head(sftp_id, directory, name).await?) }).await
+}
+
 /// Read branch metadata through the SSH connection that owns this SFTP session.
 pub async fn sftp_editor_git(
     sftp_id: String,

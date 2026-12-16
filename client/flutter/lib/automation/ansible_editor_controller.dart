@@ -2,7 +2,10 @@ import 'dart:convert';
 
 import 'package:consolecrypt/automation/ansible_editor_folding.dart';
 import 'package:consolecrypt/automation/ansible_editor_syntax.dart';
+import 'package:consolecrypt/editor/source_tools.dart';
 import 'package:flutter/widgets.dart';
+
+part 'ansible_edit_actions.dart';
 
 class _History {
   _History(this.value, Set<int> folds) : folds = Set.of(folds);
@@ -17,6 +20,7 @@ class AnsibleEditorDocument extends ChangeNotifier {
   AnsibleEditorDocument(
     TextEditingController source, {
     this.readOnly = false,
+    this.language,
     this.maxBytes = 1024 * 1024,
     this.onChanged,
   }) : _source = source {
@@ -26,6 +30,15 @@ class AnsibleEditorDocument extends ChangeNotifier {
     source.addListener(_external);
     display.addListener(_displayChanged);
   }
+  String? language;
+  String? _parsedText, _parsedLanguage;
+  late SourceStructure structure;
+  final secondary = <TextSelection>[], stops = <TextSelection>[];
+  void _refreshView() {
+    _rebuild();
+    notifyListeners();
+  }
+
   final int maxBytes;
   TextEditingController? _source;
   TextEditingController get source => _source!;
@@ -53,6 +66,8 @@ class AnsibleEditorDocument extends ChangeNotifier {
 
   void _external() {
     if (_writing || _disposed) return;
+    secondary.clear();
+    stops.clear();
     if (source.text != _lastSource.text) {
       revision++;
       if (source.text.isEmpty) {
@@ -103,7 +118,12 @@ class AnsibleEditorDocument extends ChangeNotifier {
   }
 
   void _rebuild() {
-    regions = ansibleFoldRegions(source.text);
+    if (_parsedText != source.text || _parsedLanguage != language) {
+      _parsedLanguage = language;
+      _parsedText = source.text;
+      structure = SourceStructure(source.text, language);
+    }
+    regions = structure.regions;
     collapsed.retainWhere((offset) => regions.any((region) => region.headerOffset == offset));
     projection = AnsibleProjection(source.text, regions, collapsed);
     final selection = source.selection;
@@ -127,6 +147,7 @@ class AnsibleEditorDocument extends ChangeNotifier {
   }
 
   bool toggleFold(int originalLine) {
+    secondary.clear();
     if (source.value.composing.isValid && !source.value.composing.isCollapsed) return false;
     final region = regions.where((region) => region.headerLine == originalLine).firstOrNull;
     if (region == null) return false;
@@ -137,6 +158,7 @@ class AnsibleEditorDocument extends ChangeNotifier {
   }
 
   void collapseAll() {
+    secondary.clear();
     if (source.value.composing.isValid && !source.value.composing.isCollapsed) return;
     collapsed.addAll(regions.map((region) => region.headerOffset));
     _rebuild();
@@ -150,6 +172,8 @@ class AnsibleEditorDocument extends ChangeNotifier {
   }
 
   void reset() {
+    secondary.clear();
+    stops.clear();
     _undo.clear();
     _redo.clear();
     collapsed.clear();
@@ -168,6 +192,7 @@ class AnsibleEditorDocument extends ChangeNotifier {
     if (_writing || _disposed) return;
     final next = display.value, previous = _lastDisplay;
     if (next.text == previous.text) {
+      if (next.selection != previous.selection) secondary.clear();
       final marker = next.selection.isCollapsed ? projection.markerAt(next.selection.extentOffset) : null;
       final selection = selectedSource;
       if (marker != null) {
@@ -195,6 +220,17 @@ class AnsibleEditorDocument extends ChangeNotifier {
       return;
     }
     final selection = previous.selection;
+    if (secondary.isNotEmpty &&
+        selection.isValid &&
+        next.isComposingRangeValid == false &&
+        next.text.startsWith(previous.text.substring(0, selection.start)) &&
+        next.text.endsWith(previous.text.substring(selection.end))) {
+      final insertedEnd = next.text.length - (previous.text.length - selection.end);
+      if (insertedEnd >= selection.start &&
+          _parallel(selection.start, selection.end, next.text.substring(selection.start, insertedEnd))) {
+        return;
+      }
+    }
     if (selection.isValid &&
         !selection.isCollapsed &&
         next.text.startsWith(previous.text.substring(0, selection.start)) &&
@@ -258,6 +294,7 @@ class AnsibleEditorDocument extends ChangeNotifier {
     final composing = next.isComposingRangeValid
         ? TextRange(start: map(next.composing.start), end: map(next.composing.end))
         : TextRange.empty;
+    if (!composing.isValid && _parallel(from, to, insert)) return;
     _apply(from, to, insert, selection: mapped, composing: composing);
   }
 
@@ -269,14 +306,70 @@ class AnsibleEditorDocument extends ChangeNotifier {
     );
   }
 
-  void indent({required bool outdent, required int width}) {
+  bool replaceSource(int start, int end, String value) {
+    if (_disposed || readOnly || source.value.isComposingRangeValid) return false;
+    return _apply(start, end, value);
+  }
+
+  void highlightMatch(bool enabled) {
+    if (_disposed) return;
+    _writing = true;
+    try {
+      display.showMatch(enabled ? display.selection : null);
+    } finally {
+      _writing = false;
+    }
+  }
+
+  void selectRange(int start, int end) {
+    secondary.clear();
+    if (_disposed || source.value.isComposingRangeValid) return;
+    for (final r in regions) {
+      if (start < r.hiddenEnd && end >= r.hiddenStart) collapsed.remove(r.headerOffset);
+    }
+    _syncSelection(TextSelection(baseOffset: start, extentOffset: end));
+    _rebuild();
+    notifyListeners();
+  }
+
+  void comment(String marker) {
+    if (readOnly || _disposed || source.value.isComposingRangeValid) return;
+    final s = selectedSource, text = source.text;
+    final start = s.start == 0 ? 0 : text.lastIndexOf('\n', s.start - 1) + 1;
+    final next = text.indexOf('\n', s.isCollapsed ? s.start : s.end - 1);
+    final end = next < 0 ? text.length : next;
+    final lines = text.substring(start, end).split('\n');
+    final content = lines.where((line) => line.trim().isNotEmpty);
+    final remove = content.isNotEmpty && content.every((line) => line.trimLeft().startsWith(marker));
+    final result = lines
+        .map((line) {
+          final value = line.trimLeft();
+          if (value.isEmpty && lines.length > 1) return line;
+          final indent = line.substring(0, line.length - value.length);
+          if (!remove) return '$indent$marker $value';
+          return indent + value.substring(marker.length + (value.startsWith('$marker ') ? 1 : 0));
+        })
+        .join('\n');
+    _apply(
+      start,
+      end,
+      result,
+      selection: s.isCollapsed
+          ? TextSelection.collapsed(
+              offset: (s.start + result.length - (end - start)).clamp(start, start + result.length),
+            )
+          : TextSelection(baseOffset: start, extentOffset: start + result.length),
+    );
+  }
+
+  void indent({required bool outdent, required int width, bool tabs = false}) {
     if (readOnly || _disposed) return;
     final selection = selectedSource;
     final text = source.text;
     final start = selection.start;
     final first = start == 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
     if (selection.isCollapsed && !outdent) {
-      replaceSelection(' ' * (width - (start - first) % width));
+      replaceSelection(tabs ? '\t' : ' ' * (width - (start - first) % width));
       return;
     }
 
@@ -300,7 +393,11 @@ class AnsibleEditorDocument extends ChangeNotifier {
           }
         }
       }
-      final prefix = outdent ? '' : ' ' * width;
+      final prefix = outdent
+          ? ''
+          : tabs
+          ? '\t'
+          : ' ' * width;
       int adjustment(int position) => position < offset ? 0 : prefix.length - (position - offset).clamp(0, removed);
       base += adjustment(selection.baseOffset);
       extent += adjustment(selection.extentOffset);
@@ -324,12 +421,22 @@ class AnsibleEditorDocument extends ChangeNotifier {
       display.selection.isValid ? display.selection : const TextSelection.collapsed(offset: 0),
       display.text.length,
     );
+    if (secondary.isNotEmpty && _parallel(range.start, range.end, insert)) return !editRejected;
     return _apply(range.start, range.end, insert);
   }
 
-  bool _apply(int start, int end, String insert, {TextSelection? selection, TextRange composing = TextRange.empty}) {
+  bool _apply(
+    int start,
+    int end,
+    String insert, {
+    TextSelection? selection,
+    TextRange composing = TextRange.empty,
+    bool parallel = false,
+  }) {
     final text = source.text.replaceRange(start, end, insert);
     if (text.length > maxBytes || utf8.encode(text).length > maxBytes) {
+      secondary.clear();
+      stops.clear();
       editRejected = true;
       _rebuild();
       notifyListeners();
@@ -338,6 +445,15 @@ class AnsibleEditorDocument extends ChangeNotifier {
     _remember(_undo, _History(source.value, collapsed));
     _redo.clear();
     final keep = <int>{}, delta = insert.length - (end - start);
+    if (!parallel) secondary.clear();
+    if (stops.any((s) => s.start < end)) {
+      stops.clear();
+    } else {
+      for (var i = 0; i < stops.length; i++) {
+        final s = stops[i];
+        stops[i] = TextSelection(baseOffset: s.start + delta, extentOffset: s.end + delta);
+      }
+    }
     for (final region in regions) {
       if (!collapsed.contains(region.headerOffset)) continue;
       if (start < region.hiddenEnd && end > region.headerOffset ||
@@ -369,6 +485,8 @@ class AnsibleEditorDocument extends ChangeNotifier {
   void redo() => _restore(_redo, _undo);
   void _restore(List<_History> from, List<_History> to) {
     if (readOnly || from.isEmpty) return;
+    secondary.clear();
+    stops.clear();
     final previous = from.removeLast();
     _remember(to, _History(source.value, collapsed));
     _writing = true;
@@ -388,6 +506,9 @@ class AnsibleEditorDocument extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     source.removeListener(_external);
+    _parsedText = null;
+    secondary.clear();
+    stops.clear();
     _source = null;
     display.removeListener(_displayChanged);
     _undo.clear();

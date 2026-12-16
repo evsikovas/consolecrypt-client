@@ -1,0 +1,16 @@
+[package]
+name = "cc-editor-core"
+description = "Bounded in-memory text comparisons and regex edits"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rscode-editor = { path = "vendor/rscode" }
+regex = "1"
+serde_json.workspace = true
+
+[lints]
+workspace = true

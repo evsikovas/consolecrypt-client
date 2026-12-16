@@ -5,6 +5,7 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/security/secret_text.dart';
 import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/editor/text_changes.dart';
 import 'package:consolecrypt/kubernetes/kube_browser_service.dart';
 import 'package:consolecrypt/kubernetes/kube_manifest_service.dart';
 import 'package:consolecrypt/kubernetes/kube_mutation_service.dart';
@@ -360,52 +361,20 @@ class _KubeYamlEditorState extends ConsumerState<KubeYamlEditor> with SingleTick
   }
 }
 
-/// A bounded line comparison avoids a quadratic diff over large manifests.
-/// Common leading/trailing lines are collapsed; every changed line is shown.
+/// Text fallback for resources without a structured field diff.
 class KubeYamlDiff extends StatelessWidget {
   const KubeYamlDiff({required this.before, required this.after, this.explanation, super.key});
   final String before, after;
   final String? explanation;
   @override
-  Widget build(BuildContext context) {
-    final a = before.split('\n'), b = after.split('\n');
-    var start = 0, endA = a.length, endB = b.length;
-    while (start < endA && start < endB && a[start] == b[start]) {
-      start++;
-    }
-    while (endA > start && endB > start && a[endA - 1] == b[endB - 1]) {
-      endA--;
-      endB--;
-    }
-    if (start == endA && start == endB) return Text(context.l10n.kubeNoYamlChanges);
-    final removed = a.sublist(start, endA);
-    final added = b.sublist(start, endB);
-    final style = GlassTokens.of(context).typography.mono;
-    return SelectionArea(
-      child: ListView.builder(
-        key: const ValueKey('kube-yaml-diff'),
-        itemCount: 1 + removed.length + added.length,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(explanation ?? context.l10n.kubeDryRunHelp),
-            );
-          }
-          final offset = index - 1;
-          final isRemoved = offset < removed.length;
-          final line = isRemoved ? removed[offset] : added[offset - removed.length];
-          return Text(
-            // l10n-ignore: Literal diff marker and user manifest line.
-            /* l10n-ignore: Literal diff marker and user manifest line. */ '${isRemoved ? '−' : '+'} $line',
-            style: style.copyWith(
-              color: isRemoved
-                  ? Theme.of(context).colorScheme.error
-                  : GlassTokens.of(context).palette.tone(GlassTone.success),
-            ),
-          );
-        },
-      ),
-    );
-  }
+  Widget build(BuildContext context) => before == after
+      ? Text(context.l10n.kubeNoYamlChanges)
+      : SelectionArea(
+          child: TextChanges(
+            key: const ValueKey('kube-yaml-diff'),
+            before: before,
+            after: after,
+            caption: explanation ?? context.l10n.kubeDryRunHelp,
+          ),
+        );
 }
