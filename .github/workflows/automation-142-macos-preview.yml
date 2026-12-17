@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   macos:
-    if: github.repository == 'evsikovas/consolecrypt-client' && (github.event_name == 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/1.6.0')
+    if: github.repository == 'evsikovas/consolecrypt-client' && (github.event_name == 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci/desktop-preview-126036')
     runs-on: ${{ fromJSON(inputs.hosted && '["macos-26"]' || '["self-hosted","macOS","ARM64","consolecrypt","client"]') }}
     timeout-minutes: 180
     env:
