@@ -447,6 +447,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentTaskUnconfirmed => '无法确认是否已启动。重试前请按此 ID 查看任务状态。';
 
   @override
+  String get agentTaskSelect => '选择';
+
+  @override
+  String get agentTaskSelectAll => '全选';
+
+  @override
+  String get agentTaskClear => '取消全选';
+
+  @override
+  String get agentTaskDeleteTitle => '删除所选任务？';
+
+  @override
+  String agentTaskDeleteHint(int count, String host) {
+    return '已在 $host 上选择 $count 个任务。将从主机删除这些任务的命令、输出和附件，所有设备都将无法访问。仅保留 ID 以防止重复执行。';
+  }
+
+  @override
+  String get agentTaskDeleteBlocked => '任务仍在运行或已被删除。请检查列表后重试。';
+
+  @override
   String get agentTaskById => '按 ID 查找任务';
 
   @override
@@ -643,7 +663,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentBusy => '请先结束运行中的会话，再更新或移除代理。';
 
   @override
-  String get sessionAgentUpdate => '更新 SSH 会话组件';
+  String get sessionAgentUpdate => '更新代理';
 
   @override
   String get sessionAgentUpdateHint => '要安装应用内置的版本并重新启动用户服务吗？';

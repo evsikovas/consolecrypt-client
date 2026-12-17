@@ -464,6 +464,27 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo confirmar la ejecución. Consulta el estado por ID antes de reintentar.';
 
   @override
+  String get agentTaskSelect => 'Seleccionar';
+
+  @override
+  String get agentTaskSelectAll => 'Seleccionar todo';
+
+  @override
+  String get agentTaskClear => 'Desmarcar todo';
+
+  @override
+  String get agentTaskDeleteTitle => '¿Eliminar las tareas seleccionadas?';
+
+  @override
+  String agentTaskDeleteHint(int count, String host) {
+    return 'Has seleccionado $count tareas en $host. Se eliminarán del servidor los comandos, los resultados y los adjuntos para todos los dispositivos. Solo se conservarán los ID para evitar que se repitan las tareas.';
+  }
+
+  @override
+  String get agentTaskDeleteBlocked =>
+      'Una tarea sigue en curso o ya se ha eliminado. Revisa la lista e inténtalo de nuevo.';
+
+  @override
   String get agentTaskById => 'Buscar tarea por ID';
 
   @override
@@ -676,7 +697,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentBusy => 'Finaliza las sesiones activas antes de actualizar o eliminar el agente.';
 
   @override
-  String get sessionAgentUpdate => 'Actualizar el componente de sesiones SSH';
+  String get sessionAgentUpdate => 'Actualizar agente';
 
   @override
   String get sessionAgentUpdateHint => '¿Instalar la versión incluida y reiniciar el servicio de usuario?';

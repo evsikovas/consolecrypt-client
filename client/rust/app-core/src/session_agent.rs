@@ -97,6 +97,9 @@ enum Action {
         session: String,
         output: bool,
     },
+    TaskDelete {
+        sessions: Vec<String>,
+    },
     TaskInspect {
         session: String,
     },
@@ -125,6 +128,12 @@ pub(super) async fn helper(ssh: &SshSession, args: &[&str]) -> AppResult<Value> 
     let mut input = zeroize::Zeroizing::new(b"import sys\nsys.argv[1:] = ".to_vec());
     serde_json::to_writer(&mut *input, args).map_err(|_| invalid("invalid lifecycle argument"))?;
     input.push(b'\n');
+    if args == ["probe"] || args.first() == Some(&"install") {
+        input.extend_from_slice(b"SESSION_CLI = ");
+        serde_json::to_writer(&mut *input, include_str!("../../../session-agent/cc_session.py"))
+            .map_err(|_| invalid("invalid session CLI"))?;
+        input.push(b'\n');
+    }
     input.extend_from_slice(HELPER);
     let response = ssh
         .exec_bounded_input(
@@ -478,6 +487,16 @@ impl AppCore {
                         }
                     });
                     Ok(json!({"session":id,"access":ticket}))
+                }
+                Action::TaskDelete { sessions } => {
+                    if !(1..=64).contains(&sessions.len())
+                        || !sessions.iter().all(|id| cc_task_access::valid_id(id))
+                    {
+                        return Err(invalid("invalid_task_id"));
+                    }
+                    let mut args = vec!["task_delete"];
+                    args.extend(sessions.iter().map(String::as_str));
+                    helper(&ssh, &args).await
                 }
                 Action::TaskInspect { session } => {
                     if !cc_task_access::valid_id(&session) {

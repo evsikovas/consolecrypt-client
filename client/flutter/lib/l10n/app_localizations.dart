@@ -892,6 +892,42 @@ abstract class AppLocalizations {
   /// **'Launch could not be confirmed. Check this task ID before trying again.'**
   String get agentTaskUnconfirmed;
 
+  /// SSH agent task history. Select
+  ///
+  /// In en, this message translates to:
+  /// **'Select'**
+  String get agentTaskSelect;
+
+  /// SSH agent task history. Select all
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get agentTaskSelectAll;
+
+  /// SSH agent task history. Deselect all
+  ///
+  /// In en, this message translates to:
+  /// **'Deselect all'**
+  String get agentTaskClear;
+
+  /// SSH agent task history. Delete selected tasks?
+  ///
+  /// In en, this message translates to:
+  /// **'Delete selected tasks?'**
+  String get agentTaskDeleteTitle;
+
+  /// SSH agent task history. Tasks selected on {host}: {count}. Their commands, output and attachments will be deleted from the host for all devices. Only the IDs will remain to prevent repeat runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks selected on {host}: {count}. Their commands, output and attachments will be deleted from the host for all devices. Only the IDs will remain to prevent repeat runs.'**
+  String agentTaskDeleteHint(int count, String host);
+
+  /// SSH agent task history. A task is still running or has already been deleted. Check the list and try again.
+  ///
+  /// In en, this message translates to:
+  /// **'A task is still running or has already been deleted. Check the list and try again.'**
+  String get agentTaskDeleteBlocked;
+
   /// Look up a previous CLI task on the current SSH host.
   ///
   /// In en, this message translates to:
@@ -1279,7 +1315,7 @@ abstract class AppLocalizations {
   /// Session agent panel: Update agent
   ///
   /// In en, this message translates to:
-  /// **'Update SSH session support'**
+  /// **'Update agent'**
   String get sessionAgentUpdate;
 
   /// Session agent panel: Install the bundled version and restart the user service?

@@ -463,6 +463,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTaskUnconfirmed => 'Launch could not be confirmed. Check this task ID before trying again.';
 
   @override
+  String get agentTaskSelect => 'Select';
+
+  @override
+  String get agentTaskSelectAll => 'Select all';
+
+  @override
+  String get agentTaskClear => 'Deselect all';
+
+  @override
+  String get agentTaskDeleteTitle => 'Delete selected tasks?';
+
+  @override
+  String agentTaskDeleteHint(int count, String host) {
+    return 'Tasks selected on $host: $count. Their commands, output and attachments will be deleted from the host for all devices. Only the IDs will remain to prevent repeat runs.';
+  }
+
+  @override
+  String get agentTaskDeleteBlocked =>
+      'A task is still running or has already been deleted. Check the list and try again.';
+
+  @override
   String get agentTaskById => 'Find a task by ID';
 
   @override
@@ -671,7 +692,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentBusy => 'End running sessions before updating or removing the agent.';
 
   @override
-  String get sessionAgentUpdate => 'Update SSH session support';
+  String get sessionAgentUpdate => 'Update agent';
 
   @override
   String get sessionAgentUpdateHint => 'Install the bundled version and restart the user service?';

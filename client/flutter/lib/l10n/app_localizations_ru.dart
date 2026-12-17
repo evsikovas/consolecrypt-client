@@ -462,6 +462,26 @@ class AppLocalizationsRu extends AppLocalizations {
   String get agentTaskUnconfirmed => 'Не удалось подтвердить запуск. Проверьте состояние по этому ID перед повтором.';
 
   @override
+  String get agentTaskSelect => 'Выбрать';
+
+  @override
+  String get agentTaskSelectAll => 'Выбрать все';
+
+  @override
+  String get agentTaskClear => 'Снять выделение';
+
+  @override
+  String get agentTaskDeleteTitle => 'Удалить выбранные задачи?';
+
+  @override
+  String agentTaskDeleteHint(int count, String host) {
+    return 'На хосте $host выбрано задач — $count. Команды, вывод и вложения будут удалены с хоста для всех устройств. Останутся только ID для защиты от повторного запуска.';
+  }
+
+  @override
+  String get agentTaskDeleteBlocked => 'Задача ещё выполняется или уже удалена. Проверьте список и повторите попытку.';
+
+  @override
   String get agentTaskById => 'Найти задачу по ID';
 
   @override
@@ -671,7 +691,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentBusy => 'Для обновления или удаления агента завершите работающие сессии.';
 
   @override
-  String get sessionAgentUpdate => 'Обновить компонент SSH-сессий';
+  String get sessionAgentUpdate => 'Обновить агент';
 
   @override
   String get sessionAgentUpdateHint =>

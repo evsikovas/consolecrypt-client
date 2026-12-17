@@ -148,6 +148,52 @@ def publish_link(target):
         link.replace(ROOT / "current")
 
 
+# The command runs independently of the SSH helper in the same Linux account.
+# Keep it outside the verified native release directory.
+def cli_bytes():
+    source = globals().get("SESSION_CLI")
+    if source is None:  # Standalone lifecycle tests.
+        source = (Path(__file__).resolve().parents[3] / "session-agent/cc_session.py").read_text(encoding="utf-8")
+    return (f"#!{sys.executable} -I\n" + source.partition("\n")[2].replace("\r\n", "\n")).encode()
+
+
+def cli_current():
+    command = ROOT / "cc-session"
+    try:
+        meta = command.lstat()
+        expected = cli_bytes()
+        return (stat.S_ISREG(meta.st_mode) and meta.st_uid == os.getuid()
+                and stat.S_IMODE(meta.st_mode) == 0o700 and meta.st_nlink == 1
+                and meta.st_size == len(expected) and command.read_bytes() == expected)
+    except OSError:
+        return False
+
+
+def publish_cli():
+    command = ROOT / "cc-session"
+    link = HOME / ".local/bin/cc-session"
+    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        staged = Path(tmp) / "cc-session"
+        staged.write_bytes(cli_bytes())
+        staged.chmod(0o700)
+        staged.replace(command)
+    # Never replace an existing user command or edit login scripts.
+    try:
+        link.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+        link.symlink_to(command)
+    except OSError:
+        # The private command remains usable even on a read-only PATH.
+        pass
+
+
+def remove_cli():
+    command = ROOT / "cc-session"
+    link = HOME / ".local/bin/cc-session"
+    if link.is_symlink() and os.readlink(link) == str(command):
+        link.unlink()
+    command.unlink(missing_ok=True)
+
+
 def install(stage, hashes, env):
     if not env["policy"]:
         fail("logout_policy")
@@ -193,6 +239,7 @@ def install(stage, hashes, env):
             status = subprocess.run([str(ROOT / "current/cc-terminal-control"), "call", str(STATE / "manager.sock"),
                                      "protocol.info"], capture_output=True, timeout=4)
             if status.returncode == 0 and json.loads(status.stdout).get("control") == "CCC2/1":
+                publish_cli()
                 break
             if time.monotonic() >= deadline:
                 fail("manager_unreachable")
@@ -348,6 +395,8 @@ def dispatch(op, args):
     if op == "probe":
         env = environment()
         if not args:
+            if env.get("installed"):
+                env["session_cli_current"] = cli_current()
             env["tasks"] = task_list()
             env["ansibleInstances"] = sorted(ansible_pointers())
         # Old labels stay with the histories. Only current sockets need a UI label.
@@ -393,6 +442,9 @@ def dispatch(op, args):
     lock = os.open(ROOT / "lifecycle.lock", os.O_NOFOLLOW | os.O_CREAT | os.O_RDWR, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if op == "task_delete":
+            private_dir(STATE)
+            return delete_tasks(args)
         if op in ("profile_submit", "profile_result", "profile_status", "task_prepare", "task_grant", "task_revoke", "task_start", "task_status", "task_result", "task_inspect"):
             private_dir(STATE)
             return task_action(op, args)
@@ -454,6 +506,7 @@ def dispatch(op, args):
             UNIT_FILE.unlink(missing_ok=True)
             systemctl("daemon-reload")
             (ROOT / "current").unlink()
+            remove_cli()
             remove_version(target)
             return {}
         fail("unknown_operation")
