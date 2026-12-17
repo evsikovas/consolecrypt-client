@@ -509,7 +509,7 @@ mod tests {
     }
 
     fn profile(chain: Vec<ObjectId>) -> JumpProfile {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         JumpProfile {
             id: ObjectId::new(),
             name: "profile".into(),
@@ -520,7 +520,7 @@ mod tests {
     }
 
     fn proxy(name: &str) -> Proxy {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         Proxy {
             id: ObjectId::new(),
             name: name.into(),
@@ -535,7 +535,7 @@ mod tests {
     }
 
     fn tunnel(host_id: ObjectId, name: &str, kind: TunnelKind, bind: &str) -> Tunnel {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         Tunnel {
             id: ObjectId::new(),
             name: name.into(),

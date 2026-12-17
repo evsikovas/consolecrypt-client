@@ -466,7 +466,7 @@ impl AppCore {
         let project = ProjectFence::capture(&context, request.expected_project_revision)?;
         drop(context);
         let deadline = Instant::now() + TTL;
-        let expires = chrono::Utc::now() + chrono::Duration::seconds(120);
+        let expires = cc_protocol::Timestamp::now() + time::Duration::seconds(120);
         let capture = Uuid::new_v4();
         let cancel = CancellationToken::new();
         let mut flight = {
@@ -533,8 +533,8 @@ impl AppCore {
             "projectId":project.id,"projectRevision":project.revision,"kind":request.kind,
             "source":if request.kind==Kind::HostOs {"sshFixedOsV1"}else{"runnerProbeProjectPinsV1"},
             "subjectId":observed.subject,"subjectRevision":observed.subject_revision,
-            "capturedUtc":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis,true),
-            "expiresUtc":expires.to_rfc3339_opts(chrono::SecondsFormat::Millis,true),"fields":observed.fields});
+            "capturedUtc":cc_protocol::Timestamp::now().utc_millis(),
+            "expiresUtc":expires.utc_millis(),"fields":observed.fields});
         let mut reviews = owner
             .automation
             .ai_reviews

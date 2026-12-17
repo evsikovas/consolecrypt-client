@@ -76,7 +76,7 @@ pub struct TunnelStatus {
     pub total_connections: u64,
     pub failed_connections: u64,
     pub warnings: Vec<String>,
-    pub started_at: chrono::DateTime<chrono::Utc>,
+    pub started_at: cc_models::Timestamp,
 }
 
 /// Status change notifications.
@@ -102,7 +102,7 @@ struct Running {
     spec: Tunnel,
     listen: String,
     warnings: Vec<String>,
-    started_at: chrono::DateTime<chrono::Utc>,
+    started_at: cc_models::Timestamp,
     stats: Arc<Stats>,
     state: Arc<Mutex<TunnelState>>,
     shutdown: watch::Sender<bool>,
@@ -306,7 +306,7 @@ impl TunnelManager {
             spec: tunnel.clone(),
             listen,
             warnings,
-            started_at: chrono::Utc::now(),
+            started_at: cc_models::Timestamp::now(),
             stats,
             state,
             shutdown,

@@ -83,7 +83,7 @@ impl Api {
                     method.as_str(),
                     path,
                     body.as_deref().unwrap_or_default(),
-                    chrono::Utc::now(),
+                    cc_protocol::Timestamp::now(),
                 )
                 .expect("request proof")
                 .encode(),
@@ -186,7 +186,7 @@ async fn login(
                 email: email.into(),
                 password: ACCOUNT_PASSWORD.into(),
                 device: identity.registration(name, Platform::Cli, None).unwrap(),
-                device_proof: Some(identity.login_proof(chrono::Utc::now()).unwrap()),
+                device_proof: Some(identity.login_proof(cc_protocol::Timestamp::now()).unwrap()),
             },
         )
         .await,
@@ -243,7 +243,7 @@ async fn vertical_slice_against_live_server() {
                     device: id_a
                         .registration("E2E device A", Platform::Cli, None)
                         .unwrap(),
-                    device_proof: Some(id_a.login_proof(chrono::Utc::now()).unwrap()),
+                    device_proof: Some(id_a.login_proof(cc_protocol::Timestamp::now()).unwrap()),
                 },
             )
             .await,
@@ -263,7 +263,7 @@ async fn vertical_slice_against_live_server() {
                 &pass,
                 Argon2Params::for_tests(),
                 Some(&base),
-                chrono::Utc::now(),
+                cc_protocol::Timestamp::now(),
             )
             .unwrap()
         }

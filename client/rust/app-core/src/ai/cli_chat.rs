@@ -1966,7 +1966,7 @@ mod tests {
         let message = |role, content: &str| ChatMessage {
             role,
             content: content.into(),
-            created_at: chrono::Utc::now(),
+            created_at: cc_protocol::Timestamp::now(),
         };
         let history = vec![
             message(ChatRole::User, "$cc-cli создай /root/123.txt на всех серверах"),

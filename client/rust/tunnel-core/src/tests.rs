@@ -91,7 +91,7 @@ async fn echo_server() -> u16 {
 }
 
 fn tunnel(kind: TunnelKind, bind: &str, target: Option<(&str, u16)>) -> Tunnel {
-    let now = chrono::Utc::now();
+    let now = cc_models::Timestamp::now();
     Tunnel {
         id: ObjectId::new(),
         name: format!("{kind:?}"),

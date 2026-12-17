@@ -309,7 +309,7 @@ fn stored_envelopes_are_checked_for_vault() {
         metadata: new.metadata.clone(),
         ciphertext: new.ciphertext.clone(),
         nonce: new.nonce.clone(),
-        created_at: chrono::Utc::now(),
+        created_at: cc_protocol::Timestamp::now(),
         created_by_device_id: None,
         revoked_at: None,
     };

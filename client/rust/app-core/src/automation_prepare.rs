@@ -435,7 +435,7 @@ impl PreparedReview {
             && !self.cancellation.0.is_cancelled()
             && !self.runner.peer.is_closed()
             && Instant::now() < self.deadline
-            && chrono::Utc::now().timestamp() < self.expires_at
+            && cc_protocol::Timestamp::now().unix_timestamp() < self.expires_at
     }
     pub fn dto(&self) -> Value {
         // Display only the frozen, authenticated route. Never serialize the
@@ -788,7 +788,7 @@ impl AppCore {
                 let targets = request.host_ids.iter().map(|id| Uuid::parse_str(id))
                     .collect::<Result<Vec<_>, _>>().map_err(|_| invalid("invalid target"))?;
                 super::automation_jobs::check_interactive_grant(
-                    grant, project, targets.into_iter(), request.timeout_seconds, chrono::Utc::now().timestamp(),
+                    grant, project, targets.into_iter(), request.timeout_seconds, cc_protocol::Timestamp::now().unix_timestamp(),
                 )?;
             }
         }
@@ -1455,7 +1455,7 @@ impl AppCore {
             .boxed()
             .await?;
         }
-        let now = chrono::Utc::now().timestamp();
+        let now = cc_protocol::Timestamp::now().unix_timestamp();
         let mut review = PreparedReview {
             id: Uuid::new_v4(),
             context: AutomationReviewContext {
@@ -1529,7 +1529,7 @@ impl AppCore {
                     manual,
                     &grant,
                     scope,
-                    chrono::Utc::now().timestamp(),
+                    cc_protocol::Timestamp::now().unix_timestamp(),
                 )?,
             );
         }

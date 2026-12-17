@@ -425,7 +425,7 @@ impl AppCore {
         let key = keys
             .get(&epoch)
             .ok_or_else(|| invalid("the owner has not enabled shared notes for this item yet"))?;
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = cc_protocol::Timestamp::now().unix_millis();
         let (note_id, revision, created) = if input.id.is_empty() {
             (ObjectId::new(), 1, now)
         } else {

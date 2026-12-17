@@ -745,7 +745,7 @@ async fn a_joiner_refuses_a_team_the_server_made_up() {
     // Instead of Alice confirming, the server makes up a team around Bob.
     let attacker = TeamIdentity::generate().unwrap();
     let attacker_user = UserId::new();
-    let now = chrono::Utc::now().timestamp();
+    let now = cc_protocol::Timestamp::now().unix_timestamp();
     let genesis = attacker
         .sign_entry(
             vid,

@@ -240,7 +240,7 @@ fn profile_lifetime(minutes: u32) -> AppResult<Duration> {
 // each incoming request also checks the absolute deadline immediately.
 async fn wait_for_expiry(expires_at: i64) {
     loop {
-        let remaining = expires_at.saturating_sub(chrono::Utc::now().timestamp());
+        let remaining = expires_at.saturating_sub(cc_protocol::Timestamp::now().unix_timestamp());
         if remaining <= 0 {
             return;
         }
@@ -249,7 +249,7 @@ async fn wait_for_expiry(expires_at: i64) {
 }
 
 fn check_expiry(expires_at: i64) -> AppResult<()> {
-    if chrono::Utc::now().timestamp() >= expires_at {
+    if cc_protocol::Timestamp::now().unix_timestamp() >= expires_at {
         return Err(invalid("profile_expired"));
     }
     Ok(())
@@ -1152,7 +1152,7 @@ pub(super) async fn create(
     let (endpoint, ticket) = cc_task_access::Endpoint::new_profile(&id).await?;
     let scope = Arc::new(Scope {
         id: id.clone(),
-        expires_at: chrono::Utc::now().timestamp() + lifetime.as_secs() as i64,
+        expires_at: cc_protocol::Timestamp::now().unix_timestamp() + lifetime.as_secs() as i64,
         hosts: Mutex::new(plans),
         ledger: Mutex::default(),
         revoked: watch::channel(false).0,

@@ -39,7 +39,7 @@ impl RequestSigner for Signer {
         target: &str,
         body: &[u8],
     ) -> Result<RequestProof, SignerError> {
-        let issued_at = chrono::Utc::now().timestamp();
+        let issued_at = cc_protocol::Timestamp::now().unix_timestamp();
         let mut nonce = [0; 32];
         cc_crypto_core::fill_random(&mut nonce).map_err(|_| SignerError::Unavailable)?;
         Ok(RequestProof {
@@ -70,13 +70,13 @@ struct Mock {
 }
 
 fn tokens() -> TokenPair {
-    let now = chrono::Utc::now();
+    let now = cc_protocol::Timestamp::now();
     TokenPair {
         session_id: SessionId::new(),
         access_token: SecretString::new(Uuid::new_v4().to_string()),
         refresh_token: SecretString::new(Uuid::new_v4().to_string()),
-        access_expires_at: now + chrono::Duration::hours(1),
-        refresh_expires_at: now + chrono::Duration::days(1),
+        access_expires_at: now + time::Duration::hours(1),
+        refresh_expires_at: now + time::Duration::days(1),
     }
 }
 

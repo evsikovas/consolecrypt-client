@@ -160,7 +160,7 @@ impl ConfirmedApproval {
             })
             .collect::<Result<Vec<_>>>()?;
         let vault_ids: Vec<VaultId> = vaults.iter().map(|v| v.vault_id()).collect();
-        let issued_at = now.timestamp();
+        let issued_at = now.unix_timestamp();
         let signature = approver.sign_approval(&DeviceApproval {
             request_id: p.request_id,
             approver_device_id: approver.device_id(),
@@ -346,11 +346,11 @@ mod tests {
             &SecretString::from("correct horse battery"),
             Argon2Params::for_tests(),
             None,
-            chrono::Utc::now(),
+            cc_protocol::Timestamp::now(),
         )
         .unwrap();
         let keys = new.public_keys();
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let request = DeviceTrustRequest {
             request_id: DeviceRequestId::new(),
             device: DeviceInfo {
@@ -372,7 +372,7 @@ mod tests {
             vault_ids: vec![created.unlocked.vault_id()],
             status: DeviceRequestStatus::Pending,
             created_at: now,
-            expires_at: now + chrono::Duration::hours(1),
+            expires_at: now + time::Duration::hours(1),
             approved_by_device_id: None,
             approver: None,
         };
@@ -385,10 +385,11 @@ mod tests {
     }
 
     fn approve(f: &Fixture) -> (ApproveDeviceRequest, DeviceApprovalRecord, PinnedApprover) {
-        let pending = PendingApproval::new(&f.request, &f.approver, chrono::Utc::now()).unwrap();
+        let pending =
+            PendingApproval::new(&f.request, &f.approver, cc_protocol::Timestamp::now()).unwrap();
         let req = pending
             .confirm_verification_code()
-            .build_request_v2(&f.approver, &[&f.vault], chrono::Utc::now())
+            .build_request_v2(&f.approver, &[&f.vault], cc_protocol::Timestamp::now())
             .unwrap();
         let v2 = req.v2.clone().unwrap();
         let record = DeviceApprovalRecord {
@@ -409,7 +410,8 @@ mod tests {
     #[test]
     fn pairing_codes_match_on_both_devices() {
         let f = fixture();
-        let pending = PendingApproval::new(&f.request, &f.approver, chrono::Utc::now()).unwrap();
+        let pending =
+            PendingApproval::new(&f.request, &f.approver, cc_protocol::Timestamp::now()).unwrap();
         let on_approver = pending.pairing_code_v2(&f.approver);
         let on_new = pairing_code_v2(
             f.request.request_id,

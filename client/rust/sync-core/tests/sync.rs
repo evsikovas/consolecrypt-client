@@ -26,7 +26,7 @@ fn p(obj: VaultObject) -> ObjectPayload {
 
 fn renamed(mut h: Host, name: &str) -> Host {
     h.name = name.into();
-    h.updated_at = chrono::Utc::now();
+    h.updated_at = cc_protocol::Timestamp::now();
     h
 }
 
@@ -300,8 +300,11 @@ async fn remote_edit_beats_local_delete() {
 async fn settings_conflict_is_last_writer_wins() {
     let server = MockServer::start().await;
     let (a, b, vault) = two_devices(&server).await;
-    let now = chrono::Utc::now();
-    let dav_secret = Secret::new(SecretKind::Password, SecretValue::new("synthetic-dav-password"));
+    let now = cc_protocol::Timestamp::now();
+    let dav_secret = Secret::new(
+        SecretKind::Password,
+        SecretValue::new("synthetic-dav-password"),
+    );
     let mut dav_credential = Credential::new("WebDAV", CredentialKind::Password);
     dav_credential.secret_id = Some(dav_secret.id);
     a.engine
@@ -313,7 +316,8 @@ async fn settings_conflict_is_last_writer_wins() {
         .await
         .unwrap();
     let settings = VaultSettings {
-        automation: None, legacy_payload: None,
+        automation: None,
+        legacy_payload: None,
         password_vaults: vec![cc_models::settings::PasswordVaultConnection {
             id: "dav-1".into(),
             name: "Passwords".into(),
@@ -360,17 +364,22 @@ async fn settings_conflict_is_last_writer_wins() {
     let VaultObject::Credential(received) = received.payload.object else {
         panic!("expected synced WebDAV credentials");
     };
-    let secret = b.store.get(received.secret_id.unwrap()).await.unwrap().unwrap();
+    let secret = b
+        .store
+        .get(received.secret_id.unwrap())
+        .await
+        .unwrap()
+        .unwrap();
     let VaultObject::Secret(secret) = secret.payload.object else {
         panic!("expected the synced WebDAV secret");
     };
     assert_eq!(secret.value, dav_secret.value);
     let mut sa = settings.clone();
     sa.vault_name = "A-name".into();
-    sa.updated_at = now + chrono::Duration::seconds(10);
+    sa.updated_at = now + time::Duration::seconds(10);
     let mut sb = settings.clone();
     sb.vault_name = "B-name".into();
-    sb.updated_at = now + chrono::Duration::seconds(20);
+    sb.updated_at = now + time::Duration::seconds(20);
     a.engine
         .put(p(VaultObject::VaultSettings(sa)))
         .await
@@ -399,10 +408,10 @@ async fn settings_conflict_is_last_writer_wins() {
     // Now an older local edit loses.
     let mut sa = settings.clone();
     sa.vault_name = "A-late".into();
-    sa.updated_at = now + chrono::Duration::seconds(40);
+    sa.updated_at = now + time::Duration::seconds(40);
     let mut sb = settings.clone();
     sb.vault_name = "B-stale".into();
-    sb.updated_at = now + chrono::Duration::seconds(30);
+    sb.updated_at = now + time::Duration::seconds(30);
     a.engine
         .put(p(VaultObject::VaultSettings(sa)))
         .await
@@ -1061,13 +1070,13 @@ async fn rate_limited_push_waits_for_retry_after_and_fails_nothing() {
     assert_eq!((st.pending, st.failed), (1, 0), "429 never fails mutations");
 
     // The worker schedules the retry no earlier than Retry-After.
-    let before = chrono::Utc::now();
+    let before = cc_protocol::Timestamp::now();
     a.engine.start();
     eventually(5, || async { a.engine.status().next_retry_in.is_some() }).await;
     let st = a.engine.status();
     assert!(st.rate_limited);
     assert!(st.next_retry_in.unwrap() >= Duration::from_secs(600));
-    assert!(st.next_retry_at.unwrap() >= before + chrono::Duration::seconds(600));
+    assert!(st.next_retry_at.unwrap() >= before + time::Duration::seconds(600));
     assert_eq!((st.pending, st.failed), (1, 0));
     a.engine.stop().await;
 }

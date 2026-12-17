@@ -24,7 +24,7 @@ fn p(h: Host) -> ObjectPayload {
 
 fn renamed(mut h: Host, name: &str) -> Host {
     h.name = name.into();
-    h.updated_at = chrono::Utc::now();
+    h.updated_at = cc_protocol::Timestamp::now();
     h
 }
 

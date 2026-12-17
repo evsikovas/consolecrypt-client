@@ -125,7 +125,9 @@ impl Metadata {
         if (self.service_id != self.runner_id
             && (self.schedule != json!({"trigger":"onConfirmation","version":2})
                 || !self.runner_revision.is_some_and(|v| v > 0)
-                || !self.issued_utc.is_some_and(|v| v > 0 && v < self.expires_at)))
+                || !self
+                    .issued_utc
+                    .is_some_and(|v| v > 0 && v < self.expires_at)))
             || self.project_revision == 0
             || self.schedule_revision == 0
             || self.owner_epoch == 0
@@ -304,10 +306,10 @@ pub(super) fn run_page(
             return Err(invalid());
         }
         let expiry =
-            chrono::DateTime::from_timestamp(m.expires_at as i64, 0).ok_or_else(invalid)?;
+            cc_protocol::Timestamp::from_seconds(m.expires_at as i64).ok_or_else(invalid)?;
         items.push(json!({"runnerId":parent, "runId":run, "scheduleId":m.schedule_id, "projectId":m.project_id,
             "playbook":m.playbook, "runnerRevision":m.runner_revision, "issuedUtc":m.issued_utc,
-            "expiresUtc":expiry.to_rfc3339_opts(chrono::SecondsFormat::Secs,true)}));
+            "expiresUtc":expiry.utc_seconds()}));
     }
     Ok((items, next))
 }
@@ -339,8 +341,8 @@ pub(super) fn list(tx: &Tx<'_>, owner: &ServiceOwnerIdentity) -> AppResult<Vec<V
         let delivery=match row.delivery{ServiceOwnerDelivery::PendingEnrollment=>"pendingEnrollment",
             ServiceOwnerDelivery::Acknowledged=>"acknowledged",ServiceOwnerDelivery::DeliveryUnknown=>"deliveryUnknown",
             ServiceOwnerDelivery::RevokedLocally=>"localBlocked"};
-        let expiry=metadata.map(|m|chrono::DateTime::from_timestamp(m.expires_at as i64,0).ok_or_else(invalid)
-            .map(|v|v.to_rfc3339_opts(chrono::SecondsFormat::Secs,true))).transpose()?;
+        let expiry=metadata.map(|m|cc_protocol::Timestamp::from_seconds(m.expires_at as i64).ok_or_else(invalid)
+            .map(|v|v.utc_seconds())).transpose()?;
         Ok(json!({"runnerId":row.service_id,"serviceId":row.service_id,"scheduleId":metadata.map(|m|&m.schedule_id),
             "projectId":metadata.map(|m|&m.project_id),"playbook":metadata.map(|m|&m.playbook),
             "projectRevision":metadata.map(|m|m.project_revision),"schedule":metadata.map(|m|&m.schedule),

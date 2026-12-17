@@ -245,7 +245,7 @@ impl RequestSigner for Signer {
     ) -> Result<RequestProof, SignerError> {
         let mut nonce = [0; 32];
         cc_crypto_core::fill_random(&mut nonce).map_err(|_| SignerError::Unavailable)?;
-        let issued_at = chrono::Utc::now().timestamp();
+        let issued_at = cc_protocol::Timestamp::now().unix_timestamp();
         Ok(RequestProof {
             issued_at,
             nonce,
@@ -283,7 +283,7 @@ impl Participant {
             device_id,
             keys: keys.clone(),
         }));
-        let issued_at = chrono::Utc::now().timestamp();
+        let issued_at = cc_protocol::Timestamp::now().unix_timestamp();
         let mut nonce = [0; 32];
         cc_crypto_core::fill_random(&mut nonce).unwrap();
         let response = api

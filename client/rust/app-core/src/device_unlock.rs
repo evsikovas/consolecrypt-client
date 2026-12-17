@@ -391,7 +391,7 @@ fn seal_record(
         external,
         handle: Bytes::new(handle),
         envelope,
-        created_at: chrono::Utc::now(),
+        created_at: cc_protocol::Timestamp::now(),
         confirm_actions: true,
     })
 }

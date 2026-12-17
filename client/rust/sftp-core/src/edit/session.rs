@@ -15,7 +15,6 @@ use super::types::{
 use super::watch::DirWatcher;
 use crate::{RemoteEntry, SftpError, TransferProgress};
 use cc_platform_core::{ChooseOutcome, OpenError};
-use chrono::{DateTime, Utc};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -202,7 +201,7 @@ pub(crate) struct NewSession {
     pub dir: PathBuf,
     pub file_name: String,
     pub base: BaseVersion,
-    pub created_at: DateTime<Utc>,
+    pub created_at: cc_protocol::Timestamp,
     pub open_with: OpenWith,
     /// Interrupt only editor UI waits; final uploads still finish on Stop.
     pub shutdown: watch::Receiver<bool>,
@@ -322,7 +321,7 @@ pub(crate) struct Actor {
     dir: PathBuf,
     work: PathBuf,
     file_name: String,
-    created_at: DateTime<Utc>,
+    created_at: cc_protocol::Timestamp,
     base: BaseVersion,
     /// Hash of the working copy content last acted upon.
     ack: Option<[u8; 32]>,
@@ -358,7 +357,7 @@ impl Actor {
             target_path: n.target.clone(),
             local_path: work.clone(),
             status: EditStatus::Opening,
-            opened_at: Utc::now(),
+            opened_at: cc_protocol::Timestamp::now(),
             last_synced_at: None,
             uploads: 0,
             remote_copies: Vec::new(),
@@ -655,7 +654,7 @@ impl Actor {
                 {
                     let mut info = self.shared.info();
                     info.uploads += 1;
-                    info.last_synced_at = Some(Utc::now());
+                    info.last_synced_at = Some(cc_protocol::Timestamp::now());
                 }
                 self.set(EditStatus::Synced);
                 Upload::Done
@@ -794,7 +793,7 @@ impl Actor {
             }
             ConflictResolution::KeepRemoteCopyLocally => {
                 let (entry, data) = self.fetch_remote().await?;
-                let now = Utc::now();
+                let now = cc_protocol::Timestamp::now();
                 let mut copy = None;
                 for n in 0..100 {
                     let p = self.dir.join(remote_copy_name(&self.file_name, now, n));

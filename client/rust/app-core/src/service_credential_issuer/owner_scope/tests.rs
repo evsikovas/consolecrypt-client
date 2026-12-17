@@ -20,14 +20,12 @@ async fn actual_original_owner_scope_cancel_projection_and_final_publication_den
     let u = weak.upgrade().unwrap();
     assert!(original.check(&owner, &u).is_err());
     let produced = std::sync::atomic::AtomicBool::new(false);
-    assert!(
-        original
-            .with_current(&owner, || {
-                produced.store(true, std::sync::atomic::Ordering::SeqCst);
-                Ok(())
-            })
-            .is_err()
-    );
+    assert!(original
+        .with_current(&owner, || {
+            produced.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        })
+        .is_err());
     assert!(!produced.load(std::sync::atomic::Ordering::SeqCst));
     drop(u);
     f.app.shutdown().await.unwrap();
@@ -103,7 +101,7 @@ impl Fixture {
             delegation_digest: "a".repeat(64),
             policy_revision: 1,
             revocation_epoch: 1,
-            delegation_expires_at: chrono::Utc::now().timestamp() as u64 + 3600,
+            delegation_expires_at: cc_protocol::Timestamp::now().unix_timestamp() as u64 + 3600,
         }
     }
 }
@@ -142,19 +140,21 @@ async fn real_personal_owner_observation_and_selected_capsule_bind_actual_user_n
         &binding,
         &owner.identity().public_keys().signing,
         &recipient,
-        chrono::Utc::now().timestamp() as u64,
+        cc_protocol::Timestamp::now().unix_timestamp() as u64,
     )
     .unwrap();
     opened
-        .with_secret(&binding, chrono::Utc::now().timestamp() as u64, |value| {
-            assert_eq!(value, b"synthetic personal service value42");
-        })
+        .with_secret(
+            &binding,
+            cc_protocol::Timestamp::now().unix_timestamp() as u64,
+            |value| {
+                assert_eq!(value, b"synthetic personal service value42");
+            },
+        )
         .unwrap();
-    assert!(
-        !String::from_utf8(capsule.to_json().unwrap())
-            .unwrap()
-            .contains("synthetic personal service value42")
-    );
+    assert!(!String::from_utf8(capsule.to_json().unwrap())
+        .unwrap()
+        .contains("synthetic personal service value42"));
     f.app.shutdown().await.unwrap();
 }
 
@@ -211,20 +211,16 @@ async fn actual_sql_account_origin_change_and_key_conflict_deny_personal_capture
     let mut changed = original.clone();
     changed.user_id = Some(cc_protocol::UserId::new());
     owner.put_profile(changed).await.unwrap();
-    assert!(
-        OwnerScope::capture(&f.app, &owner, weak.clone())
-            .await
-            .is_err()
-    );
+    assert!(OwnerScope::capture(&f.app, &owner, weak.clone())
+        .await
+        .is_err());
     let other = MockServer::start().await;
     let mut changed = original.clone();
     changed.server_url = Some(other.url().to_string());
     owner.put_profile(changed).await.unwrap();
-    assert!(
-        OwnerScope::capture(&f.app, &owner, weak.clone())
-            .await
-            .is_err()
-    );
+    assert!(OwnerScope::capture(&f.app, &owner, weak.clone())
+        .await
+        .is_err());
     owner.put_profile(original).await.unwrap();
     weak.upgrade()
         .unwrap()

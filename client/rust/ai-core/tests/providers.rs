@@ -51,7 +51,7 @@ async fn spawn(router: Router) -> SocketAddr {
 }
 
 fn config(kind: AiProviderKind, base: String) -> AiProviderConfig {
-    let now = chrono::Utc::now();
+    let now = cc_models::Timestamp::now();
     AiProviderConfig {
         id: ObjectId::new(),
         name: "test".into(),

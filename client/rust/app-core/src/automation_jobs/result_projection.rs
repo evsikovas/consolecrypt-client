@@ -35,8 +35,8 @@ fn utc(v: &Value) -> bool {
         || v.as_str().is_some_and(|s| {
             s.len() <= 64
                 && s.ends_with('Z')
-                && chrono::DateTime::parse_from_rfc3339(s)
-                    .is_ok_and(|t| t.timestamp() > 0 && t.timestamp() <= 253_402_300_799)
+                && s.parse::<cc_protocol::Timestamp>()
+                    .is_ok_and(|t| t.unix_timestamp() > 0 && t.unix_timestamp() <= 253_402_300_799)
         })
 }
 fn identifier(v: &Value) -> bool {

@@ -599,7 +599,7 @@ impl AiToolSession {
             ProtectedJson((*state.event_history).clone())
         };
         let after = since_seconds
-            .map(|seconds| chrono::Utc::now().timestamp_millis() - i64::from(seconds) * 1000);
+            .map(|seconds| cc_models::Timestamp::now().unix_millis() - i64::from(seconds) * 1000);
         let matching = |event: &Value| {
             namespace
                 .as_ref()
@@ -891,8 +891,8 @@ fn event_timestamp(event: &Value) -> Option<i64> {
     ]
     .into_iter()
     .filter_map(Value::as_str)
-    .filter_map(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
-    .map(|value| value.timestamp_millis())
+    .filter_map(|value| value.parse::<cc_models::Timestamp>().ok())
+    .map(|value| value.unix_millis())
     .max()
 }
 

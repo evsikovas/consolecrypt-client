@@ -187,7 +187,7 @@ impl ApiClient {
             .map_err(unavailable)?
             .ok_or(RelaySlotError::Unavailable)?;
         if tokens.session_id != subject.session_id()
-            || tokens.access_expires_at <= chrono::Utc::now()
+            || tokens.access_expires_at <= cc_protocol::Timestamp::now()
         {
             return Err(RelaySlotError::Unavailable);
         }
@@ -315,7 +315,7 @@ impl RelaySlot {
             .map_err(unavailable)?
             .ok_or(RelaySlotError::Unavailable)?;
         if tokens.session_id != self.subject.session_id()
-            || tokens.access_expires_at <= chrono::Utc::now()
+            || tokens.access_expires_at <= cc_protocol::Timestamp::now()
         {
             return Err(RelaySlotError::Unavailable);
         }

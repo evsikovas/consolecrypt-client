@@ -283,7 +283,7 @@ mod tests {
     use super::*;
 
     fn note() -> Note {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         Note {
             id: ObjectId::new(),
             title: "Rotate certificates".into(),
@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn notes_from_older_clients_decode_with_defaults() {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let old = serde_json::json!({
             "id": ObjectId::new(), "title": "t", "body": "b",
             "created_at": now, "updated_at": now,
@@ -335,7 +335,7 @@ mod tests {
             value.target = Some(target);
             value.task = Some(NoteTask {
                 done: false,
-                due_at: Some(chrono::Utc::now()),
+                due_at: Some(cc_protocol::Timestamp::now()),
                 done_at: None,
             });
             value.validate().unwrap();

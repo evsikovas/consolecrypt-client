@@ -80,7 +80,7 @@ impl AppCore {
                 super::folder_bindings::validate_row(row, &inventory)?;
                 row["inventory"] = serde_json::to_value(inventory).map_err(AppError::internal)?;
                 row["revision"] = json!(expected_revision + 1);
-                row["updated_at"] = json!(chrono::Utc::now().timestamp());
+                row["updated_at"] = json!(cc_protocol::Timestamp::now().unix_timestamp());
                 let result = summary(&id, row, false);
                 tx.setting_set(PROJECTS, &catalog)?;
                 Ok::<_, AppError>(result)

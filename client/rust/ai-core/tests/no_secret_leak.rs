@@ -104,7 +104,7 @@ fn secrets() -> Secrets {
 }
 
 fn poisoned(host_id: ObjectId, s: &Secrets) -> StaticContext {
-    let now = chrono::Utc::now();
+    let now = cc_models::Timestamp::now();
     let pem = format!(
         "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n{}\n-----END OPENSSH PRIVATE KEY-----",
         s.key_line,

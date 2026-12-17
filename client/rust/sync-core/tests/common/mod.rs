@@ -151,7 +151,7 @@ impl DeviceKeys {
 
     /// Protocol 1.4 login proof (fresh nonce each call).
     pub fn proof(&self) -> cc_protocol::devices::DeviceProof {
-        self.proof_at(chrono::Utc::now().timestamp())
+        self.proof_at(cc_protocol::Timestamp::now().unix_timestamp())
     }
 
     pub fn proof_at(&self, issued_at: i64) -> cc_protocol::devices::DeviceProof {
@@ -255,7 +255,7 @@ impl RequestSigner for TestSigner {
             Some(Tamper::SignBody(b)) => (path_and_query.to_owned(), b),
             _ => (path_and_query.to_owned(), body.to_vec()),
         };
-        let mut issued_at = chrono::Utc::now().timestamp();
+        let mut issued_at = cc_protocol::Timestamp::now().unix_timestamp();
         if self
             .stale_next
             .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))

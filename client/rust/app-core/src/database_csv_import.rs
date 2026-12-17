@@ -232,7 +232,7 @@ impl AppCore {
                         connection_id,
                         engine: session.info().engine,
                         text: cc_models::secret::SecretValue::new(request.text.clone()),
-                        created_at: chrono::Utc::now(),
+                        created_at: cc_protocol::Timestamp::now(),
                         elapsed_ms: u64::try_from(started.elapsed().as_millis())
                             .unwrap_or(u64::MAX),
                         rows: progress.imported.load(Ordering::Acquire),

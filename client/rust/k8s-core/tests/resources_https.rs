@@ -386,7 +386,7 @@ impl Fixture {
                     } else if path.starts_with("/api/v1/namespaces/default/events?") {
                         json!({"metadata":{"resourceVersion":"30"},"items":[{
                             "kind":"Event","apiVersion":"v1","metadata":{"name":"web.backoff","namespace":"default","uid":"event-id","resourceVersion":"30"},
-                            "reason":"BackOff","type":"Warning","message":"password=fixture-event-password","lastTimestamp":chrono::Utc::now().to_rfc3339(),
+                            "reason":"BackOff","type":"Warning","message":"password=fixture-event-password","lastTimestamp":cc_models::Timestamp::now().rfc3339_offset(),
                             "involvedObject":{"kind":"Pod","name":"web","namespace":"default","uid":"pod-id"}
                         }]}).to_string()
                     } else if path.starts_with("/api/v1/namespaces/default/pods/web/log?") {
@@ -1291,13 +1291,13 @@ async fn ai_events_merge_opted_in_history_filter_scope_time_and_deduplicate_uid(
     let session = fixture.session(false);
     let api = ResourceApi::new(&session);
     api.discover().await.unwrap();
-    let now = chrono::Utc::now();
+    let now = cc_models::Timestamp::now();
     let event = |uid: &str, namespace: &str, age: i64, reason: &str| {
         json!({
             "apiVersion":"v1","kind":"Event","metadata":{"uid":uid,"name":uid,"namespace":namespace},
             "involvedObject":{"uid":"pod-id","kind":"Pod","name":"web"},
             "reason":reason,"message":"password=fixture-historical-secret",
-            "lastTimestamp":(now-chrono::Duration::seconds(age)).to_rfc3339(),
+            "lastTimestamp":(now-time::Duration::seconds(age)).rfc3339_offset(),
         })
     };
     let tools = AiToolSession::new(

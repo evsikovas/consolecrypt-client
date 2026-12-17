@@ -380,7 +380,7 @@ impl ClientHandler {
         if ca_fps.is_empty() {
             return false;
         }
-        let now = chrono::Utc::now().timestamp().max(0) as u64;
+        let now = cc_protocol::Timestamp::now().unix_timestamp().max(0) as u64;
         if cert.validate_at(now, ca_fps.iter()).is_err() {
             return false;
         }

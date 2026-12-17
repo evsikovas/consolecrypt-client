@@ -34,7 +34,7 @@ fn test_grant(level: &str, binding: HostBinding) -> Arc<HostGrant> {
 fn scope(level: &str) -> Scope {
     Scope {
         id: task_profiles::new_run_id(),
-        expires_at: chrono::Utc::now().timestamp() + 3600,
+        expires_at: cc_protocol::Timestamp::now().unix_timestamp() + 3600,
         hosts: Mutex::new(BTreeMap::from([(
             "host".into(),
             test_grant(level, HostBinding::fixture(connection())),
@@ -54,8 +54,8 @@ fn same_host_accepts_cosmetic_edits_and_rejects_identity_changes() {
     renamed.warnings.push("presentation".into());
     let credential = renamed.credential.as_mut().unwrap();
     credential.name = "new credential label".into();
-    credential.created_at += chrono::Duration::days(1);
-    credential.updated_at += chrono::Duration::days(1);
+    credential.created_at += time::Duration::days(1);
+    credential.updated_at += time::Duration::days(1);
     assert_eq!(binding::changed(&a, &renamed), None);
     let mut diff = renamed.clone();
     diff.credential.as_mut().unwrap().secret_id = Some(ObjectId::new());
@@ -519,8 +519,8 @@ async fn workspace_actions_and_trust_checks_do_not_require_or_create_a_terminal(
 
 #[test]
 fn wall_clock_expiry_is_checked_even_after_suspension() {
-    assert!(check_expiry(chrono::Utc::now().timestamp()).is_err());
-    assert!(check_expiry(chrono::Utc::now().timestamp() + 60).is_ok());
+    assert!(check_expiry(cc_protocol::Timestamp::now().unix_timestamp()).is_err());
+    assert!(check_expiry(cc_protocol::Timestamp::now().unix_timestamp() + 60).is_ok());
 }
 
 #[test]

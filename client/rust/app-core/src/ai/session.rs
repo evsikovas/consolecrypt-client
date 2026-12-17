@@ -548,7 +548,7 @@ impl AiSession {
         model: String,
     ) -> AppResult<()> {
         self.check_open()?;
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let config = AiProviderConfig {
             id: parse_id("provider_id", DEVICE_LOCAL_PROVIDER_ID)?,
             name: "ConsoleCrypt Local AI".into(),
@@ -900,7 +900,7 @@ impl AiSession {
         provider_id: ObjectId,
         profile: PrivacyProfile,
     ) -> (String, ConvHandle) {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let persisted = record.is_some();
         // A resumed conversation gives the model its stored turns again.
         let conv = match &record {

@@ -19,7 +19,7 @@ pub(crate) async fn ai_snapshot(
     context_id: &str,
 ) -> AppResult<Vec<serde_json::Value>> {
     let old: Vec<KubeHistoricalEvent> = storage.setting_get(KEY).await?.unwrap_or_default();
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = cc_protocol::Timestamp::now().unix_millis();
     let events = merge(old, Vec::new(), now);
     let mut result = Vec::new();
     let mut bytes = 0;
@@ -28,7 +28,7 @@ pub(crate) async fn ai_snapshot(
         .filter(|event| event.context_id == context_id)
         .take(200)
     {
-        let date = |ms| chrono::DateTime::from_timestamp_millis(ms).map(|time| time.to_rfc3339());
+        let date = |ms| cc_protocol::Timestamp::from_millis(ms).map(|time| time.rfc3339_offset());
         let item = serde_json::json!({
             "apiVersion":"v1", "kind":"Event",
             "metadata":{"uid":event.uid,"name":event.uid,"namespace":event.namespace},
@@ -52,7 +52,7 @@ pub(crate) async fn ai_snapshot(
 /// sufficient to enforce the retention policy in encrypted storage.
 pub(crate) async fn retention_task(storage: Storage) {
     loop {
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = cc_protocol::Timestamp::now().unix_millis();
         let next = storage
             .write(move |tx| {
                 let Some(old): Option<Vec<KubeHistoricalEvent>> = tx.setting_get(KEY)? else {
@@ -192,7 +192,7 @@ async fn record(
             }
             _ => continue,
         };
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = cc_protocol::Timestamp::now().unix_millis();
         let records: Vec<_> = rows
             .iter()
             .filter_map(|row| project(&context_id, row, now))
@@ -223,9 +223,11 @@ fn text(value: &serde_json::Value, max: usize) -> String {
     value[..boundary].into()
 }
 fn timestamp(value: &serde_json::Value) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(value.as_str()?)
+    value
+        .as_str()?
+        .parse::<cc_protocol::Timestamp>()
         .ok()
-        .map(|date| date.timestamp_millis())
+        .map(|date| date.unix_millis())
 }
 fn project(context: &str, row: &ResourceRow, now: i64) -> Option<KubeHistoricalEvent> {
     let object = &row.object;
@@ -349,7 +351,7 @@ impl AppCore {
         }
         let old: Vec<KubeHistoricalEvent> =
             owner.storage()?.setting_get(KEY).await?.unwrap_or_default();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = cc_protocol::Timestamp::now().unix_millis();
         let mut events = merge(old, Vec::new(), now);
         events.retain(|event| {
             event.context_id == context_id

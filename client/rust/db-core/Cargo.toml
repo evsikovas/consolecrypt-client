@@ -21,7 +21,7 @@ bytes.workspace = true
 secrecy.workspace = true
 zeroize.workspace = true
 base64.workspace = true
-chrono.workspace = true
+time.workspace = true
 uuid.workspace = true
 url.workspace = true
 reqwest = { workspace = true, features = ["stream"] }
@@ -29,7 +29,7 @@ tokio-util = { version = "0.7", features = ["rt"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 webpki-roots = "1"
-tokio-postgres = { version = "0.7.18", features = ["with-chrono-0_4", "with-serde_json-1", "with-uuid-1", "array-impls"] }
+tokio-postgres = { version = "0.7.18", features = ["with-time-0_3", "with-serde_json-1", "with-uuid-1", "array-impls"] }
 tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["ring"] }
 mysql_async = { version = "0.37.1", default-features = false, features = ["minimal-rust", "rustls-tls", "ring", "tls12"] }
 redis = { version = "1.7.1", default-features = false, features = ["tokio-rustls-comp", "tls-rustls-webpki-roots", "acl", "streams", "num-bigint"] }
@@ -50,7 +50,7 @@ scylla = { version = "1.9.0", default-features = false, features = ["rustls-023"
 num-bigint = "0.4"
 
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux", target_os = "android"))'.dependencies]
-mssql-rs = "=0.5.0"
+mssql-rs = { version = "=0.5.0", features = ["time"] }
 mssql-tds = { version = "=0.5.0", default-features = false }
 
 [dev-dependencies]

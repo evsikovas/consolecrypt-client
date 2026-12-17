@@ -232,7 +232,7 @@ pub struct SnippetDraft {
 impl SnippetDraft {
     /// Materialize as a new [`Snippet`] (to be encrypted & synced by app-core).
     pub fn into_snippet(self, created_by: Option<DeviceId>) -> Snippet {
-        let now = chrono::Utc::now();
+        let now = cc_models::Timestamp::now();
         Snippet {
             package_name: None,
             catalog_id: None,

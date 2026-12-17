@@ -168,7 +168,7 @@ impl cc_sync_core::RequestSigner for DeviceRequestSigner {
             .unwrap_or_else(|p| p.into_inner())
             .clone();
         identity
-            .request_proof(method, path_and_query, body, chrono::Utc::now())
+            .request_proof(method, path_and_query, body, cc_protocol::Timestamp::now())
             .map_err(|e| cc_sync_core::SignerError::Failed(e.to_string()))
     }
 }
@@ -819,7 +819,7 @@ impl Session {
     /// Store the profile row (database when open, key-file header while
     /// sealed).
     pub(crate) async fn put_profile(&self, mut profile: Profile) -> AppResult<()> {
-        profile.updated_at = chrono::Utc::now();
+        profile.updated_at = cc_protocol::Timestamp::now();
         match self.storage_opt() {
             Some(st) => {
                 st.put_profile(profile.clone()).await?;

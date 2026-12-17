@@ -109,7 +109,7 @@ async fn production_write_window_needs_passphrase_and_name_and_relocks() {
             .writes_allowed
     );
     // The window opens for the chosen length.
-    let before = chrono::Utc::now().timestamp_millis();
+    let before = cc_protocol::Timestamp::now().unix_millis();
     let open = app
         .db_unlock_production(
             session.clone(),

@@ -182,7 +182,7 @@ impl EditSessionDto {
             target_path: i.target_path.clone(),
             local_path: i.local_path.to_string_lossy().into_owned(),
             status: (&i.status).into(),
-            opened_at_ms: i.opened_at.timestamp_millis(),
+            opened_at_ms: i.opened_at.unix_millis(),
             last_synced_at_ms: opt_ms(&i.last_synced_at),
             uploads: i.uploads,
             remote_copies: i

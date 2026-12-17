@@ -238,7 +238,8 @@ impl ImportRuntime {
 fn preview(id: Uuid, batch: &ImportBatch) -> KubeImportPreview {
     KubeImportPreview {
         ticket: id.to_string(),
-        expires_at_ms: chrono::Utc::now().timestamp_millis() + PREVIEW_LIFETIME.as_millis() as i64,
+        expires_at_ms: cc_protocol::Timestamp::now().unix_millis()
+            + PREVIEW_LIFETIME.as_millis() as i64,
         current_context: batch.current_context.clone(),
         entries: batch
             .entries

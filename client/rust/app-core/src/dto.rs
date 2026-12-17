@@ -42,7 +42,7 @@ pub use crate::ai::dto::*;
 // ---- helpers -----------------------------------------------------------------------
 
 pub(crate) fn ms(t: &Timestamp) -> i64 {
-    t.timestamp_millis()
+    t.unix_millis()
 }
 
 pub(crate) fn opt_ms(t: &Option<Timestamp>) -> Option<i64> {
@@ -50,7 +50,7 @@ pub(crate) fn opt_ms(t: &Option<Timestamp>) -> Option<i64> {
 }
 
 pub(crate) fn from_ms(v: i64) -> Option<Timestamp> {
-    chrono::DateTime::from_timestamp_millis(v)
+    cc_protocol::Timestamp::from_millis(v)
 }
 
 /// Parse a required object id.
@@ -104,7 +104,7 @@ pub(crate) trait EditableDto: Sized {
 }
 
 fn created(existing_created: Option<Timestamp>) -> (Timestamp, Timestamp) {
-    let now = chrono::Utc::now();
+    let now = cc_protocol::Timestamp::now();
     (existing_created.unwrap_or(now), now)
 }
 

@@ -477,7 +477,7 @@ async fn device_trust_request_approval_rejection_rename_revoke() {
     let new_dev = &pending.device;
 
     // Approve for v1 only, with a signature over the canonical message.
-    let issued_at = chrono::Utc::now().timestamp();
+    let issued_at = cc_protocol::Timestamp::now().unix_timestamp();
     let msg = device_approval_message(
         pending.request_id,
         ka.device_id,
@@ -682,9 +682,11 @@ async fn password_alone_cannot_log_in_as_an_existing_device() {
     );
 
     // Stale proof → rejected.
-    let err = login_as(Some(ka.proof_at(chrono::Utc::now().timestamp() - 3600)))
-        .await
-        .unwrap_err();
+    let err = login_as(Some(
+        ka.proof_at(cc_protocol::Timestamp::now().unix_timestamp() - 3600),
+    ))
+    .await
+    .unwrap_err();
     assert_eq!(proof_reason(&err).as_deref(), Some("stale"), "{err}");
 
     // Valid proof works once; replaying it is rejected.

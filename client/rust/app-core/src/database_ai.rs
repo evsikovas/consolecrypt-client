@@ -1035,7 +1035,7 @@ mod tests {
     }
 
     fn scripted(tool: Option<(&'static str, Value)>) -> Arc<Scripted> {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let config = cc_models::ai::AiProviderConfig {
             id: cc_models::ObjectId::new(),
             name: "mock".into(),

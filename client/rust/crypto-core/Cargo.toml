@@ -38,7 +38,7 @@ unicode-normalization = "0.1"
 
 [dev-dependencies]
 hex.workspace = true
-chrono.workspace = true
+time.workspace = true
 
 [lints]
 workspace = true

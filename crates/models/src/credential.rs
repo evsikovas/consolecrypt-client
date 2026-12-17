@@ -81,7 +81,7 @@ pub struct Credential {
 
 impl Credential {
     pub fn new(name: impl Into<String>, kind: CredentialKind) -> Self {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         Self {
             id: ObjectId::new(),
             name: name.into(),

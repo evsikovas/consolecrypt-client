@@ -3,7 +3,6 @@
 use super::{AuthError, Credential};
 use crate::session::Authentication;
 use cc_models::kubernetes::{ExecInteractiveMode, KubeCluster};
-use chrono::DateTime;
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -629,12 +628,13 @@ fn parse_credential(bytes: &[u8], version: &str) -> Result<Credential, AuthError
         .status
         .expiration_timestamp
         .map(|text| {
-            let timestamp =
-                DateTime::parse_from_rfc3339(&text).map_err(|_| AuthError::InvalidResponse)?;
-            let seconds =
-                u64::try_from(timestamp.timestamp()).map_err(|_| AuthError::InvalidResponse)?;
+            let timestamp = text
+                .parse::<cc_models::Timestamp>()
+                .map_err(|_| AuthError::InvalidResponse)?;
+            let seconds = u64::try_from(timestamp.unix_timestamp())
+                .map_err(|_| AuthError::InvalidResponse)?;
             SystemTime::UNIX_EPOCH
-                .checked_add(Duration::new(seconds, timestamp.timestamp_subsec_nanos()))
+                .checked_add(Duration::new(seconds, timestamp.as_utc().nanosecond()))
                 .ok_or(AuthError::InvalidResponse)
         })
         .transpose()?

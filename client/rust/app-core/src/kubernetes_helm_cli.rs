@@ -75,7 +75,7 @@ impl AppCore {
             revision,
             current_revision,
             arguments,
-            expires_at_ms: chrono::Utc::now().timestamp_millis() + 600_000,
+            expires_at_ms: cc_protocol::Timestamp::now().unix_millis() + 600_000,
         };
         let _profile = self.hold_session(&owner).await?;
         let _generation = owner.hold_unlocked(&unlocked).await?;

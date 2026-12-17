@@ -13,9 +13,7 @@ yanked = "deny"
 unmaintained = "workspace"
 # Every ignore needs a reason and a review date (docs/public/BUILDING.md).
 # Owner of all exceptions: Alexander Evsikov (@evsikovas).
-ignore = [
-    { id = "RUSTSEC-2026-0543", reason = "Maintenance notice for chrono 0.4.45; keep timestamp wire formats stable during migration. Review 2027-01-21." },
-]
+ignore = []
 
 [licenses]
 confidence-threshold = 0.9

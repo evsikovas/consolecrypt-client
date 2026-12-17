@@ -7,7 +7,6 @@
 //! macOS: `<root>/.metadata_never_index` keeps Spotlight out.
 
 use super::types::EditError;
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, Write};
@@ -23,7 +22,7 @@ const MAX_NAME_BYTES: usize = 200;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct BaseVersion {
     pub size: u64,
-    pub modified: Option<DateTime<Utc>>,
+    pub modified: Option<cc_protocol::Timestamp>,
     #[serde(with = "hex32")]
     pub sha256: [u8; 32],
     pub permissions: Option<u32>,
@@ -73,7 +72,7 @@ pub(crate) struct Manifest {
     pub remote_path: String,
     pub target_path: String,
     pub file_name: String,
-    pub created_at: DateTime<Utc>,
+    pub created_at: cc_protocol::Timestamp,
     pub base: BaseVersion,
 }
 
@@ -93,7 +92,7 @@ impl Manifest {
             remote_path: remote_path.to_string(),
             target_path: target_path.to_string(),
             file_name: file_name.to_string(),
-            created_at: Utc::now(),
+            created_at: cc_protocol::Timestamp::now(),
             base,
         }
     }
@@ -126,7 +125,7 @@ pub struct Leftover {
     pub host_id: Option<String>,
     pub remote_path: Option<String>,
     pub target_path: Option<String>,
-    pub created_at: Option<DateTime<Utc>>,
+    pub created_at: Option<cc_protocol::Timestamp>,
     /// The working copy, if present.
     pub working_file: Option<PathBuf>,
     /// `Some(true)`: the working copy differs from the version last
@@ -430,8 +429,13 @@ pub(crate) fn split_ext(name: &str) -> (&str, Option<&str>) {
 
 /// `<stem>.remote-<UTC timestamp>[.<ext>]` (extension kept so the copy opens
 /// in the same editor).
-pub(crate) fn remote_copy_name(file_name: &str, ts: DateTime<Utc>, n: u32) -> String {
-    let stamp = ts.format("%Y%m%dT%H%M%SZ");
+pub(crate) fn remote_copy_name(file_name: &str, ts: cc_protocol::Timestamp, n: u32) -> String {
+    let stamp = ts
+        .as_utc()
+        .format(time::macros::format_description!(
+            "[year][month][day]T[hour][minute][second]Z"
+        ))
+        .expect("valid date");
     let suffix = if n > 0 {
         format!("-{n}")
     } else {

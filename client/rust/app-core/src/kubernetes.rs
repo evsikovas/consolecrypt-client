@@ -57,7 +57,7 @@ impl AppCore {
         if let Some(existing) = u.working().kube_cluster(cluster.id) {
             cluster.created_at = existing.created_at;
         }
-        cluster.updated_at = chrono::Utc::now();
+        cluster.updated_at = cc_protocol::Timestamp::now();
         let object = VaultObject::KubeCluster(cluster.clone());
         validate_refs(u.working(), &object)?;
         u.writer.put(object).await?;
@@ -77,7 +77,7 @@ impl AppCore {
         if let Some(existing) = u.working().kube_context(context.id) {
             context.created_at = existing.created_at;
         }
-        context.updated_at = chrono::Utc::now();
+        context.updated_at = cc_protocol::Timestamp::now();
         let object = VaultObject::KubeContext(context.clone());
         validate_refs(u.working(), &object)?;
         u.writer.put(object).await?;
@@ -115,7 +115,7 @@ impl AppCore {
         context.auth = KubeAuth::Token {
             secret_id: secret.id,
         };
-        context.updated_at = chrono::Utc::now();
+        context.updated_at = cc_protocol::Timestamp::now();
         context.validate_cluster(&cluster)?;
         u.writer
             .put_batch(vec![

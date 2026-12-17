@@ -129,9 +129,8 @@ fn decode(kind: &Type, raw: &[u8], depth: usize) -> Result<DbCell, DbError> {
             DbCell::Date(match days {
                 i32::MIN => "-infinity".into(),
                 i32::MAX => "infinity".into(),
-                _ => chrono::NaiveDate::from_ymd_opt(2000, 1, 1)
-                    .unwrap()
-                    .checked_add_signed(chrono::Duration::days(i64::from(days)))
+                _ => time::macros::date!(2000 - 01 - 01)
+                    .checked_add(time::Duration::days(i64::from(days)))
                     .ok_or(DbError::QueryFailed)?
                     .to_string(),
             })
@@ -145,12 +144,17 @@ fn decode(kind: &Type, raw: &[u8], depth: usize) -> Result<DbCell, DbError> {
                     let timestamp = micros
                         .checked_add(946_684_800_000_000)
                         .ok_or(DbError::QueryFailed)?;
-                    let date = chrono::DateTime::from_timestamp_micros(timestamp)
-                        .ok_or(DbError::QueryFailed)?;
+                    let date = time::OffsetDateTime::from_unix_timestamp_nanos(
+                        i128::from(timestamp) * 1000,
+                    )
+                    .map_err(|_| DbError::QueryFailed)?;
                     if *kind == Type::TIMESTAMPTZ {
-                        date.to_rfc3339()
+                        crate::temporal::with_offset(date)
                     } else {
-                        date.naive_utc().to_string()
+                        crate::temporal::local(time::PrimitiveDateTime::new(
+                            date.date(),
+                            date.time(),
+                        ))
                     }
                 }
             })

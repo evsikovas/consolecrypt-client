@@ -20,7 +20,6 @@ thiserror.workspace = true
 tokio = { workspace = true }
 tracing.workspace = true
 uuid.workspace = true
-chrono.workspace = true
 zeroize.workspace = true
 url.workspace = true
 

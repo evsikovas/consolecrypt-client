@@ -461,7 +461,7 @@ async fn attest_responses_are_not_cached_and_records_reveal_another_key() {
         cc_protocol::vaults::VaultKeyCommitment {
             device_id: b_dev,
             commitment: cc_protocol::Bytes::new(vec![9; 32]),
-            issued_at: chrono::Utc::now().timestamp() + 1,
+            issued_at: cc_protocol::Timestamp::now().unix_timestamp() + 1,
             signature: cc_protocol::Bytes::new(vec![0; 64]),
         },
     );
@@ -477,7 +477,11 @@ async fn attest_responses_are_not_cached_and_records_reveal_another_key() {
         .unwrap();
     server.plant_key_commitment(
         vid,
-        identity_b.key_commitment_record(vid, &[9; 32], chrono::Utc::now().timestamp() + 2),
+        identity_b.key_commitment_record(
+            vid,
+            &[9; 32],
+            cc_protocol::Timestamp::now().unix_timestamp() + 2,
+        ),
     );
     let own = a.vault_key_status().await.unwrap().fingerprint;
     a.lock().await.unwrap();

@@ -25,7 +25,6 @@ tracing.workspace = true
 secrecy.workspace = true
 zeroize.workspace = true
 url.workspace = true
-chrono.workspace = true
 # `stream` adds Response::bytes_stream for SSE / NDJSON streaming.
 reqwest = { workspace = true, features = ["stream"] }
 # MIT OR Apache-2.0 — sanitizer / risk rules.

@@ -876,10 +876,10 @@ mod tests {
             ));
             cluster.tags = vec!["team".into()];
             cluster.color = Some("#123456".into());
-            cluster.updated_at += chrono::Duration::seconds(1);
+            cluster.updated_at += time::Duration::seconds(1);
             context.favourite_namespaces = vec!["default".into()];
             context.favourite_kinds = vec!["/v1/pods".into()];
-            context.updated_at += chrono::Duration::seconds(1);
+            context.updated_at += time::Duration::seconds(1);
             ws.apply(
                 cluster.id,
                 entry(VaultObject::KubeCluster(cluster.clone()), 2),

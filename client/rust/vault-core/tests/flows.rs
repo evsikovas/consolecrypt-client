@@ -252,7 +252,7 @@ fn approval_preconditions() {
     ));
 
     let mut r = trust_request(&b_reg, vec![v]);
-    r.expires_at = now() - chrono::Duration::seconds(1);
+    r.expires_at = now() - time::Duration::seconds(1);
     assert!(matches!(
         PendingApproval::new(&r, &a, now()),
         Err(VaultError::Approval(_))
@@ -298,11 +298,7 @@ fn approval_preconditions() {
         Err(VaultError::Approval(_))
     ));
     assert!(matches!(
-        c.build_request(
-            &a,
-            &[&created.unlocked],
-            now() + chrono::Duration::hours(25)
-        ),
+        c.build_request(&a, &[&created.unlocked], now() + time::Duration::hours(25)),
         Err(VaultError::Approval(_))
     ));
 

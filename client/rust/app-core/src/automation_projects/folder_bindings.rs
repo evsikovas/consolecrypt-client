@@ -385,7 +385,7 @@ impl AppCore {
    check_action_compositions(&captured,action_composition.as_ref(),composition.as_ref())?;
    if doc.groups.is_empty(){row.as_object_mut().ok_or_else(invalid)?.remove(FIELD);}else{row[FIELD]=serde_json::to_value(&doc).map_err(AppError::internal)?;}
    row["inventory"]=serde_json::to_value(inventory).map_err(AppError::internal)?;
-   row["revision"]=json!(request.expected_revision+1);row["updated_at"]=json!(chrono::Utc::now().timestamp());
+   row["revision"]=json!(request.expected_revision+1);row["updated_at"]=json!(cc_protocol::Timestamp::now().unix_timestamp());
    let result=json!({"version":1,"project":summary(&request.project_id,row,false),"inventory":row["inventory"],"folder_bindings":doc,"composition":composition.as_ref().map(|c|&c.view),"composition_status":if composition.is_some(){"available"}else{"unavailable"}});
    tx.setting_set(PROJECTS,&catalog)?;Ok(result)
   }).await

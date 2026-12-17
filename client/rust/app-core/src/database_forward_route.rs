@@ -299,8 +299,8 @@ mod tests {
             target_host: Some("db.internal".into()),
             target_port: Some(5432),
             auto_start: false,
-            created_at: Default::default(),
-            updated_at: Default::default(),
+            created_at: cc_models::Timestamp::UNIX_EPOCH,
+            updated_at: cc_models::Timestamp::UNIX_EPOCH,
         };
         assert_eq!(loopback_tunnel(tunnel.clone()).bind_host, "127.0.0.1");
         for host in ["192.168.1.10", "::", "[::]", "db-gateway"] {

@@ -14,7 +14,6 @@ use super::types::{
 use super::EditSession;
 use crate::EntryKind;
 use cc_platform_core::ChooseOutcome;
-use chrono::Utc;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::{broadcast, watch};
@@ -333,7 +332,7 @@ impl EditManager {
                 dir,
                 file_name,
                 base,
-                created_at: Utc::now(),
+                created_at: cc_protocol::Timestamp::now(),
                 open_with: with.clone(),
                 shutdown: self.inner.shutdown.subscribe(),
             },

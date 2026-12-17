@@ -19,7 +19,7 @@ async fn new_connection_from_the_form_tests_saves_and_opens() {
         .await
         .unwrap();
     // What the bridge makes of the form's JSON (nil id, fresh timestamps).
-    let now = chrono::Utc::now();
+    let now = cc_protocol::Timestamp::now();
     let connection: cc_models::database::DbConnection = serde_json::from_value(serde_json::json!({
         "id": cc_models::ObjectId::NIL, "name": "forever/forever-postgres-0", "engine": "postgresql",
         "host": parts[0], "port": parts[1].parse::<u16>().unwrap(), "database": parts[4],

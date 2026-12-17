@@ -213,8 +213,7 @@ impl ApiError {
             until: details
                 .get("until")
                 .and_then(|v| v.as_str())
-                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-                .map(|t| t.with_timezone(&chrono::Utc)),
+                .and_then(|s| s.parse::<cc_protocol::Timestamp>().ok()),
         })
     }
 }
@@ -244,7 +243,7 @@ pub struct QuotaRefusal {
     pub limit: Option<u64>,
     /// `details.until` (`device_daily_limit`): when the next device is
     /// accepted.
-    pub until: Option<chrono::DateTime<chrono::Utc>>,
+    pub until: Option<cc_protocol::Timestamp>,
 }
 
 impl std::fmt::Display for QuotaRefusal {

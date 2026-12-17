@@ -125,8 +125,8 @@ impl AppCore {
                     SharedItemKind::DbConnection => SharingKindDto::DbConnection,
                 },
                 preview_json: Some(projection_preview_json(&opened.projection)?),
-                deleted_at_ms: opened.item.deleted_at.timestamp_millis(),
-                restorable_until_ms: opened.item.restorable_until.timestamp_millis(),
+                deleted_at_ms: opened.item.deleted_at.unix_millis(),
+                restorable_until_ms: opened.item.restorable_until.unix_millis(),
                 recipients: opened.recipients(env.pin.device).len() as u32,
             });
         }

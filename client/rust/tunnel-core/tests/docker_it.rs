@@ -13,7 +13,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 fn tunnel(kind: TunnelKind, target: Option<(&str, u16)>) -> Tunnel {
-    let now = chrono::Utc::now();
+    let now = cc_models::Timestamp::now();
     Tunnel {
         id: ObjectId::new(),
         name: format!("it-{kind:?}"),

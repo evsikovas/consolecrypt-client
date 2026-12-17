@@ -686,9 +686,9 @@ impl SyncEngine {
                             delay_ms = d.as_millis() as u64,
                             "sync retry scheduled"
                         );
-                        let at = chrono::Utc::now()
-                            + chrono::Duration::from_std(d)
-                                .unwrap_or_else(|_| chrono::Duration::days(1));
+                        let at = cc_protocol::Timestamp::now()
+                            + time::Duration::try_from(d)
+                                .unwrap_or_else(|_| time::Duration::days(1));
                         self.inner.status.send_modify(|s| {
                             s.next_retry_in = Some(d);
                             s.next_retry_at = Some(at);
@@ -731,7 +731,7 @@ impl SyncEngine {
                     .store
                     .storage()
                     .write(move |tx| {
-                        tx.record_sync_attempt(vault_id, chrono::Utc::now(), Some(&msg))
+                        tx.record_sync_attempt(vault_id, cc_protocol::Timestamp::now(), Some(&msg))
                     })
                     .await;
                 match e.disposition() {
@@ -827,7 +827,7 @@ impl SyncEngine {
             .store
             .storage()
             .write(move |tx| {
-                tx.record_sync_attempt(vault_id, chrono::Utc::now(), None)?;
+                tx.record_sync_attempt(vault_id, cc_protocol::Timestamp::now(), None)?;
                 tx.get_sync_cursor(vault_id)
             })
             .await?;

@@ -130,7 +130,7 @@ impl Audit for DurableAudit {
             .and_then(|owner| owner.storage_opt())
             .ok_or("the profile is locked")?;
         let record = KubeAuditRecord {
-            timestamp_ms: chrono::Utc::now().timestamp_millis(),
+            timestamp_ms: cc_protocol::Timestamp::now().unix_millis(),
             context_id: entry.context_id.to_string(),
             method: entry.method.to_string(),
             path: entry.path,
@@ -797,7 +797,7 @@ impl AppCore {
                     .guard()
                     .write_window_remaining()
                     .map(|remaining| {
-                        chrono::Utc::now().timestamp_millis() + remaining.as_millis() as i64
+                        cc_protocol::Timestamp::now().unix_millis() + remaining.as_millis() as i64
                     }),
             })
         })

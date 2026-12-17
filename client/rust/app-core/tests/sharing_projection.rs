@@ -148,7 +148,7 @@ async fn missing_inherited_jump_profile_does_not_become_a_direct_shared_connecti
 
 #[test]
 fn snippet_projection_excludes_personal_defaults_identity_and_history() {
-    let now = chrono::Utc::now();
+    let now = cc_protocol::Timestamp::now();
     let secret_marker = ObjectId::new().to_string();
     let snippet = Snippet {
         id: ObjectId::new(),

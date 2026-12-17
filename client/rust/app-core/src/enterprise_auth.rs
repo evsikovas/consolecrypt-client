@@ -507,7 +507,8 @@ impl AppCore {
             authorization_url,
             redirect_uri,
             loopback,
-            expires_at_ms: chrono::Utc::now().timestamp_millis() + flow_ttl().as_millis() as i64,
+            expires_at_ms: cc_protocol::Timestamp::now().unix_millis()
+                + flow_ttl().as_millis() as i64,
         })
     }
 

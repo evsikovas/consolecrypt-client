@@ -517,7 +517,7 @@ mod tests {
     #[test]
     fn forwards_and_proxy() {
         let mut p = plan(vec![]);
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let mk = |kind, bind: &str, th: Option<&str>, tp: Option<u16>| Tunnel {
             id: ObjectId::new(),
             name: "t".into(),
@@ -612,7 +612,7 @@ mod tests {
             assert!(build_openssh_command(&client(), &p, &o).is_err());
             let mut p = plan(vec![hop("jump", value, 22, "jump", HostKeyPolicy::Ask)]);
             assert!(build_openssh_command(&client(), &p, &o).is_err());
-            let now = chrono::Utc::now();
+            let now = cc_protocol::Timestamp::now();
             p = plan(vec![]);
             p.proxy = Some(Proxy {
                 id: ObjectId::new(),
@@ -632,7 +632,7 @@ mod tests {
     #[test]
     fn rejects_forward_configuration_injection() {
         let mut p = plan(vec![]);
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let mut t = Tunnel {
             id: ObjectId::new(),
             name: "synthetic".into(),

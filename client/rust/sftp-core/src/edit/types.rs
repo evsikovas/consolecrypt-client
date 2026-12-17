@@ -2,7 +2,6 @@
 
 use crate::{RemoteEntry, SftpError, TransferProgress};
 use cc_platform_core::ProfilePaths;
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -76,7 +75,7 @@ impl EditConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteMeta {
     pub size: u64,
-    pub modified: Option<DateTime<Utc>>,
+    pub modified: Option<cc_protocol::Timestamp>,
     pub permissions: Option<u32>,
 }
 
@@ -177,8 +176,8 @@ pub struct EditSessionInfo {
     /// Local working copy.
     pub local_path: PathBuf,
     pub status: EditStatus,
-    pub opened_at: DateTime<Utc>,
-    pub last_synced_at: Option<DateTime<Utc>>,
+    pub opened_at: cc_protocol::Timestamp,
+    pub last_synced_at: Option<cc_protocol::Timestamp>,
     /// Successful uploads so far.
     pub uploads: u64,
     /// Remote copies saved by [`ConflictResolution::KeepRemoteCopyLocally`].

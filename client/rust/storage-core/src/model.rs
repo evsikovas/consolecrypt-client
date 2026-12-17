@@ -377,7 +377,7 @@ impl Profile {
         device_id: DeviceId,
         display_name: Option<String>,
     ) -> Self {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         Self {
             profile_id,
             kind: ProfileKind::Local,
@@ -399,7 +399,7 @@ impl Profile {
         user_id: Option<UserId>,
         email: Option<String>,
     ) -> Self {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         Self {
             profile_id,
             kind: ProfileKind::Synced,
@@ -475,7 +475,7 @@ pub fn local_key_envelope(
         metadata: envelope.metadata,
         ciphertext: envelope.ciphertext,
         nonce: envelope.nonce,
-        created_at: chrono::Utc::now(),
+        created_at: cc_protocol::Timestamp::now(),
         created_by_device_id,
         revoked_at: None,
     }
@@ -496,7 +496,7 @@ impl VaultRecord {
             device_envelope: None,
             server_created_at: None,
             last_unlocked_at: None,
-            updated_at: chrono::Utc::now(),
+            updated_at: cc_protocol::Timestamp::now(),
         }
     }
 }

@@ -814,7 +814,7 @@ async fn ws_session(
 ) {
     let hello = ServerEvent::Hello {
         protocol_version: PROTOCOL_VERSION,
-        server_time: chrono::Utc::now(),
+        server_time: cc_protocol::Timestamp::now(),
         session_id: p.session_id,
     };
     if send_event(&mut socket, &hello).await.is_err() {

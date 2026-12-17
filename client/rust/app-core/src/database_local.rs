@@ -98,7 +98,7 @@ impl AppCore {
                     .ok_or_else(|| invalid("connection_unavailable"))?,
             )
         };
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         connection.created_at = existing.as_ref().map_or(now, |old| old.created_at);
         connection.updated_at = now;
         // Credential secrets are sealed on this device (database_local_secrets),

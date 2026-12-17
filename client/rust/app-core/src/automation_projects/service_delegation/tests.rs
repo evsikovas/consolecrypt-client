@@ -192,7 +192,7 @@ async fn actual_new_known_host_after_capture_does_not_fit_old_trust_scope() {
 async fn original_proxy_dependency_revision_is_checked_without_resolving_routes_again() {
     let (_dir, app, _id, mut deps, mut kinds, trust) = metadata_fixture().await;
     let (_, u) = app.unlocked().await.unwrap();
-    let stamp = chrono::Utc::now();
+    let stamp = cc_protocol::Timestamp::now();
     let mut proxy = cc_models::host::Proxy {
         id: ObjectId::new(),
         name: "Native original proxy".into(),

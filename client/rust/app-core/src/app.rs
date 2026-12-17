@@ -329,7 +329,7 @@ impl AppCore {
         let profiles = self.inner.profiles.clone();
         blocking(move || {
             if let Some(mut e) = profiles.get(pid)? {
-                e.last_opened_at = Some(chrono::Utc::now());
+                e.last_opened_at = Some(cc_protocol::Timestamp::now());
                 profiles.update(&e)?;
             }
             profiles.set_active(Some(pid))?;
@@ -644,7 +644,7 @@ impl AppCore {
             let kdf = self.inner.ctx.kdf().await?;
             let id = identity.clone();
             let created =
-                blocking(move || Ok(create_vault(&id, &pass, kdf, None, chrono::Utc::now())?))
+                blocking(move || Ok(create_vault(&id, &pass, kdf, None, cc_protocol::Timestamp::now())?))
                     .await?;
             let vault_id = created.create_request.vault_id;
             let envs = created.local_envelopes();
@@ -842,7 +842,7 @@ impl AppCore {
                 &pass,
                 kdf,
                 url.as_deref(),
-                chrono::Utc::now(),
+                cc_protocol::Timestamp::now(),
             )?)
         })
         .await?;
@@ -1260,7 +1260,7 @@ pub(crate) async fn authenticate(
             cfg.platform,
             Some(cfg.client_version.clone()),
         )?;
-        let device_proof = Some(identity.login_proof(chrono::Utc::now())?);
+        let device_proof = Some(identity.login_proof(cc_protocol::Timestamp::now())?);
         let r = match credential {
             Credential::Password {
                 email,
@@ -1376,7 +1376,7 @@ async fn seed_vault_settings(u: &Unlocked, name: &str) -> AppResult<()> {
     if !u.working().all_vault_settings().is_empty() {
         return Ok(());
     }
-    let now = chrono::Utc::now();
+    let now = cc_protocol::Timestamp::now();
     u.writer
         .put(VaultObject::VaultSettings(VaultSettings {
             password_vaults: Default::default(),

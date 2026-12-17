@@ -518,7 +518,7 @@ async fn record_verified_head(
             updated.pinned_key_epoch = Some(epoch);
             updated.pinned_key_commitment = Some(commitment);
         }
-        updated.updated_at = chrono::Utc::now();
+        updated.updated_at = cc_protocol::Timestamp::now();
         writer.put(VaultObject::TeamMembership(updated)).await?;
     }
     Ok(())

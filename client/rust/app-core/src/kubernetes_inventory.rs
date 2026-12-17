@@ -55,7 +55,7 @@ impl AppCore {
         context.favourite_namespaces = namespaces;
         context.favourite_kinds = kinds;
         context.validate()?;
-        context.updated_at = chrono::Utc::now();
+        context.updated_at = cc_protocol::Timestamp::now();
         unlocked
             .writer
             .put(cc_models::VaultObject::KubeContext(context))
@@ -82,7 +82,7 @@ impl AppCore {
         cluster.tags = tags;
         cluster.color = color;
         cluster.validate()?;
-        cluster.updated_at = chrono::Utc::now();
+        cluster.updated_at = cc_protocol::Timestamp::now();
         unlocked
             .writer
             .put(cc_models::VaultObject::KubeCluster(cluster))
@@ -107,7 +107,7 @@ impl AppCore {
         context.allow_exec_in_prod = update.allow_exec_in_prod;
         context.allow_port_forward_in_prod = update.allow_port_forward_in_prod;
         context.event_history_enabled = update.record_events;
-        context.updated_at = chrono::Utc::now();
+        context.updated_at = cc_protocol::Timestamp::now();
         let cluster = unlocked
             .working()
             .kube_cluster(context.cluster_id)

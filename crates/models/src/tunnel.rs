@@ -86,7 +86,7 @@ mod tests {
     use super::*;
 
     fn tunnel(bind: &str) -> Tunnel {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         Tunnel {
             id: ObjectId::new(),
             name: "t".into(),

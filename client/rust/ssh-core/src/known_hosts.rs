@@ -41,7 +41,7 @@ impl KnownHostsLine {
     /// Convert to a vault [`KnownHost`] object.
     pub fn to_known_host(&self, source: KnownHostSource) -> Option<KnownHost> {
         let fingerprint = self.fingerprint()?;
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let marker = match self.marker {
             Some(Marker::CertAuthority) => Some(KnownHostMarker::CertAuthority),
             Some(Marker::Revoked) => Some(KnownHostMarker::Revoked),
@@ -344,7 +344,7 @@ pub fn new_known_host(
     key_blob: &[u8],
     source: KnownHostSource,
 ) -> KnownHost {
-    let now = chrono::Utc::now();
+    let now = cc_protocol::Timestamp::now();
     KnownHost {
         id: ObjectId::new(),
         host_pattern: host_pattern(host, port),

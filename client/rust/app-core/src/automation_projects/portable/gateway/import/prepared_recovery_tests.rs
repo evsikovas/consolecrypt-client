@@ -124,7 +124,7 @@ async fn genuine_prepared2_interruption_recovers_only_after_fresh_native_review_
         "Interrupted owned import",
         &exported.encrypted_sha256,
         &summary,
-        chrono::Utc::now().timestamp(),
+        cc_protocol::Timestamp::now().unix_timestamp(),
     )
     .unwrap();
     let reserve_sha = managed::row_stamp(&row).unwrap();
@@ -177,7 +177,7 @@ async fn genuine_prepared2_interruption_recovers_only_after_fresh_native_review_
                 operation,
                 transaction,
                 &expected_fp,
-                chrono::Utc::now().timestamp(),
+                cc_protocol::Timestamp::now().unix_timestamp(),
             )?;
             let sha = managed::row_stamp(&row)?;
             catalog.records.insert(row_id, row);

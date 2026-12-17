@@ -178,7 +178,7 @@ mod tests {
             &SecretString::from("codec test passphrase"),
             Argon2Params::for_tests(),
             None,
-            chrono::Utc::now(),
+            cc_protocol::Timestamp::now(),
         )
         .unwrap();
         let codec = VaultCodec::new(created.unlocked);

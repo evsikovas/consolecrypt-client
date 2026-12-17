@@ -73,7 +73,7 @@ fn code_string(code: cc_crypto_core::VerificationCode) -> String {
 }
 
 fn now_secs() -> i64 {
-    chrono::Utc::now().timestamp()
+    cc_protocol::Timestamp::now().unix_timestamp()
 }
 
 /// The open session of a synced profile with its account.
@@ -259,9 +259,10 @@ impl AppCore {
         description: Option<String>,
     ) -> AppResult<TeamDto> {
         let cx = self.team_ctx().await?;
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let mut settings = VaultSettingsDto::from_model(&VaultSettings {
-            automation: None, legacy_payload: None,
+            automation: None,
+            legacy_payload: None,
             password_vaults: Default::default(),
             id: ObjectId::new(),
             vault_name: name,
@@ -375,7 +376,7 @@ impl AppCore {
             .map(|s| s.id)
             .unwrap_or_else(ObjectId::new);
         let mut model = settings.to_model(id, existing.as_ref())?;
-        model.updated_at = chrono::Utc::now();
+        model.updated_at = cc_protocol::Timestamp::now();
         u.writer.put_team_settings(vid, model).await?;
         self.inner.ctx.emit(AppEvent::TeamsChanged);
         self.team_settings(vault_id).await
@@ -405,7 +406,7 @@ impl AppCore {
         m.local_color = color;
         m.sort_order = sort_order;
         m.hidden = hidden;
-        m.updated_at = chrono::Utc::now();
+        m.updated_at = cc_protocol::Timestamp::now();
         u.writer.put(VaultObject::TeamMembership(m)).await?;
         self.inner.ctx.emit(AppEvent::TeamsChanged);
         self.team(vid).await
@@ -475,7 +476,7 @@ impl AppCore {
         }
         let identity = TeamIdentity::generate().map_err(|e| AppError::Crypto(e.to_string()))?;
         let keys = identity.member_keys(cx.user_id);
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         // Keep the key before the server learns it (any own device can
         // finish the join).
         let existing = membership_of(&cx.unlocked.writer, vid);
@@ -519,7 +520,7 @@ impl AppCore {
             .writer
             .put(VaultObject::TeamMembership(TeamMembership {
                 join_admin_key: Some(hex(&admin_key)),
-                updated_at: chrono::Utc::now(),
+                updated_at: cc_protocol::Timestamp::now(),
                 ..membership
             }))
             .await?;

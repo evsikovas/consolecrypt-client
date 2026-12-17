@@ -225,7 +225,7 @@ impl Session {
         let Some(dir) = self.dir.clone() else {
             return;
         };
-        entry["at"] = serde_json::json!(chrono::Utc::now().to_rfc3339());
+        entry["at"] = serde_json::json!(cc_protocol::Timestamp::now().rfc3339_offset());
         let r = blocking(move || {
             use std::io::Write as _;
             let path = dir.join(JOURNAL_FILE);
@@ -356,7 +356,11 @@ pub(crate) async fn reconcile_key_commitments(
     let vault_id = u.vault_id;
     let identity = s.identity();
     if !pin.published {
-        let record = identity.key_commitment_record(vault_id, &own, chrono::Utc::now().timestamp());
+        let record = identity.key_commitment_record(
+            vault_id,
+            &own,
+            cc_protocol::Timestamp::now().unix_timestamp(),
+        );
         api.put_key_commitment(vault_id, &record).await?;
         s.set_pin_published(true).await?;
     }

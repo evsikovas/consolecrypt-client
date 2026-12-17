@@ -22,7 +22,6 @@ bytes.workspace = true
 subtle = "2"
 serde.workspace = true
 serde_json.workspace = true
-chrono.workspace = true
 futures.workspace = true
 flate2 = "1"
 sha2 = "0.11"
@@ -53,6 +52,7 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_Security"] }
 
 [dev-dependencies]
+time.workspace = true
 tempfile.workspace = true
 http-body-util = "0.1"
 bytes.workspace = true

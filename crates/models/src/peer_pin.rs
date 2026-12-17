@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn future_status_and_method_decode_as_unknown() {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let pin = PeerPin {
             id: uuid::Uuid::new_v4(),
             instance_id: uuid::Uuid::new_v4(),

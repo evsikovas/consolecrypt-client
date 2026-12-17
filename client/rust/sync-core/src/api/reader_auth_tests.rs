@@ -66,8 +66,8 @@ fn tokens() -> TokenPair {
         session_id: SessionId::new(),
         access_token: SecretString::new("test access"),
         refresh_token: SecretString::new("test refresh"),
-        access_expires_at: chrono::Utc::now() + chrono::Duration::minutes(5),
-        refresh_expires_at: chrono::Utc::now() + chrono::Duration::hours(1),
+        access_expires_at: cc_protocol::Timestamp::now() + time::Duration::minutes(5),
+        refresh_expires_at: cc_protocol::Timestamp::now() + time::Duration::hours(1),
     }
 }
 
@@ -140,27 +140,24 @@ async fn failed_save_and_dropped_auth_operation_never_certify_reader_generation(
     let old = api.inner.reader_auth.ticket().unwrap();
     store.fail_save.store(true, Ordering::SeqCst);
     assert!(api.set_tokens(&tokens()).await.is_err());
-    assert!(
-        api.inner
-            .reader_auth
-            .current(old.generation, || ())
-            .is_err()
-    );
+    assert!(api
+        .inner
+        .reader_auth
+        .current(old.generation, || ())
+        .is_err());
     let now = api.inner.reader_auth.ticket().unwrap();
-    assert!(
-        api.inner
-            .reader_auth
-            .current(now.generation, || ())
-            .is_err()
-    );
+    assert!(api
+        .inner
+        .reader_auth
+        .current(now.generation, || ())
+        .is_err());
     api.inner.reader_auth.begin().unwrap(); // Auth caller dropped before response.
     let dropped = api.inner.reader_auth.ticket().unwrap();
-    assert!(
-        api.inner
-            .reader_auth
-            .current(dropped.generation, || ())
-            .is_err()
-    );
+    assert!(api
+        .inner
+        .reader_auth
+        .current(dropped.generation, || ())
+        .is_err());
 }
 #[tokio::test]
 async fn latest_explicit_login_wins_queued_old_clear_without_old_ticket_revival() {
@@ -198,13 +195,13 @@ async fn subject_expiry_and_original_client_drop_wake_without_event_or_refresh()
         device: DeviceId::new(),
         session: SessionId::new(),
         server: api.config().server_url.clone(),
-        expires_at: chrono::Utc::now() + chrono::Duration::milliseconds(10),
+        expires_at: cc_protocol::Timestamp::now() + time::Duration::milliseconds(10),
     };
     tokio::time::timeout(std::time::Duration::from_secs(1), subject.cancelled())
         .await
         .unwrap();
     assert!(subject.check_current(&api).is_err());
-    subject.expires_at = chrono::Utc::now() + chrono::Duration::hours(1);
+    subject.expires_at = cc_protocol::Timestamp::now() + time::Duration::hours(1);
     drop(api);
     tokio::time::timeout(std::time::Duration::from_secs(1), subject.cancelled())
         .await
@@ -221,12 +218,11 @@ async fn stale_refresh_noop_does_not_leave_a_phantom_pending_mutation() {
         .await
         .unwrap();
     assert_eq!(store.saves.load(Ordering::SeqCst), 1); // No refresh/store happened.
-    assert!(
-        api.inner
-            .reader_auth
-            .current(old_generation, || ())
-            .is_err()
-    );
+    assert!(api
+        .inner
+        .reader_auth
+        .current(old_generation, || ())
+        .is_err());
     assert!(api.inner.reader_auth.capture_ticket().is_ok()); // New explicit me may run.
 }
 

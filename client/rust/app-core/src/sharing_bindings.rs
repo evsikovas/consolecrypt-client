@@ -147,7 +147,7 @@ impl AppCore {
                     let SharedProjection::Snippet(public) = projection else {
                         return Err(AppError::invalid("shared_snippet", "incorrect shared kind"));
                     };
-                    let now = chrono::Utc::now();
+                    let now = cc_protocol::Timestamp::now();
                     let snippet = Snippet {
                         id: cc_models::ObjectId::new(),
                         name: public.name.clone(),
@@ -270,7 +270,7 @@ impl AppCore {
                     host.keepalive_secs = public.keepalive_secs;
                     host.tags = public.tags.clone();
                     host.notes = public.notes.clone().unwrap_or_default();
-                    host.updated_at = chrono::Utc::now();
+                    host.updated_at = cc_protocol::Timestamp::now();
                     host.validate()
                         .map_err(|_| AppError::invalid("shared_host", "invalid host"))?;
                     crate::inventory::validate_refs(u.working(), &VaultObject::Host(host.clone()))?;
@@ -365,7 +365,7 @@ impl AppCore {
         let mut host = crate::inventory::host_of(&u, id)?;
         host.metadata.remove(INSTANCE);
         host.metadata.remove(SHARE);
-        host.updated_at = chrono::Utc::now();
+        host.updated_at = cc_protocol::Timestamp::now();
         let dto = HostDto::from_model(&host);
         u.writer.put(VaultObject::Host(host)).await?;
         Ok(dto)

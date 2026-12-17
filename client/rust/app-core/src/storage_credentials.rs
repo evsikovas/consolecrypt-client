@@ -180,7 +180,7 @@ impl AppCore {
                     ObjectId::from_uuid(uuid::Builder::from_custom_bytes(bytes).into_uuid());
                 // Legacy preferences did not record when a key was created. Keep
                 // the internal secret identical if two installations migrate it.
-                secret.created_at = chrono::DateTime::UNIX_EPOCH;
+                secret.created_at = cc_protocol::Timestamp::UNIX_EPOCH;
                 secret.updated_at = secret.created_at;
             }
             credential.secret_id = Some(secret.id);
@@ -190,7 +190,7 @@ impl AppCore {
         credential.username = endpoint.username().map(str::to_owned);
         credential.storage = Some(endpoint);
         credential.name = name.to_owned();
-        credential.updated_at = chrono::Utc::now();
+        credential.updated_at = cc_protocol::Timestamp::now();
         values.push(VaultObject::Credential(credential));
         u.writer.put_batch_in(None, values).await?;
         if let Some(id) = retired {

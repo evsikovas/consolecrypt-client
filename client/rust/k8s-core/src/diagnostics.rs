@@ -39,7 +39,7 @@ pub struct IssueOwner {
 }
 
 pub fn diagnose(objects: &[Value]) -> Vec<Issue> {
-    diagnose_at(objects, chrono::Utc::now().timestamp())
+    diagnose_at(objects, cc_models::Timestamp::now().unix_timestamp())
 }
 
 pub fn diagnose_at(objects: &[Value], now: i64) -> Vec<Issue> {

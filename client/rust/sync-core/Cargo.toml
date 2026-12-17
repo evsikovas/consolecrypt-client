@@ -31,7 +31,7 @@ semver = "=1.0.28"
 thiserror.workspace = true
 tracing.workspace = true
 uuid.workspace = true
-chrono.workspace = true
+time.workspace = true
 url.workspace = true
 reqwest.workspace = true
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
@@ -60,7 +60,6 @@ cc-sync-core = { path = ".", features = ["mock-server"] }
 tempfile.workspace = true
 uuid.workspace = true
 serde_json.workspace = true
-chrono.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tokio = { workspace = true }

@@ -797,7 +797,7 @@ impl From<ApiError> for AppError {
                     code: protocol_code_name(error.code),
                     quota: q.reason,
                     limit: q.limit,
-                    until_ms: q.until.map(|t| t.timestamp_millis()),
+                    until_ms: q.until.map(|t| t.unix_millis()),
                 }
             }
             ApiError::InvalidConfig(m) => AppError::invalid("server_url", m),
@@ -828,8 +828,8 @@ impl From<ApiError> for AppError {
                 ErrorCode::UpgradeRequired => AppError::UpgradeRequired,
                 ErrorCode::DeviceInQuarantine => AppError::DeviceInQuarantine {
                     until_ms: detail_str(&error.details, "until")
-                        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-                        .map(|t| t.timestamp_millis()),
+                        .and_then(|s| s.parse::<cc_protocol::Timestamp>().ok())
+                        .map(|t| t.unix_millis()),
                 },
                 ErrorCode::EnvelopeRateLimited => AppError::EnvelopeRateLimited {
                     retry_after_secs: error.retry_after_seconds.map(u64::from),

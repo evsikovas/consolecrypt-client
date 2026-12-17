@@ -182,11 +182,11 @@ async fn new_password_credential(
 /// Delete a credential and its secrets unless something still uses it.
 pub(crate) async fn delete_credential_if_unused(u: &Unlocked, id: ObjectId) -> AppResult<()> {
     let _catalog = u.external_vault_edits.lock().await;
-    let used = crate::external_vault_sync::credential_in_use(u, id) || u
-        .working()
-        .hosts()
-        .iter()
-        .any(|h| h.credential_id == Some(id))
+    let used = crate::external_vault_sync::credential_in_use(u, id)
+        || u.working()
+            .hosts()
+            .iter()
+            .any(|h| h.credential_id == Some(id))
         || u.working()
             .rdp_hosts()
             .iter()
@@ -377,7 +377,7 @@ impl AppCore {
                 });
                 if credential.username != username {
                     credential.username = username;
-                    credential.updated_at = chrono::Utc::now();
+                    credential.updated_at = cc_protocol::Timestamp::now();
                     u.writer.put(VaultObject::Credential(credential)).await?;
                 }
             }

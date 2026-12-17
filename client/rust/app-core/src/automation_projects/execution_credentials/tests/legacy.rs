@@ -68,7 +68,7 @@ pub(super) async fn rename(
             }
             row["name"] = Value::String(name);
             row["revision"] = Value::from(expected_revision + 1);
-            row["updated_at"] = Value::from(chrono::Utc::now().timestamp());
+            row["updated_at"] = Value::from(cc_protocol::Timestamp::now().unix_timestamp());
             let result = summary(&id, row, false);
             transaction.setting_set(PROJECTS, &document)?;
             Ok::<_, AppError>(result)

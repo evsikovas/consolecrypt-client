@@ -36,7 +36,7 @@ async fn a_trusted_device_sees_and_cancels_a_scheduled_deletion() {
         .await
         .unwrap()
         .expect("scheduled");
-    let days = (at - chrono::Utc::now().timestamp_millis()) / 86_400_000;
+    let days = (at - cc_protocol::Timestamp::now().unix_millis()) / 86_400_000;
     assert!((6..=7).contains(&days), "{days}");
 
     app.cancel_vault_deletion().await.unwrap();

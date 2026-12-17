@@ -6,7 +6,7 @@ async fn synced_kubernetes_chat_is_context_scoped_and_remote_changes_revoke_cons
     let fixture = Fixture::start(false).await;
     let (_dir, app, context) = fixture.app().await;
     ai_provider(&app, "https://model.example.invalid/v1").await;
-    let now = chrono::Utc::now();
+    let now = cc_protocol::Timestamp::now();
     let mut conversation = AiConversation {
         id: ObjectId::new(),
         title: "Previous device".into(),
@@ -75,7 +75,7 @@ async fn synced_kubernetes_chat_is_context_scoped_and_remote_changes_revoke_cons
         .await
         .unwrap();
     assert_eq!(review.history_messages, 2);
-    conversation.updated_at += chrono::Duration::seconds(1);
+    conversation.updated_at += time::Duration::seconds(1);
     conversation.messages[1].content = "A later answer from another device.".into();
     unlocked
         .writer

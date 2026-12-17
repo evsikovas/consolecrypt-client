@@ -419,7 +419,7 @@ async fn legacy_profile(
         &SecretString::from(PASSPHRASE.to_owned()),
         Argon2Params::for_tests(),
         None,
-        chrono::Utc::now(),
+        cc_protocol::Timestamp::now(),
     )
     .unwrap();
     let vault = created.unlocked;

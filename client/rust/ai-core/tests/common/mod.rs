@@ -15,7 +15,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 
 pub fn config(kind: AiProviderKind, base: &str, profile: PrivacyProfile) -> AiProviderConfig {
-    let now = chrono::Utc::now();
+    let now = cc_models::Timestamp::now();
     AiProviderConfig {
         id: ObjectId::new(),
         name: "mock".into(),

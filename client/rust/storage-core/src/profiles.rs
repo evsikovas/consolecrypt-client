@@ -134,7 +134,7 @@ impl ProfileDirectory {
             profile_id: ProfileId::new(),
             display_name: display_name.into(),
             kind,
-            created_at: chrono::Utc::now(),
+            created_at: cc_protocol::Timestamp::now(),
             last_opened_at: None,
         };
         std::fs::create_dir_all(self.profile_dir(entry.profile_id))?;

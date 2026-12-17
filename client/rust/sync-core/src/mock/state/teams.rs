@@ -16,7 +16,6 @@ use cc_protocol::teams::{
 };
 use cc_protocol::vaults::{VaultRole, VaultState};
 use cc_protocol::{Bytes, ErrorCode, TeamInvitationId, Timestamp, UserId, VaultId};
-use chrono::Utc;
 use ed25519_dalek::{Signature, VerifyingKey};
 use std::collections::{BTreeMap, HashMap};
 
@@ -155,7 +154,7 @@ impl State {
             RecipientType::Device,
             Some(p.device_id.0),
         )?;
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let mut members = BTreeMap::new();
         members.insert(
             p.user_id,
@@ -295,7 +294,7 @@ impl State {
             invitee_email: email(&r.invitee),
             role: r.role,
             note: r.note.clone(),
-            status: if open && r.expires_at <= Utc::now() {
+            status: if open && r.expires_at <= cc_protocol::Timestamp::now() {
                 TeamInvitationStatus::Expired
             } else {
                 r.status
@@ -341,7 +340,7 @@ impl State {
         {
             return Ok(());
         }
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let id = TeamInvitationId::new();
         self.team_invitations.insert(
             id,
@@ -358,7 +357,7 @@ impl State {
                 status: TeamInvitationStatus::Pending,
                 keys: None,
                 created_at: now,
-                expires_at: now + chrono::Duration::days(7),
+                expires_at: now + time::Duration::days(7),
             },
         );
         self.emit_to(
@@ -426,7 +425,9 @@ impl State {
         if r.invitee != p.user_id {
             return Err(not_found());
         }
-        if r.status != TeamInvitationStatus::Pending || r.expires_at <= Utc::now() {
+        if r.status != TeamInvitationStatus::Pending
+            || r.expires_at <= cc_protocol::Timestamp::now()
+        {
             return Err(conflict("the invitation is no longer pending"));
         }
         r.status = TeamInvitationStatus::Accepted;
@@ -518,7 +519,7 @@ impl State {
             .filter(|d| d.user_id == user)
             .map(|d| d.reg.device_id.0)
             .collect();
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         if let Some(v) = self.vaults.get_mut(&vault_id) {
             for e in v.envelopes.iter_mut().filter(|e| e.revoked_at.is_none()) {
                 let mine = match e.recipient_type {
@@ -578,7 +579,7 @@ impl State {
                     MemberRec {
                         role: *role,
                         keys: member.clone(),
-                        joined_at: Utc::now(),
+                        joined_at: cc_protocol::Timestamp::now(),
                     },
                 ));
                 if let Some(r) = self.team_invitations.get_mut(&inv_id) {
@@ -663,7 +664,7 @@ impl State {
         let t = v.team.as_mut().ok_or_else(not_found)?;
         t.log.push(req.entry.clone());
         t.head = head;
-        v.updated_at = Utc::now();
+        v.updated_at = cc_protocol::Timestamp::now();
         let _ = key_epoch;
         for env in user_envelopes {
             self.store_envelope(vault_id, env, p.device_id);
@@ -734,7 +735,7 @@ impl State {
                 MemberRec {
                     role: VaultRole::Editor,
                     keys,
-                    joined_at: Utc::now(),
+                    joined_at: cc_protocol::Timestamp::now(),
                 },
             );
         }
@@ -845,7 +846,7 @@ impl State {
             MemberRec {
                 role: VaultRole::Editor,
                 keys,
-                joined_at: Utc::now(),
+                joined_at: cc_protocol::Timestamp::now(),
             },
         );
         true

@@ -35,7 +35,6 @@ use cc_protocol::{
     ApiError, Bytes, DeviceId, DeviceRequestId, EnvelopeId, ErrorCode, MutationId, ObjectId,
     SessionId, Timestamp, UserId, VaultId,
 };
-use chrono::Utc;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use tokio::sync::broadcast;
@@ -305,7 +304,9 @@ impl State {
                 Ok(())
             };
         };
-        if (proof.issued_at - Utc::now().timestamp()).abs() > MAX_SIGNATURE_SKEW_SECONDS {
+        if (proof.issued_at - cc_protocol::Timestamp::now().unix_timestamp()).abs()
+            > MAX_SIGNATURE_SKEW_SECONDS
+        {
             return Err(invalid_proof("stale"));
         }
         let (Some(nonce), Some(vk_bytes), Some(sig_bytes)) = (
@@ -412,7 +413,7 @@ impl State {
             let proof = cc_protocol::devices::RequestProof::decode(header)
                 .ok_or_else(|| invalid_proof("malformed"))?;
             let skew = cc_protocol::limits::MAX_REQUEST_PROOF_SKEW_SECONDS;
-            if (proof.issued_at - Utc::now().timestamp()).abs() > skew {
+            if (proof.issued_at - cc_protocol::Timestamp::now().unix_timestamp()).abs() > skew {
                 return Err(invalid_proof("stale"));
             }
             let body_hash: [u8; 32] = sha256(body);
@@ -460,7 +461,7 @@ impl State {
             .and_then(|v| v.strip_prefix("Bearer "))
             .ok_or_else(unauthorized)?;
         let at = self.access.get(token).ok_or_else(unauthorized)?;
-        if at.expires_at <= Utc::now() {
+        if at.expires_at <= cc_protocol::Timestamp::now() {
             return Err(unauthorized());
         }
         let session_id = at.session_id;
@@ -473,7 +474,7 @@ impl State {
         if revoked {
             return Err(unauthorized());
         }
-        device.last_seen_at = Some(Utc::now());
+        device.last_seen_at = Some(cc_protocol::Timestamp::now());
         Ok(Principal {
             user_id,
             device_id,
@@ -482,7 +483,7 @@ impl State {
     }
 
     fn issue_tokens(&mut self, session_id: SessionId) -> TokenPair {
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let access = random_token();
         let refresh = random_token();
         let access_expires_at = now + self.cfg.access_token_ttl;
@@ -565,7 +566,7 @@ impl State {
                 email: email.to_owned(),
                 password: password.clone(),
                 email_verified: true,
-                created_at: Utc::now(),
+                created_at: cc_protocol::Timestamp::now(),
             },
         );
         self.emails.insert(email.to_owned(), user_id);
@@ -616,7 +617,7 @@ impl State {
             false,
         )?;
         let user_id = UserId::new();
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         self.users.insert(
             user_id,
             User {
@@ -696,7 +697,7 @@ impl State {
                     req.device_proof.as_ref(),
                     false,
                 )?;
-                let now = Utc::now();
+                let now = cc_protocol::Timestamp::now();
                 let (name, platform) = (req.device.name.clone(), req.device.platform);
                 self.devices.insert(
                     device_id,
@@ -759,7 +760,7 @@ impl State {
                 "refresh token reuse detected",
             ));
         }
-        if rt.expires_at <= Utc::now() {
+        if rt.expires_at <= cc_protocol::Timestamp::now() {
             return Err(unauthorized());
         }
         let session = self.sessions.get(&session_id).ok_or_else(unauthorized)?;
@@ -826,8 +827,8 @@ impl State {
         if !self.cfg.device_protection || d.first || d.status == DeviceStatus::Revoked {
             return None;
         }
-        let end = d.created_at + chrono::Duration::days(14);
-        (end > Utc::now()).then_some(end)
+        let end = d.created_at + time::Duration::days(14);
+        (end > cc_protocol::Timestamp::now()).then_some(end)
     }
 
     /// Holds a live device envelope of any vault.
@@ -1017,7 +1018,7 @@ impl State {
     }
 
     fn store_envelope(&mut self, vault_id: VaultId, e: NewEnvelope, by: DeviceId) -> KeyEnvelope {
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let ke = KeyEnvelope {
             envelope_id: EnvelopeId::new(),
             vault_id,
@@ -1086,7 +1087,7 @@ impl State {
             .filter(|d| d.user_id == p.user_id)
             .collect();
         devices.sort_by_key(|d| d.created_at);
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let pending_requests = self
             .requests
             .values()
@@ -1133,7 +1134,7 @@ impl State {
                 r.status = DeviceRequestStatus::Expired;
             }
         }
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let r = TrustReq {
             request_id: DeviceRequestId::new(),
             device_id: p.device_id,
@@ -1141,7 +1142,7 @@ impl State {
             vault_ids,
             status: DeviceRequestStatus::Pending,
             created_at: now,
-            expires_at: now + chrono::Duration::hours(24),
+            expires_at: now + time::Duration::hours(24),
             approved_by: None,
             intent: None,
             approval_v2: None,
@@ -1197,7 +1198,7 @@ impl State {
         new_device_id: DeviceId,
         req: ApproveDeviceRequest,
     ) -> MResult<DeviceTrustRequest> {
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let r = self.requests.get(&req.request_id).ok_or_else(not_found)?;
         if r.user_id != p.user_id {
             return Err(not_found());
@@ -1221,7 +1222,7 @@ impl State {
             validate_envelope(&ve.envelope, RecipientType::Device, Some(new_device_id.0))?;
             vault_ids.push(ve.vault_id);
         }
-        if (req.issued_at - now.timestamp()).abs() > MAX_SIGNATURE_SKEW_SECONDS {
+        if (req.issued_at - now.unix_timestamp()).abs() > MAX_SIGNATURE_SKEW_SECONDS {
             return Err(err(
                 ErrorCode::InvalidProof,
                 "approval timestamp outside allowed skew",
@@ -1388,7 +1389,7 @@ impl State {
         if device_id == p.device_id {
             return Err(err(ErrorCode::Forbidden, "a device cannot approve itself"));
         }
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let r = self.requests.get(&req.request_id).ok_or_else(not_found)?;
         if r.user_id != p.user_id || r.device_id != device_id {
             return Err(not_found());
@@ -1438,7 +1439,9 @@ impl State {
             .commitment
             .to_array::<32>()
             .ok_or_else(|| bad("commitment must be 32 bytes"))?;
-        if (req.issued_at - Utc::now().timestamp()).abs() > MAX_SIGNATURE_SKEW_SECONDS {
+        if (req.issued_at - cc_protocol::Timestamp::now().unix_timestamp()).abs()
+            > MAX_SIGNATURE_SKEW_SECONDS
+        {
             return Err(err(
                 ErrorCode::InvalidProof,
                 "issued_at outside allowed skew",
@@ -1567,7 +1570,7 @@ impl State {
 
     /// Revoke a device (API or admin). Returns false if already revoked.
     pub(crate) fn revoke_device_internal(&mut self, device_id: DeviceId) -> bool {
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let Some(d) = self.devices.get_mut(&device_id) else {
             return false;
         };
@@ -1638,7 +1641,7 @@ impl State {
             RecipientType::Device,
             Some(p.device_id.0),
         )?;
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         self.vaults.insert(
             req.vault_id,
             Vault {
@@ -1705,7 +1708,7 @@ impl State {
         let Some(v) = self.vaults.get_mut(&vault_id) else {
             return Err(not_found());
         };
-        v.updated_at = Utc::now();
+        v.updated_at = cc_protocol::Timestamp::now();
         if trusted {
             v.state = VaultState::Deleted;
             v.deletion_scheduled_at = None;
@@ -1714,8 +1717,8 @@ impl State {
         if v.state == VaultState::Active {
             v.state = VaultState::PendingDeletion;
             v.deletion_scheduled_at = Some(
-                Utc::now()
-                    + chrono::Duration::days(cc_protocol::vaults::VAULT_DELETION_GRACE_DAYS.into()),
+                cc_protocol::Timestamp::now()
+                    + time::Duration::days(cc_protocol::vaults::VAULT_DELETION_GRACE_DAYS.into()),
             );
         }
         let v = self.vaults.get(&vault_id).ok_or_else(not_found)?;
@@ -1745,7 +1748,7 @@ impl State {
         if let Some(v) = self.vaults.get_mut(&vault_id) {
             v.state = VaultState::Active;
             v.deletion_scheduled_at = None;
-            v.updated_at = Utc::now();
+            v.updated_at = cc_protocol::Timestamp::now();
         }
         let v = self.vaults.get(&vault_id).ok_or_else(not_found)?;
         Ok(self.vault_info(v, &p))
@@ -1756,7 +1759,8 @@ impl State {
         match self.vaults.get_mut(&vault_id) {
             Some(v) if v.state == VaultState::Active => {
                 v.state = VaultState::PendingDeletion;
-                v.deletion_scheduled_at = Some(Utc::now() + chrono::Duration::days(7));
+                v.deletion_scheduled_at =
+                    Some(cc_protocol::Timestamp::now() + time::Duration::days(7));
                 true
             }
             _ => false,
@@ -1836,7 +1840,7 @@ impl State {
         ) {
             return Err(bad("password/recovery envelopes can only be replaced"));
         }
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         if let Some(v) = self.vaults.get_mut(&vault_id) {
             for e in v.envelopes.iter_mut() {
                 if e.envelope_id == envelope_id {
@@ -1957,7 +1961,7 @@ impl State {
             }
         }
         let before = vault.last_sequence;
-        let now = Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let mut results = Vec::with_capacity(req.mutations.len());
         for m in req.mutations {
             if let Some((_, stored)) = vault.mutations.get(&m.mutation_id) {
@@ -2225,7 +2229,7 @@ impl State {
         v.objects = objects;
         v.mutations = mutations;
         v.last_sequence = sequence;
-        v.updated_at = Utc::now();
+        v.updated_at = cc_protocol::Timestamp::now();
         if rotate_epoch {
             v.epoch = uuid::Uuid::new_v4();
         }
@@ -2250,7 +2254,7 @@ impl State {
     }
 
     pub(crate) fn expire_access_tokens(&mut self) {
-        let past = Utc::now() - chrono::Duration::seconds(1);
+        let past = cc_protocol::Timestamp::now() - time::Duration::seconds(1);
         for t in self.access.values_mut() {
             t.expires_at = past;
         }

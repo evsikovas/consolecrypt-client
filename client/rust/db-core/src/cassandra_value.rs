@@ -5,9 +5,10 @@
 //! map keys are strings). Bound values are converted to the exact column type
 //! the server reported for each `?` marker, so text typed into the grid is
 //! never interpreted as CQL.
+use crate::temporal::{parse_clock, parse_date};
 use crate::{types::binary_hex_literal as hex, DbCell, DbError};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use chrono::{DateTime, NaiveDate, NaiveTime, Timelike};
+use cc_models::Timestamp;
 use num_bigint::BigInt;
 use scylla::frame::response::result::{CollectionType, ColumnType, NativeType};
 use scylla::value::{
@@ -117,20 +118,17 @@ fn decimal(value: &CqlDecimal) -> String {
 }
 
 fn timestamp(value: CqlTimestamp) -> String {
-    DateTime::from_timestamp_millis(value.0).map_or_else(
+    Timestamp::from_millis(value.0).map_or_else(
         || value.0.to_string(),
-        |time| time.format("%Y-%m-%d %H:%M:%S%.3fZ").to_string(),
+        |time| time.utc_millis().replace('T', " "),
     )
 }
 
 fn date(value: CqlDate) -> String {
     let days = i64::from(value.0) - DATE_EPOCH;
-    NaiveDate::from_ymd_opt(1970, 1, 1)
-        .and_then(|epoch| epoch.checked_add_signed(chrono::Duration::days(days)))
-        .map_or_else(
-            || days.to_string(),
-            |date| date.format("%Y-%m-%d").to_string(),
-        )
+    time::macros::date!(1970 - 01 - 01)
+        .checked_add(time::Duration::days(days))
+        .map_or_else(|| days.to_string(), |date| date.to_string())
 }
 
 fn time(value: CqlTime) -> String {
@@ -355,33 +353,26 @@ fn parse_timestamp(text: &str) -> Result<i64, DbError> {
     if let Ok(millis) = text.parse::<i64>() {
         return Ok(millis);
     }
-    if let Ok(time) = DateTime::parse_from_rfc3339(&text.replacen(' ', "T", 1)) {
-        return Ok(time.timestamp_millis());
+    let mut normalized = text.replacen(' ', "T", 1);
+    // CQL also accepts compact numeric offsets such as +0300.
+    let end = normalized.len();
+    if end >= 20
+        && matches!(normalized.as_bytes()[end - 5], b'+' | b'-')
+        && normalized.as_bytes()[end - 4..]
+            .iter()
+            .all(u8::is_ascii_digit)
+    {
+        normalized.insert(end - 2, ':');
     }
-    let without_zone = text.trim_end_matches('Z').trim_end_matches('z');
-    for format in [
-        "%Y-%m-%d %H:%M:%S%.f",
-        "%Y-%m-%dT%H:%M:%S%.f",
-        "%Y-%m-%d %H:%M",
-        "%Y-%m-%d",
-    ] {
-        if let Ok(time) = chrono::NaiveDateTime::parse_from_str(without_zone, format) {
-            return Ok(time.and_utc().timestamp_millis());
-        }
-        if let Ok(date) = NaiveDate::parse_from_str(without_zone, format) {
-            return Ok(date
-                .and_hms_opt(0, 0, 0)
-                .ok_or(DbError::InvalidRequest)?
-                .and_utc()
-                .timestamp_millis());
-        }
+    if let Ok(at) = normalized.parse::<Timestamp>() {
+        return Ok(at.unix_millis());
     }
-    for format in ["%Y-%m-%d %H:%M:%S%.f%z", "%Y-%m-%dT%H:%M:%S%.f%z"] {
-        if let Ok(time) = DateTime::parse_from_str(text, format) {
-            return Ok(time.timestamp_millis());
-        }
-    }
-    Err(DbError::InvalidRequest)
+    let local = normalized.trim_end_matches(['Z', 'z']);
+    let (day, clock) = local.split_once('T').unwrap_or((local, "00:00"));
+    let at = parse_date(day)
+        .map_err(invalid)?
+        .with_time(parse_clock(clock).map_err(invalid)?);
+    Ok(Timestamp::from(at.assume_utc()).unix_millis())
 }
 
 fn parse_duration(text: &str) -> Result<CqlDuration, DbError> {
@@ -507,21 +498,16 @@ fn scalar(text: &str, column: &ColumnType<'_>) -> Result<CqlValue, DbError> {
         NativeType::Inet => CqlValue::Inet(trimmed.parse::<IpAddr>().map_err(invalid)?),
         NativeType::Timestamp => CqlValue::Timestamp(CqlTimestamp(parse_timestamp(trimmed)?)),
         NativeType::Date => {
-            let days = match NaiveDate::parse_from_str(trimmed, "%Y-%m-%d") {
-                Ok(date) => date
-                    .signed_duration_since(NaiveDate::from_ymd_opt(1970, 1, 1).expect("epoch"))
-                    .num_days(),
+            let days = match parse_date(trimmed) {
+                Ok(date) => (date - time::macros::date!(1970 - 01 - 01)).whole_days(),
                 Err(_) => trimmed.parse::<i64>().map_err(invalid)?,
             };
             CqlValue::Date(CqlDate(u32::try_from(days + DATE_EPOCH).map_err(invalid)?))
         }
         NativeType::Time => {
-            let time = NaiveTime::parse_from_str(trimmed, "%H:%M:%S%.f")
-                .or_else(|_| NaiveTime::parse_from_str(trimmed, "%H:%M"))
-                .map_err(invalid)?;
+            let time = parse_clock(trimmed).map_err(invalid)?;
             CqlValue::Time(CqlTime(
-                i64::from(time.num_seconds_from_midnight()) * 1_000_000_000
-                    + i64::from(time.nanosecond()),
+                (time - time::Time::MIDNIGHT).whole_nanoseconds() as i64
             ))
         }
         NativeType::Duration => CqlValue::Duration(parse_duration(trimmed)?),

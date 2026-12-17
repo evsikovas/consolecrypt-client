@@ -469,7 +469,7 @@ impl AppCore {
             .ok_or_else(|| AppError::not_found("proxy", id))?;
         let old = p.password_secret_id;
         p.password_secret_id = replace_secret(&u, old, password, SecretKind::Password).await?;
-        p.updated_at = chrono::Utc::now();
+        p.updated_at = cc_protocol::Timestamp::now();
         let new = p.password_secret_id;
         u.writer.put(VaultObject::Proxy(p)).await?;
         if let Some(o) = old.filter(|o| Some(*o) != new) {
@@ -631,7 +631,7 @@ impl AppCore {
         for mut k in u.working().known_hosts() {
             if k.fingerprint_sha256 == fingerprint_sha256.trim() && !k.revoked {
                 k.revoked = true;
-                k.updated_at = chrono::Utc::now();
+                k.updated_at = cc_protocol::Timestamp::now();
                 u.writer.put(VaultObject::KnownHost(k)).await?;
                 n += 1;
             }
@@ -758,7 +758,7 @@ impl AppCore {
             for mut other in u.working().ai_providers() {
                 if other.is_default && other.id.to_string() != saved.id {
                     other.is_default = false;
-                    other.updated_at = chrono::Utc::now();
+                    other.updated_at = cc_protocol::Timestamp::now();
                     u.writer.put(VaultObject::AiProvider(other)).await?;
                 }
             }
@@ -781,7 +781,7 @@ impl AppCore {
             .ok_or_else(|| AppError::not_found("ai provider", id))?;
         let old = p.api_key_secret_id;
         p.api_key_secret_id = replace_secret(&u, old, api_key, SecretKind::ApiKey).await?;
-        p.updated_at = chrono::Utc::now();
+        p.updated_at = cc_protocol::Timestamp::now();
         let new = p.api_key_secret_id;
         u.writer.put(VaultObject::AiProvider(p)).await?;
         if let Some(o) = old.filter(|o| Some(*o) != new) {

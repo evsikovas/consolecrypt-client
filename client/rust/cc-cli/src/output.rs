@@ -9,8 +9,8 @@ pub struct Out {
 }
 
 fn time(ms: i64) -> String {
-    chrono::DateTime::from_timestamp_millis(ms)
-        .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
+    cc_protocol::Timestamp::from_millis(ms)
+        .map(|t| t.as_utc().format(time::macros::format_description!("[year]-[month]-[day] [hour]:[minute]")).expect("valid date"))
         .unwrap_or_default()
 }
 

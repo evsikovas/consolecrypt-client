@@ -45,12 +45,9 @@ fn invalid(reason: &'static str) -> AppError {
 }
 
 /// Bound plaintext held by local history independently of a result's row cap.
-fn retain(
-    mut rows: Vec<DbHistoryEntry>,
-    now: chrono::DateTime<chrono::Utc>,
-) -> Vec<DbHistoryEntry> {
+fn retain(mut rows: Vec<DbHistoryEntry>, now: cc_protocol::Timestamp) -> Vec<DbHistoryEntry> {
     rows.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(b.id.cmp(&a.id)));
-    let oldest = now - chrono::Duration::days(RETENTION_DAYS);
+    let oldest = now - time::Duration::days(RETENTION_DAYS);
     let mut bytes = 0usize;
     let mut ids = std::collections::HashSet::new();
     rows.retain(|row| {
@@ -150,7 +147,7 @@ impl AppCore {
                         let mut rows: Vec<DbHistoryEntry> =
                             tx.setting_get(key)?.unwrap_or_default();
                         rows.push(row);
-                        tx.setting_set(key, &retain(rows, chrono::Utc::now()))
+                        tx.setting_set(key, &retain(rows, cc_protocol::Timestamp::now()))
                     })
                     .await?;
             }
@@ -187,7 +184,7 @@ impl AppCore {
         }
         rows.extend(unlocked.working().db_history_entries());
         let query = query.to_lowercase();
-        let mut rows: Vec<_> = retain(rows, chrono::Utc::now())
+        let mut rows: Vec<_> = retain(rows, cc_protocol::Timestamp::now())
             .into_iter()
             .filter(|row| {
                 row.connection_id == id
@@ -295,7 +292,7 @@ impl AppCore {
             DbEngine::Unknown => (SnippetType::Sql, None),
         };
         let template = row.text.expose_secret().to_owned();
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let snippet = Snippet {
             id: ObjectId::new(),
             name,

@@ -293,7 +293,7 @@ pub fn validate_certificates(value: &str) -> Result<(), ValidationError> {
 
 impl KubeCluster {
     pub fn new(name: impl Into<String>, server: impl Into<String>) -> Self {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         Self {
             id: ObjectId::new(),
             name: name.into(),
@@ -341,7 +341,7 @@ impl KubeCluster {
 
 impl KubeContext {
     pub fn new(name: impl Into<String>, cluster_id: ObjectId) -> Self {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         Self {
             id: ObjectId::new(),
             name: name.into(),

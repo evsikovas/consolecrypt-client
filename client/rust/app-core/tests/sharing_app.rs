@@ -289,7 +289,7 @@ async fn route(State(state): State<Arc<HttpState>>, request: Request) -> Respons
     let mut shares = state.shares.lock().unwrap();
     let departed = state.departed.lock().unwrap().clone();
     if uri.path() == cc_protocol::sharing::DELETED_PATH && method == "GET" {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let items = shares
             .values()
             .filter(|history| {
@@ -308,7 +308,7 @@ async fn route(State(state): State<Arc<HttpState>>, request: Request) -> Respons
                     state: history.state.clone(),
                     last_revision: history.retained.clone()?,
                     deleted_at: now,
-                    restorable_until: now + chrono::Duration::days(30),
+                    restorable_until: now + time::Duration::days(30),
                     departed_user_ids: departed
                         .iter()
                         .filter(|(share, _)| *share == id)
@@ -3090,7 +3090,7 @@ async fn live_owner_online_enrollment_pairs_exact_keys_rotates_and_preserves_ter
         anchor: anchor_identity.clone(),
         role_ceiling: SharingRoleDto::Reader,
         mode: EnrollmentModeDto::Manual,
-        expires_at: chrono::Utc::now().timestamp() + 3600,
+        expires_at: cc_protocol::Timestamp::now().unix_timestamp() + 3600,
         max_admissions: 2,
     };
     assert!(
@@ -3708,7 +3708,7 @@ async fn live_automatic_enrollment_uses_only_signed_automatic_unfrozen_reader_gr
                 anchor: anchor_identity.clone(),
                 role_ceiling: SharingRoleDto::Reader,
                 mode,
-                expires_at: chrono::Utc::now().timestamp() + 3600,
+                expires_at: cc_protocol::Timestamp::now().unix_timestamp() + 3600,
                 max_admissions: 1,
             },
         ))

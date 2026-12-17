@@ -75,7 +75,7 @@ tracing-subscriber.workspace = true
 tracing-log = "0.2"
 uuid.workspace = true
 rusqlite.workspace = true
-chrono.workspace = true
+time = { workspace = true, features = ["local-offset"] }
 jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 secrecy.workspace = true
 zeroize.workspace = true

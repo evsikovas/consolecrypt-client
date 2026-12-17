@@ -384,29 +384,28 @@ fn cell(row: &Row, index: usize) -> Result<DbCell, DbError> {
         V::Uuid(v) => DbCell::Text(v.to_string()),
         V::Bytes(v) => DbCell::Binary(STANDARD.encode(v)),
         V::Date(_) => DbCell::Date(
-            row.try_get::<chrono::NaiveDate, _>(index)
+            row.try_get::<time::Date, _>(index)
                 .map_err(|_| DbError::QueryFailed)?
                 .ok_or(DbError::QueryFailed)?
                 .to_string(),
         ),
-        V::Time(_) => DbCell::Time(
-            row.try_get::<chrono::NaiveTime, _>(index)
+        V::Time(_) => DbCell::Time(crate::temporal::clock(
+            row.try_get::<time::Time, _>(index)
                 .map_err(|_| DbError::QueryFailed)?
-                .ok_or(DbError::QueryFailed)?
-                .to_string(),
-        ),
-        V::DateTime(_) | V::SmallDateTime(_) | V::DateTime2(_) => DbCell::Timestamp(
-            row.try_get::<chrono::NaiveDateTime, _>(index)
+                .ok_or(DbError::QueryFailed)?,
+        )),
+        V::DateTime(_) | V::SmallDateTime(_) | V::DateTime2(_) => {
+            DbCell::Timestamp(crate::temporal::local(
+                row.try_get::<time::PrimitiveDateTime, _>(index)
+                    .map_err(|_| DbError::QueryFailed)?
+                    .ok_or(DbError::QueryFailed)?,
+            ))
+        }
+        V::DateTimeOffset(_) => DbCell::Timestamp(crate::temporal::with_offset(
+            row.try_get::<time::OffsetDateTime, _>(index)
                 .map_err(|_| DbError::QueryFailed)?
-                .ok_or(DbError::QueryFailed)?
-                .to_string(),
-        ),
-        V::DateTimeOffset(_) => DbCell::Timestamp(
-            row.try_get::<chrono::DateTime<chrono::FixedOffset>, _>(index)
-                .map_err(|_| DbError::QueryFailed)?
-                .ok_or(DbError::QueryFailed)?
-                .to_rfc3339(),
-        ),
+                .ok_or(DbError::QueryFailed)?,
+        )),
         V::Vector(_) => return Err(DbError::QueryFailed),
     })
 }

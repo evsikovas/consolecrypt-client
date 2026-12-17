@@ -758,7 +758,8 @@ impl AppCore {
         auth.current(&unlocked, &stamp, &cancel)?;
         let mut review = KubeExecReview {
             ticket: String::new(),
-            expires_at_ms: chrono::Utc::now().timestamp_millis() + LIFETIME.as_millis() as i64,
+            expires_at_ms: cc_protocol::Timestamp::now().unix_millis()
+                + LIFETIME.as_millis() as i64,
             context_name: context.name,
             binary_path: prepared.binary_path().to_string_lossy().into_owned(),
             binary_sha256: prepared.binary_sha256(),
@@ -860,7 +861,8 @@ impl AppCore {
         let flow = client.begin(redirect).map_err(auth_error)?;
         let mut challenge = KubeOidcChallenge {
             ticket: String::new(),
-            expires_at_ms: chrono::Utc::now().timestamp_millis() + LIFETIME.as_millis() as i64,
+            expires_at_ms: cc_protocol::Timestamp::now().unix_millis()
+                + LIFETIME.as_millis() as i64,
             authorization_url: flow.authorization_url().to_string(),
             redirect_uri: flow.redirect_uri().to_string(),
             loopback: listener.is_some(),

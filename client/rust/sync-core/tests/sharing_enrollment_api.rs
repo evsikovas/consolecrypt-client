@@ -99,7 +99,7 @@ impl CryptoFlow {
         };
         let signed = sign_shared_mutation(&access, &owner, mutation, Some(&body), None).unwrap();
         let revision = verify_shared_mutation(&access, &signed, None).unwrap();
-        let now = chrono::Utc::now().timestamp();
+        let now = cc_protocol::Timestamp::now().unix_timestamp();
         let scope = EnrollmentScope {
             server_instance_id: context.server_instance_id,
             share_id: context.share_id,
@@ -292,7 +292,7 @@ impl RequestSigner for Signer {
         target: &str,
         body: &[u8],
     ) -> Result<RequestProof, SignerError> {
-        let issued_at = chrono::Utc::now().timestamp();
+        let issued_at = cc_protocol::Timestamp::now().unix_timestamp();
         let nonce = random32();
         Ok(RequestProof {
             issued_at,
@@ -399,14 +399,14 @@ impl Http {
             axum::serve(listener, router).await.unwrap();
         });
         let tokens = Arc::new(MemoryTokenStore::new());
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         tokens
             .save(&TokenPair {
                 session_id: SessionId::new(),
                 access_token: SecretString::new(Uuid::new_v4().to_string()),
                 refresh_token: SecretString::new(Uuid::new_v4().to_string()),
-                access_expires_at: now + chrono::Duration::hours(1),
-                refresh_expires_at: now + chrono::Duration::days(1),
+                access_expires_at: now + time::Duration::hours(1),
+                refresh_expires_at: now + time::Duration::days(1),
             })
             .await
             .unwrap();

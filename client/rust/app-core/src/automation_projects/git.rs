@@ -220,7 +220,7 @@ impl AppCore {
             "source":{"kind":"git","path":temporary.path(),"status":"importing","runner_id":runner_id,
                 "import_location":if runner.is_none(){"workstation"}else{"runner"},
                 "url":url,"reference":reference,"ca_sha256":ca_digest},
-            "created_at":chrono::Utc::now().timestamp(),"updated_at":chrono::Utc::now().timestamp()});
+            "created_at":cc_protocol::Timestamp::now().unix_timestamp(),"updated_at":cc_protocol::Timestamp::now().unix_timestamp()});
         let summary = summary(&id, &row, false);
         let weak = Arc::downgrade(&unlocked);
         let _profile = self.hold_session(&owner).await?;
@@ -481,7 +481,7 @@ async fn persist_result(
                 row["source"]["error"] = json!("git_import_failed");
             }
             row["revision"] = json!(2);
-            row["updated_at"] = json!(chrono::Utc::now().timestamp());
+            row["updated_at"] = json!(cc_protocol::Timestamp::now().unix_timestamp());
             transaction.setting_set(PROJECTS, &catalog)?;
             Ok::<_, AppError>(())
         })
@@ -538,18 +538,14 @@ mod tests {
     }
     #[test]
     fn a_private_key_is_rejected_before_it_can_be_forwarded_to_a_runner() {
-        assert!(
-            validate_ca(Some(
-                "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----"
-            ))
-            .is_err()
-        );
-        assert!(
-            validate_ca(Some(
-                "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"
-            ))
-            .is_err()
-        );
+        assert!(validate_ca(Some(
+            "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----"
+        ))
+        .is_err());
+        assert!(validate_ca(Some(
+            "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"
+        ))
+        .is_err());
         assert!(validate_ca(None).is_ok());
     }
 }

@@ -377,7 +377,7 @@ async fn publish(
                     .ok_or_else(unavailable)?;
                 row["source"]["path"] = json!(target);
                 row["revision"] = json!(revision);
-                row["updated_at"] = json!(chrono::Utc::now().timestamp());
+                row["updated_at"] = json!(cc_protocol::Timestamp::now().unix_timestamp());
                 row["publication"] = serde_json::to_value(managed::PublicationMarker {
                     version: 1,
                     transaction,

@@ -11,7 +11,7 @@ use cc_protocol::{DeviceRequestId, EnvelopeId, Timestamp, VaultId};
 use cc_vault_core::{Argon2Params, SecretString};
 
 pub fn now() -> Timestamp {
-    chrono::Utc::now()
+    cc_protocol::Timestamp::now()
 }
 
 pub fn kdf() -> Argon2Params {
@@ -67,7 +67,7 @@ pub fn trust_request(reg: &DeviceRegistration, vault_ids: Vec<VaultId>) -> Devic
         vault_ids,
         status: DeviceRequestStatus::Pending,
         created_at: now(),
-        expires_at: now() + chrono::Duration::hours(24),
+        expires_at: now() + time::Duration::hours(24),
         approved_by_device_id: None,
         approver: None,
     }

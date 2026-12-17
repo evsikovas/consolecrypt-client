@@ -214,7 +214,7 @@ mod tests {
     use tokio::net::TcpListener;
 
     fn proxy(kind: ProxyKind, port: u16, user: Option<&str>) -> Proxy {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         Proxy {
             id: cc_models::ObjectId::new(),
             name: "p".into(),

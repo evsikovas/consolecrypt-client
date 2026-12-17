@@ -188,8 +188,8 @@ impl VaultBackup {
         m.extend_from_slice(BACKUP_MANIFEST_PREFIX);
         push_str16(&mut m, &self.format);
         m.extend_from_slice(self.vault_id.as_bytes());
-        m.extend_from_slice(&self.created_at.timestamp().to_be_bytes());
-        m.extend_from_slice(&self.created_at.timestamp_subsec_nanos().to_be_bytes());
+        m.extend_from_slice(&self.created_at.unix_timestamp().to_be_bytes());
+        m.extend_from_slice(&self.created_at.as_utc().nanosecond().to_be_bytes());
         push_str16(&mut m, &self.app_version);
         push_envelope(&mut m, &self.password_envelope, RECIPIENT_CODE_PASSWORD);
         push_envelope(&mut m, &self.recovery_envelope, RECIPIENT_CODE_RECOVERY);
@@ -328,7 +328,7 @@ mod tests {
             pw,
             rec,
             objects,
-            chrono::Utc::now(),
+            cc_protocol::Timestamp::now(),
             "0.1.0".into(),
         )
         .unwrap();
@@ -351,6 +351,17 @@ mod tests {
     }
 
     #[test]
+    fn legacy_manifest_keeps_signed_seconds_and_fractional_nanoseconds() {
+        let (_, mut backup) = sample();
+        backup.created_at = "1970-01-01T02:59:59.123456789+03:00".parse().unwrap();
+        let start = BACKUP_MANIFEST_PREFIX.len() + 2 + backup.format.len() + 16;
+        assert_eq!(
+            &backup.manifest_bytes()[start..start + 12],
+            &[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x07, 0x5b, 0xcd, 0x15]
+        );
+    }
+
+    #[test]
     fn any_modification_breaks_the_manifest() {
         let (vrk, b) = sample();
         let (_, other) = sample();
@@ -363,7 +374,7 @@ mod tests {
             Box::new(|b| b.objects[1].body.as_mut().unwrap().ciphertext.0[0] ^= 1),
             Box::new(|b| b.objects[1].body.as_mut().unwrap().wrapped_dek.0[0] ^= 1),
             Box::new(|b| b.objects[3].revision = 9),
-            Box::new(|b| b.created_at += chrono::Duration::seconds(1)),
+            Box::new(|b| b.created_at += time::Duration::seconds(1)),
             Box::new(|b| b.app_version.push('x')),
             Box::new(move |b| b.password_envelope = other.password_envelope.clone()),
             Box::new(|b| b.manifest_mac.0[0] ^= 1),

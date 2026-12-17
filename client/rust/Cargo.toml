@@ -53,7 +53,7 @@ publish = false
 
 [workspace.dependencies]
 # shared contract
-cc-protocol = { git = "https://github.com/evsikovas/consolecrypt-server.git", rev = "b13f632bf04d92753de8971c5ec0343ec68f3afe" }
+cc-protocol = { git = "https://github.com/evsikovas/consolecrypt-server.git", rev = "652a2778fd2ce69c0ba12e49009eb053aaaf8284" }
 cc-models = { path = "../../crates/models" }
 
 # internal crates
@@ -93,7 +93,7 @@ anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
-chrono = { version = "0.4", default-features = false, features = ["serde", "clock", "std"] }
+time = { version = "0.3.55", features = ["formatting", "parsing", "macros"] }
 secrecy = "0.10"
 zeroize = { version = "1", features = ["zeroize_derive"] }
 base64 = "0.22"

@@ -123,7 +123,7 @@ struct Pending {
     external: bool,
     question: KubeAiQuestion,
     history: Option<KubeAiConversation>,
-    previous_local: Option<chrono::DateTime<chrono::Utc>>,
+    previous_local: Option<cc_protocol::Timestamp>,
     synced_snapshot: Option<cc_models::ai::AiConversation>,
 }
 struct Request {
@@ -458,7 +458,7 @@ impl AppCore {
                 .history
                 .map(|entry| entry.conversation)
                 .unwrap_or_else(|| {
-                    let now = chrono::Utc::now();
+                    let now = cc_protocol::Timestamp::now();
                     cc_models::ai::AiConversation {
                         id: cc_models::ObjectId::new(),
                         title: String::new(),
@@ -480,7 +480,7 @@ impl AppCore {
             };
             match result {
                 Ok(Ok((question, answer))) => {
-                    let now = chrono::Utc::now();
+                    let now = cc_protocol::Timestamp::now();
                     if conversation.title.is_empty() {
                         conversation.title = question.chars().take(100).collect();
                     }

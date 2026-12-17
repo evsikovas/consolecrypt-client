@@ -237,7 +237,7 @@ impl KnownHostsStore for VaultKnownHosts {
         for mut e in self.writer.working.known_hosts() {
             if e.fingerprint_sha256 == fingerprint_sha256 && !e.revoked {
                 e.revoked = true;
-                e.updated_at = chrono::Utc::now();
+                e.updated_at = cc_protocol::Timestamp::now();
                 self.writer
                     .put(VaultObject::KnownHost(e))
                     .await

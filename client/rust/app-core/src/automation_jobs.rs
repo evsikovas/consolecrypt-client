@@ -232,7 +232,7 @@ async fn change_state(
                 None
             };
             row["state"] = json!(state);
-            row["updated_at"] = json!(chrono::Utc::now().timestamp());
+            row["updated_at"] = json!(cc_protocol::Timestamp::now().unix_timestamp());
             if let Some(evidence) = evidence {
                 row.as_object_mut()
                     .ok_or_else(|| invalid("invalid saved job row"))?
@@ -322,7 +322,7 @@ impl AppCore {
                     if state != next.as_state() {
                         let revision = increment_notification_revision(row)?;
                         row["state"] = json!(next);
-                        row["updated_at"] = json!(chrono::Utc::now().timestamp());
+                        row["updated_at"] = json!(cc_protocol::Timestamp::now().unix_timestamp());
                         if next == AutomationJobStateDto::Interrupted {
                             row["reason"] = json!("client_restarted_before_dispatch");
                         }
@@ -489,7 +489,7 @@ impl AppCore {
         if let Some(witness) = &owner_witness {
             witness.check_password_envelope(&owner).await?;
         }
-        let now = chrono::Utc::now().timestamp();
+        let now = cc_protocol::Timestamp::now().unix_timestamp();
         let manifest = if let Some(frozen) = &review.production_owner {
             let witness = owner_witness
                 .as_ref()
@@ -685,7 +685,7 @@ impl AppCore {
             Uuid::parse_str(&review.request.project_id).map_err(|_| invalid("invalid project"))?,
             review.targets.iter().map(|target| target.host_id),
             review.policy.timeout_seconds,
-            chrono::Utc::now().timestamp(),
+            cc_protocol::Timestamp::now().unix_timestamp(),
         )?;
         Ok(grant)
     }
@@ -726,7 +726,7 @@ impl AppCore {
             .map(|project| Uuid::parse_str(&project.id).map_err(|_| invalid("invalid project")))
             .collect::<AppResult<_>>()?;
         let identity = owner.identity();
-        let now = chrono::Utc::now().timestamp();
+        let now = cc_protocol::Timestamp::now().unix_timestamp();
         let grant = EnrolledJobGrant {
             signer_id: Uuid::parse_str(&identity.device_id().to_string())
                 .map_err(|_| invalid("invalid device"))?,
@@ -1042,7 +1042,7 @@ async fn dispatch(
     if cancel.is_cancelled()
         || verified.is_access_expired()
         || verified.is_submission_expired()
-        || chrono::Utc::now().timestamp() >= approval.manifest.expires_at
+        || cc_protocol::Timestamp::now().unix_timestamp() >= approval.manifest.expires_at
     {
         return Ok((
             "interrupted".into(),

@@ -76,7 +76,7 @@ pub struct Secret {
 
 impl Secret {
     pub fn new(kind: SecretKind, value: SecretValue) -> Self {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         Self {
             id: ObjectId::new(),
             kind,

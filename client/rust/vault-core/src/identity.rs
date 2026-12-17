@@ -197,7 +197,7 @@ impl DeviceIdentity {
     pub fn login_proof(&self, now: cc_protocol::Timestamp) -> Result<DeviceProof> {
         let mut nonce = [0u8; 32];
         cc_crypto_core::fill_random(&mut nonce)?;
-        let issued_at = now.timestamp();
+        let issued_at = now.unix_timestamp();
         let signature = self
             .secret_keys()
             .sign_device_login(self.device_id, issued_at, &nonce);
@@ -221,7 +221,7 @@ impl DeviceIdentity {
     ) -> Result<RequestProof> {
         let mut nonce = [0u8; 32];
         cc_crypto_core::fill_random(&mut nonce)?;
-        let issued_at = now.timestamp();
+        let issued_at = now.unix_timestamp();
         let body_sha256 = cc_crypto_core::request_body_sha256(body);
         let signature = self.secret_keys().sign_request(
             self.device_id,
@@ -385,7 +385,7 @@ mod login_proof_tests {
     #[test]
     fn login_proof_verifies_and_is_fresh_each_time() {
         let id = DeviceIdentity::generate().unwrap();
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let a = id.login_proof(now).unwrap();
         let b = id.login_proof(now).unwrap();
         assert_ne!(a.nonce, b.nonce, "nonce must be fresh per request");
@@ -416,7 +416,7 @@ mod request_proof_tests {
         let id = DeviceIdentity::generate().unwrap();
         let body = br#"{"vault_id":"x"}"#;
         let p = id
-            .request_proof("POST", "/v1/sync/push", body, chrono::Utc::now())
+            .request_proof("POST", "/v1/sync/push", body, cc_protocol::Timestamp::now())
             .unwrap();
         let decoded = RequestProof::decode(&p.encode()).expect("header roundtrip");
         assert_eq!(decoded, p);

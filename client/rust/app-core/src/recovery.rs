@@ -130,7 +130,7 @@ impl AppCore {
         let url = profile.server_url.clone();
         let (kit, req) =
             blocking(
-                move || Ok(vault.regenerate_recovery_kit(url.as_deref(), chrono::Utc::now())?),
+                move || Ok(vault.regenerate_recovery_kit(url.as_deref(), cc_protocol::Timestamp::now())?),
             )
             .await?;
         replace_recovery(&s, &u, req).await?;

@@ -263,7 +263,7 @@ impl AppCore {
         group_names.sort();
         let result = json!({
             "format":"consolecrypt.inventory.snapshot","version":1,"snapshotId":Uuid::new_v4(),
-            "issuedAtUnixSeconds":chrono::Utc::now().timestamp(),
+            "issuedAtUnixSeconds":cc_protocol::Timestamp::now().unix_timestamp(),
             "origin":{"kind":"native","projectId":request.project_id,
                 "projectRevision":request.expected_revision,"workingVersion":version},
             "selection":{"hostIds":host_ids,"groupNames":group_names},"inventory":inventory

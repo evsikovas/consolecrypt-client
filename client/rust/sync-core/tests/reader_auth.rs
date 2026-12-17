@@ -166,7 +166,7 @@ async fn local_refresh_expiry_cannot_be_hidden_by_a_still_valid_access_token_or_
     )
     .await;
     let mut tokens = api.refresh().await.unwrap();
-    tokens.refresh_expires_at = chrono::Utc::now() - chrono::Duration::seconds(1);
+    tokens.refresh_expires_at = cc_protocol::Timestamp::now() - time::Duration::seconds(1);
     api.set_tokens(&tokens).await.unwrap();
     assert!(api.me().await.is_ok()); // Actual server access is still valid.
     assert!(api.capture_reader_auth().await.is_err()); // Reader uses min pair expiry.

@@ -13,7 +13,6 @@ use cc_protocol::enterprise_auth::{
 };
 use cc_protocol::meta::AuthProvider;
 use cc_protocol::{DeviceId, ErrorCode};
-use chrono::Utc;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
@@ -22,7 +21,7 @@ struct LoginCode {
     challenge: String,
     device_id: DeviceId,
     email: String,
-    expires_at: chrono::DateTime<Utc>,
+    expires_at: cc_protocol::Timestamp,
 }
 
 /// Enterprise state of the mock server.
@@ -127,7 +126,7 @@ impl State {
                 challenge: q.code_challenge.clone(),
                 device_id: q.device_id,
                 email,
-                expires_at: Utc::now() + chrono::Duration::seconds(60),
+                expires_at: cc_protocol::Timestamp::now() + time::Duration::seconds(60),
             },
         );
         Ok(back(format!("login_code={code}")))
@@ -145,7 +144,7 @@ impl State {
         let verifier = req.code_verifier.expose_secret();
         let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .encode(Sha256::digest(verifier.as_bytes()));
-        if code.expires_at <= Utc::now()
+        if code.expires_at <= cc_protocol::Timestamp::now()
             || !is_valid_code_verifier(verifier)
             || challenge != code.challenge
             || req.device.device_id != code.device_id

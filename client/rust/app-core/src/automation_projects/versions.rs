@@ -125,7 +125,7 @@ impl AppCore {
                 rows.push(Version {
                     id: Uuid::new_v4().to_string(),
                     name,
-                    created_at_ms: chrono::Utc::now().timestamp_millis(),
+                    created_at_ms: cc_protocol::Timestamp::now().unix_millis(),
                     baseline: captured,
                 });
                 tx.setting_set(HISTORY, &history)?;
@@ -188,7 +188,7 @@ impl AppCore {
         let _profile = self.hold_session(owner).await?;
         let _unlock = owner.hold_unlocked(&unlock).await?;
         context.check_catalog_held().await?;
-        let now = chrono::Utc::now().timestamp();
+        let now = cc_protocol::Timestamp::now().unix_timestamp();
         let row = json!({"version":1,"name":name,"source":{"kind":"managed","path":folder.path()},
                           "revision":1,"created_at":now,"updated_at":now});
         let result = summary(&new_id, &row, false);

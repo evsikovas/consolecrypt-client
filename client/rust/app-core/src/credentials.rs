@@ -276,10 +276,16 @@ impl AppCore {
         let (u, mut c) = self.credential_model(&id).await?;
         let username = clean(username);
         if c.queue.is_some() && c.username != username {
-            return Err(AppError::invalid("username", "edit this login on its queue connection"));
+            return Err(AppError::invalid(
+                "username",
+                "edit this login on its queue connection",
+            ));
         }
         if c.storage.is_some() && c.username != username {
-            return Err(AppError::invalid("username", "edit this login on its storage connection"));
+            return Err(AppError::invalid(
+                "username",
+                "edit this login on its storage connection",
+            ));
         }
         c.name = check_name(&name)?;
         c.username = username;
@@ -302,7 +308,7 @@ impl AppCore {
                 c.kind = CredentialKind::SshCertificate;
             }
         }
-        c.updated_at = chrono::Utc::now();
+        c.updated_at = cc_protocol::Timestamp::now();
         self.store_credential(&u, c).await
     }
 
@@ -313,12 +319,14 @@ impl AppCore {
         password: String,
     ) -> AppResult<CredentialDto> {
         let (u, mut c) = self.credential_model(&id).await?;
-        if c.kind != CredentialKind::Password || matches!(c.storage, Some(cc_models::storage::Connection::Nfs(_))) {
+        if c.kind != CredentialKind::Password
+            || matches!(c.storage, Some(cc_models::storage::Connection::Nfs(_)))
+        {
             return Err(AppError::invalid("id", "not a password credential"));
         }
         let old = c.secret_id;
         c.secret_id = replace_secret(&u, old, Some(password), SecretKind::Password).await?;
-        c.updated_at = chrono::Utc::now();
+        c.updated_at = cc_protocol::Timestamp::now();
         let dto = self.store_credential(&u, c).await?;
         if let Some(o) = old {
             u.writer.delete(o).await?;
@@ -358,7 +366,7 @@ impl AppCore {
             }
             None => None,
         };
-        c.updated_at = chrono::Utc::now();
+        c.updated_at = cc_protocol::Timestamp::now();
         let dto = self.store_credential(&u, c).await?;
         if let Some(o) = old {
             u.writer.delete(o).await?;

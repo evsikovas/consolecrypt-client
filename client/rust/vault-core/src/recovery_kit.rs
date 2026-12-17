@@ -156,7 +156,7 @@ mod tests {
             VaultId::new(),
             &RecoveryKey::generate().unwrap(),
             Some("https://sync.example.org"),
-            chrono::Utc::now(),
+            cc_protocol::Timestamp::now(),
         )
     }
 

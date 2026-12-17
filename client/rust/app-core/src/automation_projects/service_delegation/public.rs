@@ -37,8 +37,8 @@ fn encode(value: Value) -> AppResult<String> {
     Ok(raw)
 }
 fn stamp(value: u64) -> AppResult<String> {
-    chrono::DateTime::from_timestamp(value.try_into().map_err(|_| unavailable())?, 0)
-        .map(|v| v.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+    cc_protocol::Timestamp::from_seconds(value.try_into().map_err(|_| unavailable())?)
+        .map(|v| v.utc_seconds())
         .ok_or_else(unavailable)
 }
 #[derive(Deserialize)]

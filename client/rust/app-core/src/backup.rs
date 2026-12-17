@@ -64,10 +64,10 @@ pub enum BackupFrequencyDto {
 }
 
 impl BackupFrequencyDto {
-    fn interval(self) -> chrono::Duration {
+    fn interval(self) -> time::Duration {
         match self {
-            Self::Daily => chrono::Duration::days(1),
-            Self::Weekly => chrono::Duration::days(7),
+            Self::Daily => time::Duration::days(1),
+            Self::Weekly => time::Duration::days(7),
         }
     }
 }
@@ -130,7 +130,7 @@ fn format_version(format: &str) -> u32 {
 }
 
 /// `name-2026-09-27-14-03-11.ccbackup` (file-name safe).
-fn backup_file_name(profile_name: &str, now: chrono::DateTime<chrono::Utc>) -> String {
+fn backup_file_name(profile_name: &str, now: cc_protocol::Timestamp) -> String {
     let mut name: String = profile_name
         .chars()
         .map(|c| {
@@ -145,7 +145,14 @@ fn backup_file_name(profile_name: &str, now: chrono::DateTime<chrono::Utc>) -> S
     if name.trim_matches(['_', '.']).is_empty() {
         name = "vault".into();
     }
-    format!("{name}-{}.ccbackup", now.format("%Y-%m-%d-%H-%M-%S"))
+    format!(
+        "{name}-{}.ccbackup",
+        now.as_utc()
+            .format(time::macros::format_description!(
+                "[year]-[month]-[day]-[hour]-[minute]-[second]"
+            ))
+            .expect("valid date")
+    )
 }
 
 impl AppCore {
@@ -191,7 +198,7 @@ impl AppCore {
         let count = objects.len() as u64;
         let vault = u.vault()?;
         let version = self.inner.ctx.config.client_version.clone();
-        let created_at = chrono::Utc::now();
+        let created_at = cc_protocol::Timestamp::now();
         let p2 = path.clone();
         let v2 = version.clone();
         let (format, size) = blocking(move || {
@@ -269,7 +276,7 @@ impl AppCore {
         }
         let s = self.session().await?;
         let old = self.backup_schedule().await?;
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let sch = BackupScheduleDto {
             enabled: schedule.enabled,
             folder: folder.map(|f| f.to_string_lossy().into_owned()),
@@ -390,7 +397,7 @@ impl AppCore {
             let _profile = self.hold_session(s).await?;
             let _unlock = s.hold_unlocked(&u).await?;
         }
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let path = PathBuf::from(&folder).join(backup_file_name(&name, now));
         let written = self
             .write_backup_for(s, &u, path.to_string_lossy().into_owned(), true)
@@ -439,7 +446,7 @@ impl AppCore {
         let due = sch.enabled
             && sch
                 .next_run_at_ms
-                .is_some_and(|t| t <= ms(&chrono::Utc::now()));
+                .is_some_and(|t| t <= ms(&cc_protocol::Timestamp::now()));
         if !due {
             return Ok(None);
         }
@@ -606,7 +613,7 @@ mod tests {
 
     #[test]
     fn file_names_and_versions() {
-        let t = chrono::DateTime::from_timestamp(1_790_000_000, 0).unwrap();
+        let t = cc_protocol::Timestamp::from_seconds(1_790_000_000).unwrap();
         let n = backup_file_name("My Vault/../x", t);
         assert!(
             n.starts_with("My_Vault_.._x-") && n.ends_with(".ccbackup"),

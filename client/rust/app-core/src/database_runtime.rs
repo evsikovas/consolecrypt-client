@@ -318,7 +318,7 @@ fn live(session: &DbSession) -> DbLiveSession {
         writes_allowed: !info.read_only,
         can_unlock_production: info.production && !session.guard().policy().mobile,
         production_write_expires_at_ms: remaining.map(|remaining| {
-            chrono::Utc::now().timestamp_millis()
+            cc_protocol::Timestamp::now().unix_millis()
                 + i64::try_from(remaining.as_millis()).unwrap_or(i64::MAX / 2)
         }),
         info,
@@ -861,7 +861,7 @@ impl AppCore {
                     connection_id: query.connection_id,
                     engine: query.engine,
                     text: query.text.clone(),
-                    created_at: chrono::Utc::now(),
+                    created_at: cc_protocol::Timestamp::now(),
                     elapsed_ms: u64::try_from(query.started.elapsed().as_millis())
                         .unwrap_or(u64::MAX),
                     rows: query.rows.load(Ordering::Relaxed),
@@ -1129,7 +1129,7 @@ impl AppCore {
                 )?,
                 engine: session.info().engine,
                 text: cc_models::secret::SecretValue::new(request.text.clone()),
-                created_at: chrono::Utc::now(),
+                created_at: cc_protocol::Timestamp::now(),
                 elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
                 rows: *result.as_ref().unwrap_or(&0),
                 error_code: result.as_ref().err().map(|_| "edits_failed".to_owned()),

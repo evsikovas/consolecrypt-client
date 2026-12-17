@@ -508,7 +508,7 @@ impl AppCore {
             .iter()
             .find(|r| r.request_id == rid)
             .ok_or_else(|| AppError::not_found("trust request", rid))?;
-        let pending = PendingApproval::new(req, &s.identity(), chrono::Utc::now())?;
+        let pending = PendingApproval::new(req, &s.identity(), cc_protocol::Timestamp::now())?;
         if !pending.requested_vault_ids().is_empty()
             && !pending.requested_vault_ids().contains(&u.vault_id)
         {
@@ -583,9 +583,9 @@ impl AppCore {
         let confirmed = pending.confirm_verification_code();
         let vault = u.vault()?;
         let req = if v2 {
-            confirmed.build_request_v2(&s.identity(), &[vault.as_ref()], chrono::Utc::now())?
+            confirmed.build_request_v2(&s.identity(), &[vault.as_ref()], cc_protocol::Timestamp::now())?
         } else {
-            confirmed.build_request(&s.identity(), &[vault.as_ref()], chrono::Utc::now())?
+            confirmed.build_request(&s.identity(), &[vault.as_ref()], cc_protocol::Timestamp::now())?
         };
         s.api()?.approve_device(new_device, &req).await?;
         tracing::info!(device_id = %new_device, "device approved");
@@ -678,7 +678,7 @@ mod device_list_tests {
             signing_public_key: Bytes::new(vec![2;32]),
             status: DeviceStatus::Active,
             trusted_vaults: vec![vault],
-            created_at: chrono::Utc::now(),
+            created_at: cc_protocol::Timestamp::now(),
             last_seen_at: None,
             revoked_at: None,
             is_current: false,
@@ -689,7 +689,7 @@ mod device_list_tests {
         assert!(!device_dto(&d,Some(vault),false).trusted_for_vault);
         assert!(device_dto(&d,Some(vault),true).trusted_for_vault);
         d.trusted=true;
-        d.revoked_at=Some(chrono::Utc::now());
+        d.revoked_at=Some(cc_protocol::Timestamp::now());
         for legacy in [true,false] {
             let dto=device_dto(&d,Some(vault),legacy);
             assert!(!dto.trusted && !dto.trusted_for_vault);

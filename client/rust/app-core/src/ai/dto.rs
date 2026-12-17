@@ -315,7 +315,7 @@ pub struct SnippetDraftDto {
 
 impl SnippetDraftDto {
     pub(crate) fn from_draft(d: &SnippetDraft) -> Self {
-        let now = ms(&chrono::Utc::now());
+        let now = ms(&cc_protocol::Timestamp::now());
         let form = VariableForm::from_template(&d.template, &d.variables);
         Self {
             snippet: SnippetDto {

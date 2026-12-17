@@ -113,7 +113,7 @@ mod tests {
             &SecretString::from("correct horse battery"),
             Argon2Params::for_tests(),
             None,
-            chrono::Utc::now(),
+            cc_protocol::Timestamp::now(),
         )
         .unwrap();
         (created.unlocked, identity)

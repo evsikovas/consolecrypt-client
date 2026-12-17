@@ -25,8 +25,8 @@ fn invalid() -> AppError {
     AppError::invalid("service_delegation", "service_delegation_unavailable")
 }
 fn now() -> AppResult<u64> {
-    chrono::Utc::now()
-        .timestamp()
+    cc_protocol::Timestamp::now()
+        .unix_timestamp()
         .try_into()
         .map_err(|_| invalid())
 }

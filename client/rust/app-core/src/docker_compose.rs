@@ -1506,7 +1506,12 @@ impl AppCore {
             return Ok(ComposeSaveOutcome::Locked);
         }
         let (location, host, _, cancel) = self.compose_context(&session_id, &project).await?;
-        let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+        let stamp = time::OffsetDateTime::now_local()
+            .unwrap_or_else(|_| time::OffsetDateTime::now_utc())
+            .format(time::macros::format_description!(
+                "[year][month][day]-[hour][minute][second]"
+            ))
+            .expect("valid date");
         let tag = random_tag()?;
         let saved = save(
             host.as_ref(),

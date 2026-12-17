@@ -8,7 +8,7 @@ members = ["models"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.88"
 license = "AGPL-3.0-only"
 repository = "https://github.com/evsikovas/consolecrypt-client"
 authors = ["Alexander Evsikov <i@evsikov.net>"]
@@ -17,7 +17,6 @@ authors = ["Alexander Evsikov <i@evsikov.net>"]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
-chrono = { version = "0.4", default-features = false, features = ["serde", "clock", "std"] }
 base64 = "0.22"
 thiserror = "2"
 

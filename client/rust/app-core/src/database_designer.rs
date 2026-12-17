@@ -64,7 +64,7 @@ impl AppCore {
             connection_id: crate::dto::parse_id("connection_id", &info.connection_id)?,
             engine: info.engine,
             text: cc_models::secret::SecretValue::new(request.text.clone()),
-            created_at: chrono::Utc::now(),
+            created_at: cc_protocol::Timestamp::now(),
             elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
             rows: 0,
             error_code: result

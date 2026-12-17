@@ -76,7 +76,11 @@ fn support(
         Ok(()) => (true, None),
         Err(cc_automation_core::AutomationError::PublicationUnsupported(reason)) => {
             if reason.contains("platform")
-                || cfg!(not(any(windows, target_os = "linux", target_os = "android")))
+                || cfg!(not(any(
+                    windows,
+                    target_os = "linux",
+                    target_os = "android"
+                )))
             {
                 (false, Some("publication_platform_unsupported"))
             } else if reason.contains("names") || reason.contains("executable") {
@@ -446,7 +450,7 @@ async fn run(
         &ready.name,
         &ready.encrypted_sha256,
         &ready.summary,
-        chrono::Utc::now().timestamp(),
+        cc_protocol::Timestamp::now().unix_timestamp(),
     )?;
     let id = project.to_string();
     let reserve = sql(c.clone(), move |catalog| {
@@ -487,7 +491,7 @@ async fn run(
             operation,
             transaction,
             &fp,
-            chrono::Utc::now().timestamp(),
+            cc_protocol::Timestamp::now().unix_timestamp(),
         )?;
         let row_sha = managed::row_stamp(&next)?;
         catalog.records.insert(id, next);
@@ -521,7 +525,7 @@ async fn run(
             operation,
             transaction,
             &fp,
-            chrono::Utc::now().timestamp(),
+            cc_protocol::Timestamp::now().unix_timestamp(),
         )?;
         managed::validate_path(Some(&profile), &id, &next)?;
         let row_sha = managed::row_stamp(&next)?;
@@ -585,7 +589,13 @@ async fn run_recovery(
     .map_err(|_| failure(&c))?;
     // A rev3 observation does not perform our own ready CAS. Re-read the
     // ACTUAL same SQL row after Core I/O before recording any audit success.
-    if current.revision==3 && load_recovery(&c,&ready.project.to_string()).await.map_err(|_|failure(&c))?.row_sha!=current.row_sha {
+    if current.revision == 3
+        && load_recovery(&c, &ready.project.to_string())
+            .await
+            .map_err(|_| failure(&c))?
+            .row_sha
+            != current.row_sha
+    {
         return Err(failure(&c));
     }
     let selected = if current.revision == 2 {
@@ -604,7 +614,7 @@ async fn run_recovery(
                 operation,
                 transaction,
                 &fp,
-                chrono::Utc::now().timestamp(),
+                cc_protocol::Timestamp::now().unix_timestamp(),
             )?;
             managed::validate_path(Some(&profile), &id, &next)?;
             let row_sha = managed::row_stamp(&next)?;

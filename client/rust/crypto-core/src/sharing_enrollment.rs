@@ -1247,7 +1247,7 @@ mod adversarial_tests {
         let user = UserId::new();
         let anchor_id = DeviceId::new();
         let target_id = DeviceId::new();
-        let now = chrono::Utc::now().timestamp();
+        let now = cc_protocol::Timestamp::now().unix_timestamp();
         let context = SharingContext {
             server_instance_id: Uuid::new_v4(),
             share_id: ShareId::new(),

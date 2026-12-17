@@ -92,7 +92,8 @@ pub fn parse_metrics(value: &Value) -> Result<Vec<MetricUsage>, ResourceError> {
         let namespace = response_string(&item["metadata"]["namespace"], 63)?;
         let timestamp =
             response_string(&item["timestamp"], 64)?.ok_or(ResourceError::InvalidResponse)?;
-        chrono::DateTime::parse_from_rfc3339(&timestamp)
+        &timestamp
+            .parse::<cc_models::Timestamp>()
             .map_err(|_| ResourceError::InvalidResponse)?;
         let window = response_string(&item["window"], 64)?.unwrap_or_default();
         let (containers, cpu_cores, memory_bytes) =

@@ -157,7 +157,7 @@ impl FakeRemote {
             gid: Some(f.gid),
             user: None,
             group: None,
-            modified: chrono::DateTime::from_timestamp(1_700_000_000 + f.mtime, 0),
+            modified: cc_protocol::Timestamp::from_seconds(1_700_000_000 + f.mtime),
         }
     }
 

@@ -85,25 +85,21 @@ async fn same_setup_map_cancel_before_start_and_original_final_cancel_are_enforc
         .await
         .unwrap();
     assert!(original.check(&cancel).await.is_err());
-    assert!(
-        original
-            .owner
-            .automation
-            .setup_operations
-            .lock()
-            .unwrap()
-            .contains_key(&Uuid::parse_str(&id).unwrap())
-    );
+    assert!(original
+        .owner
+        .automation
+        .setup_operations
+        .lock()
+        .unwrap()
+        .contains_key(&Uuid::parse_str(&id).unwrap()));
     drop(registration);
-    assert!(
-        !original
-            .owner
-            .automation
-            .setup_operations
-            .lock()
-            .unwrap()
-            .contains_key(&Uuid::parse_str(&id).unwrap())
-    );
+    assert!(!original
+        .owner
+        .automation
+        .setup_operations
+        .lock()
+        .unwrap()
+        .contains_key(&Uuid::parse_str(&id).unwrap()));
     app.shutdown().await.unwrap();
 }
 
@@ -158,22 +154,18 @@ async fn real_held_profile_guard_cancel_drop_and_expiry_release_worker_and_origi
         if mode == "drop" {
             drop(caller.take());
         }
-        assert!(
-            tokio::time::timeout(Duration::from_secs(3), worker)
-                .await
-                .unwrap()
-                .unwrap()
-                .is_err()
-        );
+        assert!(tokio::time::timeout(Duration::from_secs(3), worker)
+            .await
+            .unwrap()
+            .unwrap()
+            .is_err());
         drop(caller);
-        assert!(
-            !owner
-                .automation
-                .setup_operations
-                .lock()
-                .unwrap()
-                .contains_key(&id)
-        );
+        assert!(!owner
+            .automation
+            .setup_operations
+            .lock()
+            .unwrap()
+            .contains_key(&id));
         assert_eq!(
             unlock.strong_count(),
             before_unlock,
@@ -219,20 +211,16 @@ async fn actual_owned_windows_readonly_prerequisite_snapshot_original_frame() {
     assert_eq!(value["profileId"], original.profile);
     assert_eq!(value["notificationScopeId"], original.nonce);
     assert_eq!(value["elevation"]["state"], expected);
-    assert!(
-        value["capturedAtUtc"]
-            .as_str()
-            .is_some_and(|s| s.ends_with('Z') && chrono::DateTime::parse_from_rfc3339(s).is_ok())
-    );
-    assert!(
-        original
-            .owner
-            .automation
-            .setup_operations
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
+    assert!(value["capturedAtUtc"]
+        .as_str()
+        .is_some_and(|s| s.ends_with('Z') && s.parse::<cc_protocol::Timestamp>().is_ok()));
+    assert!(original
+        .owner
+        .automation
+        .setup_operations
+        .lock()
+        .unwrap()
+        .is_empty());
     println!("CC_WSL03_SYNTHETIC_SCOPE_SNAPSHOT={wire}");
     drop(original);
     app.shutdown().await.unwrap();

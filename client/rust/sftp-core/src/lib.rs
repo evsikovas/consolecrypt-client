@@ -99,7 +99,7 @@ pub struct RemoteEntry {
     pub gid: Option<u32>,
     pub user: Option<String>,
     pub group: Option<String>,
-    pub modified: Option<chrono::DateTime<chrono::Utc>>,
+    pub modified: Option<cc_protocol::Timestamp>,
 }
 
 impl RemoteEntry {
@@ -157,7 +157,7 @@ fn entry_from(name: String, path: String, a: &FileAttributes) -> RemoteEntry {
         group: a.group.clone(),
         modified: a
             .mtime
-            .and_then(|t| chrono::DateTime::from_timestamp(i64::from(t), 0)),
+            .and_then(|t| cc_protocol::Timestamp::from_seconds(i64::from(t))),
     }
 }
 
@@ -486,40 +486,84 @@ impl SftpClient {
 
     /// Bounded, acknowledged range for a scoped transport. The caller owns the
     /// transfer cursor; this method never retries a possibly applied write.
-    pub async fn write_range(&self, path: &str, offset: u64, data: &[u8], truncate: bool) -> Result<(), SftpError> {
-        if data.len() > 128 * 1024 || offset.checked_add(data.len() as u64).is_none_or(|end| end > 100 * 1024 * 1024)
-            || (truncate && offset != 0) {
-            return Err(io_to_sftp(path, std::io::Error::new(std::io::ErrorKind::InvalidInput, "bounded range exceeded")));
+    pub async fn write_range(
+        &self,
+        path: &str,
+        offset: u64,
+        data: &[u8],
+        truncate: bool,
+    ) -> Result<(), SftpError> {
+        if data.len() > 128 * 1024
+            || offset
+                .checked_add(data.len() as u64)
+                .is_none_or(|end| end > 100 * 1024 * 1024)
+            || (truncate && offset != 0)
+        {
+            return Err(io_to_sftp(
+                path,
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "bounded range exceeded"),
+            ));
         }
-        let flags = if truncate { OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE } else { OpenFlags::WRITE };
-        let mut file = self.inner.open_with_flags(path, flags).await.map_err(|e| map_err(path, e))?;
+        let flags = if truncate {
+            OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE
+        } else {
+            OpenFlags::WRITE
+        };
+        let mut file = self
+            .inner
+            .open_with_flags(path, flags)
+            .await
+            .map_err(|e| map_err(path, e))?;
         let outcome = async {
             file.seek(std::io::SeekFrom::Start(offset)).await?;
             file.write_all(data).await?;
             file.flush().await
-        }.await;
+        }
+        .await;
         let closed = file.shutdown().await;
         outcome.and(closed).map_err(|e| io_to_sftp(path, e))
     }
 
     /// Read at most 128 KiB without allocating according to a remote file's
     /// declared size. Remote files larger than the project transfer budget fail.
-    pub async fn read_range(&self, path: &str, offset: u64, maximum: usize) -> Result<(Vec<u8>, u64), SftpError> {
+    pub async fn read_range(
+        &self,
+        path: &str,
+        offset: u64,
+        maximum: usize,
+    ) -> Result<(Vec<u8>, u64), SftpError> {
         if maximum == 0 || maximum > 128 * 1024 || offset > 100 * 1024 * 1024 {
-            return Err(io_to_sftp(path, std::io::Error::new(std::io::ErrorKind::InvalidInput, "bounded range exceeded")));
+            return Err(io_to_sftp(
+                path,
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "bounded range exceeded"),
+            ));
         }
         let mut file = self.inner.open(path).await.map_err(|e| map_err(path, e))?;
         let outcome = async {
-            let total = file.metadata().await.map_err(|e| map_err(path, e))?.size
+            let total = file
+                .metadata()
+                .await
+                .map_err(|e| map_err(path, e))?
+                .size
                 .ok_or_else(|| io_to_sftp(path, std::io::Error::other("file size unavailable")))?;
             if total > 100 * 1024 * 1024 || offset > total {
-                return Err(io_to_sftp(path, std::io::Error::other("bounded file size exceeded")));
+                return Err(io_to_sftp(
+                    path,
+                    std::io::Error::other("bounded file size exceeded"),
+                ));
             }
-            file.seek(std::io::SeekFrom::Start(offset)).await.map_err(|e| io_to_sftp(path, e))?;
+            file.seek(std::io::SeekFrom::Start(offset))
+                .await
+                .map_err(|e| io_to_sftp(path, e))?;
             let mut bytes = Vec::with_capacity(maximum);
-            (&mut file).take(maximum as u64).read_to_end(&mut bytes).await.map_err(|e| io_to_sftp(path, e))?;
+            (&mut file)
+                .take(maximum as u64)
+                .read_to_end(&mut bytes)
+                .await
+                .map_err(|e| io_to_sftp(path, e))?;
             Ok((bytes, total))
-        }.await;
+        }
+        .await;
         let _ = file.shutdown().await;
         outcome
     }

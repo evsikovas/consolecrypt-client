@@ -312,7 +312,7 @@ impl ReaderAuthenticatedSubject {
     pub fn check_current(&self, api: &ApiClient) -> Result<(), ApiError> {
         if !Weak::ptr_eq(&self.client, &Arc::downgrade(&api.inner))
             || self.server != api.config().server_url
-            || chrono::Utc::now() >= self.expires_at
+            || cc_protocol::Timestamp::now() >= self.expires_at
         {
             return Err(ApiError::NotAuthenticated);
         }
@@ -327,11 +327,11 @@ impl ReaderAuthenticatedSubject {
             return Err(ApiError::NotAuthenticated);
         }
         self.state.current(self.generation, || {
-            if chrono::Utc::now() >= self.expires_at {
+            if cc_protocol::Timestamp::now() >= self.expires_at {
                 return Err(ApiError::NotAuthenticated);
             }
             let result = f();
-            if chrono::Utc::now() >= self.expires_at {
+            if cc_protocol::Timestamp::now() >= self.expires_at {
                 return Err(ApiError::NotAuthenticated);
             }
             Ok(result)
@@ -350,11 +350,11 @@ impl ReaderAuthenticatedSubject {
             return Err(ApiError::NotAuthenticated);
         }
         self.state.try_current(self.generation, || {
-            if chrono::Utc::now() >= self.expires_at {
+            if cc_protocol::Timestamp::now() >= self.expires_at {
                 return Err(ApiError::NotAuthenticated);
             }
             let result = f();
-            if chrono::Utc::now() >= self.expires_at {
+            if cc_protocol::Timestamp::now() >= self.expires_at {
                 return Err(ApiError::NotAuthenticated);
             }
             Ok(result)
@@ -368,7 +368,9 @@ impl ReaderAuthenticatedSubject {
             {
                 return;
             }
-            let Ok(left) = (self.expires_at - chrono::Utc::now()).to_std() else {
+            let Ok(left) =
+                std::time::Duration::try_from(self.expires_at - cc_protocol::Timestamp::now())
+            else {
                 return;
             };
             if left.is_zero() {
@@ -405,7 +407,8 @@ impl ApiClient {
             let cache = self.lock_cache();
             let tokens = cache.tokens.as_ref().ok_or(ApiError::NotAuthenticated)?;
             if tokens.session_id != me.current_session_id
-                || chrono::Utc::now() >= tokens.access_expires_at.min(tokens.refresh_expires_at)
+                || cc_protocol::Timestamp::now()
+                    >= tokens.access_expires_at.min(tokens.refresh_expires_at)
             {
                 return Err(ApiError::NotAuthenticated);
             }

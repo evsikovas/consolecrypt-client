@@ -608,7 +608,7 @@ pub fn import_ssh_config(config: &SshConfig, options: &ImportOptions) -> SshConf
         }
 
         // Forwards.
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let mut add_tunnel = |kind: TunnelKind, args: &Vec<String>| {
             let bind = args.first().and_then(|b| parse_bind(b));
             let target = args.get(1).map(|t| parse_jump_spec(t));

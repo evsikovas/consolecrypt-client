@@ -3,7 +3,6 @@
 use crate::error::{Result, StorageError};
 use cc_protocol::sync::EncryptedBody;
 use cc_protocol::{Bytes, Timestamp};
-use chrono::SecondsFormat;
 use rusqlite::Row;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -11,16 +10,15 @@ use std::str::FromStr;
 
 /// RFC 3339 with microseconds and `Z`, so lexical order == time order.
 pub(crate) fn ts(t: &Timestamp) -> String {
-    t.to_rfc3339_opts(SecondsFormat::Micros, true)
+    t.utc_micros()
 }
 
 pub(crate) fn now() -> Timestamp {
-    chrono::Utc::now()
+    Timestamp::now()
 }
 
 pub(crate) fn parse_ts(s: &str, table: &'static str, column: &'static str) -> Result<Timestamp> {
-    chrono::DateTime::parse_from_rfc3339(s)
-        .map(|t| t.with_timezone(&chrono::Utc))
+    s.parse::<Timestamp>()
         .map_err(|e| StorageError::corrupt(table, column, e))
 }
 
@@ -142,5 +140,24 @@ pub(crate) fn read_body(
             "ciphertext",
             "partial body columns",
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_sqlite_timestamps_keep_fixed_width_and_sort_order() {
+        let rows = [
+            "1969-12-31T23:59:59.999999Z",
+            "1970-01-01T00:00:00.000000Z",
+            "2024-02-29T23:59:59.120000Z",
+        ];
+        let instants = rows.map(|s| parse_ts(s, "fixture", "at").unwrap());
+        assert!(instants.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(instants.map(|t| ts(&t)), rows);
+        let offset = parse_ts("2024-03-01T02:59:59.120000999+03:00", "fixture", "at").unwrap();
+        assert_eq!(ts(&offset), rows[2]);
     }
 }

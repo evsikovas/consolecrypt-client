@@ -150,7 +150,7 @@ impl Fixture {
                                 let event = json!({"apiVersion":"v1","kind":"Event","metadata":{"uid":"event-uid","name":"web.event","namespace":"default","resourceVersion":"2"},
                                     "type":"Warning","reason":"BackOff","message":"password=synthetic-event-secret","count":3,
                                     "involvedObject":{"uid":"pod-uid","name":"web","kind":"Pod","namespace":"default"},
-                                    "firstTimestamp":chrono::Utc::now().to_rfc3339(),"lastTimestamp":chrono::Utc::now().to_rfc3339()});
+                                    "firstTimestamp":cc_protocol::Timestamp::now().rfc3339_offset(),"lastTimestamp":cc_protocol::Timestamp::now().rfc3339_offset()});
                                 if path.contains("watch=true") { json!({"type":"MODIFIED","object":event}) }
                                 else { json!({"metadata":{"resourceVersion":"2"},"items":[event]}) }
                             } else if line.starts_with("PATCH ") || line.starts_with("DELETE ") || path.split('?').next().unwrap().ends_with("/pods/web") {
@@ -759,7 +759,7 @@ async fn cli_proxy_relays_websockets_and_revokes_live_shell_on_disconnect() {
 }
 
 async fn ai_provider(app: &AppCore, base: &str) -> cc_models::ai::AiProviderConfig {
-    let now = chrono::Utc::now();
+    let now = cc_protocol::Timestamp::now();
     let provider = cc_models::ai::AiProviderConfig {
         id: ObjectId::new(),
         name: "fixture model".into(),

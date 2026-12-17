@@ -85,7 +85,7 @@ impl Fixture {
         };
         let signed = sign_shared_mutation(&access, &owner, mutation, Some(&body), None).unwrap();
         let revision = verify_shared_mutation(&access, &signed, None).unwrap();
-        let now = chrono::Utc::now().timestamp();
+        let now = cc_protocol::Timestamp::now().unix_timestamp();
         let scope = EnrollmentScope {
             server_instance_id: context.server_instance_id,
             share_id: context.share_id,

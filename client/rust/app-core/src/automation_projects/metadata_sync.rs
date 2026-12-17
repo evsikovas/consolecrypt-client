@@ -474,7 +474,7 @@ impl AppCore {
             let raw = serde_json::to_value(catalog).map_err(|_| invalid())?;
             let mut next = current;
             next.automation = Some(raw.clone());
-            next.updated_at = chrono::Utc::now();
+            next.updated_at = cc_protocol::Timestamp::now();
             // No root/settings/credential sidecar is written. SAME encrypted object +
             // outbox dispatch remains guarded by original auth/epoch/cursor/head CAS.
             let original_project = context.project.id.clone();

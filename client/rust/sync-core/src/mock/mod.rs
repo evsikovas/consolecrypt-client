@@ -52,8 +52,8 @@ use url::Url;
 /// Mock server settings.
 #[derive(Debug, Clone)]
 pub struct MockServerConfig {
-    pub access_token_ttl: chrono::Duration,
-    pub refresh_token_ttl: chrono::Duration,
+    pub access_token_ttl: time::Duration,
+    pub refresh_token_ttl: time::Duration,
     pub registration_open: bool,
     pub email_verification_required: bool,
     /// Oldest client protocol accepted (older → `426`).
@@ -81,8 +81,8 @@ pub struct MockServerConfig {
 impl Default for MockServerConfig {
     fn default() -> Self {
         Self {
-            access_token_ttl: chrono::Duration::minutes(15),
-            refresh_token_ttl: chrono::Duration::days(30),
+            access_token_ttl: time::Duration::minutes(15),
+            refresh_token_ttl: time::Duration::days(30),
             registration_open: true,
             email_verification_required: false,
             minimum_protocol: ProtocolVersion::new(PROTOCOL_VERSION.major, 0),

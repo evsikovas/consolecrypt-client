@@ -22,7 +22,7 @@ fn host_payload() -> (ObjectId, ObjectPayload) {
 }
 
 fn note_payload(body: String) -> (ObjectId, ObjectPayload) {
-    let now = chrono::Utc::now();
+    let now = cc_protocol::Timestamp::now();
     let n = Note {
         id: ObjectId::new(),
         title: "t".into(),

@@ -74,7 +74,7 @@ impl Fixture {
     }
     fn job(&self, project: Uuid, revision: &str) -> VerifiedJob {
         let keys = cc_crypto_core::DeviceSecretKeys::generate().unwrap();
-        let now = chrono::Utc::now().timestamp();
+        let now = cc_protocol::Timestamp::now().unix_timestamp();
         let signer = Uuid::new_v4();
         let tenant = Uuid::new_v4();
         let runner = Uuid::new_v4();

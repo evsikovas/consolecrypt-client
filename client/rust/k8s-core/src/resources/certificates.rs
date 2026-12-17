@@ -41,7 +41,8 @@ impl ResourceApi {
                 if count > 2000 {
                     return Err(ResourceError::TooLarge);
                 }
-                if let Some(warning) = certificate_warning(secret, chrono::Utc::now().timestamp())?
+                if let Some(warning) =
+                    certificate_warning(secret, cc_models::Timestamp::now().unix_timestamp())?
                 {
                     result.push(warning);
                 }

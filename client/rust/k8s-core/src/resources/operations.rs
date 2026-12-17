@@ -64,7 +64,7 @@ impl ResourceApi {
         validate_revision(resource_version)?;
         self.merge_patch(reference,json!({
             "metadata":{"resourceVersion":resource_version},
-            "spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":chrono::Utc::now().to_rfc3339()}}}}
+            "spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":cc_models::Timestamp::now().rfc3339_offset()}}}}
         })).await?;
         Ok(())
     }

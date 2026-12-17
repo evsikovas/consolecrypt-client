@@ -124,7 +124,7 @@ fn mark_error(error: EnrollmentMarkError) -> AppError {
     }
 }
 fn clock() -> i64 {
-    chrono::Utc::now().timestamp()
+    cc_protocol::Timestamp::now().unix_timestamp()
 }
 fn record_key(id: ShareId) -> String {
     format!("{RECORD_PREFIX}{id}")

@@ -934,7 +934,6 @@ dependencies = [
  "bytes",
  "cc-models",
  "cc-search-core",
- "chrono",
  "futures",
  "regex",
  "reqwest",
@@ -982,7 +981,6 @@ dependencies = [
  "cc-terminal-core",
  "cc-tunnel-core",
  "cc-vault-core",
- "chrono",
  "ctr 0.10.1",
  "dunce",
  "flate2",
@@ -1009,6 +1007,7 @@ dependencies = [
  "tar",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite 0.29.0",
@@ -1068,7 +1067,6 @@ dependencies = [
  "cc-sync-core",
  "cc-vault-core",
  "cc-wslc-core",
- "chrono",
  "encoding_rs",
  "flutter_rust_bridge",
  "jni 0.22.4",
@@ -1094,7 +1092,6 @@ dependencies = [
  "cc-ssh-core",
  "cc-sync-core",
  "cc-task-access",
- "chrono",
  "clap",
  "crossterm",
  "hex",
@@ -1104,6 +1101,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.0",
  "tempfile",
+ "time",
  "tokio",
  "tracing",
  "uuid",
@@ -1120,7 +1118,6 @@ dependencies = [
  "cc-models",
  "cc-protocol",
  "chacha20poly1305",
- "chrono",
  "ed25519-dalek",
  "getrandom 0.4.3",
  "hex",
@@ -1132,6 +1129,7 @@ dependencies = [
  "sha2 0.11.0",
  "subtle",
  "thiserror 2.0.21",
+ "time",
  "unicode-normalization",
  "uuid",
  "x25519-dalek",
@@ -1147,7 +1145,6 @@ dependencies = [
  "bson",
  "bytes",
  "cc-models",
- "chrono",
  "csv",
  "encoding_rs",
  "futures",
@@ -1171,6 +1168,7 @@ dependencies = [
  "sqlparser",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tokio-postgres",
  "tokio-postgres-rustls",
@@ -1222,7 +1220,6 @@ dependencies = [
  "bytes",
  "cc-ai-core",
  "cc-models",
- "chrono",
  "dunce",
  "flate2",
  "futures",
@@ -1247,6 +1244,7 @@ dependencies = [
  "subtle",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite 0.29.0",
@@ -1264,7 +1262,6 @@ name = "cc-models"
 version = "0.1.0"
 dependencies = [
  "cc-protocol",
- "chrono",
  "pem 3.0.6",
  "serde",
  "serde_json",
@@ -1316,13 +1313,13 @@ dependencies = [
 [[package]]
 name = "cc-protocol"
 version = "0.1.0"
-source = "git+https://github.com/evsikovas/consolecrypt-server.git?rev=b13f632bf04d92753de8971c5ec0343ec68f3afe#b13f632bf04d92753de8971c5ec0343ec68f3afe"
+source = "git+https://github.com/evsikovas/consolecrypt-server.git?rev=652a2778fd2ce69c0ba12e49009eb053aaaf8284#652a2778fd2ce69c0ba12e49009eb053aaaf8284"
 dependencies = [
  "base64 0.22.1",
- "chrono",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "time",
  "uuid",
 ]
 
@@ -1395,7 +1392,6 @@ name = "cc-search-core"
 version = "0.1.0"
 dependencies = [
  "cc-models",
- "chrono",
  "rusqlite",
  "serde",
  "tempfile",
@@ -1412,8 +1408,8 @@ dependencies = [
  "cap-std",
  "cc-models",
  "cc-platform-core",
+ "cc-protocol",
  "cc-ssh-core",
- "chrono",
  "dunce",
  "hex",
  "notify-debouncer-full",
@@ -1423,6 +1419,7 @@ dependencies = [
  "sha2 0.11.0",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tracing",
  "uuid",
@@ -1455,7 +1452,6 @@ dependencies = [
  "cc-models",
  "cc-protocol",
  "cc-ssh-core",
- "chrono",
  "futures",
  "hmac 0.13.0",
  "russh",
@@ -1477,7 +1473,6 @@ version = "0.1.0"
 dependencies = [
  "cc-models",
  "cc-protocol",
- "chrono",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1503,7 +1498,6 @@ dependencies = [
  "cc-protocol",
  "cc-storage-core",
  "cc-sync-core",
- "chrono",
  "ed25519-dalek",
  "futures",
  "log",
@@ -1516,6 +1510,7 @@ dependencies = [
  "sha2 0.11.0",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tracing",
@@ -1569,7 +1564,6 @@ dependencies = [
  "base64 0.22.1",
  "cc-models",
  "cc-ssh-core",
- "chrono",
  "serde",
  "thiserror 2.0.21",
  "tokio",
@@ -1585,11 +1579,11 @@ dependencies = [
  "cc-models",
  "cc-platform-core",
  "cc-protocol",
- "chrono",
  "secrecy",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "time",
  "uuid",
  "zeroize",
 ]
@@ -1691,7 +1685,6 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
- "serde",
  "wasm-bindgen",
  "windows-link",
 ]
@@ -4991,6 +4984,7 @@ dependencies = [
  "rust_decimal",
  "serde_json",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "uuid",
 ]
@@ -5424,6 +5418,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "91df4bbde75afed763b708b7eee1e8e7651e02d97f6d5dd763e89367e957b23b"
 dependencies = [
  "hermit-abi",
+ "libc",
+]
+
+[[package]]
+name = "num_threads"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cabcc654086861f9e1bc5115258de62ef92c79b20f4615a1b0cc57c4e82027d4"
+dependencies = [
  "libc",
 ]
 
@@ -6184,11 +6187,11 @@ checksum = "851ca9db4932932d69f3ea811b1abe63087a0f740a47692619dd40d4899b68be"
 dependencies = [
  "array-init",
  "bytes",
- "chrono",
  "fallible-iterator 0.2.0",
  "postgres-protocol",
  "serde_core",
  "serde_json",
+ "time",
  "uuid",
 ]
 
@@ -8146,7 +8149,9 @@ checksum = "cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134"
 dependencies = [
  "deranged",
  "js-sys",
+ "libc",
  "num-conv",
+ "num_threads",
  "powerfmt",
  "serde_core",
  "time-core",

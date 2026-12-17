@@ -101,7 +101,7 @@ impl Original {
             let _unlock = self.owner.hold_unlocked(&u).await?;
             self.check_held(&u, cancel)?;
             let encoded = serde_json::to_string(&json!({"version":1,"profileId":self.profile,
-            "notificationScopeId":self.nonce,"capturedAtUtc":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis,true),
+            "notificationScopeId":self.nonce,"capturedAtUtc":cc_protocol::Timestamp::now().utc_millis(),
             "source":"windowsReadOnlyV1","elevation":value.elevation,"features":value.features,"reboot":value.reboot
         })).map_err(AppError::internal)?;
             self.check_held(&u, cancel)?;

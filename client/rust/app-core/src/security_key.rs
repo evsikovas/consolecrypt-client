@@ -95,7 +95,7 @@ impl AppCore {
             enabled: record.is_some(),
             pin: pin.map(|p| pin_name(p).to_owned()),
             has_vault: s.vault_id().is_some(),
-            created_at_ms: record.map(|r| r.created_at.timestamp_millis()),
+            created_at_ms: record.map(|r| r.created_at.unix_millis()),
         })
     }
 
@@ -144,7 +144,7 @@ impl AppCore {
             credential_id: Bytes::new(credential),
             salt: Bytes::new(salt.to_vec()),
             envelope,
-            created_at: chrono::Utc::now(),
+            created_at: cc_protocol::Timestamp::now(),
         };
         s.update_keyfile(|k| k.security_key = Some(record)).await?;
         tracing::info!(profile_id = %s.profile_id, "security key unlock enabled");

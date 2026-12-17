@@ -193,7 +193,7 @@ fn file_names() {
     assert_eq!(split_ext("a.tar.gz"), ("a.tar", Some("gz")));
     assert_eq!(split_ext(".bashrc"), (".bashrc", None));
     assert_eq!(split_ext("Makefile"), ("Makefile", None));
-    let ts = chrono::DateTime::from_timestamp(1_790_000_000, 0).unwrap();
+    let ts = cc_protocol::Timestamp::from_seconds(1_790_000_000).unwrap();
     assert_eq!(
         remote_copy_name("index.php", ts, 0),
         "index.remote-20260921T141320Z.php"

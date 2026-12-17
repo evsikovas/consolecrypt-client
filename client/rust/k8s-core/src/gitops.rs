@@ -418,7 +418,7 @@ impl ResourceApi {
                     return Err(ResourceError::InvalidRequest);
                 }
                 let suspended = matches!(action, FluxAction::Suspend);
-                let since = suspended.then(|| chrono::Utc::now().to_rfc3339());
+                let since = suspended.then(|| cc_models::Timestamp::now().rfc3339_offset());
                 json!({"spec":{"suspend":suspended},"metadata":{"annotations":{
                     "consolecrypt.dev/suspend-reason":reason,
                     "consolecrypt.dev/suspended-at":since

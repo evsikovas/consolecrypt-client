@@ -376,7 +376,7 @@ impl AppCore {
         }
         profile.device_id = s.device_id();
         profile.user_id = Some(auth.user_id);
-        profile.updated_at = chrono::Utc::now();
+        profile.updated_at = cc_protocol::Timestamp::now();
         s.put_profile(profile).await?;
         let mut trusted = false;
         if let Some(vault_id) = s.vault_id() {

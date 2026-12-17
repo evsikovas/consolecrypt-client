@@ -52,7 +52,7 @@ pub(crate) fn inspect_file(path: &str) -> Result<BackupHeader, BridgeError> {
     Ok(BackupHeader {
         path: path.to_owned(),
         vault_id: b.vault_id.to_string(),
-        created_at_ms: b.created_at.timestamp_millis(),
+        created_at_ms: b.created_at.unix_millis(),
         objects: b.objects.iter().filter(|o| !o.deleted).count() as u64,
         size_bytes: meta.len(),
         format: b.format.clone(),

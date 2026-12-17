@@ -120,7 +120,7 @@ impl Fixture {
         });
         let runner_id = Uuid::new_v4();
         let host_id = Uuid::new_v4();
-        let now = chrono::Utc::now().timestamp();
+        let now = cc_protocol::Timestamp::now().unix_timestamp();
         let grant = EnrolledJobGrant {
             signer_id: owner.identity().device_id().to_string().parse().unwrap(),
             public_key: owner.identity().public_keys().signing,
@@ -215,7 +215,8 @@ impl Fixture {
                 cancel_on_lock: true,
                 retry_of: None,
                 vault_credential_id: None,
-                vault_selection: None, deployment_environment:None,
+                vault_selection: None,
+                deployment_environment: None,
             },
             runner,
             revision,
@@ -224,7 +225,7 @@ impl Fixture {
             snapshot: lease,
             validation,
             vault_session: None,
-            become_password:None,
+            become_password: None,
             inventory,
             inventory_ref: None,
             targets,

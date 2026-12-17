@@ -216,7 +216,7 @@ struct LocalOnlyProvider {
 
 impl LocalOnlyProvider {
     fn shared() -> AppResult<Arc<dyn LlmProvider>> {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         let cfg = AiProviderConfig {
             id: ObjectId::new(),
             name: "local only".into(),
@@ -1200,7 +1200,7 @@ impl AppCore {
             .map_err(policy_error)?;
         let (command, risk) = (approved.command().to_owned(), approved.risk());
         let token = ai.store_approval(approved, host_id);
-        let ttl = chrono::Duration::from_std(session::APPROVAL_TTL).unwrap_or_default();
+        let ttl = time::Duration::try_from(session::APPROVAL_TTL).unwrap_or_default();
         tracing::info!(risk = ?risk, origin = ?origin, "command approved to run");
         Ok(ApprovedCommandDto {
             token,
@@ -1208,7 +1208,7 @@ impl AppCore {
             host_id: host_id.to_string(),
             host_display: display,
             risk,
-            expires_at_ms: ms(&(chrono::Utc::now() + ttl)),
+            expires_at_ms: ms(&(cc_protocol::Timestamp::now() + ttl)),
         })
     }
 
@@ -1372,7 +1372,7 @@ impl AskJob {
     }
 
     async fn finish_turn(&self, st: &mut ConversationState, answer: String) {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         // The record may be persisted (and synced): secrets the user typed
         // into the question are replaced by placeholders (`Local` profile —
         // host metadata stays). Answers never contain re-hydrated secrets.

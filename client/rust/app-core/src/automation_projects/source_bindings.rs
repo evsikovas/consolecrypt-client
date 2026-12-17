@@ -128,7 +128,7 @@ pub(super) async fn save_documents(
                 row.as_object_mut().unwrap().remove("external_inventory");
             }
             row["revision"] = json!(expected_revision + 1);
-            row["updated_at"] = json!(chrono::Utc::now().timestamp());
+            row["updated_at"] = json!(cc_protocol::Timestamp::now().unix_timestamp());
             let result = summary(&id, row, false);
             if let Some(payload) = payload {
                 tx.setting_set(&key(&id), &payload)?;
@@ -248,7 +248,7 @@ impl AppCore {
                 }
                 row.as_object_mut().unwrap().remove("external_inventory");
                 row["revision"] = json!(expected_revision + 1);
-                row["updated_at"] = json!(chrono::Utc::now().timestamp());
+                row["updated_at"] = json!(cc_protocol::Timestamp::now().unix_timestamp());
                 let result = summary(&id, row, false);
                 tx.setting_delete(&key(&id))?;
                 tx.setting_set(PROJECTS, &catalog)?;

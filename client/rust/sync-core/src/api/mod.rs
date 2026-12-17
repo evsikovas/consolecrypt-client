@@ -1334,8 +1334,8 @@ impl ApiClient {
 }
 
 fn expiring(tokens: &TokenPair) -> bool {
-    let skew = chrono::Duration::from_std(EXPIRY_SKEW).unwrap_or_default();
-    tokens.access_expires_at <= chrono::Utc::now() + skew
+    let skew = time::Duration::try_from(EXPIRY_SKEW).unwrap_or_default();
+    tokens.access_expires_at <= cc_protocol::Timestamp::now() + skew
 }
 
 fn to_json<T: Serialize>(v: &T) -> Result<Vec<u8>, ApiError> {
@@ -1677,7 +1677,7 @@ mod quota_error_tests {
         ));
         let q = e.quota().unwrap();
         assert_eq!(q.reason, quota::DEVICE_DAILY_LIMIT);
-        assert_eq!(q.until.unwrap().timestamp(), 1_792_830_600);
+        assert_eq!(q.until.unwrap().unix_timestamp(), 1_792_830_600);
 
         // Other refusals are not quotas.
         for body in [

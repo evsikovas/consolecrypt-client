@@ -26,7 +26,7 @@ fn p(h: &Host) -> ObjectPayload {
 fn renamed(h: &Host, name: &str) -> Host {
     let mut h = h.clone();
     h.name = name.into();
-    h.updated_at = chrono::Utc::now();
+    h.updated_at = cc_protocol::Timestamp::now();
     h
 }
 

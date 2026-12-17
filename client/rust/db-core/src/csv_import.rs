@@ -659,7 +659,7 @@ fn number(text: &str, decimal_comma: bool) -> Option<String> {
     ok.then_some(value)
 }
 
-fn date(text: &str, order: CsvDateOrder) -> Option<chrono::NaiveDate> {
+fn date(text: &str, order: CsvDateOrder) -> Option<time::Date> {
     let parts: Vec<&str> = text.trim().split(['-', '.', '/']).collect();
     let [a, b, c] = parts.as_slice() else {
         return None;
@@ -672,14 +672,16 @@ fn date(text: &str, order: CsvDateOrder) -> Option<chrono::NaiveDate> {
     if year.len() != 4 {
         return None;
     }
-    chrono::NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, day.parse().ok()?)
+    time::Date::from_calendar_date(
+        year.parse().ok()?,
+        month.parse::<u8>().ok()?.try_into().ok()?,
+        day.parse().ok()?,
+    )
+    .ok()
 }
 
-fn time(text: &str) -> Option<chrono::NaiveTime> {
-    let text = text.trim();
-    ["%H:%M:%S%.f", "%H:%M:%S", "%H:%M"]
-        .iter()
-        .find_map(|format| chrono::NaiveTime::parse_from_str(text, format).ok())
+fn time(text: &str) -> Option<time::Time> {
+    crate::temporal::parse_clock(text.trim()).ok()
 }
 
 /// A typed cell for `text` in a column of `kind`, or `None` when it does
@@ -720,7 +722,7 @@ pub fn convert(text: Option<&str>, kind: CsvKind, options: &CsvOptions) -> Optio
             _ => return None,
         },
         CsvKind::Date => DbCell::Date(date(trimmed, options.date_order)?.to_string()),
-        CsvKind::Time => DbCell::Time(time(trimmed)?.to_string()),
+        CsvKind::Time => DbCell::Time(crate::temporal::clock(time(trimmed)?)),
         CsvKind::Timestamp => {
             let (day, clock) = match trimmed.split_once(['T', ' ']) {
                 Some((day, clock)) => (day, Some(clock.trim())),
@@ -740,7 +742,7 @@ pub fn convert(text: Option<&str>, kind: CsvKind, options: &CsvOptions) -> Optio
             };
             let clock = match clock {
                 Some(clock) => time(clock)?,
-                None => chrono::NaiveTime::MIN,
+                None => time::Time::MIDNIGHT,
             };
             let zone = zone.trim();
             if !zone.is_empty()
@@ -749,7 +751,7 @@ pub fn convert(text: Option<&str>, kind: CsvKind, options: &CsvOptions) -> Optio
             {
                 return None;
             }
-            DbCell::Timestamp(format!("{}T{}{}", day, clock, zone))
+            DbCell::Timestamp(format!("{}T{}{}", day, crate::temporal::clock(clock), zone))
         }
         CsvKind::Json => {
             serde_json::from_str::<serde_json::Value>(trimmed).ok()?;

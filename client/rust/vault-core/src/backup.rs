@@ -178,7 +178,7 @@ mod tests {
             &pass,
             Argon2Params::for_tests(),
             None,
-            chrono::Utc::now(),
+            cc_protocol::Timestamp::now(),
         )
         .unwrap();
         let u = &created.unlocked;
@@ -194,7 +194,7 @@ mod tests {
         }];
         // create_backup refuses to write it…
         assert!(matches!(
-            u.create_backup(&envs.password, &envs.recovery, bad.clone(), chrono::Utc::now(), "t"),
+            u.create_backup(&envs.password, &envs.recovery, bad.clone(), cc_protocol::Timestamp::now(), "t"),
             Err(VaultError::BackupObject { object_id, .. }) if object_id == id
         ));
         // …and a validly MACed one is rejected on restore.
@@ -204,7 +204,7 @@ mod tests {
             envs.password.clone(),
             envs.recovery.clone(),
             bad,
-            chrono::Utc::now(),
+            cc_protocol::Timestamp::now(),
             "t".into(),
         )
         .unwrap();
@@ -222,7 +222,7 @@ mod tests {
             &SecretString::from("backup unit passphrase"),
             Argon2Params::for_tests(),
             None,
-            chrono::Utc::now(),
+            cc_protocol::Timestamp::now(),
         )
         .unwrap();
         let envs = created.local_envelopes();
@@ -232,7 +232,7 @@ mod tests {
                 &envs.password,
                 &envs.recovery,
                 Vec::new(),
-                chrono::Utc::now(),
+                cc_protocol::Timestamp::now(),
                 "t",
             )
             .unwrap();

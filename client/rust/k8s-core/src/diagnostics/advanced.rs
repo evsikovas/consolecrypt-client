@@ -35,9 +35,11 @@ fn key(object: &Value) -> (String, String, String, String) {
     )
 }
 fn timestamp(value: &Value) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(value.as_str()?)
+    value
+        .as_str()?
+        .parse::<cc_models::Timestamp>()
         .ok()
-        .map(|time| time.timestamp())
+        .map(|time| time.unix_timestamp())
 }
 fn ready(object: &Value) -> bool {
     object["spec"]["suspend"] != true
@@ -418,9 +420,9 @@ mod tests {
         assert_eq!(duration_seconds("0s"), None);
         assert_eq!(duration_seconds("2days"), None);
         let now = 1_700_000_000;
-        let stamp = chrono::DateTime::from_timestamp(now - 601, 0)
+        let stamp = cc_models::Timestamp::from_seconds(now - 601)
             .unwrap()
-            .to_rfc3339();
+            .rfc3339_offset();
         let source = json!({"apiVersion":"source.toolkit.fluxcd.io/v1","kind":"GitRepository","metadata":{"name":"git","namespace":"apps"},
             "status":{"artifact":{"revision":"main@new","lastUpdateTime":stamp}}});
         let mut app = json!({"apiVersion":"kustomize.toolkit.fluxcd.io/v1","kind":"Kustomization","metadata":{"name":"app","namespace":"apps"},
@@ -436,9 +438,9 @@ mod tests {
     #[test]
     fn missing_dependencies_drift_and_old_explicit_suspension_are_distinct() {
         let now = 1_700_000_000;
-        let stamp = chrono::DateTime::from_timestamp(now - 86401, 0)
+        let stamp = cc_models::Timestamp::from_seconds(now - 86401)
             .unwrap()
-            .to_rfc3339();
+            .rfc3339_offset();
         let hr = json!({"apiVersion":"helm.toolkit.fluxcd.io/v2","kind":"HelmRelease","metadata":{"name":"app","namespace":"apps",
             "annotations":{"consolecrypt.dev/suspended-at":stamp}},"spec":{"suspend":true,"dependsOn":[{"name":"missing"}]},
             "status":{"conditions":[{"type":"Drifted","status":"True","message":"password=do-not-copy"}]}});
@@ -451,9 +453,9 @@ mod tests {
     #[test]
     fn helm_staleness_uses_deployed_chart_and_remote_oci_digest_not_failed_attempts() {
         let now = 1_700_000_000;
-        let stamp = chrono::DateTime::from_timestamp(now - 601, 0)
+        let stamp = cc_models::Timestamp::from_seconds(now - 601)
             .unwrap()
-            .to_rfc3339();
+            .rfc3339_offset();
         let source = json!({"apiVersion":"source.toolkit.fluxcd.io/v1","kind":"HelmChart",
             "metadata":{"name":"chart","namespace":"sources"},
             "status":{"artifact":{"revision":"1.2.0+abcd","lastUpdateTime":stamp}}});
@@ -484,9 +486,9 @@ mod tests {
             .any(|issue| issue.code == "flux_source_stale"));
         oci["status"]["artifact"]["revision"] = json!("1.3.0@sha256:newer");
         oci["status"]["artifact"]["lastUpdateTime"] =
-            json!(chrono::DateTime::from_timestamp(now - 60, 0)
+            json!(cc_models::Timestamp::from_seconds(now - 60)
                 .unwrap()
-                .to_rfc3339());
+                .rfc3339_offset());
         assert!(!diagnose(&[oci, app], now)
             .iter()
             .any(|issue| issue.code == "flux_source_stale"));

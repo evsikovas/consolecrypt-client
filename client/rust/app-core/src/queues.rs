@@ -135,7 +135,7 @@ impl AppCore {
         credential.username = (!c.username.is_empty()).then(|| c.username.clone());
         credential.queue = Some(c);
         credential.name = name.to_owned();
-        credential.updated_at = chrono::Utc::now();
+        credential.updated_at = cc_protocol::Timestamp::now();
         let mut batch = Vec::new();
         if let Some(password) = password {
             let secret = Secret::new(
@@ -210,7 +210,7 @@ impl AppCore {
                     SecretValue::new(secret.expose_secret()),
                 );
                 credential.secret_id = Some(secret.id);
-                credential.updated_at = chrono::Utc::now();
+                credential.updated_at = cc_protocol::Timestamp::now();
                 u.writer
                     .put_batch_in(
                         None,

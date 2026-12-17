@@ -196,11 +196,7 @@ fn check_job(job: &Job, policy: &SignedServiceDelegation) -> AppResult<()> {
         || job.due_utc == 0
         || job.due_utc >= body.expires_at
         || job.local_slot.len() != 16
-        || chrono::NaiveDateTime::parse_from_str(&job.local_slot, "%Y-%m-%dT%H:%M")
-            .map_err(|_| unavailable())?
-            .format("%Y-%m-%dT%H:%M")
-            .to_string()
-            != job.local_slot
+        || time::PrimitiveDateTime::parse(&job.local_slot, time::macros::format_description!("[year]-[month]-[day]T[hour]:[minute]")).is_err()
     {
         return Err(unavailable());
     }
@@ -210,7 +206,7 @@ fn check_job(job: &Job, policy: &SignedServiceDelegation) -> AppResult<()> {
     {
         if value.len() > 64
             || !value.ends_with('Z')
-            || chrono::DateTime::parse_from_rfc3339(value).is_err()
+            || value.parse::<cc_protocol::Timestamp>().is_err()
         {
             return Err(unavailable());
         }

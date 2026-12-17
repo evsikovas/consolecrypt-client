@@ -10,13 +10,12 @@ authors.workspace = true
 publish = false
 
 [dependencies]
-cc-protocol = { git = "https://github.com/evsikovas/consolecrypt-server.git", rev = "b13f632bf04d92753de8971c5ec0343ec68f3afe" }
+cc-protocol = { git = "https://github.com/evsikovas/consolecrypt-server.git", rev = "652a2778fd2ce69c0ba12e49009eb053aaaf8284" }
 url = "2"
 pem = "3"
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
-chrono.workspace = true
 thiserror.workspace = true
 zeroize = { version = "1", features = ["zeroize_derive"] }
 

@@ -18,7 +18,7 @@ fn connection_from_json(json: &str) -> Result<DbConnection, BridgeError> {
         if object.get("id").and_then(serde_json::Value::as_str) == Some("") {
             object.insert("id".into(), cc_models::ObjectId::NIL.to_string().into());
         }
-        let now = serde_json::to_value(chrono::Utc::now())
+        let now = serde_json::to_value(cc_protocol::Timestamp::now())
             .map_err(|_| BridgeError::invalid("connection", "malformed connection"))?;
         for key in ["created_at", "updated_at"] {
             if object.get(key).is_none_or(serde_json::Value::is_null) {

@@ -219,7 +219,7 @@ fn json_values_stay_json() {
 
 #[test]
 fn render_snippet_uses_form_defaults_and_dialect() {
-    let now = chrono::Utc::now();
+    let now = cc_models::Timestamp::now();
     let s = Snippet {
         package_name: None,
         catalog_id: None,

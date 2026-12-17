@@ -404,7 +404,7 @@ impl AppCore {
             Ok(())
         }).await.map_err(|_| AppError::internal("project source worker stopped"))??;
         let row = json!({"version":1,"name":name,"source":{"kind":kind,"path":path},"revision":1,
-            "created_at":chrono::Utc::now().timestamp(),"updated_at":chrono::Utc::now().timestamp()});
+            "created_at":cc_protocol::Timestamp::now().unix_timestamp(),"updated_at":cc_protocol::Timestamp::now().unix_timestamp()});
         let result = summary(&id, &row, false);
         let unlocked = epoch.upgrade().ok_or(AppError::VaultLocked)?;
         let _profile = self.hold_session(&owner).await?;
@@ -464,7 +464,7 @@ impl AppCore {
                 }
                 row["name"] = Value::String(name);
                 row["revision"] = Value::from(expected_revision + 1);
-                row["updated_at"] = Value::from(chrono::Utc::now().timestamp());
+                row["updated_at"] = Value::from(cc_protocol::Timestamp::now().unix_timestamp());
                 let result = summary(&id, row, false);
                 transaction.setting_set(PROJECTS, &document)?;
                 Ok::<_, AppError>(result)

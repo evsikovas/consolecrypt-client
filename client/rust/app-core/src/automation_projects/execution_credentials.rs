@@ -340,7 +340,7 @@ impl AppCore {
                     row["version"] = json!(1);
                 }
                 row["revision"] = json!(expected_revision + 1);
-                row["updated_at"] = json!(chrono::Utc::now().timestamp());
+                row["updated_at"] = json!(cc_protocol::Timestamp::now().unix_timestamp());
                 let result = row.clone();
                 tx.setting_set(PROJECTS, &catalog)?;
                 Ok::<_, AppError>(result)

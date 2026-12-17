@@ -512,7 +512,7 @@ impl DbConnection {
         self.engine.local_only() || self.route.local_docker_engine().is_some()
     }
     pub fn new(name: impl Into<String>, host: impl Into<String>, engine: DbEngine) -> Self {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         Self {
             id: ObjectId::new(),
             name: name.into(),

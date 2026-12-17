@@ -43,7 +43,7 @@ fn remote(o: ObjectId, revision: i64, sequence: i64, tag: Option<u8>) -> RemoteC
         body: tag.map(body),
         kek_class_hint: None,
         writer_device_id: DeviceId::new(),
-        updated_at: chrono::Utc::now(),
+        updated_at: cc_protocol::Timestamp::now(),
         keep_local: false,
     }
 }
@@ -627,7 +627,7 @@ fn profile_vaults_known_hosts_sessions_settings() {
     );
 
     let vault_id = VaultId::new();
-    let now = chrono::Utc::now();
+    let now = cc_protocol::Timestamp::now();
     let rec = db
         .write(|tx| {
             tx.upsert_vault_info(&VaultInfo {
@@ -686,7 +686,7 @@ fn profile_vaults_known_hosts_sessions_settings() {
     })
     .unwrap();
     assert!(db
-        .write(|tx| tx.terminal_session_end(sid, chrono::Utc::now(), Some(0)))
+        .write(|tx| tx.terminal_session_end(sid, cc_protocol::Timestamp::now(), Some(0)))
         .unwrap());
     let s = db.read(|tx| tx.terminal_session_get(sid)).unwrap().unwrap();
     assert_eq!(s.exit_status, Some(0));

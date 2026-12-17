@@ -15,6 +15,7 @@ publish.workspace = true
 test-harness = []
 
 [dependencies]
+cc-protocol.workspace = true
 cc-ssh-core.workspace = true
 cc-platform-core.workspace = true
 dunce.workspace = true
@@ -23,7 +24,7 @@ thiserror.workspace = true
 tracing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-chrono.workspace = true
+time.workspace = true
 async-trait.workspace = true
 uuid.workspace = true
 hex.workspace = true

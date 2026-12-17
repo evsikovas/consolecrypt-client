@@ -60,8 +60,8 @@ pub(crate) fn pin_dto(p: &PeerPin) -> PeerPinDto {
         device_id: p.device_id.to_string(),
         status: status_name(p.status).to_owned(),
         method: p.method.map(|m| method_name(m).to_owned()),
-        verified_at_ms: p.verified_at.map(|t| t.timestamp_millis()),
-        first_seen_ms: p.first_seen.timestamp_millis(),
+        verified_at_ms: p.verified_at.map(|t| t.unix_millis()),
+        first_seen_ms: p.first_seen.unix_millis(),
         email: p.email.clone(),
     }
 }
@@ -177,7 +177,7 @@ impl Pins {
             status: PeerPinStatus::Chosen,
             method: None,
             verified_at: None,
-            first_seen: chrono::Utc::now(),
+            first_seen: cc_protocol::Timestamp::now(),
             email,
             reported_encryption_public_key: None,
             reported_signing_public_key: None,
@@ -196,7 +196,7 @@ impl Pins {
         method: PeerVerificationMethod,
         email: Option<String>,
     ) -> PeerPin {
-        let now = chrono::Utc::now();
+        let now = cc_protocol::Timestamp::now();
         self.changed = true;
         if let Some(pin) = self.find_mut(instance, member.device_id) {
             pin.user_id = member.user_id;
@@ -252,7 +252,7 @@ impl Pins {
         identity.verified_at_ms = pin
             .verified_at
             .filter(|_| status == PeerPinStatus::Verified)
-            .map(|t| t.timestamp_millis());
+            .map(|t| t.unix_millis());
     }
 
     /// TR-16: `verification_id` must name the pin of exactly `member`'s
@@ -614,7 +614,7 @@ impl AppCore {
             sensitive_verified_only: policy.sensitive_verified_only,
             other_verified_only: policy.other_verified_only,
         };
-        settings.updated_at = chrono::Utc::now();
+        settings.updated_at = cc_protocol::Timestamp::now();
         u.writer.put(VaultObject::VaultSettings(settings)).await?;
         Ok(policy)
     }

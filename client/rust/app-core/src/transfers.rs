@@ -136,7 +136,7 @@ impl std::fmt::Debug for TransferManager {
 }
 
 fn now_ms() -> i64 {
-    ms(&chrono::Utc::now())
+    ms(&cc_protocol::Timestamp::now())
 }
 
 /// One file of a (folder) job.

@@ -31,8 +31,8 @@ fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 fn now() -> AppResult<u64> {
-    chrono::Utc::now()
-        .timestamp()
+    cc_protocol::Timestamp::now()
+        .unix_timestamp()
         .try_into()
         .map_err(|_| invalid())
 }

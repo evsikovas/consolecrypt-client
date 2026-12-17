@@ -3,7 +3,6 @@ use crate::{AccountMode, AppConfig, AppCore, VaultStateDto};
 use cc_models::VaultObject;
 use cc_protocol::{bytes::Bytes, version::Platform, ObjectId, VaultId};
 use cc_sync_core::mock::{FaultAction, MockServer, MockServerConfig};
-use chrono::{TimeZone, Utc};
 use serde_json::{json, Value};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
@@ -21,7 +20,7 @@ fn device(n: u128, version: Option<&str>) -> DeviceInfo {
         signing_public_key: Bytes::new(vec![2; 32]),
         status: DeviceStatus::Active,
         trusted_vaults: vec![],
-        created_at: Utc.timestamp_opt(1_700_000_000, 0).unwrap(),
+        created_at: cc_protocol::Timestamp::from_seconds(1_700_000_000).unwrap(),
         last_seen_at: None,
         revoked_at: None,
         is_current: n == 1,
@@ -137,7 +136,7 @@ fn unknown_old_malformed_prerelease_and_dormant_active_devices_never_disappear()
         (Some(" 2.0.0 "), DeviceCompatibilityReason::InvalidVersion),
     ] {
         let mut old = device(2, version);
-        old.last_seen_at = Some(Utc.timestamp_opt(1, 0).unwrap());
+        old.last_seen_at = Some(cc_protocol::Timestamp::from_seconds(1).unwrap());
         let view = evaluate(&[device(1, Some("2.0.0")), old], id(1), &floor());
         assert_eq!(view.state, SettingsSyncState::DevicesUnsupported);
         assert_eq!(view.checked_active_devices, 2);
@@ -215,8 +214,7 @@ fn bounded_version_and_exact_maximum_roster_never_truncate_into_compatibility() 
     assert_eq!(result.state, SettingsSyncState::ServerAdmissionUnverified);
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn declared_floor_does_not_grant_admission_and_reported_client_versions_travel(
-) {
+async fn declared_floor_does_not_grant_admission_and_reported_client_versions_travel() {
     let temp = tempfile::tempdir().unwrap();
     let local = app(&temp.path().join("local"), "2.0.0");
     local
@@ -224,11 +222,7 @@ async fn declared_floor_does_not_grant_admission_and_reported_client_versions_tr
         .await
         .unwrap();
     assert_eq!(
-        local
-            .settings_sync_readiness()
-            .await
-            .unwrap()
-            .state,
+        local.settings_sync_readiness().await.unwrap().state,
         SettingsSyncState::LocalOnly
     );
     let server = MockServer::start_with(MockServerConfig {

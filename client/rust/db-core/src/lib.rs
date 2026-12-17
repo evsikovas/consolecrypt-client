@@ -33,6 +33,7 @@ mod sqlite;
 pub mod sqlite_cli;
 mod sqlite_introspect;
 pub mod streaming;
+mod temporal;
 pub mod transport;
 pub use session::{DbSession, SqliteTarget};
 pub use sqlite::{

@@ -463,7 +463,7 @@ fn schema_version_change_recreates_index() {
 #[test]
 fn documents_from_domain_models() {
     use cc_models::snippet::{RiskLevel, Snippet, SnippetSource, SnippetType};
-    let now = chrono::Utc::now();
+    let now = cc_models::Timestamp::now();
     let s = Snippet {
         package_name: None,
         catalog_id: None,
