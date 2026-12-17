@@ -8,7 +8,7 @@ use std::{
 };
 
 use gdk::{glib::SignalHandlerId, prelude::ObjectExt, Atom, Display, DragContext};
-use gtk::{traits::WidgetExt, Clipboard, SelectionData, Widget};
+use gtk::{prelude::WidgetExt, Clipboard, SelectionData, Widget};
 
 use irondash_message_channel::{Late, Value};
 use irondash_run_loop::{spawn, util::FutureCompleter};

@@ -37,6 +37,12 @@ allow = [
 # The ADR-0005 list is shared by all client workspaces; not every entry is used here.
 unused-allowed-license = "allow"
 
+# sqlcipher-src declares the SQLite blessing and libtomcrypt's WTFPL
+# alongside MIT and BSD-3-Clause. Limit these to this source package.
+[[licenses.exceptions]]
+crate = "sqlcipher-src"
+allow = ["blessing", "WTFPL"]
+
 # ConsoleCrypt code is AGPL-3.0-only; third-party policy remains unchanged.
 # Own crates (cc-*) are unpublished (publish = false) or come from the server
 # repository, so cargo-deny skips them here. dependency_audit.py checks the

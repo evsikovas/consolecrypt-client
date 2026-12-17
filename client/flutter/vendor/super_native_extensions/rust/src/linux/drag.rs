@@ -8,12 +8,14 @@ use std::{
 
 use gdk::{
     glib::{translate::from_glib_none, WeakRef},
-    prelude::StaticType,
-    traits::{DeviceExt, SeatExt},
+    prelude::{DeviceExt, SeatExt, StaticType},
     Display, DragAction, DragCancelReason, DragContext, Event,
 };
 
-use gtk::{prelude::DragContextExtManual, traits::WidgetExt, SelectionData, Widget};
+use gtk::{
+    prelude::{DragContextExtManual, WidgetExt},
+    SelectionData, Widget,
+};
 use gtk_sys::GtkWidget;
 use irondash_engine_context::EngineContext;
 use irondash_message_channel::{Late, Value};

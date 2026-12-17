@@ -1,4 +1,4 @@
-//! Exercise the RUSTSEC-2024-0429 backport in optimized builds, against the
+//! Exercise the RUSTSEC-2024-0429 fix in optimized builds, against the
 //! exact GLib used by the Linux clipboard/drag-and-drop plugin.
 #[cfg(target_os = "linux")]
 #[test]

@@ -1,14 +1,4 @@
 {
-  "glib": {
-    "package_version": "0.17.10",
-    "patch_manifest": "client/flutter/vendor/super_native_extensions/rust/Cargo.toml",
-    "source": "client/flutter/vendor/security/glib",
-    "file": "src/variant_iter.rs",
-    "sha256": "a0f5ee8acb8faa089bcdfbc9a57372609fce7654026ccef7d9a224d05a654ccc",
-    "upstream_fix": "https://github.com/gtk-rs/gtk-rs-core/commit/b5a4071e439bef2b5eea76c3aa25e5ae84839e34",
-    "source_sha256": "65ac5df82295cd5b941d1ae2642846ca56622cde3e295439f5db7c7d4078c4e8",
-    "public_crates_io_upstream": true
-  },
   "ssh-key": {
     "package_version": "0.7.0-rc.12",
     "patch_manifest": "client/rust/Cargo.toml",
@@ -61,35 +51,11 @@
     "source_sha256": "8d913b07a159cf6a4ddec4138839e80eeac1a00e1a78e99c07ee61b0021cd64a",
     "public_crates_io_upstream": true
   },
-  "glib-macros": {
-    "package_version": "0.17.10",
-    "patch_manifest": "client/flutter/vendor/super_native_extensions/rust/Cargo.toml",
-    "source": "client/flutter/vendor/security/glib-macros",
-    "source_sha256": "865f24e38a64443e188041cc9e821da605ee6bdd6964aad95b2213446dc04c2a",
-    "public_crates_io_upstream": true
-  },
-  "gtk3-macros": {
-    "package_version": "0.17.1",
-    "patch_manifest": "client/flutter/vendor/super_native_extensions/rust/Cargo.toml",
-    "source": "client/flutter/vendor/security/gtk3-macros",
-    "source_sha256": "1f4a2c61e7a1b3275f745a6bba722eaf3fc627678a5915b484ced42c67f73642",
-    "public_crates_io_upstream": true
-  },
   "irondash_message_channel_derive": {
     "package_version": "0.1.1",
     "patch_manifest": "client/flutter/vendor/super_native_extensions/rust/Cargo.toml",
     "source": "client/flutter/vendor/security/irondash_message_channel_derive",
     "source_sha256": "8610d7ff2157d19635937fbdb875a73bbc9969d0032fb46d0a0ffc1f308763d0",
-    "public_crates_io_upstream": true
-  },
-  "libsqlite3-sys": {
-    "package_version": "0.38.2",
-    "patch_manifest": "client/rust/Cargo.toml",
-    "source": "client/rust/storage-core/vendor/libsqlite3-sys",
-    "source_sha256": "0dbe62116090320583eccfaf341d6fe6982d3a0655eb76b084eeae61b1f1149d",
-    "native_sources": true,
-    "upstream_fix": "https://github.com/sqlite/sqlite/commit/e5bf119821f25be1d7f10ef0a2edbe175289166e",
-    "upstream_crate_sha256": "f1d20bef17f513b9b3004532233187769cd072d790971f4e4da0e346eb6401e8",
     "public_crates_io_upstream": true
   }
 }

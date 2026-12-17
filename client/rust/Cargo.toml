@@ -40,7 +40,6 @@ ashpd = { path = "rdp-core/vendor/ashpd" }
 iso7816 = { path = "rdp-core/vendor/iso7816" }
 ironrdp-connector = { path = "rdp-core/vendor/ironrdp-connector" }
 portable-pty = { path = "terminal-core/vendor/portable-pty" }
-libsqlite3-sys = { path = "storage-core/vendor/libsqlite3-sys" }
 
 [workspace.package]
 version = "0.1.0"
@@ -107,7 +106,7 @@ dunce = "1"
 # SQLite: exactly one libsqlite3-sys may be linked into the app, so every crate
 # that needs SQLite (storage-core, search-core) uses THIS entry. SQLCipher with
 # vendored OpenSSL gives an encrypted local DB (CLIENT_SPEC §2) incl. FTS5.
-rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

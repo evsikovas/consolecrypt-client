@@ -9,8 +9,7 @@ use gdk::{
 };
 
 use gtk::{
-    prelude::{DragContextExtManual, WidgetExtManual},
-    traits::WidgetExt,
+    prelude::{DragContextExtManual, WidgetExt, WidgetExtManual},
     DestDefaults, TargetList, Widget,
 };
 use gtk_sys::GtkWidget;

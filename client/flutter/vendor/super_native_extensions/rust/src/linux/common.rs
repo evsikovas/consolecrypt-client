@@ -107,7 +107,7 @@ pub(super) fn synthesize_button_up(event: &Event) -> NativeExtensionsResult<Even
         && event.event_type() != EventType::TripleButtonPress
     {
         return Err(OtherError(format!(
-            "invalid button event: {}",
+            "invalid button event: {:?}",
             event.event_type()
         )));
     }

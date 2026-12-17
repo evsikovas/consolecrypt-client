@@ -165,20 +165,17 @@ features = [
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies]
-glib-sys = "0.17.4"
-gdk-sys = "0.17.0"
-gtk-sys = "0.17.0"
-gobject-sys = "0.17.4"
-gdk = "0.17.1"
-gtk = { version = "0.17.1" }
+glib-sys = "0.22"
+gdk-sys = "0.19"
+gtk-sys = "0.19"
+gobject-sys = "0.22"
+gdk = "0.19"
+gtk = { version = "0.19" }
 
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 mime_guess = "2.0.4"
 
 [patch.crates-io]
-glib = { path = "../../security/glib" }
-glib-macros = { path = "../../security/glib-macros" }
-gtk3-macros = { path = "../../security/gtk3-macros" }
 irondash_message_channel_derive = { path = "../../security/irondash_message_channel_derive" }
 # Until the PR gets upstreamed
 mime_guess = { git = "https://github.com/knopp/mime_guess.git", branch = "super_native_extensions" }

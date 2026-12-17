@@ -209,12 +209,13 @@ impl Sqlite {
         } else {
             OpenFlags::SQLITE_OPEN_READ_WRITE
         } | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let connection = Connection::open_with_flags(path, flags).map_err(|error| {
-            match error.sqlite_error_code() {
-                Some(ErrorCode::CannotOpen) if !path.exists() => DbError::FileMissing,
-                _ => classify(error),
-            }
-        })?;
+        let mut connection =
+            Connection::open_with_flags(path, flags).map_err(|error| {
+                match error.sqlite_error_code() {
+                    Some(ErrorCode::CannotOpen) if !path.exists() => DbError::FileMissing,
+                    _ => classify(error),
+                }
+            })?;
         connection.busy_timeout(BUSY_TIMEOUT).map_err(classify)?;
         // No other file can join this connection.
         connection
@@ -671,7 +672,6 @@ fn run_one(
     }
     let columns: Vec<DbColumn> = statement
         .columns()
-        .iter()
         .map(|column| DbColumn {
             name: column.name().to_owned(),
             type_name: column.decl_type().unwrap_or_default().to_owned(),

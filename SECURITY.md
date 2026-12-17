@@ -34,34 +34,24 @@ Each [exception](docs/public/BUILDING.md#проверка-зависимосте
 an owner and a review date within three months.
 
 CI checks the source hashes, `[patch.crates-io]` entries and resolved lockfile
-packages against `client/security-backports.json`. GLib 0.17.10 includes the
-upstream fix for RUSTSEC-2024-0429 and keeps its upstream version number.
-An optimized Linux test covers the variant iterator. GTK/GLib macros use
-`proc-macro-error3`, ISO 7816 uses `heapless` 0.8 and the Linux Secret Service
-and portal integrations use zbus 6. Separate tests cover D-Bus flag encoding
-and compatibility with existing encrypted system stores.
+packages against `client/security-backports.json`.
+The Linux GTK3 plugin uses the GTK and GLib bindings from crates.io.
+CI runs the GLib variant iterator test in release mode and checks clipboard
+text, drag targets and menu activation on an isolated Xvfb display.
+ISO 7816 uses `heapless` 0.8 and the Linux Secret Service and portal
+integrations use zbus 6. Separate tests cover D-Bus flag encoding and
+compatibility with existing encrypted system stores.
 
 OSV also checks the upstream versions of locally patched public crates listed
 in `public_crates_io_upstream`. Private and other local packages stay local.
-The GLib exception applies only when the local source and hashes match in
-every checked graph. The registry package at the same version remains blocked.
 
-## SQLite and SQLCipher WAL fix
+## SQLite and SQLCipher
 
-The local `libsqlite3-sys` 0.38.2 includes
-[SQLite commit e5bf1198](https://github.com/sqlite/sqlite/commit/e5bf119821f25be1d7f10ef0a2edbe175289166e)
-for RUSTSEC-2026-0459 / CVE-2026-119375. If database and WAL page sizes differ,
-the reader zeroes the unread portion of the page. Both bundled sources,
-`sqlite3/sqlite3.c` and `sqlcipher/sqlite3.c`, include the fix.
-The [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0459.html)
-also identifies the SQLCipher bundled with `libsqlite3-sys` 0.39.1 as affected.
-
-The upstream version number stays unchanged. The exception through 2027-03-12
-covers only the local source with verified hashes for Rust and C sources,
-headers and the build script. The registry package remains blocked. Regression
-tests compile both engines' WAL readers and check 25 page-size combinations
-and buffer boundaries. A negative control restores the original function and
-must detect the uncleared bytes. The encryption format and schema stay unchanged.
+Cargo locks the bundled SQLite and SQLCipher sources through `libsqlite3-sys`
+and `sqlcipher-src`. The regression test verifies both crate checksums against
+`Cargo.lock` and compiles each engine's WAL reader. It checks buffer boundaries
+and page initialization for 25 combinations of database and WAL page sizes.
+The update preserves the vault schema and encryption settings.
 
 ## RSA and SSH signing
 
@@ -114,36 +104,26 @@ context. `osv-scanner` проверяет `pubspec.lock`. Уязвимая ил�
 и датой пересмотра (не позже трёх месяцев) и перечислены в
 [docs/public/BUILDING.md](docs/public/BUILDING.md#проверка-зависимостей).
 
-Локальные исправления и миграции закреплены в `client/security-backports.json`:
-CI проверяет хеш исходников, подключение `[patch.crates-io]` и выбранную запись
-lockfile. Для GLib 0.17.10 перенесено исправление RUSTSEC-2024-0429 из upstream.
-Оптимизированный Linux-тест проверяет итератор вариантов. Номер upstream-версии
-не изменён. Макросы GTK/GLib переведены на `proc-macro-error3`, ISO 7816 — на
-`heapless` 0.8, Linux Secret Service и порталы — на zbus 6. Формат D-Bus флагов
-и работа с существующим зашифрованным системным хранилищем проверяются отдельно.
+CI сверяет хеши исходников, записи `[patch.crates-io]` и зависимости
+в `Cargo.lock` с перечнем локальных исправлений в `client/security-backports.json`.
+Плагин GTK3 для Linux использует библиотеки GTK и GLib из crates.io.
+CI проверяет итератор вариантов GLib в оптимизированной сборке, а на отдельном
+дисплее Xvfb проверяет текст в буфере обмена, регистрацию форматов для
+перетаскивания файлов и выбор пункта меню. ISO 7816 использует `heapless` 0.8,
+Linux Secret Service и порталы используют zbus 6. Отдельные тесты проверяют
+формат флагов D-Bus и работу с существующим зашифрованным системным хранилищем.
 
 OSV/GHSA также проверяет upstream-версии публичных локальных патчей из явного
 списка `public_crates_io_upstream`. Приватные и остальные локальные пакеты в
-OSV не отправляются. Исключение для исправленного GLib действует только при
-совпадении хешей и локального источника во всех проверяемых графах. Оно не
-разрешает исходный пакет той же версии из registry.
+OSV не отправляются.
 
-## Исправление WAL в SQLite и SQLCipher
+## SQLite и SQLCipher
 
-В локальный `libsqlite3-sys` 0.38.2 перенесено исправление
-[SQLite e5bf1198](https://github.com/sqlite/sqlite/commit/e5bf119821f25be1d7f10ef0a2edbe175289166e)
-для RUSTSEC-2026-0459 / CVE-2026-119375. При несовпадении размеров страниц
-базы и WAL непрочитанный остаток страницы обнуляется. Исправления внесены в `sqlite3/sqlite3.c` и `sqlcipher/sqlite3.c`.
-Обычное обновление до `libsqlite3-sys` 0.39.1 само по себе недостаточно. В [уведомлении RustSec](https://rustsec.org/advisories/RUSTSEC-2026-0459.html)
-отдельно отмечен уязвимый SQLCipher в этой версии.
-
-Номер upstream-пакета сохранён. Условное исключение до 2027-03-12 разрешает
-только локальный источник с проверенными хешами Rust/C-кода, заголовков и
-build script. Исходный пакет из registry той же версии остаётся запрещён.
-Регрессия компилирует реальные функции чтения WAL обоих движков, проверяет
-25 сочетаний размеров страниц и границы буфера. Отрицательный контроль
-возвращает исходную функцию и должен обнаружить неочищенный остаток.
-Формат шифрования и схема базы не меняются.
+Cargo фиксирует исходники встроенных SQLite и SQLCipher через пакеты
+`libsqlite3-sys` и `sqlcipher-src`. Регрессионный тест сверяет контрольные
+суммы обоих архивов с `Cargo.lock` и компилирует функции чтения WAL каждого
+движка. Тест проверяет границы буфера и заполнение страницы для 25 сочетаний
+размеров страниц базы и WAL. Схема хранилища и настройки шифрования сохраняются.
 
 ## RSA и подпись SSH
 

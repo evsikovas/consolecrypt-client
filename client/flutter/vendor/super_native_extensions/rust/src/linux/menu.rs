@@ -10,7 +10,7 @@ use gdk::{
     Event, Gravity, ModifierType, Rectangle,
 };
 use gtk::{
-    traits::{
+    prelude::{
         AccelLabelExt, BinExt, BoxExt, CheckMenuItemExt, ContainerExt, GtkMenuExt, GtkMenuItemExt,
         LabelExt, MenuShellExt, SpinnerExt, WidgetExt,
     },
