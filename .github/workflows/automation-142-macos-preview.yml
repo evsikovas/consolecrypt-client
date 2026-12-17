@@ -37,7 +37,7 @@ jobs:
         run: |
           flutter pub get
           flutter test --no-pub test/unit/cli_installer_test.dart --plain-name macOS
-          flutter test --no-pub test/unit/runtime_terminal_bridge_test.dart test/widget/cli_settings_test.dart test/widget/session_agent_panel_test.dart
+          flutter test --no-pub test/unit/runtime_terminal_bridge_test.dart test/widget/cli_settings_test.dart test/widget/session_agent_panel_test.dart test/large_file_test.dart test/widget/editor_local_large_file_test.dart
       - name: Build universal macOS preview
         env:
           PREVIEW_BUILD_NUMBER: ${{ inputs.build_number }}
