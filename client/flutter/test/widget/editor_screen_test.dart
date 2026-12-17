@@ -107,6 +107,36 @@ void main() {
     await settle(tester);
     expect(find.text('Ctrl+Space'), findsOneWidget);
     await escape();
+    tester.view.physicalSize = const Size(1424, 860);
+    await settle(tester);
+    final split = find.descendant(of: find.byType(WorkspaceEditorToolbar), matching: find.byTooltip('Split right'));
+    await tester.tap(split);
+    await settle(tester);
+    final panes = find.byType(WorkspaceCodeEditor);
+    expect(panes, findsNWidgets(2));
+    expect(tester.getRect(panes.first).right, lessThan(tester.getRect(panes.last).left));
+    final left = tester.widget<WorkspaceCodeEditor>(panes.first).controller;
+    final right = tester.widget<WorkspaceCodeEditor>(panes.last).controller;
+    left.selection = const TextSelection.collapsed(offset: 0);
+    await tester.enterText(
+      find.descendant(of: panes.last, matching: find.byType(TextField)).hitTestable(),
+      'right draft',
+    );
+    await settle(tester);
+    expect(left.text, 'right draft');
+    expect(left.selection.baseOffset, 0);
+    left.text = 'shared draft';
+    await settle(tester);
+    expect(right.text, 'shared draft');
+    final width = tester.getSize(panes.first).width;
+    await tester.drag(find.byKey(const ValueKey('workspace-editor-divider')), const Offset(70, 0));
+    await settle(tester);
+    expect(tester.getSize(panes.first).width, greaterThan(width));
+    await tester.tap(find.byTooltip('Close split view'));
+    await settle(tester);
+    expect(panes, findsOneWidget);
+    expect(tester.widget<WorkspaceCodeEditor>(panes).controller.text, 'shared draft');
+
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 

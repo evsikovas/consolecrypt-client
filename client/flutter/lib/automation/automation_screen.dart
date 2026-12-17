@@ -109,6 +109,7 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
   Object? _railSnapshot;
   var _editorKey = GlobalKey<AnsibleCodeEditorState>();
   var _maskedKey = GlobalKey<AnsibleCodeEditorState>();
+  bool _splitOpen = false;
   final _view = EditorViewOptions(minimap: true);
   bool _preview = true;
   void _updateTools(VoidCallback update) => setState(update);
@@ -3185,27 +3186,44 @@ class _ProjectWorkspaceState extends ConsumerState<_ProjectWorkspace> {
                               child: AutomationSecretView(
                                 key: ValueKey('secrets-${project?.id}-${file?.path ?? newPath}'),
                                 controller: editor,
-                                builder: (display, masked) => WorkspaceCodeEditor(
-                                  fieldKey: const ValueKey('automation-editor'),
-                                  editorKey: masked ? _maskedKey : _editorKey,
-                                  view: _view,
-                                  baseline: !masked && dirty && file != null
-                                      ? maskAutomationPasswords(file!.text)
-                                      : null,
-                                  initialMarkdownPreview: _preview,
-                                  onMarkdownPreview: (value) => setState(() => _preview = value),
-                                  maxBytes: 1024 * 1024,
-                                  key: ObjectKey(display),
-                                  controller: display,
-                                  onCopySelection: _copyEditorSelection,
-                                  onOpenFileLink: _openMarkdownLink,
-                                  readOnly: busy || masked,
-                                  path: file?.path ?? newPath,
-                                  foldTooltip: (collapsed, count) => collapsed
-                                      ? l.automationEditorExpandLines(count)
-                                      : l.automationEditorCollapseLines(count),
-                                  limitMessage: l.automationEditorLimit,
-                                ),
+                                builder: (display, masked) {
+                                  Widget pane(TextEditingController buffer, {bool side = false}) => WorkspaceCodeEditor(
+                                    fieldKey: side
+                                        ? const ValueKey('automation-editor-side')
+                                        : const ValueKey('automation-editor'),
+                                    editorKey: side
+                                        ? null
+                                        : masked
+                                        ? _maskedKey
+                                        : _editorKey,
+                                    view: _view,
+                                    baseline: !masked && dirty && file != null
+                                        ? maskAutomationPasswords(file!.text)
+                                        : null,
+                                    initialMarkdownPreview: !side && _preview,
+                                    onMarkdownPreview: side ? null : (value) => setState(() => _preview = value),
+                                    maxBytes: 1024 * 1024,
+                                    key: ObjectKey(buffer),
+                                    controller: buffer,
+                                    onCopySelection: _copyEditorSelection,
+                                    onOpenFileLink: _openMarkdownLink,
+                                    readOnly: busy || masked,
+                                    path: file?.path ?? newPath,
+                                    foldTooltip: (collapsed, count) => collapsed
+                                        ? l.automationEditorExpandLines(count)
+                                        : l.automationEditorCollapseLines(count),
+                                    limitMessage: l.automationEditorLimit,
+                                  );
+                                  return WorkspaceEditorPanes(
+                                    primary: pane(display),
+                                    secondary: _splitOpen
+                                        ? WorkspaceEditorMirror(
+                                            source: display,
+                                            builder: (mirror) => pane(mirror, side: true),
+                                          )
+                                        : null,
+                                  );
+                                },
                               ),
                             ),
                           ],

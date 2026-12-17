@@ -1067,7 +1067,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       search: folder == null ? null : () => _search(folder),
       save: folder != null && doc?.dirty == true ? () => _save(folder) : null,
       compare: doc != null && doc.dirty ? () => _run(() => _compare(doc)) : null,
-      split: folder != null && doc != null ? () => _split(folder, doc) : null,
+      splitOpen: folder?.beside != null,
+      split: folder != null && doc != null
+          ? () => setState(() => folder.beside = folder.beside == null ? doc : null)
+          : null,
     );
   }
 
@@ -1452,65 +1455,60 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           ),
         ),
         Expanded(
-          child: LayoutBuilder(
-            builder: (_, box) => Flex(
-              direction: box.maxWidth >= 680 ? Axis.horizontal : Axis.vertical,
-              children: [
-                Expanded(
-                  child: IndexedStack(
-                    index: documents.indexOf(doc),
-                    sizing: StackFit.expand,
-                    children: [for (final item in documents) _editor(folder, item, l)],
-                  ),
-                ),
-                if (folder.beside case final other?
-                    when other != doc && folders.any((f) => f.documents.contains(other))) ...[
-                  if (box.maxWidth >= 680) const VerticalDivider(width: 1) else const Divider(height: 1),
-                  Expanded(child: _side(folder, other, l)),
-                ],
-              ],
+          child: WorkspaceEditorPanes(
+            primary: IndexedStack(
+              index: documents.indexOf(doc),
+              sizing: StackFit.expand,
+              children: [for (final item in documents) _editor(folder, item, l)],
             ),
+            secondary: switch (folder.beside) {
+              final other? when folders.any((f) => f.documents.contains(other)) => _side(folder, other, l),
+              _ => null,
+            },
           ),
         ),
       ],
     );
   }
 
-  Widget _editor(_Folder folder, _Document item, AppLocalizations l, {bool side = false}) => WorkspaceCodeEditor(
-    key: ObjectKey(item),
-    editorKey: side ? null : item.editorKey,
-    view: _view,
-    snippets: extensionData?.snippetsFor(item.name) ?? const {},
-    grammar: extensionData?.grammarFor(item.name),
-    baseline: (side || item == folder.active && folder == selected) && item.dirty ? item.saved : null,
-    fieldKey: side ? ObjectKey(item.controller) : ValueKey(item.source.path),
-    path: item.name,
-    initialMarkdownPreview: !side && item.markdownPreview,
-    onMarkdownPreview: side ? null : (value) => setState(() => item.markdownPreview = value),
-    onOpenFileLink: side
-        ? null
-        : (href) => _run(() async {
-            final origin = item.files;
-            final path = resolveMarkdownFile(origin.paths, origin.root, item.source.path, href);
-            if (path != null) await _open(folder, path, origin: origin);
-          }),
-    controller: item.controller,
-    maxBytes: editorFileLimit,
-    limitMessage: l.editorUnsupported,
-    onCopySelection: (value) => copyPrivateWithNotice(context, ref, value, notify: false),
-    onChanged: (value) {
-      final dirty = item.pendingCreation || value != item.saved;
-      final restored = item.aiDraft && (!dirty || value == item.beforeAi);
-      if (dirty != item.dirty || restored) {
-        setState(() {
-          item.dirty = dirty;
-          if (restored) {
-            item.aiDraft = false;
-            item.beforeAi = null;
-          }
-        });
-      }
-      _scheduleAutoSave(item);
-    },
-  );
+  Widget _editor(_Folder folder, _Document item, AppLocalizations l, {TextEditingController? mirror}) {
+    final side = mirror != null;
+    return WorkspaceCodeEditor(
+      key: ObjectKey(item),
+      editorKey: side ? null : item.editorKey,
+      view: _view,
+      snippets: extensionData?.snippetsFor(item.name) ?? const {},
+      grammar: extensionData?.grammarFor(item.name),
+      baseline: (side || item == folder.active && folder == selected) && item.dirty ? item.saved : null,
+      fieldKey: side ? ObjectKey(item.controller) : ValueKey(item.source.path),
+      path: item.name,
+      initialMarkdownPreview: !side && item.markdownPreview,
+      onMarkdownPreview: side ? null : (value) => setState(() => item.markdownPreview = value),
+      onOpenFileLink: side
+          ? null
+          : (href) => _run(() async {
+              final origin = item.files;
+              final path = resolveMarkdownFile(origin.paths, origin.root, item.source.path, href);
+              if (path != null) await _open(folder, path, origin: origin);
+            }),
+      controller: mirror ?? item.controller,
+      maxBytes: editorFileLimit,
+      limitMessage: l.editorUnsupported,
+      onCopySelection: (value) => copyPrivateWithNotice(context, ref, value, notify: false),
+      onChanged: (value) {
+        final dirty = item.pendingCreation || value != item.saved;
+        final restored = item.aiDraft && (!dirty || value == item.beforeAi);
+        if (dirty != item.dirty || restored) {
+          setState(() {
+            item.dirty = dirty;
+            if (restored) {
+              item.aiDraft = false;
+              item.beforeAi = null;
+            }
+          });
+        }
+        _scheduleAutoSave(item);
+      },
+    );
+  }
 }

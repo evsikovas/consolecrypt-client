@@ -259,6 +259,8 @@ extension _AutomationEditorTools on _ProjectWorkspaceState {
       enabled: _ready,
       source: source ? () => _code : null,
       openPalette: _palette,
+      splitOpen: _splitOpen,
+      split: _path == null ? null : () => _updateTools(() => _splitOpen = !_splitOpen),
       createFile: () => _newFile(),
       refresh: _refreshTree,
       quick: _quickOpen,

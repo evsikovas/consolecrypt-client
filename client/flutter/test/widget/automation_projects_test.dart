@@ -936,7 +936,14 @@ void main() {
     expect(enabled(AppCommandId.editorSearchFiles), isTrue);
     expect(enabled(AppCommandId.editorFind), isFalse);
     expect(enabled(AppCommandId.editorCompare), isFalse);
+    expect(enabled(AppCommandId.editorSplit), isFalse);
     await tapKey(tester, 'automation-file-playbook.yml');
+    await tester.tap(tool(AppCommandId.editorSplit));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('automation-editor-side')), findsOneWidget);
+    await tester.tap(tool(AppCommandId.editorSplit));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('automation-editor-side')), findsNothing);
     await tester.tap(tool(AppCommandId.editorFind));
     await settle(tester);
     expect(find.byKey(const ValueKey('editor-query')), findsOneWidget);

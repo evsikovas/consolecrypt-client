@@ -96,13 +96,18 @@ extension _WorkspaceTools on _EditorScreenState {
                 ),
                 EditorToolbarButton(
                   icon: Icons.close,
-                  tooltip: l.editorUnsplit,
+                  tooltip: l.commonClose,
                   onPressed: () => _updateTools(() => folder.beside = null),
                 ),
               ],
             ),
           ),
-          Expanded(child: _editor(folder, other, l, side: true)),
+          Expanded(
+            child: WorkspaceEditorMirror(
+              source: other.controller,
+              builder: (mirror) => _editor(folder, other, l, mirror: mirror),
+            ),
+          ),
         ],
       ),
     );
@@ -231,16 +236,18 @@ extension _WorkspaceTools on _EditorScreenState {
     final editor = doc?.editorKey.currentState;
     final palette = EditorCommandList(l, ref.read(editorCommandsProvider));
     final add = palette.add;
+    final hasOther = folders.any((f) => f.documents.any((d) => d != doc));
     _editorActions(folder).populate(
       palette,
       beforeEditing: () {
         if (folder == null || doc == null) return;
-        if (folder.beside != null) add(l.editorUnsplit, () => _updateTools(() => folder.beside = null));
+        if (hasOther) add(l.editorSplit, () => _split(folder, doc));
         add(l.editorCompareHead, () => _review(doc));
         add(l.editorHistory, () => _review(doc, history: true));
       },
     );
     if (folder != null) {
+      if (!hasOther && doc != null) add(l.editorSplit, () => _split(folder, doc));
       add('Git · ${l.editorGitChanges}', () => _git(folder)); // l10n-ignore: Git
       add(l.editorBranches, () => _git(folder, branchesFirst: true));
     }

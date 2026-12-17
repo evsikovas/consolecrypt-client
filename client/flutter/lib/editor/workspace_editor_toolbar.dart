@@ -21,9 +21,10 @@ class WorkspaceEditorActions {
     this.save,
     this.compare,
     this.split,
+    this.splitOpen = false,
   });
 
-  final bool enabled;
+  final bool enabled, splitOpen;
   final AnsibleCodeEditorState? Function()? source;
   final VoidCallback openPalette;
   final VoidCallback? createFile, refresh, quick, search, save, compare, split;
@@ -40,7 +41,11 @@ class WorkspaceEditorActions {
   void populate(EditorCommandList palette, {VoidCallback? beforeEditing}) {
     for (final entry in actions.entries) {
       if (entry.key != AppCommandId.editorCommands) {
-        palette.command(entry.key, entry.value);
+        if (entry.key == AppCommandId.editorSplit && splitOpen) {
+          palette.add(palette.l.editorUnsplit, entry.value, palette.commands[entry.key]?.shortcutLabel ?? '');
+        } else {
+          palette.command(entry.key, entry.value);
+        }
       }
     }
     beforeEditing?.call();
@@ -129,8 +134,106 @@ class WorkspaceEditorToolbar extends StatelessWidget {
             tooltip: l.editorCompareAi,
             onPressed: actions.enabled ? compareAi : null,
           ),
+        button(
+          AppCommandId.editorSplit,
+          actions.splitOpen ? Icons.close_fullscreen : Icons.vertical_split_outlined,
+          actions.splitOpen ? l.editorUnsplit : l.terminalSplitRight,
+        ),
         button(AppCommandId.editorCompare, Icons.difference_outlined, l.editorCompare),
       ],
     );
   }
+}
+
+/// Keep the primary editor mounted while the second pane opens or closes.
+class WorkspaceEditorPanes extends StatefulWidget {
+  const WorkspaceEditorPanes({super.key, required this.primary, this.secondary});
+  final Widget primary;
+  final Widget? secondary;
+
+  @override
+  State<WorkspaceEditorPanes> createState() => _WorkspaceEditorPanesState();
+}
+
+class _WorkspaceEditorPanesState extends State<WorkspaceEditorPanes> {
+  double fraction = .5;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, box) {
+      final horizontal = box.maxWidth >= 680;
+      final extent = (horizontal ? box.maxWidth : box.maxHeight) - 8;
+      final minimum = extent <= 0 ? .5 : ((horizontal ? 300 : 144) / extent).clamp(0.0, .5);
+      final weight = (fraction.clamp(minimum, 1 - minimum) * 1000).round();
+      void resize(DragUpdateDetails drag) {
+        if (extent <= 0) return;
+        setState(() => fraction = (weight / 1000 + drag.primaryDelta! / extent).clamp(minimum, 1 - minimum));
+      }
+
+      return Flex(
+        direction: horizontal ? Axis.horizontal : Axis.vertical,
+        children: [
+          Expanded(flex: weight, child: widget.primary),
+          if (widget.secondary case final side?) ...[
+            MouseRegion(
+              cursor: horizontal ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow,
+              child: GestureDetector(
+                key: const ValueKey('workspace-editor-divider'),
+                behavior: HitTestBehavior.opaque,
+                onDoubleTap: () => setState(() => fraction = .5),
+                onHorizontalDragUpdate: horizontal ? resize : null,
+                onVerticalDragUpdate: horizontal ? null : resize,
+                child: horizontal
+                    ? const VerticalDivider(width: 8, thickness: 1)
+                    : const Divider(height: 8, thickness: 1),
+              ),
+            ),
+            Expanded(flex: 1000 - weight, child: side),
+          ],
+        ],
+      );
+    },
+  );
+}
+
+/// Synchronize text only. Selecting or scrolling in one pane must not move
+/// the other caret. A new source (including a mask change) gets a fresh view.
+class WorkspaceEditorMirror extends StatefulWidget {
+  WorkspaceEditorMirror({required this.source, required this.builder}) : super(key: ObjectKey(source));
+  final TextEditingController source;
+  final Widget Function(TextEditingController) builder;
+
+  @override
+  State<WorkspaceEditorMirror> createState() => _WorkspaceEditorMirrorState();
+}
+
+class _WorkspaceEditorMirrorState extends State<WorkspaceEditorMirror> {
+  late final buffer = TextEditingController.fromValue(widget.source.value);
+  void fromSource() => copyText(widget.source, buffer);
+  void fromBuffer() => copyText(buffer, widget.source);
+  void copyText(TextEditingController from, TextEditingController to) {
+    if (from.text == to.text) return;
+    final selection = to.selection;
+    to.value = TextEditingValue(
+      text: from.text,
+      selection: selection.end <= from.text.length ? selection : TextSelection.collapsed(offset: from.text.length),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.source.addListener(fromSource);
+    buffer.addListener(fromBuffer);
+  }
+
+  @override
+  void dispose() {
+    widget.source.removeListener(fromSource);
+    buffer.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(buffer);
 }

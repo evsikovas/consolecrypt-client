@@ -272,7 +272,7 @@ final class AppCommand {
     AppCommandId.editorQuick => l.editorQuick,
     AppCommandId.editorSearchFiles => l.editorSearchFiles,
     AppCommandId.editorSave => l.commonSave,
-    AppCommandId.editorSplit => l.editorSplit,
+    AppCommandId.editorSplit => l.terminalSplitRight,
     AppCommandId.editorCompare => l.editorCompare,
     AppCommandId.editorFind => l.editorFind,
     AppCommandId.editorReplace => l.dbFindReplace,
