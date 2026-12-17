@@ -1,18 +1,9 @@
 #!/usr/bin/env python3
 """Point the docs README and the website at a verified client release.
 
-Takes the JSON printed by verify-client-release.py and rewrites:
-
-- consolecrypt-docs/README.md: the guide version line, the release notes link,
-  the "Готовые сборки" heading, tag, checksum link and table (iOS row kept);
-- consolecrypt-site download.html, index.html and assets/en.js: the release
-  heading, the tag link, every installer URL, version+build labels and the
-  hero version.
-
-The previous version is read from the docs README. After rewriting, no file
-may still mention it; otherwise nothing is written. --check only reports
-what would change (exit 1). Run the site tests (npm test) afterwards; the
-site package version and releases/0.1.N.md stay manual.
+With stable guide links, only package URLs, the release link and analytics
+change. Older, versioned docs checkouts still use the legacy table updater.
+The website package version and internal deployment notes stay manual.
 
     update-release-docs.py verified-downloads.json --docs ../consolecrypt-docs --site ../consolecrypt-site
 """
@@ -43,6 +34,13 @@ SITE_FILES = ["download.html", "index.html", "assets/en.js"]
 
 def spaced(size: int) -> str:
     return f"{size:,}".replace(",", " ")
+
+
+def linked_release(html: str) -> str:
+    tags = set(re.findall(r'href="https://github\.com/evsikovas/consolecrypt-client/releases/tag/v(\d+\.\d+\.\d+)"', html))
+    if len(tags) != 1:
+        raise SystemExit("Expected exactly one client release on the download page")
+    return tags.pop()
 
 
 def old_release(readme: str) -> str:
@@ -125,9 +123,10 @@ def main() -> None:
     verified = json.loads(args.verified.read_text())
     readme_path = args.docs / "README.md"
     readme = readme_path.read_text()
-    old = old_release(readme)
+    stable = "https://consolecrypt.dev/download" in readme and "## Готовые сборки " not in readme
+    old = linked_release((args.site / "download.html").read_text()) if stable else old_release(readme)
     changed: dict[Path, str] = {}
-    if old != verified["version"] or rewrite_readme(readme, verified) != readme:
+    if not stable and (old != verified["version"] or rewrite_readme(readme, verified) != readme):
         changed[readme_path] = rewrite_readme(readme, verified)
     builds = old_builds((args.site / "download.html").read_text(), old)
     for name in SITE_FILES:
