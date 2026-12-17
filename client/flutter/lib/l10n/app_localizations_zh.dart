@@ -1848,7 +1848,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String editorViewDetails(String name, String size) {
-    return '$name（$size）超过了 4 MiB 的编辑限制。查看器将分段加载文件。';
+    return '将分段加载 $name（$size）。你可以搜索和复制文本。';
   }
 
   @override
@@ -1879,7 +1879,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get editorViewFind => '在此段中查找';
 
   @override
-  String get editorUnsupported => '请选择不超过 4 MiB 的 UTF-8 文本文件。';
+  String get editorBinaryFile => '文件包含空字节，无法作为文本打开';
+
+  @override
+  String get editorInvalidUtf8 => '文件不是有效的 UTF-8 文本。请尝试打开以 UTF-8 保存的副本。';
+
+  @override
+  String get editorEditLimit => '文本过大，无法编辑。更改未保存。';
+
+  @override
+  String get editorUnsupported => '编辑器不支持此文件类型';
 
   @override
   String get editorDiscard => '放弃更改';

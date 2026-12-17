@@ -1893,7 +1893,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String editorViewDetails(String name, String size) {
-    return '$name ($size) exceeds the 4 MiB editing limit. The viewer loads the file in sections.';
+    return '$name ($size) will load in sections. You can search and copy text.';
   }
 
   @override
@@ -1924,7 +1924,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editorViewFind => 'Find in this section';
 
   @override
-  String get editorUnsupported => 'Open a UTF-8 text file up to 4 MiB.';
+  String get editorBinaryFile => 'The file contains null bytes and cannot be opened as text';
+
+  @override
+  String get editorInvalidUtf8 => 'The file is not valid UTF-8. Try opening a copy saved as UTF-8.';
+
+  @override
+  String get editorEditLimit => 'The text is too large to edit. No changes were saved.';
+
+  @override
+  String get editorUnsupported => 'The editor cannot open this type of file';
 
   @override
   String get editorDiscard => 'Discard edits';

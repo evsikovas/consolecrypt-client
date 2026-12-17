@@ -64,6 +64,9 @@ class _GitPanelState extends State<GitPanel> {
     final l = context.l10n;
     if (e == EditorIssue.gitMissing) return l.editorGitMissing;
     if (e == EditorIssue.unsupported) return l.editorUnsupported;
+    if (e == EditorIssue.binaryFile) return l.editorBinaryFile;
+    if (e == EditorIssue.invalidUtf8) return l.editorInvalidUtf8;
+    if (e == EditorIssue.editLimit) return l.editorEditLimit;
     if (e == EditorIssue.outside) return l.editorOutside;
     return switch (e is GitIssue ? e.code : '') {
       'missing' => l.editorGitMissing,

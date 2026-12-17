@@ -183,9 +183,9 @@ class SshProject extends ProjectFiles {
 
   @override
   Future<ProjectText> read(String path) async {
-    if (await fileSize(path) > editorFileLimit) throw EditorIssue.unsupported;
+    if (await fileSize(path) > editorFileLimit) throw EditorIssue.editLimit;
     final preview = await browser.readPreview(await _connection.session, path, maxBytes: editorFileLimit + 1);
-    if (preview.truncated) throw EditorIssue.unsupported;
+    if (preview.truncated) throw EditorIssue.editLimit;
     return ProjectText.decode(path, preview.bytes);
   }
 

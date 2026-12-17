@@ -1899,7 +1899,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String editorViewDetails(String name, String size) {
-    return '$name ($size) превышает лимит редактирования в 4 МиБ. В режиме просмотра файл загружается по частям.';
+    return 'Файл «$name» ($size) откроется по частям. Можно искать и копировать текст.';
   }
 
   @override
@@ -1930,7 +1930,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get editorViewFind => 'Поиск в этой части';
 
   @override
-  String get editorUnsupported => 'Выберите текстовый файл UTF-8 размером до 4 МиБ.';
+  String get editorBinaryFile => 'В файле есть нулевые байты. Его нельзя открыть как текст UTF-8';
+
+  @override
+  String get editorInvalidUtf8 => 'Не удалось прочитать текст в UTF-8. Попробуйте открыть копию в кодировке UTF-8.';
+
+  @override
+  String get editorEditLimit => 'Текст слишком большой для редактирования. Изменения не сохранены.';
+
+  @override
+  String get editorUnsupported => 'Редактор не поддерживает этот тип файла';
 
   @override
   String get editorDiscard => 'Отбросить изменения';

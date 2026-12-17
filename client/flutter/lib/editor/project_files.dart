@@ -8,6 +8,9 @@ import 'package:path/path.dart' as p;
 
 enum EditorIssue implements Exception {
   unsupported,
+  binaryFile,
+  invalidUtf8,
+  editLimit,
   changed,
   outside,
   gitMissing,
@@ -72,6 +75,21 @@ abstract class ProjectFiles extends SearchableProject {
 
   /// Only user-initiated opens may offer the paged viewer. Searches, AI and
   /// saves continue to use the strict, whole-file read limit.
+  Future<({ProjectText? text, int size})> readForOpen(String path) async {
+    final size = await fileSize(path);
+    if (size > editorFileLimit) return (text: null, size: size);
+    try {
+      final text = await read(path);
+      return (text: text, size: text.bytes.length);
+    } on EditorIssue catch (issue) {
+      // A live log may cross the editing limit between stat and read.
+      if (issue != EditorIssue.editLimit) rethrow;
+      final current = await fileSize(path);
+      if (current <= editorFileLimit) throw EditorIssue.changed;
+      return (text: null, size: current);
+    }
+  }
+
   Future<int> fileSize(String path);
   Future<FileWindow> readWindow(String path, int offset, int count);
 
@@ -132,7 +150,7 @@ class LocalProjectFiles extends ProjectFiles {
         await for (final chunk in process.stdout) {
           if (bytes.length + chunk.length > editorFileLimit) {
             process.kill();
-            throw EditorIssue.unsupported;
+            throw EditorIssue.editLimit;
           }
           bytes.add(chunk);
         }
@@ -333,7 +351,7 @@ class LocalProjectFiles extends ProjectFiles {
     final file = File(original.path);
     await _check(file.path);
     final bytes = original.encode(text);
-    if (bytes.length > editorFileLimit) throw EditorIssue.unsupported;
+    if (bytes.length > editorFileLimit) throw EditorIssue.editLimit;
     final temporary = await file.parent.createTemp('.consolecrypt-editor-');
     try {
       final staged = await file.copy(p.join(temporary.path, 'content'));
@@ -356,11 +374,12 @@ Future<void> requireRegularFile(String path) async {
 
 class ProjectText {
   factory ProjectText.decode(String path, Uint8List bytes) {
-    if (bytes.length > editorFileLimit || bytes.contains(0)) throw EditorIssue.unsupported;
+    if (bytes.length > editorFileLimit) throw EditorIssue.editLimit;
+    if (bytes.contains(0)) throw EditorIssue.binaryFile;
     try {
       return ProjectText(path, bytes, utf8.decode(bytes));
     } on FormatException {
-      throw EditorIssue.unsupported;
+      throw EditorIssue.invalidUtf8;
     }
   }
   ProjectText(this.path, this.bytes, this.original);

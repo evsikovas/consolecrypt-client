@@ -1907,7 +1907,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String editorViewDetails(String name, String size) {
-    return '$name ($size) supera el límite de edición de 4 MiB. El visor carga el archivo por partes.';
+    return '$name ($size) se cargará por partes. Puedes buscar y copiar texto.';
   }
 
   @override
@@ -1938,7 +1938,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get editorViewFind => 'Buscar en esta sección';
 
   @override
-  String get editorUnsupported => 'Elige un archivo UTF-8 de hasta 4 MiB.';
+  String get editorBinaryFile => 'El archivo contiene bytes nulos y no se puede abrir como texto';
+
+  @override
+  String get editorInvalidUtf8 => 'El archivo no es UTF-8 válido. Prueba a abrir una copia guardada en UTF-8.';
+
+  @override
+  String get editorEditLimit => 'El texto es demasiado grande para editarlo. No se guardaron los cambios.';
+
+  @override
+  String get editorUnsupported => 'El editor no admite este tipo de archivo';
 
   @override
   String get editorDiscard => 'Descartar cambios';

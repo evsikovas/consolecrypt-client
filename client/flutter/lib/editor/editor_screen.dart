@@ -136,6 +136,9 @@ String _errorMessage(AppLocalizations l, Object error) => switch (error) {
   EditorIssue.invalidName => l.editorInvalidName,
   EditorIssue.changed => l.editorChanged,
   EditorIssue.unsupported => l.editorUnsupported,
+  EditorIssue.binaryFile => l.editorBinaryFile,
+  EditorIssue.invalidUtf8 => l.editorInvalidUtf8,
+  EditorIssue.editLimit => l.editorEditLimit,
   EditorIssue.gitMissing => l.editorNoGitTool,
   EditorIssue.outside => l.editorOutside,
   EditorIssue.sudoUnavailable => l.editorSudoUnavailable,
@@ -377,9 +380,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
 
   Future<_Document?> _loadDocument(ProjectFiles files, String path) async {
     final key = _resumeKey;
-    final size = await files.fileSize(path);
+    final result = await files.readForOpen(path);
     if (!mounted || key == null || key != _resumeKey) return null;
-    if (size <= editorFileLimit) return _Document(files, await files.read(path));
+    if (result.text case final text?) return _Document(files, text);
+    final size = result.size;
     final l = context.l10n;
     final open = await showConfirmDialog(
       context,
@@ -779,7 +783,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   }
 
   Future<void> _writeDocument(_Document doc, {bool automatic = false, void Function()? verifyAccess}) async {
-    if (doc.readOnly) throw EditorIssue.unsupported;
+    if (doc.readOnly) throw EditorIssue.editLimit;
     doc.cancelAutoSave();
     final text = doc.controller.text;
     final files = doc.files;
@@ -1529,7 +1533,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
             }),
       controller: mirror ?? item.controller,
       maxBytes: editorFileLimit,
-      limitMessage: l.editorUnsupported,
+      limitMessage: l.editorEditLimit,
       onCopySelection: (value) => copyPrivateWithNotice(context, ref, value, notify: false),
       onChanged: (value) {
         final dirty = item.pendingCreation || value != item.saved;

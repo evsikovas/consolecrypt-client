@@ -3562,10 +3562,10 @@ abstract class AppLocalizations {
   /// **'Open in read-only mode?'**
   String get editorViewLarge;
 
-  /// Large file viewer: {name} ({size}) exceeds the 4 MiB editing limit. The viewer loads the file in sections.
+  /// File editor: {name} ({size}) will load in sections. You can search and copy text.
   ///
   /// In en, this message translates to:
-  /// **'{name} ({size}) exceeds the 4 MiB editing limit. The viewer loads the file in sections.'**
+  /// **'{name} ({size}) will load in sections. You can search and copy text.'**
   String editorViewDetails(String name, String size);
 
   /// Large file viewer: Read-only
@@ -3622,10 +3622,28 @@ abstract class AppLocalizations {
   /// **'Find in this section'**
   String get editorViewFind;
 
-  /// Local project editor: Open a UTF-8 text file up to 4 MiB.
+  /// File editor: The file contains null bytes and cannot be opened as text
   ///
   /// In en, this message translates to:
-  /// **'Open a UTF-8 text file up to 4 MiB.'**
+  /// **'The file contains null bytes and cannot be opened as text'**
+  String get editorBinaryFile;
+
+  /// File editor: The file is not valid UTF-8. Try opening a copy saved as UTF-8.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is not valid UTF-8. Try opening a copy saved as UTF-8.'**
+  String get editorInvalidUtf8;
+
+  /// File editor: The text is too large to edit. No changes were saved.
+  ///
+  /// In en, this message translates to:
+  /// **'The text is too large to edit. No changes were saved.'**
+  String get editorEditLimit;
+
+  /// File editor: The editor cannot open this type of file
+  ///
+  /// In en, this message translates to:
+  /// **'The editor cannot open this type of file'**
   String get editorUnsupported;
 
   /// Local project editor: Discard edits

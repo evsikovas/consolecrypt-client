@@ -155,7 +155,8 @@ extension _WorkspaceTools on _EditorScreenState {
     if (!mounted || _resumeKey == null || !_visible(doc)) return;
     if (doc.controller.text != expected) throw EditorIssue.changed;
     final source = external ?? doc.source;
-    if (value.contains('\u0000') || source.encode(value).length > editorFileLimit) throw EditorIssue.unsupported;
+    if (value.contains('\u0000')) throw EditorIssue.binaryFile;
+    if (source.encode(value).length > editorFileLimit) throw EditorIssue.editLimit;
     if (expected != value) _rememberVersion(doc, expected);
     doc.cancelAutoSave();
     _updateTools(() {
