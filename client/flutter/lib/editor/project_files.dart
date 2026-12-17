@@ -18,6 +18,9 @@ enum EditorIssue implements Exception {
 
 const editorFileLimit = 4 * 1024 * 1024;
 
+typedef FileWindow = ({Uint8List bytes, int size});
+const maxWindowBytes = 128 * 1024;
+
 typedef ProjectEntry = ({String path, bool directory});
 
 /// Maps paths in open buffers and expanded folders after a filesystem mutation.
@@ -66,6 +69,12 @@ abstract class ProjectFiles extends SearchableProject {
   ProjectFiles(super.root, super.paths);
   static Future<LocalProjectFiles> open(String path) async =>
       LocalProjectFiles(await Directory(path).resolveSymbolicLinks());
+
+  /// Only user-initiated opens may offer the paged viewer. Searches, AI and
+  /// saves continue to use the strict, whole-file read limit.
+  Future<int> fileSize(String path);
+  Future<FileWindow> readWindow(String path, int offset, int count);
+
   Future<String> createPath(String path);
   Future<void> createDirectory(String path);
   Future<void> relocate(ProjectEntry entry, String target);
@@ -281,6 +290,28 @@ class LocalProjectFiles extends ProjectFiles {
     await _check(p.dirname(path));
     if (!p.isWithin(root, path) || p.basename(path).isEmpty) throw EditorIssue.outside;
     return File(path).create(exclusive: true);
+  }
+
+  @override
+  Future<int> fileSize(String path) async {
+    await _check(path);
+    await requireRegularFile(path);
+    return File(path).length();
+  }
+
+  @override
+  Future<FileWindow> readWindow(String path, int offset, int count) async {
+    if (offset < 0 || count < 1 || count > maxWindowBytes) throw EditorIssue.unsupported;
+    await _check(path);
+    await requireRegularFile(path);
+    final handle = await File(path).open();
+    try {
+      final size = await handle.length();
+      await handle.setPosition(offset);
+      return (bytes: await handle.read(count), size: size);
+    } finally {
+      await handle.close();
+    }
   }
 
   @override

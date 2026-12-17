@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:consolecrypt/ai/ai_chat_controller.dart';
 import 'package:consolecrypt/ai/ai_chat_screen.dart';
+import 'package:consolecrypt/ai/code_blocks.dart';
 import 'package:consolecrypt/app/gate.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
@@ -76,7 +77,8 @@ class _EditorChat extends ConsumerStatefulWidget {
 class _EditorChatState extends ConsumerState<_EditorChat> {
   final input = TextEditingController();
   final scroll = ScrollController();
-  String _providerKey(AiProviderConfig provider) => jsonEncode([provider.id.value, provider.baseUrl, provider.chatModel]);
+  String _providerKey(AiProviderConfig provider) =>
+      jsonEncode([provider.id.value, provider.baseUrl, provider.chatModel]);
   StreamIterator<AiStreamEvent>? running;
   String? directory;
   bool choosing = false;
@@ -165,7 +167,7 @@ class _EditorChatState extends ConsumerState<_EditorChat> {
           .map(
             (m) => ChatMessage.now(
               m.user ? ChatRole.user : ChatRole.assistant,
-              String.fromCharCodes(m.text.runes.take(1000)),
+              String.fromCharCodes([m.text, ?m.notice].join('\n').runes.take(1000)),
             ),
           );
       stream = StreamIterator(
@@ -180,7 +182,7 @@ class _EditorChatState extends ConsumerState<_EditorChat> {
       setState(() {
         running = stream;
         if (messages.length >= 100) messages.removeRange(0, messages.length - 98);
-        messages.add((user: true, text: question));
+        messages.add((user: true, text: question, notice: null));
         input.clear();
       });
       scrollToEnd();
@@ -191,14 +193,13 @@ class _EditorChatState extends ConsumerState<_EditorChat> {
             final reply = parseEditorReply(fullText);
             if (reply.files.isNotEmpty) await turn.stage(reply.files, current);
             if (!current()) return;
-            final text = [
-              if (reply.message.isNotEmpty) reply.message,
+            final notice = [
               if (reply.files.any((file) => file.path != turn.path)) l.editorAiCreated,
               for (final file in reply.files.where((f) => f.path != turn.path)) file.path,
               if (reply.files.any((file) => file.path == turn.path)) l.editorAiDrafts,
               for (final file in reply.files.where((f) => f.path == turn.path)) file.path,
             ].join('\n');
-            setState(() => messages.add((user: false, text: text)));
+            setState(() => messages.add((user: false, text: reply.message, notice: notice.isEmpty ? null : notice)));
             return;
           case AiFailed(:final message):
             throw StateError(message);
@@ -216,7 +217,7 @@ class _EditorChatState extends ConsumerState<_EditorChat> {
         FormatException() => l.editorAiInvalidReply,
         _ => l.aiChatErrorRequestFailed,
       };
-      setState(() => messages.add((user: false, text: text)));
+      setState(() => messages.add((user: false, text: '', notice: text)));
     } finally {
       if (mounted && identical(stream, running)) setState(() => running = null);
       await stream?.cancel();
@@ -288,7 +289,7 @@ class _EditorChatState extends ConsumerState<_EditorChat> {
                             child: SelectableText(messages[i].text),
                           ),
                         )
-                      : SelectableText(messages[i].text),
+                      : _EditorAnswer(messages[i]),
                 ),
         ),
         if (running != null) LinearProgressIndicator(minHeight: 2, semanticsLabel: l.navAiChat),
@@ -357,6 +358,56 @@ class _EditorChatState extends ConsumerState<_EditorChat> {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Keep file paths literal, even when the model leaves a code fence open.
+class _EditorAnswer extends ConsumerWidget {
+  const _EditorAnswer(this.message);
+  final EditorChatMessage message;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = GlassTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (message.text.isNotEmpty)
+          AnswerView(
+            text: message.text,
+            codeBuilder: (block) => ContentSurface(
+              kind: ContentSurfaceKind.inset,
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          block.language ?? '',
+                          overflow: TextOverflow.ellipsis,
+                          style: tokens.typography.caption,
+                        ),
+                      ),
+                      GlassIconButton(
+                        size: 28,
+                        iconSize: 16,
+                        style: GlassIconButtonStyle.plain,
+                        onPressed: () => copyPrivateWithNotice(context, ref, block.code),
+                        icon: Icons.copy_rounded,
+                        tooltip: context.l10n.commonCopy,
+                      ),
+                    ],
+                  ),
+                  SelectableText(block.code, style: tokens.typography.mono.copyWith(color: tokens.palette.label)),
+                ],
+              ),
+            ),
+          ),
+        if (message.notice case final notice?) SelectableText(notice),
       ],
     );
   }

@@ -80,9 +80,13 @@ Future<String> sftpEditorGitAction({
 Future<String?> sftpEditorGit({required String sftpId, required String directory}) =>
     RustLib.instance.api.crateApiSftpSftpEditorGit(sftpId: sftpId, directory: directory);
 
-/// At most `max_bytes` (≤ 8 MiB) from the start of a regular file.
-Future<SftpPreview> sftpReadPreview({required String sftpId, required String path, required int maxBytes}) =>
-    RustLib.instance.api.crateApiSftpSftpReadPreview(sftpId: sftpId, path: path, maxBytes: maxBytes);
+/// At most `max_bytes` (≤ 8 MiB) at a byte offset in a regular file.
+Future<SftpPreview> sftpReadPreview({
+  required String sftpId,
+  required String path,
+  required int maxBytes,
+  required int offset,
+}) => RustLib.instance.api.crateApiSftpSftpReadPreview(sftpId: sftpId, path: path, maxBytes: maxBytes, offset: offset);
 
 /// All transfer jobs of this unlock (`Vec<TransferJobDto>`, newest first).
 Future<String> sftpTransfers() => RustLib.instance.api.crateApiSftpSftpTransfers();

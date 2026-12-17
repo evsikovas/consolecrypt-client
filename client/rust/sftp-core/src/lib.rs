@@ -926,6 +926,16 @@ impl SftpClient {
     /// Read at most `max_bytes` from the start of a remote file into memory
     /// (previews). Returns the bytes and the whole file's size.
     pub async fn read_head(&self, path: &str, max_bytes: u64) -> Result<(Vec<u8>, u64), SftpError> {
+        self.read_preview_at(path, 0, max_bytes).await
+    }
+
+    /// Read one bounded window without downloading the preceding bytes.
+    pub async fn read_preview_at(
+        &self,
+        path: &str,
+        offset: u64,
+        max_bytes: u64,
+    ) -> Result<(Vec<u8>, u64), SftpError> {
         let mut f = self.inner.open(path).await.map_err(|e| map_err(path, e))?;
         let total = f.metadata().await.ok().and_then(|m| m.size).unwrap_or(0);
         let cap = usize::try_from(max_bytes.min(total))
@@ -934,6 +944,9 @@ impl SftpClient {
         let mut buf = Vec::with_capacity(cap);
         let mut chunk = vec![0u8; 64 * 1024];
         let r = async {
+            if offset != 0 {
+                f.seek(std::io::SeekFrom::Start(offset)).await?;
+            }
             while (buf.len() as u64) < max_bytes {
                 let room = usize::try_from(max_bytes - buf.len() as u64)
                     .unwrap_or(usize::MAX)
@@ -949,7 +962,11 @@ impl SftpClient {
         .await;
         let _ = f.shutdown().await;
         r.map_err(|e| io_to_sftp(path, e))?;
-        let total = total.max(buf.len() as u64);
+        let total = if buf.is_empty() {
+            total
+        } else {
+            total.max(offset.saturating_add(buf.len() as u64))
+        };
         Ok((buf, total))
     }
 

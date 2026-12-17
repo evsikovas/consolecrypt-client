@@ -184,7 +184,9 @@ class CommandActionsCard extends ConsumerWidget {
 
 /// Renders an answer with code blocks turned into [CommandActionsCard]s.
 class AnswerView extends StatelessWidget {
-  const AnswerView({required this.text, super.key});
+  const AnswerView({required this.text, this.codeBuilder, super.key});
+
+  final Widget Function(CodeSegment)? codeBuilder;
 
   final String text;
 
@@ -194,12 +196,12 @@ class AnswerView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final s in parseAnswer(text))
+          for (final s in parseAnswer(text, maxSegments: codeBuilder == null ? null : 256))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: GlassSpacing.s4),
               child: switch (s) {
                 TextSegment(:final text) => MarkdownText(text.trim()),
-                CodeSegment(:final code) => CommandActionsCard(command: code),
+                CodeSegment() => codeBuilder?.call(s) ?? CommandActionsCard(command: s.code),
               },
             ),
         ],

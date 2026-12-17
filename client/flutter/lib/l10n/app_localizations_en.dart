@@ -1889,6 +1889,41 @@ class AppLocalizationsEn extends AppLocalizations {
       'This file changed on disk. Your edits are still open. Compare the versions before saving.';
 
   @override
+  String get editorViewLarge => 'Open in read-only mode?';
+
+  @override
+  String editorViewDetails(String name, String size) {
+    return '$name ($size) exceeds the 4 MiB editing limit. The viewer loads the file in sections.';
+  }
+
+  @override
+  String get editorViewOnly => 'Read-only';
+
+  @override
+  String get editorViewFirst => 'Start of file';
+
+  @override
+  String get editorViewLast => 'End of file';
+
+  @override
+  String get editorViewPrev => 'Previous section';
+
+  @override
+  String get editorViewNext => 'Next section';
+
+  @override
+  String get editorViewFollow => 'Follow new lines';
+
+  @override
+  String get editorViewError => 'Cannot read this section as UTF-8 text';
+
+  @override
+  String get editorViewPosition => 'File position';
+
+  @override
+  String get editorViewFind => 'Find in this section';
+
+  @override
   String get editorUnsupported => 'Open a UTF-8 text file up to 4 MiB.';
 
   @override

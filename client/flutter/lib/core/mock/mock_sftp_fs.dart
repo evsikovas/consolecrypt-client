@@ -211,12 +211,18 @@ FileEntry mockEntry(MockFsNode root, MockFsNode node, String path) {
 
 /// Content served for a file without demo bytes: deterministic log-style
 /// lines (at most [limit] bytes).
-Uint8List mockGeneratedContent(MockFsNode node, int limit) {
+Uint8List mockGeneratedContent(MockFsNode node, int limit, {int offset = 0}) {
   final existing = node.content;
-  if (existing != null) return Uint8List.sublistView(existing, 0, existing.length.clamp(0, limit));
-  final want = node.size.clamp(0, limit);
+  if (existing != null) {
+    return Uint8List.sublistView(
+      existing,
+      offset.clamp(0, existing.length),
+      (offset + limit).clamp(0, existing.length),
+    );
+  }
+  final want = (node.size - offset).clamp(0, limit);
   final buffer = StringBuffer();
-  var i = 0;
+  var i = offset ~/ 90;
   final start = node.modified.subtract(const Duration(hours: 6));
   while (buffer.length < want) {
     final t = start.add(Duration(seconds: i * 17)).toUtc().toIso8601String();

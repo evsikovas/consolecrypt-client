@@ -3556,6 +3556,72 @@ abstract class AppLocalizations {
   /// **'This file changed on disk. Your edits are still open. Compare the versions before saving.'**
   String get editorChanged;
 
+  /// Large file viewer: Open in read-only mode?
+  ///
+  /// In en, this message translates to:
+  /// **'Open in read-only mode?'**
+  String get editorViewLarge;
+
+  /// Large file viewer: {name} ({size}) exceeds the 4 MiB editing limit. The viewer loads the file in sections.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} ({size}) exceeds the 4 MiB editing limit. The viewer loads the file in sections.'**
+  String editorViewDetails(String name, String size);
+
+  /// Large file viewer: Read-only
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only'**
+  String get editorViewOnly;
+
+  /// Large file viewer: Start of file
+  ///
+  /// In en, this message translates to:
+  /// **'Start of file'**
+  String get editorViewFirst;
+
+  /// Large file viewer: End of file
+  ///
+  /// In en, this message translates to:
+  /// **'End of file'**
+  String get editorViewLast;
+
+  /// Large file viewer: Previous section
+  ///
+  /// In en, this message translates to:
+  /// **'Previous section'**
+  String get editorViewPrev;
+
+  /// Large file viewer: Next section
+  ///
+  /// In en, this message translates to:
+  /// **'Next section'**
+  String get editorViewNext;
+
+  /// Large file viewer: Follow new lines
+  ///
+  /// In en, this message translates to:
+  /// **'Follow new lines'**
+  String get editorViewFollow;
+
+  /// Large file viewer: Cannot read this section as UTF-8 text
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot read this section as UTF-8 text'**
+  String get editorViewError;
+
+  /// Large file viewer: File position
+  ///
+  /// In en, this message translates to:
+  /// **'File position'**
+  String get editorViewPosition;
+
+  /// Large file viewer: Find in this section
+  ///
+  /// In en, this message translates to:
+  /// **'Find in this section'**
+  String get editorViewFind;
+
   /// Local project editor: Open a UTF-8 text file up to 4 MiB.
   ///
   /// In en, this message translates to:

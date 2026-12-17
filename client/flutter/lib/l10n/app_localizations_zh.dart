@@ -1844,6 +1844,41 @@ class AppLocalizationsZh extends AppLocalizations {
   String get editorChanged => '磁盘上的文件已更改。你的编辑仍然保留，请在保存前比较版本。';
 
   @override
+  String get editorViewLarge => '以只读模式打开？';
+
+  @override
+  String editorViewDetails(String name, String size) {
+    return '$name（$size）超过了 4 MiB 的编辑限制。查看器将分段加载文件。';
+  }
+
+  @override
+  String get editorViewOnly => '只读';
+
+  @override
+  String get editorViewFirst => '文件开头';
+
+  @override
+  String get editorViewLast => '文件末尾';
+
+  @override
+  String get editorViewPrev => '上一段';
+
+  @override
+  String get editorViewNext => '下一段';
+
+  @override
+  String get editorViewFollow => '跟踪新行';
+
+  @override
+  String get editorViewError => '无法将此段读取为 UTF-8 文本';
+
+  @override
+  String get editorViewPosition => '文件位置';
+
+  @override
+  String get editorViewFind => '在此段中查找';
+
+  @override
   String get editorUnsupported => '请选择不超过 4 MiB 的 UTF-8 文本文件。';
 
   @override

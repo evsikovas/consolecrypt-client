@@ -356,6 +356,19 @@ impl AppCore {
         path: String,
         max_bytes: u64,
     ) -> AppResult<SftpPreviewDto> {
+        self.sftp_read_preview_at(sftp_id, path, 0, max_bytes).await
+    }
+
+    pub async fn sftp_read_preview_at(
+        &self,
+        sftp_id: String,
+        path: String,
+        offset: u64,
+        max_bytes: u64,
+    ) -> AppResult<SftpPreviewDto> {
+        if offset > i64::MAX as u64 - MAX_PREVIEW_BYTES {
+            return Err(AppError::invalid("offset", "invalid file position"));
+        }
         let path = remote_path_arg("path", &path)?;
         let c = self.sftp_client(&sftp_id).await?;
         let st = c.stat(&path).await?;
@@ -363,7 +376,7 @@ impl AppCore {
             return Err(AppError::invalid("path", "not a regular file"));
         }
         let limit = max_bytes.clamp(1, MAX_PREVIEW_BYTES);
-        let (data, total) = c.read_head(&path, limit).await?;
+        let (data, total) = c.read_preview_at(&path, offset, limit).await?;
         Ok(SftpPreviewDto {
             path,
             data,

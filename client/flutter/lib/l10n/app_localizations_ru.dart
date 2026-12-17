@@ -1895,6 +1895,41 @@ class AppLocalizationsRu extends AppLocalizations {
       'Файл изменился на диске. Ваши правки остались во вкладке. Сверьте версии перед сохранением.';
 
   @override
+  String get editorViewLarge => 'Открыть только для чтения?';
+
+  @override
+  String editorViewDetails(String name, String size) {
+    return '$name ($size) превышает лимит редактирования в 4 МиБ. В режиме просмотра файл загружается по частям.';
+  }
+
+  @override
+  String get editorViewOnly => 'Только чтение';
+
+  @override
+  String get editorViewFirst => 'В начало файла';
+
+  @override
+  String get editorViewLast => 'В конец файла';
+
+  @override
+  String get editorViewPrev => 'Предыдущая часть';
+
+  @override
+  String get editorViewNext => 'Следующая часть';
+
+  @override
+  String get editorViewFollow => 'Следить за новыми строками';
+
+  @override
+  String get editorViewError => 'Не удалось прочитать эту часть как текст UTF-8';
+
+  @override
+  String get editorViewPosition => 'Позиция в файле';
+
+  @override
+  String get editorViewFind => 'Поиск в этой части';
+
+  @override
   String get editorUnsupported => 'Выберите текстовый файл UTF-8 размером до 4 МиБ.';
 
   @override

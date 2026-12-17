@@ -94,8 +94,11 @@ final class RustSftpBrowserService implements SftpBrowserService {
     SftpSessionId session,
     String path, {
     int maxBytes = SftpBrowserService.defaultPreviewBytes,
+    int offset = 0,
   }) async {
-    final p = await guard(() => rs_sftp.sftpReadPreview(sftpId: session.value, path: path, maxBytes: maxBytes));
+    final p = await guard(
+      () => rs_sftp.sftpReadPreview(sftpId: session.value, path: path, maxBytes: maxBytes, offset: offset),
+    );
     return SftpPreview(path: p.path, bytes: p.data, totalSize: p.totalSize);
   }
 

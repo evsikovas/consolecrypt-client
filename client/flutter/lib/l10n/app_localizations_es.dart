@@ -1903,6 +1903,41 @@ class AppLocalizationsEs extends AppLocalizations {
       'El archivo cambió en el disco. Tus cambios siguen abiertos. Compara las versiones antes de guardar.';
 
   @override
+  String get editorViewLarge => '¿Abrir en modo de solo lectura?';
+
+  @override
+  String editorViewDetails(String name, String size) {
+    return '$name ($size) supera el límite de edición de 4 MiB. El visor carga el archivo por partes.';
+  }
+
+  @override
+  String get editorViewOnly => 'Solo lectura';
+
+  @override
+  String get editorViewFirst => 'Inicio del archivo';
+
+  @override
+  String get editorViewLast => 'Fin del archivo';
+
+  @override
+  String get editorViewPrev => 'Sección anterior';
+
+  @override
+  String get editorViewNext => 'Sección siguiente';
+
+  @override
+  String get editorViewFollow => 'Seguir las líneas nuevas';
+
+  @override
+  String get editorViewError => 'No se pudo leer esta sección como texto UTF-8';
+
+  @override
+  String get editorViewPosition => 'Posición en el archivo';
+
+  @override
+  String get editorViewFind => 'Buscar en esta sección';
+
+  @override
   String get editorUnsupported => 'Elige un archivo UTF-8 de hasta 4 MiB.';
 
   @override

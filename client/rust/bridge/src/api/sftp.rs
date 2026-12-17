@@ -137,7 +137,10 @@ pub async fn sftp_editor_git_action(
     value: String,
 ) -> Result<String, BridgeError> {
     with_core(move |c| async move {
-        to_json(&c.editor_git_action(sftp_id, directory, action, value).await?)
+        to_json(
+            &c.editor_git_action(sftp_id, directory, action, value)
+                .await?,
+        )
     })
     .await
 }
@@ -150,14 +153,17 @@ pub async fn sftp_editor_git(
     with_core(move |c| async move { Ok(c.sftp_editor_git(sftp_id, directory).await?) }).await
 }
 
-/// At most `max_bytes` (≤ 8 MiB) from the start of a regular file.
+/// At most `max_bytes` (≤ 8 MiB) at a byte offset in a regular file.
 pub async fn sftp_read_preview(
     sftp_id: String,
     path: String,
     max_bytes: u64,
+    offset: u64,
 ) -> Result<SftpPreview, BridgeError> {
     with_core(move |c| async move {
-        let p = c.sftp_read_preview(sftp_id, path, max_bytes).await?;
+        let p = c
+            .sftp_read_preview_at(sftp_id, path, offset, max_bytes)
+            .await?;
         Ok(SftpPreview {
             path: p.path,
             data: p.data,

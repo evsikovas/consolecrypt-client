@@ -15,6 +15,7 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/security/secret_text.dart';
 import 'package:consolecrypt/core/services/errors.dart';
+import 'package:consolecrypt/core/util/formatting.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/core/widgets/native_drag_drop.dart';
 import 'package:consolecrypt/core/widgets/sudo_password_dialog.dart';
@@ -26,6 +27,7 @@ import 'package:consolecrypt/editor/editor_resume.dart';
 import 'package:consolecrypt/editor/editor_sftp_requests.dart';
 import 'package:consolecrypt/editor/editor_toolbar_button.dart';
 import 'package:consolecrypt/editor/git_panel.dart';
+import 'package:consolecrypt/editor/large_file_viewer.dart';
 import 'package:consolecrypt/editor/merge_editor.dart';
 import 'package:consolecrypt/editor/project_files.dart';
 import 'package:consolecrypt/editor/project_git.dart';
@@ -61,7 +63,11 @@ final editorFolderPickerProvider = Provider<Future<String?> Function()>(
 );
 
 class _Document {
-  _Document(this.files, this.source) : controller = TextEditingController(text: source.text), saved = source.text;
+  _Document(this.files, this.source, {this.viewSize})
+    : controller = TextEditingController(text: source.text),
+      saved = source.text;
+  final int? viewSize;
+  bool get readOnly => viewSize != null;
   ProjectFiles files;
   ProjectText source;
   String get name => files.paths.basename(source.path);
@@ -369,11 +375,28 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => folder.dispose());
   });
 
+  Future<_Document?> _loadDocument(ProjectFiles files, String path) async {
+    final key = _resumeKey;
+    final size = await files.fileSize(path);
+    if (!mounted || key == null || key != _resumeKey) return null;
+    if (size <= editorFileLimit) return _Document(files, await files.read(path));
+    final l = context.l10n;
+    final open = await showConfirmDialog(
+      context,
+      title: l.editorViewLarge,
+      message: l.editorViewDetails(files.paths.basename(path), formatBytes(l, size)),
+      confirmLabel: l.commonOpen,
+    );
+    if (!open || !mounted || key != _resumeKey) return null;
+    return _Document(files, ProjectText.decode(path, Uint8List(0)), viewSize: size);
+  }
+
   Future<void> _open(_Folder folder, String path, {ProjectFiles? origin}) async {
     final files = origin ?? folder.project;
     final existing = folder.findDocument(files, path);
-    final doc = existing ?? _Document(files, await files.read(path));
-    if (!mounted) {
+    final doc = existing ?? await _loadDocument(files, path);
+    if (doc == null) return;
+    if (!mounted || _resumeKey == null || !folders.contains(folder)) {
       if (existing == null) doc.dispose();
       return;
     }
@@ -621,6 +644,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     final attached =
         attach &&
             active != null &&
+            !active.readOnly &&
             identical(active.files, project) &&
             project.paths.isWithin(directory, active.source.path)
         ? active
@@ -755,6 +779,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   }
 
   Future<void> _writeDocument(_Document doc, {bool automatic = false, void Function()? verifyAccess}) async {
+    if (doc.readOnly) throw EditorIssue.unsupported;
     doc.cancelAutoSave();
     final text = doc.controller.text;
     final files = doc.files;
@@ -961,7 +986,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       var complete = true;
       for (final (tab, doc) in openDocuments()) {
         if (!current()) return false;
-        if (doc.dirty || !tab.documents.contains(doc)) continue;
+        if (doc.readOnly || doc.dirty || !tab.documents.contains(doc)) continue;
         ProjectText? source;
         try {
           source = await doc.files.read(doc.source.path);
@@ -1056,7 +1081,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
 
   WorkspaceEditorActions _editorActions(_Folder? folder) {
     final doc = folder?.active;
-    final source = doc != null && (editorLanguage(doc.name) != 'markdown' || !doc.markdownPreview);
+    final source = doc != null && !doc.readOnly && (editorLanguage(doc.name) != 'markdown' || !doc.markdownPreview);
     return WorkspaceEditorActions(
       enabled: !busy && _resumeKey != null,
       openPalette: () => _commands(folder),
@@ -1135,7 +1160,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
         : (
             project: folder.project,
             history: folder.chatHistory,
-            activePath: active != null && identical(active.files, folder.project) ? active.source.path : null,
+            activePath: active != null && !active.readOnly && identical(active.files, folder.project)
+                ? active.source.path
+                : null,
             capture: _captureAi,
           );
     if (_aiTarget.value != target) {
@@ -1473,6 +1500,15 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
 
   Widget _editor(_Folder folder, _Document item, AppLocalizations l, {TextEditingController? mirror}) {
     final side = mirror != null;
+    if (item.viewSize case final size?) {
+      return LargeFileViewer(
+        key: ValueKey((item, item.source.path)),
+        files: item.files,
+        path: item.source.path,
+        initialSize: size,
+        active: selected == folder && (side || folder.active == item) && _resumeKey != null,
+      );
+    }
     return WorkspaceCodeEditor(
       key: ObjectKey(item),
       editorKey: side ? null : item.editorKey,

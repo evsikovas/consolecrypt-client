@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 typedef EditorFileEdit = ({String path, String content});
-typedef EditorChatMessage = ({bool user, String text});
+typedef EditorChatMessage = ({bool user, String text, String? notice});
 
 /// Visible turns only. Directory grants, attached buffers and generated file
 /// contents never become part of a restored conversation.
@@ -27,7 +27,7 @@ class EditorChatHistory {
     'threads': {
       for (final e in _threads.entries)
         e.key: [
-          for (final m in e.value) [m.user, m.text],
+          for (final m in e.value) [m.user, m.text, if (m.notice != null) m.notice],
         ],
     },
   };
@@ -35,7 +35,10 @@ class EditorChatHistory {
   void restore(Map<String, dynamic> state) {
     _lastDirectory.addAll((state['last'] as Map).cast<String, String>());
     for (final entry in (state['threads'] as Map<String, dynamic>).entries) {
-      _threads[entry.key] = [for (final m in entry.value as List) (user: (m as List)[0] as bool, text: m[1] as String)];
+      _threads[entry.key] = [
+        for (final m in (entry.value as List).cast<List<dynamic>>())
+          (user: m[0] as bool, text: m[1] as String, notice: m.length > 2 ? m[2] as String : null),
+      ];
     }
   }
 }

@@ -8,6 +8,8 @@ import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/services/errors.dart';
 import 'package:consolecrypt/core/services/sftp_browser_service.dart';
 import 'package:consolecrypt/editor/editor_screen.dart';
+import 'package:consolecrypt/editor/large_file_viewer.dart';
+import 'package:consolecrypt/editor/workspace_code_editor.dart';
 import 'package:consolecrypt/l10n/app_localizations.dart';
 import 'package:consolecrypt/sftp/sftp_controller.dart';
 import 'package:consolecrypt/sftp/sftp_providers.dart';
@@ -94,6 +96,44 @@ String _editStatus(WidgetTester tester, String fileName) {
 }
 
 void main() {
+  testWidgets('confirm a large SFTP log, read its tail and never start an edit session', (tester) async {
+    final backend = await _openBrowser(tester, editHintSeen: false);
+    final settings = backend.services.settings;
+    await settings.updateLocal(settings.currentLocal.copyWith(sftpUseBuiltinEditor: true));
+    final ref = ProviderScope.containerOf(tester.element(find.byType(Navigator).first));
+    final session = ref.read(sftpControllerProvider).session!;
+    final logs = mockResolve(backend.sftp.connection(session).root, '$_home/logs')!;
+    logs.children['app.log'] = MockFsNode.file('app.log', size: 2 * 1024 * 1024 * 1024);
+    await _doubleClick(tester, '$_home/latest.log');
+    expect(find.text('Open in read-only mode?'), findsOneWidget);
+    await tester.tap(find.text('Cancel').last);
+    await settle(tester);
+    expect(find.byType(LargeFileViewer), findsNothing);
+    await tapKey(tester, 'nav-sftp');
+    await _doubleClick(tester, '$_home/latest.log');
+    await tester.tap(find.text('Open').last);
+    await settle(tester);
+    final body = find.descendant(of: find.byType(LargeFileViewer), matching: find.byType(WorkspaceCodeEditor));
+    final viewer = tester.widget<WorkspaceCodeEditor>(body);
+    expect(viewer.readOnly, isTrue);
+    final first = viewer.controller.text;
+    expect(first, contains('id=1000 '));
+    await tester.tap(find.byTooltip('End of file'));
+    await settle(tester);
+    expect(viewer.controller.text, isNot(first));
+    expect(viewer.controller.text.length, lessThanOrEqualTo(logPageSize + 1024));
+    expect(ref.read(editSessionsProvider).value, isEmpty);
+    await tester.tap(find.byTooltip('Follow new lines'));
+    await tester.pump(const Duration(milliseconds: 400));
+    logs.children['app.log'] = MockFsNode.file('app.log', text: 'rotated');
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(viewer.controller.text, 'rotated');
+    await tester.tap(find.byTooltip('Follow new lines'));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('built-in SFTP editor reuses the draft and saves to the selected remote file', (tester) async {
     final backend = await _openBrowser(tester, editHintSeen: false);
     final settings = backend.services.settings;

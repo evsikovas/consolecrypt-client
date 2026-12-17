@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:consolecrypt/ai/markdown_text.dart';
 import 'package:consolecrypt/app/workspace_tools_controller.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/models.dart';
@@ -17,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import '../helpers/test_app.dart';
 
 class _RecordedModel extends Fake implements AiService {
+  String message = '';
   late List<EditorFileEdit> edits;
   AiContextSelection? contextSent;
   List<ChatMessage> turns = [];
@@ -30,7 +32,7 @@ class _RecordedModel extends Fake implements AiService {
     turns = history;
     yield AiCompleted(
       fullText: jsonEncode({
-        'message': '',
+        'message': message,
         'files': [
           for (final e in edits) {'path': e.path, 'content': e.content},
         ],
@@ -41,6 +43,22 @@ class _RecordedModel extends Fake implements AiService {
 }
 
 void main() {
+  test('editor chat restores earlier messages and preserves literal draft notices', () {
+    final history = EditorChatHistory()
+      ..restore({
+        'last': {'model': 'root'},
+        'threads': {
+          jsonEncode(['model', 'root']): [
+            [false, '**Previous**'],
+          ],
+        },
+      });
+    expect(history.visible('model').single.text, '**Previous**');
+    history.open('model', 'root').add((user: false, text: '**Saved**', notice: 'my_file_name.py'));
+    final restored = EditorChatHistory()..restore(jsonDecode(jsonEncode(history.snapshot())) as Map<String, dynamic>);
+    expect(restored.visible('model'), history.visible('model'));
+  });
+
   test('editor rejects paths outside the project, ambiguous targets and partial responses', () {
     for (final paths in [
       ['../file'],
@@ -176,7 +194,16 @@ void main() {
     expect(find.byKey(const ValueKey('editor-ai-input')), findsOneWidget);
     expect(find.text(l.editorAiConflict), findsOneWidget);
     expect(find.byKey(const ValueKey('editor-ai-revoke')), findsNothing);
+    ai.message = '**Details**\n1. Read `info.txt`\n```bash\n./server_info.sh\n```';
     await ask('Continue in the same folder', [], grant: true);
+    await settle(tester);
+    expect(find.descendant(of: find.byType(EditorAiPanel), matching: find.byType(MarkdownText)), findsWidgets);
+    expect(find.text('Details', findRichText: true), findsOneWidget);
+    expect(find.text('Read info.txt', findRichText: true), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is SelectableText && w.data == './server_info.sh'), findsOneWidget);
+    expect(find.text(ai.message), findsNothing);
+    expect(find.byKey(const ValueKey('ai-run')), findsNothing);
+    ai.message = '';
     expect(ai.turns.any((m) => m.content == 'Make another chart'), isTrue);
     final otherFile = find.text('Chart.yaml').hitTestable().first;
     await tester.tap(otherFile);
