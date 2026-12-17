@@ -1,12 +1,12 @@
 {
   "ssh-key": {
-    "package_version": "0.7.0-rc.12",
+    "package_version": "0.7.0",
     "patch_manifest": "client/rust/Cargo.toml",
     "source": "client/rust/ssh-core/vendor/ssh-key",
     "file": "src/signature.rs",
-    "sha256": "9f8efd7d6fb454d29ea37933fbeeb7305f0a3741e1ee1ecd5358dad9c03ece38",
+    "sha256": "cfed3cae366673dda32964a7621b6e6c0e2ecd1a470d5589828ec47a098bee33",
     "upstream_fix": "RustCrypto rsa RandomizedSigner API with getrandom::SysRng (local hardening)",
-    "source_sha256": "ecfeba7c2ddc18c5f09f6310b2dd8854d3edf32fd771edd3ec843414511a44c8",
+    "source_sha256": "d8525d1cb8d3ab205c45d4c4c9d8f4e17e0afe3e9a848574c47b0e6440845322",
     "public_crates_io_upstream": true
   },
   "secret-service": {

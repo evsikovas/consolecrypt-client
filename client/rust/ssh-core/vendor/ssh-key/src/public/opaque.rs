@@ -10,7 +10,7 @@
 
 use crate::{Algorithm, Error, Result};
 use alloc::vec::Vec;
-use encoding::{Decode, Encode, Reader, Writer};
+use encoding::{Decode, Decoder, Encode, Reader, Writer};
 
 /// An opaque public key with a custom algorithm name.
 ///
@@ -41,7 +41,10 @@ impl OpaquePublicKey {
     }
 
     /// Decode [`OpaquePublicKey`] for the specified algorithm.
-    pub(super) fn decode_as(reader: &mut impl Reader, algorithm: Algorithm) -> Result<Self> {
+    pub(super) fn decode_as(
+        reader: &mut Decoder<impl Reader>,
+        algorithm: Algorithm,
+    ) -> Result<Self> {
         Ok(Self {
             algorithm,
             key: OpaquePublicKeyBytes::decode(reader)?,
@@ -69,26 +72,9 @@ impl Encode for OpaquePublicKey {
 ///
 /// The encoded representation of an `OpaquePublicKeyBytes` consists of a 4-byte length prefix,
 /// followed by its byte representation.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Decode, Encode, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[ssh(error = Error)]
 pub struct OpaquePublicKeyBytes(Vec<u8>);
-
-impl Decode for OpaquePublicKeyBytes {
-    type Error = Error;
-
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
-        Ok(Self(Vec::decode(reader)?))
-    }
-}
-
-impl Encode for OpaquePublicKeyBytes {
-    fn encoded_len(&self) -> encoding::Result<usize> {
-        self.0.encoded_len()
-    }
-
-    fn encode(&self, writer: &mut impl Writer) -> encoding::Result<()> {
-        self.0.encode(writer)
-    }
-}
 
 impl AsRef<[u8]> for OpaquePublicKeyBytes {
     fn as_ref(&self) -> &[u8] {

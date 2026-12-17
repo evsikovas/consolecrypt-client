@@ -44,7 +44,7 @@ portable-pty = { path = "terminal-core/vendor/portable-pty" }
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.89"  # russh 0.63 requires 1.89
+rust-version = "1.89"  # russh 0.66 requires 1.89
 license = "AGPL-3.0-only"
 repository = "https://github.com/evsikovas/consolecrypt-client"
 authors = ["Alexander Evsikov <i@evsikov.net>"]
@@ -81,7 +81,7 @@ cc-wslc-core = { path = "wslc-core" }
 cc-app-core = { path = "app-core" }
 
 # common third-party
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util", "fs"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util", "fs"] }
 futures = "0.3"
 async-trait = "0.1"
 bytes = "1"

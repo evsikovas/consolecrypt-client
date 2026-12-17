@@ -4,7 +4,7 @@
 
 use crate::{Error, Result};
 use core::fmt;
-use encoding::{CheckedSum, Decode, Encode, Reader, Writer};
+use encoding::{Decode, Encode};
 
 /// Ed25519 public key.
 ///
@@ -19,7 +19,8 @@ use encoding::{CheckedSum, Decode, Encode, Reader, Writer};
 /// > Here, 'key' is the 32-octet public key described in RFC8032
 ///
 /// [RFC8709 § 4]: https://datatracker.ietf.org/doc/html/rfc8709#section-4
-#[derive(Copy, Clone, Debug, Eq, Hash, PartialEq, PartialOrd, Ord)]
+#[derive(Copy, Clone, Debug, Decode, Encode, Eq, Hash, PartialEq, PartialOrd, Ord)]
+#[ssh(length_prefixed, error = Error)]
 pub struct Ed25519PublicKey(pub [u8; Self::BYTE_SIZE]);
 
 impl Ed25519PublicKey {
@@ -30,27 +31,6 @@ impl Ed25519PublicKey {
 impl AsRef<[u8; Self::BYTE_SIZE]> for Ed25519PublicKey {
     fn as_ref(&self) -> &[u8; Self::BYTE_SIZE] {
         &self.0
-    }
-}
-
-impl Decode for Ed25519PublicKey {
-    type Error = Error;
-
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
-        let mut bytes = [0u8; Self::BYTE_SIZE];
-        reader.read_prefixed(|reader| reader.read(&mut bytes))?;
-        Ok(Self(bytes))
-    }
-}
-
-impl Encode for Ed25519PublicKey {
-    fn encoded_len(&self) -> encoding::Result<usize> {
-        [4, Self::BYTE_SIZE].checked_sum()
-    }
-
-    fn encode(&self, writer: &mut impl Writer) -> encoding::Result<()> {
-        self.0.as_slice().encode(writer)?;
-        Ok(())
     }
 }
 

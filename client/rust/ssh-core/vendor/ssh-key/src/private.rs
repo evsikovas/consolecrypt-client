@@ -114,14 +114,19 @@ pub use self::{
 #[cfg(feature = "alloc")]
 pub use crate::{
     Comment, SshSig,
+    encoding::digest::Digest,
     private::{
         dsa::{DsaKeypair, DsaPrivateKey},
         opaque::{OpaqueKeypair, OpaqueKeypairBytes, OpaquePrivateKeyBytes},
         rsa::{RsaKeypair, RsaPrivateKey},
         sk::SkEd25519,
     },
-    sha2::Digest,
 };
+
+#[cfg(all(feature = "mldsa", feature = "ed25519"))]
+pub use crate::composite::{MlDsa44Ed25519Keypair, MlDsa44Ed25519PrivateKey};
+#[cfg(all(feature = "mldsa", feature = "p384"))]
+pub use crate::composite::{MlDsa87P384Keypair, MlDsa87P384PrivateKey};
 
 #[cfg(feature = "ecdsa")]
 pub use self::ecdsa::{EcdsaKeypair, EcdsaPrivateKey};
@@ -129,12 +134,12 @@ pub use self::ecdsa::{EcdsaKeypair, EcdsaPrivateKey};
 #[cfg(all(feature = "alloc", feature = "ecdsa"))]
 pub use self::sk::SkEcdsaSha2NistP256;
 
-use crate::{Algorithm, Cipher, Error, Fingerprint, HashAlg, Kdf, PublicKey, Result, public};
+use crate::{Algorithm, Cipher, Error, Kdf, PublicKey, Result, public};
 use cipher::Tag;
 use core::str;
 use ctutils::{Choice, CtEq};
 use encoding::{
-    CheckedSum, Decode, DecodePem, Encode, EncodePem, Reader, Writer,
+    CheckedSum, Decode, DecodePem, Decoder, Encode, EncodePem, Reader, Writer,
     pem::{LineEnding, PemLabel},
 };
 
@@ -150,6 +155,12 @@ use rand_core::TryCryptoRng;
 
 #[cfg(feature = "rand_core")]
 use rand_core::CryptoRng;
+
+#[cfg(feature = "sha2")]
+use crate::Fingerprint;
+
+#[cfg(any(feature = "alloc", feature = "sha2"))]
+use crate::HashAlg;
 
 #[cfg(feature = "std")]
 use std::{fs::File, path::Path};
@@ -266,9 +277,9 @@ impl PrivateKey {
     ///
     /// # Errors
     /// Returns [`Error::Encoding`] in the event of an encoding error.
-    pub fn from_bytes(mut bytes: &[u8]) -> Result<Self> {
-        let reader = &mut bytes;
-        let private_key = Self::decode(reader)?;
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        let mut reader = Decoder::from_bytes(bytes)?;
+        let private_key = Self::decode(&mut reader)?;
         Ok(reader.finish(private_key)?)
     }
 
@@ -354,7 +365,7 @@ impl PrivateKey {
     ///
     /// # Errors
     /// Propagates errors from [`SshSig::sign`].
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", feature = "sha2"))]
     pub fn sign(&self, namespace: &str, hash_alg: HashAlg, msg: &[u8]) -> Result<SshSig> {
         SshSig::sign(self, namespace, hash_alg, msg)
     }
@@ -465,7 +476,7 @@ impl PrivateKey {
 
         #[allow(clippy::arithmetic_side_effects)] // block sizes are constants
         Self::decode_privatekey_comment_pair(
-            &mut &**buffer,
+            &mut Decoder::from_bytes(&buffer)?,
             self.public_key.key_data.clone(),
             self.cipher.block_size(),
             self.cipher.block_size() - 1,
@@ -569,6 +580,7 @@ impl PrivateKey {
     /// Compute key fingerprint.
     ///
     /// Use [`Default::default()`] to use the default hash function (SHA-256).
+    #[cfg(feature = "sha2")]
     #[must_use]
     pub fn fingerprint(&self, hash_alg: HashAlg) -> Fingerprint {
         self.public_key.fingerprint(hash_alg)
@@ -622,6 +634,10 @@ impl PrivateKey {
             Algorithm::Rsa { .. } => {
                 KeypairData::from(RsaKeypair::random(rng, DEFAULT_RSA_KEY_SIZE)?)
             }
+            #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+            Algorithm::MlDsa44Ed25519 => KeypairData::from(MlDsa44Ed25519Keypair::random(rng)?),
+            #[cfg(all(feature = "mldsa", feature = "p384"))]
+            Algorithm::MlDsa87P384 => KeypairData::from(MlDsa87P384Keypair::random(rng)),
             _ => return Err(Error::AlgorithmUnknown),
         };
         let public_key = public::KeyData::try_from(&key_data)?;
@@ -669,7 +685,7 @@ impl PrivateKey {
     ///
     /// [PROTOCOL.key]: https://cvsweb.openbsd.org/src/usr.bin/ssh/PROTOCOL.key?annotate=HEAD
     fn decode_privatekey_comment_pair(
-        reader: &mut impl Reader,
+        reader: &mut Decoder<impl Reader>,
         public_key: public::KeyData,
         block_size: usize,
         max_padding_size: usize,
@@ -747,7 +763,7 @@ impl PrivateKey {
 
         // Serialize comment
         #[cfg(not(feature = "alloc"))]
-        b"".encode(writer)?;
+        "".encode(writer)?;
         #[cfg(feature = "alloc")]
         self.comment().encode(writer)?;
 
@@ -771,7 +787,7 @@ impl PrivateKey {
         debug_assert!(!self.is_encrypted(), "called on encrypted key");
 
         #[cfg(not(feature = "alloc"))]
-        let comment_len = 0;
+        let comment_len = "".encoded_len()?;
         #[cfg(feature = "alloc")]
         let comment_len = self.comment().encoded_len()?;
 
@@ -807,7 +823,7 @@ impl PartialEq for PrivateKey {
 impl Decode for PrivateKey {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let mut auth_magic = [0u8; Self::AUTH_MAGIC.len()];
         reader.read(&mut auth_magic)?;
 
@@ -996,6 +1012,24 @@ impl From<Ed25519Keypair> for PrivateKey {
 #[cfg(feature = "alloc")]
 impl From<RsaKeypair> for PrivateKey {
     fn from(keypair: RsaKeypair) -> PrivateKey {
+        KeypairData::from(keypair)
+            .try_into()
+            .expect(CONVERSION_ERROR_MSG)
+    }
+}
+
+#[cfg(all(feature = "mldsa", feature = "ed25519"))]
+impl From<MlDsa44Ed25519Keypair> for PrivateKey {
+    fn from(keypair: MlDsa44Ed25519Keypair) -> PrivateKey {
+        KeypairData::from(keypair)
+            .try_into()
+            .expect(CONVERSION_ERROR_MSG)
+    }
+}
+
+#[cfg(all(feature = "mldsa", feature = "p384"))]
+impl From<MlDsa87P384Keypair> for PrivateKey {
+    fn from(keypair: MlDsa87P384Keypair) -> PrivateKey {
         KeypairData::from(keypair)
             .try_into()
             .expect(CONVERSION_ERROR_MSG)

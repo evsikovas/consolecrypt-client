@@ -2,7 +2,7 @@
 
 use crate::{Error, Mpint, Result};
 use core::hash::{Hash, Hasher};
-use encoding::{CheckedSum, Decode, Encode, Reader, Writer};
+use encoding::{Decode, Decoder, Encode, Reader};
 
 #[cfg(feature = "dsa")]
 use encoding::Uint;
@@ -10,7 +10,7 @@ use encoding::Uint;
 /// Digital Signature Algorithm (DSA) public key.
 ///
 /// Described in [FIPS 186-4 § 4.1](https://csrc.nist.gov/publications/detail/fips/186/4/final).
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Encode, Eq, Ord, PartialEq, PartialOrd)]
 pub struct DsaPublicKey {
     /// Prime modulus.
     p: Mpint,
@@ -36,13 +36,12 @@ impl DsaPublicKey {
     /// - `y`: the public key, where `y = gˣ mod p`.
     ///
     /// # Errors
-    /// Returns [`Error::FormatEncoding`] in the event any of the components are negative.
+    /// Returns [`Error::FormatEncoding`] if any component is zero.
     pub fn new(p: Mpint, q: Mpint, g: Mpint, y: Mpint) -> Result<Self> {
-        if p.is_positive() && q.is_positive() && g.is_positive() && y.is_positive() {
-            Ok(Self { p, q, g, y })
-        } else {
-            Err(Error::FormatEncoding)
+        if p.is_zero() || q.is_zero() || g.is_zero() || y.is_zero() {
+            return Err(Error::FormatEncoding);
         }
+        Ok(Self { p, q, g, y })
     }
 
     /// Prime modulus.
@@ -74,31 +73,12 @@ impl DsaPublicKey {
 impl Decode for DsaPublicKey {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let p = Mpint::decode(reader)?;
         let q = Mpint::decode(reader)?;
         let g = Mpint::decode(reader)?;
         let y = Mpint::decode(reader)?;
         Self::new(p, q, g, y)
-    }
-}
-
-impl Encode for DsaPublicKey {
-    fn encoded_len(&self) -> encoding::Result<usize> {
-        [
-            self.p.encoded_len()?,
-            self.q.encoded_len()?,
-            self.g.encoded_len()?,
-            self.y.encoded_len()?,
-        ]
-        .checked_sum()
-    }
-
-    fn encode(&self, writer: &mut impl Writer) -> encoding::Result<()> {
-        self.p.encode(writer)?;
-        self.q.encode(writer)?;
-        self.g.encode(writer)?;
-        self.y.encode(writer)
     }
 }
 
@@ -126,10 +106,10 @@ impl TryFrom<&DsaPublicKey> for dsa::VerifyingKey {
     type Error = Error;
 
     fn try_from(key: &DsaPublicKey) -> Result<dsa::VerifyingKey> {
-        let p = Uint::try_from(&key.p)?;
-        let q = Uint::try_from(&key.q)?;
-        let g = Uint::try_from(&key.g)?;
-        let y = Uint::try_from(&key.y)?;
+        let p = Uint::from(&key.p);
+        let q = Uint::from(&key.q);
+        let g = Uint::from(&key.g);
+        let y = Uint::from(&key.y);
 
         let components = dsa::Components::from_components(p, q, g)?;
         dsa::VerifyingKey::from_components(components, y).map_err(|_| Error::Crypto)
@@ -137,20 +117,24 @@ impl TryFrom<&DsaPublicKey> for dsa::VerifyingKey {
 }
 
 #[cfg(feature = "dsa")]
-impl From<dsa::VerifyingKey> for DsaPublicKey {
-    fn from(key: dsa::VerifyingKey) -> DsaPublicKey {
-        DsaPublicKey::from(&key)
+impl TryFrom<dsa::VerifyingKey> for DsaPublicKey {
+    type Error = Error;
+
+    fn try_from(key: dsa::VerifyingKey) -> Result<DsaPublicKey> {
+        DsaPublicKey::try_from(&key)
     }
 }
 
 #[cfg(feature = "dsa")]
-impl From<&dsa::VerifyingKey> for DsaPublicKey {
-    fn from(key: &dsa::VerifyingKey) -> DsaPublicKey {
-        DsaPublicKey {
-            p: key.components().p().as_ref().into(),
-            q: key.components().q().as_ref().into(),
-            g: key.components().g().as_ref().into(),
-            y: key.y().as_ref().into(),
-        }
+impl TryFrom<&dsa::VerifyingKey> for DsaPublicKey {
+    type Error = Error;
+
+    fn try_from(key: &dsa::VerifyingKey) -> Result<DsaPublicKey> {
+        Self::new(
+            key.components().p().as_ref().try_into()?,
+            key.components().q().as_ref().try_into()?,
+            key.components().g().as_ref().try_into()?,
+            key.y().as_ref().try_into()?,
+        )
     }
 }

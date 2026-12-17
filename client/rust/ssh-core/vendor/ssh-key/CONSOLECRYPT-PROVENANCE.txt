@@ -1,5 +1,5 @@
-Upstream ssh-key 0.7.0-rc.12
-Archive SHA256: 0701b552e6bd8f13a6e07bde25307c32d7daad80a79b65832d110c0416e7b638
+Upstream ssh-key 0.7.0
+Archive SHA256: f6bea0e1abf950d9a4512167530a3610fedd97c2c818ef5e14063ee2a4655a27
 Local hardening: use RandomizedSigner with getrandom::SysRng for RSA signatures.
 Preserves the SSH wire signature format; RNG failure fails signing closed.
 

@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.87"
 name = "ssh-key"
-version = "0.7.0-rc.12"
+version = "0.7.0"
 authors = ["RustCrypto Developers"]
 build = false
 autolib = false
@@ -53,6 +53,7 @@ all-features = true
 [features]
 alloc = [
     "encoding/alloc",
+    "ml-dsa?/alloc",
     "signature/alloc",
     "zeroize/alloc",
 ]
@@ -66,6 +67,7 @@ crypto = [
 default = [
     "ecdsa",
     "rand_core",
+    "sha2",
     "std",
 ]
 dsa = [
@@ -77,8 +79,10 @@ dsa = [
 ]
 ecdsa = ["dep:sec1"]
 ed25519 = [
+    "dep:curve25519-dalek",
     "dep:ed25519-dalek",
     "rand_core",
+    "sha2",
 ]
 encryption = [
     "dep:bcrypt-pbkdf",
@@ -91,17 +95,35 @@ getrandom = [
     "cipher/getrandom",
     "rand_core",
 ]
+mldsa = [
+    "dep:ml-dsa",
+    "ml-dsa/rand_core",
+    "rand_core",
+    "sha2",
+    "signature/rand_core",
+]
+mldsa44-ed25519 = [
+    "mldsa",
+    "ed25519",
+]
+mldsa87-p384 = [
+    "mldsa",
+    "p384",
+]
 p256 = [
     "dep:p256",
     "ecdsa",
+    "sha2",
 ]
 p384 = [
     "dep:p384",
     "ecdsa",
+    "sha2",
 ]
 p521 = [
     "dep:p521",
     "ecdsa",
+    "sha2",
 ]
 ppk = [
     "dep:hex",
@@ -110,6 +132,7 @@ ppk = [
     "dep:hmac",
     "dep:argon2",
     "dep:sha1",
+    "sha2",
 ]
 rand_core = [
     "dep:rand_core",
@@ -121,8 +144,10 @@ rsa = [
     "alloc",
     "encoding/bigint",
     "rand_core",
+    "sha2",
 ]
 sha1 = ["dep:sha1"]
+sha2 = ["dep:sha2"]
 std = ["alloc"]
 tdes = [
     "cipher/tdes",
@@ -132,11 +157,6 @@ tdes = [
 [lib]
 name = "ssh_key"
 path = "src/lib.rs"
-
-[dependencies.getrandom]
-version = "0.4"
-features = ["sys_rng"]
-optional = true
 
 [dependencies.argon2]
 version = "0.6"
@@ -151,7 +171,7 @@ optional = true
 default-features = false
 
 [dependencies.cipher]
-version = "0.3"
+version = "0.4"
 features = [
     "encoding",
     "zeroize",
@@ -160,6 +180,11 @@ package = "ssh-cipher"
 
 [dependencies.ctutils]
 version = "0.4.8"
+default-features = false
+
+[dependencies.curve25519-dalek]
+version = "5.1"
+optional = true
 default-features = false
 
 [dependencies.dsa]
@@ -174,15 +199,21 @@ optional = true
 default-features = false
 
 [dependencies.encoding]
-version = "0.3"
+version = "0.4"
 features = [
     "base64",
+    "derive",
     "digest",
     "pem",
     "ctutils",
     "zeroize",
 ]
 package = "ssh-encoding"
+
+[dependencies.getrandom]
+version = "0.4"
+features = ["sys_rng"]
+optional = true
 
 [dependencies.hex]
 version = "0.4"
@@ -193,6 +224,12 @@ default-features = false
 [dependencies.hmac]
 version = "0.13"
 optional = true
+
+[dependencies.ml-dsa]
+version = "0.1"
+features = ["zeroize"]
+optional = true
+default-features = false
 
 [dependencies.p256]
 version = "0.14"
@@ -241,6 +278,7 @@ default-features = false
 
 [dependencies.sha2]
 version = "0.11"
+optional = true
 default-features = false
 
 [dependencies.signature]
@@ -271,7 +309,6 @@ cast_possible_wrap = "warn"
 cast_precision_loss = "warn"
 cast_sign_loss = "warn"
 checked_conversions = "warn"
-from_iter_instead_of_collect = "warn"
 implicit_saturating_sub = "warn"
 integer_division_remainder_used = "warn"
 manual_assert = "warn"

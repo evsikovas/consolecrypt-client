@@ -9,7 +9,6 @@ use cc_ssh_core::known_hosts::new_known_host;
 use cc_ssh_core::openssh::OpenSshClient;
 use cc_ssh_core::russh::keys::agent::AgentIdentity;
 use cc_ssh_core::russh::keys::signature::Verifier;
-use cc_ssh_core::russh::keys::ssh_encoding::Decode;
 use cc_ssh_core::russh::keys::ssh_key::{Certificate, HashAlg, Signature};
 use cc_ssh_core::{ConnectionPlan, Endpoint, Hop, MemoryCredentialResolver, ResolvedCredential};
 use secrecy::{ExposeSecret, SecretString};
@@ -27,8 +26,7 @@ fn gen(
 /// russh's `sign_request` returns `data || string(signature)`.
 fn verify(identity: &AgentIdentity, data: &[u8], out: &[u8]) -> Signature {
     assert!(out.starts_with(data));
-    let mut rest = &out[data.len() + 4..];
-    let sig = Signature::decode(&mut rest).unwrap();
+    let sig = Signature::try_from(&out[data.len() + 4..]).unwrap();
     identity
         .public_key()
         .key_data()

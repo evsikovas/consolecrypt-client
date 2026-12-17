@@ -1,13 +1,24 @@
 //! Signatures (e.g. CA signatures over SSH certificates)
 
-use crate::{Algorithm, EcdsaCurve, Error, Mpint, PrivateKey, PublicKey, Result, private, public};
-use alloc::vec::Vec;
+use crate::{Algorithm, EcdsaCurve, Error, PrivateKey, PublicKey, Result, private, public};
 use core::fmt;
-use encoding::{CheckedSum, Decode, Encode, Reader, Writer};
-use signature::{SignatureEncoding, Signer, Verifier};
+use encoding::{CheckedSum, Decode, Decoder, Encode, Reader, Writer};
+use signature::{Signer, Verifier};
+
+#[cfg(feature = "alloc")]
+use {alloc::vec::Vec, signature::SignatureEncoding};
+
+#[cfg(feature = "alloc")]
+type SignatureData = Vec<u8>;
+
+#[cfg(not(feature = "alloc"))]
+use crate::composite::SignatureData;
 
 #[cfg(feature = "ed25519")]
 use crate::{private::Ed25519Keypair, public::Ed25519PublicKey};
+
+#[cfg(all(feature = "mldsa", feature = "ed25519"))]
+use crate::public::MlDsa44Ed25519PublicKey;
 
 #[cfg(feature = "dsa")]
 use {
@@ -17,32 +28,43 @@ use {
 };
 
 #[cfg(any(feature = "p256", feature = "p384", feature = "p521"))]
-use crate::{
-    private::{EcdsaKeypair, EcdsaPrivateKey},
-    public::EcdsaPublicKey,
+use {
+    crate::{
+        private::{EcdsaKeypair, EcdsaPrivateKey},
+        public::EcdsaPublicKey,
+    },
+    encoding::MpintRef,
 };
 
 #[cfg(feature = "rsa")]
 use {
     crate::{HashAlg, private::RsaKeypair, public::RsaPublicKey},
-    sha2::Sha512,
     signature::RandomizedSigner,
+    sha2::Sha512,
 };
 
 #[cfg(any(all(feature = "sha1", feature = "rsa"), feature = "dsa"))]
 use sha1::Sha1;
 
-#[cfg(any(feature = "ed25519", feature = "rsa", feature = "p256"))]
+#[cfg(all(
+    feature = "alloc",
+    any(feature = "ed25519", feature = "rsa", feature = "p256")
+))]
 use sha2::Sha256;
 
-#[cfg(any(feature = "dsa", feature = "ed25519", feature = "p256"))]
-use sha2::Digest;
+#[cfg(all(
+    feature = "alloc",
+    any(feature = "dsa", feature = "ed25519", feature = "p256")
+))]
+use encoding::digest::Digest;
 
 const DSA_COMPONENT_SIZE: usize = 20;
 const DSA_SIGNATURE_SIZE: usize = DSA_COMPONENT_SIZE * 2;
 const ED25519_SIGNATURE_SIZE: usize = 64;
 const SK_SIGNATURE_TRAILER_SIZE: usize = 5; // flags(u8), counter(u32)
 const SK_ED25519_SIGNATURE_SIZE: usize = ED25519_SIGNATURE_SIZE + SK_SIGNATURE_TRAILER_SIZE;
+#[cfg(all(feature = "mldsa", feature = "ed25519"))]
+const MLDSA44_ED25519_SIGNATURE_SIZE: usize = MlDsa44Ed25519PublicKey::SIGNATURE_SIZE;
 
 /// Trait for signing keys which produce a [`Signature`].
 ///
@@ -68,8 +90,12 @@ where
 ///
 /// These are low-level signatures used as part of the OpenSSH certificate
 /// format to represent signatures by certificate authorities (CAs), as well
-/// as the higher-level [`SshSig`][`crate::SshSig`] format, which provides
+/// as the higher-level `SshSig` format, which provides
 /// general-purpose signing functionality using SSH keys.
+///
+/// Without `alloc`, the raw signature bytes are stored inline. Capacity is the
+/// maximum canonical signature length of the enabled composite algorithms.
+/// Noncanonical signatures with redundant `mpint` padding can exceed this limit.
 ///
 /// From OpenSSH's [draft-ietf-sshm-cert] specification:
 ///
@@ -91,7 +117,7 @@ pub struct Signature {
     algorithm: Algorithm,
 
     /// Raw signature serialized as algorithm-specific byte encoding.
-    data: Vec<u8>,
+    data: SignatureData,
 }
 
 impl Signature {
@@ -102,9 +128,46 @@ impl Signature {
     ///
     /// # Errors
     /// Returns [`Error::Encoding`] if the signature is not the correct length.
+    #[cfg(feature = "alloc")]
     pub fn new(algorithm: Algorithm, data: impl Into<Vec<u8>>) -> Result<Self> {
-        let data = data.into();
+        Self::from_data(algorithm, data.into())
+    }
 
+    /// Create a signature from algorithm-specific raw bytes.
+    ///
+    /// # Errors
+    /// Returns [`Error::Encoding`] if the bytes are malformed or exceed inline capacity.
+    #[cfg(not(feature = "alloc"))]
+    pub fn new(algorithm: Algorithm, data: &[u8]) -> Result<Self> {
+        Self::new_with(algorithm, data.len(), |writer| writer.write(data))
+    }
+
+    /// Write the raw signature directly into its final storage.
+    #[cfg(any(
+        feature = "mldsa",
+        feature = "p256",
+        feature = "p384",
+        feature = "p521"
+    ))]
+    pub(crate) fn new_with(
+        algorithm: Algorithm,
+        capacity: usize,
+        encode: impl FnOnce(&mut SignatureData) -> encoding::Result<()>,
+    ) -> Result<Self> {
+        #[cfg(feature = "alloc")]
+        let mut data = {
+            let mut buf = Vec::new();
+            buf.try_reserve_exact(capacity)
+                .map_err(encoding::Error::from)?;
+            buf
+        };
+        #[cfg(not(feature = "alloc"))]
+        let mut data = SignatureData::with_capacity(capacity)?;
+        encode(&mut data)?;
+        Self::from_data(algorithm, data)
+    }
+
+    fn from_data(algorithm: Algorithm, data: SignatureData) -> Result<Self> {
         // Validate signature is well-formed per OpenSSH encoding
         match algorithm {
             Algorithm::Dsa if data.len() == DSA_SIGNATURE_SIZE => (),
@@ -113,6 +176,16 @@ impl Signature {
             Algorithm::SkEd25519 if data.len() == SK_ED25519_SIGNATURE_SIZE => (),
             Algorithm::SkEcdsaSha2NistP256 => ecdsa_sig_size(&data, EcdsaCurve::NistP256, true)?,
             Algorithm::Rsa { .. } => (),
+            #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+            Algorithm::MlDsa44Ed25519 if data.len() == MLDSA44_ED25519_SIGNATURE_SIZE => (),
+            #[cfg(all(feature = "mldsa", feature = "p384"))]
+            Algorithm::MlDsa87P384 => {
+                let ecdsa = data
+                    .get(size_of::<ml_dsa::EncodedSignature<ml_dsa::MlDsa87>>()..)
+                    .ok_or(encoding::Error::Length)?;
+                ecdsa_sig_size(ecdsa, EcdsaCurve::NistP384, false)?;
+            }
+            #[cfg(feature = "alloc")]
             Algorithm::Other(_) if !data.is_empty() => (),
             _ => return Err(encoding::Error::Length.into()),
         }
@@ -135,6 +208,7 @@ impl Signature {
     /// Placeholder signature used by the certificate builder.
     ///
     /// This is guaranteed to generate an error if anything attempts to encode it.
+    #[cfg(feature = "alloc")]
     pub(crate) fn placeholder() -> Self {
         Self {
             algorithm: Algorithm::default(),
@@ -143,6 +217,7 @@ impl Signature {
     }
 
     /// Check if this signature is the placeholder signature.
+    #[cfg(feature = "alloc")]
     pub(crate) fn is_placeholder(&self) -> bool {
         self.algorithm == Algorithm::default() && self.data.is_empty()
     }
@@ -150,14 +225,14 @@ impl Signature {
 
 /// Returns Ok() if data holds an ecdsa signature with components of appropriate size
 /// according to curve.
-fn ecdsa_sig_size(mut data: &[u8], curve: EcdsaCurve, sk_trailer: bool) -> Result<()> {
-    let reader = &mut data;
+fn ecdsa_sig_size(data: &[u8], curve: EcdsaCurve, sk_trailer: bool) -> Result<()> {
+    let mut reader = Decoder::from_bytes(data)?;
 
+    let mut buf = [0u8; 66]; // P-521 is the largest supported curve.
     for _ in 0..2 {
-        let component = Mpint::decode(reader)?;
-        let bytes = component.as_positive_bytes().ok_or(Error::FormatEncoding)?;
-        if bytes.len() > curve.field_size() {
-            return Err(encoding::Error::Length.into());
+        let component = reader.read_mpint_bytes(&mut buf[..curve.field_size()])?;
+        if component.is_empty() {
+            return Err(Error::FormatEncoding);
         }
     }
 
@@ -177,18 +252,18 @@ impl AsRef<[u8]> for Signature {
 impl Decode for Signature {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let algorithm = Algorithm::decode(reader)?;
-        let mut data = Vec::decode(reader)?;
+        let mut data = SignatureData::decode(reader)?;
 
         if algorithm == Algorithm::SkEd25519 || algorithm == Algorithm::SkEcdsaSha2NistP256 {
             let flags = u8::decode(reader)?;
             let counter = u32::decode(reader)?;
 
-            data.push(flags);
-            data.extend(counter.to_be_bytes());
+            flags.encode(&mut data)?;
+            counter.encode(&mut data)?;
         }
-        Self::new(algorithm, data)
+        Self::from_data(algorithm, data)
     }
 }
 
@@ -202,6 +277,7 @@ impl Encode for Signature {
     }
 
     fn encode(&self, writer: &mut impl Writer) -> encoding::Result<()> {
+        #[cfg(feature = "alloc")]
         if self.is_placeholder() {
             return Err(encoding::Error::Length);
         }
@@ -227,6 +303,7 @@ impl Encode for Signature {
     }
 }
 
+#[cfg(feature = "alloc")]
 impl SignatureEncoding for Signature {
     type Repr = Vec<u8>;
 }
@@ -235,11 +312,14 @@ impl SignatureEncoding for Signature {
 impl TryFrom<&[u8]> for Signature {
     type Error = Error;
 
-    fn try_from(mut bytes: &[u8]) -> Result<Self> {
-        Self::decode(&mut bytes)
+    fn try_from(bytes: &[u8]) -> Result<Self> {
+        let mut decoder = Decoder::from_bytes(bytes)?;
+        let signature = Self::decode(&mut decoder)?;
+        Ok(decoder.finish(signature)?)
     }
 }
 
+#[cfg(feature = "alloc")]
 impl TryFrom<Signature> for Vec<u8> {
     type Error = Error;
 
@@ -294,6 +374,11 @@ impl Signer<Signature> for private::KeypairData {
             Self::Ed25519(keypair) => keypair.try_sign(message),
             #[cfg(feature = "rsa")]
             Self::Rsa(keypair) => keypair.try_sign(message),
+            #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+            Self::MlDsa44Ed25519(keypair) => keypair.try_sign(message),
+            #[cfg(all(feature = "mldsa", feature = "p384"))]
+            Self::MlDsa87P384(keypair) => keypair.try_sign(message),
+            #[allow(unreachable_patterns)]
             _ => Err(self.algorithm()?.unsupported_error().into()),
         }
     }
@@ -315,12 +400,16 @@ impl Verifier<Signature> for public::KeyData {
             Self::Ecdsa(pk) => pk.verify(message, signature),
             #[cfg(feature = "ed25519")]
             Self::Ed25519(pk) => pk.verify(message, signature),
-            #[cfg(feature = "ed25519")]
+            #[cfg(all(feature = "alloc", feature = "ed25519"))]
             Self::SkEd25519(pk) => pk.verify(message, signature),
-            #[cfg(feature = "p256")]
+            #[cfg(all(feature = "alloc", feature = "p256"))]
             Self::SkEcdsaSha2NistP256(pk) => pk.verify(message, signature),
             #[cfg(feature = "rsa")]
             Self::Rsa(pk) => pk.verify(message, signature),
+            #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+            Self::MlDsa44Ed25519(pk) => pk.verify(message, signature),
+            #[cfg(all(feature = "mldsa", feature = "p384"))]
+            Self::MlDsa87P384(pk) => pk.verify(message, signature),
             #[allow(unreachable_patterns)]
             _ => Err(self.algorithm().unsupported_error().into()),
         }
@@ -438,10 +527,10 @@ impl Signer<Signature> for Ed25519Keypair {
     fn try_sign(&self, message: &[u8]) -> signature::Result<Signature> {
         let signature = ed25519_dalek::SigningKey::try_from(self)?.sign(message);
 
-        Ok(Signature {
-            algorithm: Algorithm::Ed25519,
-            data: signature.to_vec(),
-        })
+        Ok(Signature::new(
+            Algorithm::Ed25519,
+            &signature.to_bytes()[..],
+        )?)
     }
 }
 
@@ -453,7 +542,7 @@ impl Verifier<Signature> for Ed25519PublicKey {
     }
 }
 
-#[cfg(feature = "ed25519")]
+#[cfg(all(feature = "alloc", feature = "ed25519"))]
 impl Verifier<Signature> for public::SkEd25519 {
     fn verify(&self, message: &[u8], signature: &Signature) -> signature::Result<()> {
         let (signature, flags_and_counter) = split_sk_signature(signature)?;
@@ -465,7 +554,7 @@ impl Verifier<Signature> for public::SkEd25519 {
     }
 }
 
-#[cfg(feature = "p256")]
+#[cfg(all(feature = "alloc", feature = "p256"))]
 impl Verifier<Signature> for public::SkEcdsaSha2NistP256 {
     fn verify(&self, message: &[u8], signature: &Signature) -> signature::Result<()> {
         let (signature_bytes, flags_and_counter) = split_sk_signature(signature)?;
@@ -477,7 +566,7 @@ impl Verifier<Signature> for public::SkEcdsaSha2NistP256 {
     }
 }
 
-#[cfg(any(feature = "p256", feature = "ed25519"))]
+#[cfg(all(feature = "alloc", any(feature = "p256", feature = "ed25519")))]
 fn make_sk_signed_data(application: &str, flags_and_counter: &[u8], message: &[u8]) -> Vec<u8> {
     const SHA256_OUTPUT_LENGTH: usize = 32;
     const SIGNED_SK_DATA_LENGTH: usize = 2 * SHA256_OUTPUT_LENGTH + SK_SIGNATURE_TRAILER_SIZE;
@@ -489,7 +578,7 @@ fn make_sk_signed_data(application: &str, flags_and_counter: &[u8], message: &[u
     signed_data
 }
 
-#[cfg(any(feature = "p256", feature = "ed25519"))]
+#[cfg(all(feature = "alloc", any(feature = "p256", feature = "ed25519")))]
 fn split_sk_signature(signature: &Signature) -> Result<(&[u8], &[u8])> {
     let signature_bytes = signature.as_bytes();
     let signature_len = signature_bytes
@@ -500,6 +589,16 @@ fn split_sk_signature(signature: &Signature) -> Result<(&[u8], &[u8])> {
         &signature_bytes[..signature_len],
         &signature_bytes[signature_len..],
     ))
+}
+
+#[cfg(any(feature = "p256", feature = "p384", feature = "p521"))]
+pub(crate) fn encode_ecdsa_components(
+    writer: &mut impl Writer,
+    r: &[u8],
+    s: &[u8],
+) -> encoding::Result<()> {
+    MpintRef::from_bytes(r)?.encode(writer)?;
+    MpintRef::from_bytes(s)?.encode(writer)
 }
 
 macro_rules! impl_signature_for_curve {
@@ -521,17 +620,13 @@ macro_rules! impl_signature_for_curve {
                 let (r, s) = signature.split_bytes();
 
                 #[allow(clippy::arithmetic_side_effects)]
-                let mut data = Vec::with_capacity($size * 2 + 4 * 2 + 2);
-
-                Mpint::from_positive_bytes(&r).encode(&mut data)?;
-                Mpint::from_positive_bytes(&s).encode(&mut data)?;
-
-                Ok(Signature {
-                    algorithm: Algorithm::Ecdsa {
+                Signature::new_with(
+                    Algorithm::Ecdsa {
                         curve: EcdsaCurve::$curve,
                     },
-                    data,
-                })
+                    2 * ($size + 4 + 1),
+                    |writer| encode_ecdsa_components(writer, &r, &s),
+                )
             }
         }
 
@@ -559,17 +654,14 @@ impl_signature_for_curve!(p256, "p256", NistP256, 32);
 impl_signature_for_curve!(p384, "p384", NistP384, 48);
 impl_signature_for_curve!(p521, "p521", NistP521, 66);
 
-/// Build a generic sized object from a `u8` iterator, with leading zero padding
+/// Decode the two SSH mpints into the fixed-width scalars expected by ECDSA.
 #[cfg(any(feature = "p256", feature = "p384", feature = "p521"))]
-fn zero_pad_field_bytes<B: FromIterator<u8> + Copy>(m: Mpint) -> Option<B> {
-    use core::mem::size_of;
-
-    let bytes = m.as_positive_bytes()?;
-    size_of::<B>().checked_sub(bytes.len()).map(|i| {
-        core::iter::repeat_n(0u8, i)
-            .chain(bytes.iter().cloned())
-            .collect()
-    })
+fn decode_ecdsa_components<B: Default + AsMut<[u8]>>(bytes: &[u8]) -> Result<(B, B)> {
+    let mut reader = Decoder::from_bytes(bytes)?;
+    let (mut r, mut s) = (B::default(), B::default());
+    reader.read_mpint_bytes(r.as_mut())?;
+    reader.read_mpint_bytes(s.as_mut())?;
+    Ok(reader.finish((r, s))?)
 }
 
 #[cfg(feature = "p256")]
@@ -586,18 +678,9 @@ impl TryFrom<&Signature> for p256::ecdsa::Signature {
     }
 }
 #[cfg(feature = "p256")]
-fn p256_signature_from_openssh_bytes(mut signature_bytes: &[u8]) -> Result<p256::ecdsa::Signature> {
-    let reader = &mut signature_bytes;
-    let r = Mpint::decode(reader)?;
-    let s = Mpint::decode(reader)?;
-
-    match (
-        zero_pad_field_bytes::<p256::FieldBytes>(r),
-        zero_pad_field_bytes::<p256::FieldBytes>(s),
-    ) {
-        (Some(r), Some(s)) => Ok(p256::ecdsa::Signature::from_scalars(r, s)?),
-        _ => Err(Error::Crypto),
-    }
+fn p256_signature_from_openssh_bytes(signature_bytes: &[u8]) -> Result<p256::ecdsa::Signature> {
+    let (r, s) = decode_ecdsa_components::<p256::FieldBytes>(signature_bytes)?;
+    Ok(p256::ecdsa::Signature::from_scalars(r, s)?)
 }
 
 #[cfg(feature = "p384")]
@@ -608,22 +691,16 @@ impl TryFrom<&Signature> for p384::ecdsa::Signature {
         match signature.algorithm {
             Algorithm::Ecdsa {
                 curve: EcdsaCurve::NistP384,
-            } => {
-                let reader = &mut signature.as_bytes();
-                let r = Mpint::decode(reader)?;
-                let s = Mpint::decode(reader)?;
-
-                match (
-                    zero_pad_field_bytes::<p384::FieldBytes>(r),
-                    zero_pad_field_bytes::<p384::FieldBytes>(s),
-                ) {
-                    (Some(r), Some(s)) => Ok(p384::ecdsa::Signature::from_scalars(r, s)?),
-                    _ => Err(Error::Crypto),
-                }
-            }
+            } => p384_signature_from_openssh_bytes(signature.as_bytes()),
             _ => Err(signature.algorithm.clone().unsupported_error()),
         }
     }
+}
+
+#[cfg(feature = "p384")]
+pub(crate) fn p384_signature_from_openssh_bytes(bytes: &[u8]) -> Result<p384::ecdsa::Signature> {
+    let (r, s) = decode_ecdsa_components::<p384::FieldBytes>(bytes)?;
+    Ok(p384::ecdsa::Signature::from_scalars(r, s)?)
 }
 
 #[cfg(feature = "p521")]
@@ -635,17 +712,8 @@ impl TryFrom<&Signature> for p521::ecdsa::Signature {
             Algorithm::Ecdsa {
                 curve: EcdsaCurve::NistP521,
             } => {
-                let reader = &mut signature.as_bytes();
-                let r = Mpint::decode(reader)?;
-                let s = Mpint::decode(reader)?;
-
-                match (
-                    zero_pad_field_bytes::<p521::FieldBytes>(r),
-                    zero_pad_field_bytes::<p521::FieldBytes>(s),
-                ) {
-                    (Some(r), Some(s)) => Ok(p521::ecdsa::Signature::from_scalars(r, s)?),
-                    _ => Err(Error::Crypto),
-                }
+                let (r, s) = decode_ecdsa_components::<p521::FieldBytes>(signature.as_bytes())?;
+                Ok(p521::ecdsa::Signature::from_scalars(r, s)?)
             }
             _ => Err(signature.algorithm.clone().unsupported_error()),
         }
@@ -671,32 +739,32 @@ impl Signer<Signature> for EcdsaKeypair {
 #[cfg(any(feature = "p256", feature = "p384", feature = "p521"))]
 impl Verifier<Signature> for EcdsaPublicKey {
     fn verify(&self, message: &[u8], signature: &Signature) -> signature::Result<()> {
-        match signature.algorithm {
-            Algorithm::Ecdsa { curve } => match curve {
-                #[cfg(feature = "p256")]
-                EcdsaCurve::NistP256 => {
-                    let verifying_key = p256::ecdsa::VerifyingKey::try_from(self)?;
-                    let signature = p256::ecdsa::Signature::try_from(signature)?;
-                    verifying_key.verify(message, &signature)
-                }
+        let Algorithm::Ecdsa { curve } = signature.algorithm else {
+            return Err(signature.algorithm().unsupported_error().into());
+        };
+        match curve {
+            #[cfg(feature = "p256")]
+            EcdsaCurve::NistP256 => {
+                let verifying_key = p256::ecdsa::VerifyingKey::try_from(self)?;
+                let signature = p256::ecdsa::Signature::try_from(signature)?;
+                verifying_key.verify(message, &signature)
+            }
 
-                #[cfg(feature = "p384")]
-                EcdsaCurve::NistP384 => {
-                    let verifying_key = p384::ecdsa::VerifyingKey::try_from(self)?;
-                    let signature = p384::ecdsa::Signature::try_from(signature)?;
-                    verifying_key.verify(message, &signature)
-                }
+            #[cfg(feature = "p384")]
+            EcdsaCurve::NistP384 => {
+                let verifying_key = p384::ecdsa::VerifyingKey::try_from(self)?;
+                let signature = p384::ecdsa::Signature::try_from(signature)?;
+                verifying_key.verify(message, &signature)
+            }
 
-                #[cfg(feature = "p521")]
-                EcdsaCurve::NistP521 => {
-                    let verifying_key = p521::ecdsa::VerifyingKey::try_from(self)?;
-                    let signature = p521::ecdsa::Signature::try_from(signature)?;
-                    verifying_key.verify(message, &signature)
-                }
+            #[cfg(feature = "p521")]
+            EcdsaCurve::NistP521 => {
+                let verifying_key = p521::ecdsa::VerifyingKey::try_from(self)?;
+                let signature = p521::ecdsa::Signature::try_from(signature)?;
+                verifying_key.verify(message, &signature)
+            }
 
-                #[cfg(not(all(feature = "p256", feature = "p384", feature = "p521")))]
-                _ => Err(signature.algorithm().unsupported_error().into()),
-            },
+            #[cfg(not(all(feature = "p256", feature = "p384", feature = "p521")))]
             _ => Err(signature.algorithm().unsupported_error().into()),
         }
     }
@@ -707,13 +775,16 @@ impl Signer<Signature> for (&RsaKeypair, Option<HashAlg>) {
     fn try_sign(&self, message: &[u8]) -> signature::Result<Signature> {
         let data = match self.1 {
             Some(HashAlg::Sha512) => {
-                rsa::pkcs1v15::SigningKey::<Sha512>::try_from(self.0)?.try_sign_with_rng(&mut getrandom::SysRng, message)
+                rsa::pkcs1v15::SigningKey::<Sha512>::try_from(self.0)?
+                    .try_sign_with_rng(&mut getrandom::SysRng, message)
             }
             Some(HashAlg::Sha256) => {
-                rsa::pkcs1v15::SigningKey::<Sha256>::try_from(self.0)?.try_sign_with_rng(&mut getrandom::SysRng, message)
+                rsa::pkcs1v15::SigningKey::<Sha256>::try_from(self.0)?
+                    .try_sign_with_rng(&mut getrandom::SysRng, message)
             }
             #[cfg(all(feature = "rsa", feature = "sha1"))]
-            None => rsa::pkcs1v15::SigningKey::<Sha1>::try_from(self.0)?.try_sign_with_rng(&mut getrandom::SysRng, message),
+            None => rsa::pkcs1v15::SigningKey::<Sha1>::try_from(self.0)?
+                    .try_sign_with_rng(&mut getrandom::SysRng, message),
             #[cfg(not(all(feature = "rsa", feature = "sha1")))]
             None => return Err(Algorithm::Rsa { hash: None }.unsupported_error().into()),
         }
@@ -760,7 +831,7 @@ impl Verifier<Signature> for RsaPublicKey {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "alloc"))]
 mod tests {
     use super::Signature;
     use crate::{Algorithm, EcdsaCurve, HashAlg};
@@ -768,13 +839,15 @@ mod tests {
     use encoding::Encode;
     use hex_literal::hex;
 
+    #[cfg(feature = "ed25519")]
+    use super::Ed25519Keypair;
+    #[cfg(feature = "ed25519")]
+    use signature::Signer;
     #[cfg(any(feature = "ed25519", all(feature = "rsa", feature = "sha1")))]
     use signature::Verifier;
-    #[cfg(feature = "ed25519")]
-    use {super::Ed25519Keypair, signature::Signer};
 
-    #[cfg(feature = "p256")]
-    use super::{Mpint, zero_pad_field_bytes};
+    #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+    use {super::MLDSA44_ED25519_SIGNATURE_SIZE, crate::private::MlDsa44Ed25519Keypair};
 
     const DSA_SIGNATURE: &[u8] = &hex!(
         "000000077373682d6473730000002866725bf3c56100e975e21fff28a60f73717534d285ea3e1beefc2891f7189d00bd4d94627e84c55c"
@@ -808,31 +881,17 @@ mod tests {
 
     #[cfg(feature = "p256")]
     #[test]
-    fn zero_pad_field_bytes_p256() {
-        let i = Mpint::from_bytes(&hex!(
-            "1122334455667788112233445566778811223344556677881122334455667788"
-        ))
-        .unwrap();
-        let fb = zero_pad_field_bytes::<p256::FieldBytes>(i);
-        assert!(fb.is_some());
+    fn decode_ecdsa_components_p256() {
+        let mut encoded = Vec::new();
+        super::encode_ecdsa_components(&mut encoded, &[0x80; 32], &[0x22; 31]).unwrap();
+        let (r, s) = super::decode_ecdsa_components::<p256::FieldBytes>(&encoded).unwrap();
+        assert_eq!(&r[..], &[0x80; 32]);
+        assert_eq!(s[0], 0);
+        assert_eq!(&s[1..], &[0x22; 31]);
 
-        // too long
-        let i = Mpint::from_bytes(&hex!(
-            "991122334455667788112233445566778811223344556677881122334455667788"
-        ))
-        .unwrap();
-        let fb = zero_pad_field_bytes::<p256::FieldBytes>(i);
-        assert!(fb.is_none());
-
-        // short is okay
-        let i = Mpint::from_bytes(&hex!(
-            "22334455667788112233445566778811223344556677881122334455667788"
-        ))
-        .unwrap();
-        let fb = zero_pad_field_bytes::<p256::FieldBytes>(i)
-            .expect("failed to build FieldBytes from short hex string");
-        assert_eq!(fb[0], 0x00);
-        assert_eq!(fb[1], 0x22);
+        encoded.clear();
+        super::encode_ecdsa_components(&mut encoded, &[0x80; 33], &[1]).unwrap();
+        assert!(super::decode_ecdsa_components::<p256::FieldBytes>(&encoded).is_err());
     }
 
     #[test]
@@ -882,6 +941,25 @@ mod tests {
     }
 
     #[test]
+    fn decode_trailing_data() {
+        for signature in [
+            DSA_SIGNATURE,
+            ECDSA_SHA2_P256_SIGNATURE,
+            ED25519_SIGNATURE,
+            SK_ED25519_SIGNATURE,
+            SK_ECDSA_SHA2_P256_SIGNATURE,
+            RSA_SHA512_SIGNATURE,
+        ] {
+            let mut bytes = signature.to_vec();
+            bytes.push(0);
+            assert_eq!(
+                Signature::try_from(bytes.as_slice()),
+                Err(encoding::Error::TrailingData { remaining: 1 }.into())
+            );
+        }
+    }
+
+    #[test]
     fn encode_dsa() {
         let signature = Signature::try_from(DSA_SIGNATURE).unwrap();
         let result = signature.encode_vec().unwrap();
@@ -922,7 +1000,7 @@ mod tests {
     #[test]
     fn try_sign_and_verify_dsa() {
         use super::{DSA_COMPONENT_SIZE, DsaKeypair};
-        use encoding::Decode as _;
+        use encoding::{Decode as _, Decoder};
         use signature::{Signer as _, Verifier as _};
 
         fn check_signature_component_lengths(
@@ -963,7 +1041,8 @@ mod tests {
         let keypair = hex!(
             "0000008100c161fb30c9e4e3602c8510f93bbd48d813da845dfcc75f3696e440cd019d609809608cd592b8430db901d7b43740740045b547c60fb035d69f9c64d3dfbfb13bb3edd8ccfdd44705739a639eb70f4aed16b0b8355de1b21cd9d442eff250895573a8af7ce2fb71fb062e887482dab5c68139845fb8afafc5f3819dc782920d510000001500f3fb6762430332bd5950edc5cd1ae6f17b88514f0000008061ef1394d864905e8efec3b610b7288a6522893af2a475f910796e0de47c8b065d365e942e80e471d1e6d4abdee1d3d3ede7103c6996432f1a9f9a671a31388672d63555077911fc69e641a997087260d22cdbf4965aa64bb382204f88987890ec225a5a7723a977dc1ecc5e04cf678f994692b20470adbf697489f800817b920000008100a9a6f1b65fc724d65df7441908b34af66489a4a3872cbbba25ea1bcfc83f25c4af1a62e339eefc814907cfaf0cb6d2d16996212a32a27a63013f01c57d0630f0be16c8c69d16fc25438e613b904b98aeb3e7c356fa8e75ee1d474c9f82f1280c5a6c18e9e607fcf7586eefb75ea9399da893b807375ac1396fd586bf277161980000001500ced95f1c7bbb39be4987837ad1f71be31bb7b0d9"
         );
-        let keypair = DsaKeypair::decode(&mut &keypair[..]).expect("properly encoded DSA keypair");
+        let keypair = DsaKeypair::decode(&mut Decoder::from_bytes(&keypair).unwrap())
+            .expect("properly encoded DSA keypair");
 
         let data = hex!(
             "F0000040713d5f6fffe0000e6421ab0b3a69774d3da02fd72b107d6b32b6dad7c1660bbf507bf3eac3304cc5058f7e6f81b04239b8471459b1f3b387e2626f7eb8f6bcdd3200000006626c616465320000000e7373682d636f6e6e656374696f6e00000009686f73746261736564000000077373682d647373000001b2000000077373682d6473730000008100c161fb30c9e4e3602c8510f93bbd48d813da845dfcc75f3696e440cd019d609809608cd592b8430db901d7b43740740045b547c60fb035d69f9c64d3dfbfb13bb3edd8ccfdd44705739a639eb70f4aed16b0b8355de1b21cd9d442eff250895573a8af7ce2fb71fb062e887482dab5c68139845fb8afafc5f3819dc782920d510000001500f3fb6762430332bd5950edc5cd1ae6f17b88514f0000008061ef1394d864905e8efec3b610b7288a6522893af2a475f910796e0de47c8b065d365e942e80e471d1e6d4abdee1d3d3ede7103c6996432f1a9f9a671a31388672d63555077911fc69e641a997087260d22cdbf4965aa64bb382204f88987890ec225a5a7723a977dc1ecc5e04cf678f994692b20470adbf697489f800817b920000008100a9a6f1b65fc724d65df7441908b34af66489a4a3872cbbba25ea1bcfc83f25c4af1a62e339eefc814907cfaf0cb6d2d16996212a32a27a63013f01c57d0630f0be16c8c69d16fc25438e613b904b98aeb3e7c356fa8e75ee1d474c9f82f1280c5a6c18e9e607fcf7586eefb75ea9399da893b807375ac1396fd586bf2771619800000015746f6d61746f7373682e6c6f63616c646f6d61696e00000009746f6d61746f737368"
@@ -1002,6 +1081,71 @@ mod tests {
         assert!(keypair.public.verify(EXAMPLE_MSG, &signature).is_ok());
     }
 
+    #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+    #[test]
+    fn sign_and_verify_mldsa44_ed25519() {
+        let msg = b"Hello, world!";
+        let keypair = MlDsa44Ed25519Keypair::from_seed(&[42; 64]).unwrap();
+        let signature = keypair.sign(msg);
+
+        assert_eq!(signature.algorithm(), Algorithm::MlDsa44Ed25519);
+        assert_eq!(signature.as_bytes().len(), MLDSA44_ED25519_SIGNATURE_SIZE);
+        assert!(keypair.public.verify(msg, &signature).is_ok());
+
+        // Signing is deterministic: ML-DSA uses the FIPS 204 deterministic
+        // variant and Ed25519 is deterministic by construction.
+        assert_eq!(keypair.sign(msg), signature);
+
+        // A tampered message must fail verification.
+        assert!(keypair.public.verify(b"tampered", &signature).is_err());
+
+        // Signature encode/decode round-trips.
+        let encoded = signature.encode_vec().unwrap();
+        let decoded = Signature::try_from(&encoded[..]).unwrap();
+        assert_eq!(decoded, signature);
+    }
+
+    #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+    #[test]
+    fn mldsa44_ed25519_key_roundtrip() {
+        use crate::{private::KeypairData, public::KeyData};
+        use encoding::{Decode, Decoder};
+
+        let keypair = MlDsa44Ed25519Keypair::from_seed(&[7; 64]).unwrap();
+
+        // Public key wire-format round-trips and reports the correct algorithm.
+        let public: KeyData = keypair.public.clone().into();
+        let encoded = public.encode_vec().unwrap();
+        let decoded = KeyData::decode(&mut Decoder::from_bytes(&encoded).unwrap()).unwrap();
+        assert_eq!(decoded, public);
+        assert_eq!(decoded.algorithm(), Algorithm::MlDsa44Ed25519);
+
+        // Keypair wire-format round-trips.
+        let keypair_data = KeypairData::from(keypair);
+        let encoded = keypair_data.encode_vec().unwrap();
+        let decoded = KeypairData::decode(&mut Decoder::from_bytes(&encoded).unwrap()).unwrap();
+        assert_eq!(decoded, keypair_data);
+    }
+
+    /// A keypair whose public half does not match its seeds must be rejected
+    /// at decode time rather than silently producing unverifiable signatures.
+    #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+    #[test]
+    fn mldsa44_ed25519_mismatched_public_key_is_rejected() {
+        use crate::private::KeypairData;
+        use encoding::{Decode, Decoder};
+
+        let keypair = MlDsa44Ed25519Keypair::from_seed(&[7; 64]).unwrap();
+        let mut encoded = KeypairData::from(keypair).encode_vec().unwrap();
+
+        // Corrupt the last byte of the encoded public key, which sits just
+        // before the 4-byte length prefix of the 64-byte seed pair.
+        let public_key_end = encoded.len() - 4 - 64;
+        encoded[public_key_end - 1] ^= 1;
+
+        assert!(KeypairData::decode(&mut Decoder::from_bytes(&encoded).unwrap()).is_err());
+    }
+
     #[test]
     fn placeholder() {
         assert!(
@@ -1023,8 +1167,6 @@ mod tests {
     #[cfg(all(feature = "rsa", feature = "sha1"))]
     #[test]
     fn sign_and_verify_rsa_sha1() {
-        use encoding::Decode;
-
         use crate::PrivateKey;
 
         let key = PrivateKey::from_openssh(include_str!("../tests/examples/id_rsa_3072")).unwrap();
@@ -1033,7 +1175,7 @@ mod tests {
             "000000077373682d727361000001809485247d72bf853272c86dd8c1c3fa0d2bebcdea9d91a376525a4bcc4a9ca2b19d31af48cfc07da086b244c65b37f3eb8fcab9661ccf777ed2f45404dd602b405526e19323f065b44d19f1bbda3eaf87b922b01049fcd8b82f08ffab6582e8427b0af3305f32961816d499d7b4925c1293b2d658dc6ca7cfb2d47c203c7d9512c0ee33e3d74f362d339a112fc94a74e8f388fc7fd1e9b95c7dd94e62ff16c9463476b7cf0e42af0f17fd2b9e325a50fc40ffd02b4a39e692727186b47c8ce9d7037de7e94615966df462238e214e7440bedabc5fbf79cfa93b96be5f27268da7c1ae2246bcabcc18a0d2c507be8727d04e41ed38686e5c455c159ee371f477668e89720191a72fbdb4eef86f1aa5c3596cefad12b20b1a1220accf6145f8583d7559751b2d0445e2e8a8fda85bf30f24b446ac6d0b943f7c519e5a021b1468cf120ed565d95ed8ddf022f97537ec5491226198ec58dd96c6bd218ddb237aa80785ceafa7722f1d2ba3e39dce2a9fdb0038f4124e2aa27d28eef927d87c8708f6"
         );
 
-        let decoded = Signature::decode(&mut &encoded[..]).unwrap();
+        let decoded = Signature::try_from(encoded.as_slice()).unwrap();
 
         assert!(Verifier::verify(key.public(), EXAMPLE_MSG, &decoded).is_ok());
     }

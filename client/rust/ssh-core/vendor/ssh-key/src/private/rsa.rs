@@ -3,7 +3,7 @@
 use crate::{Error, Mpint, Result, public::RsaPublicKey};
 use core::fmt::{self, Debug};
 use ctutils::{Choice, CtEq};
-use encoding::{CheckedSum, Decode, Encode, Reader, Writer};
+use encoding::{CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 use zeroize::Zeroize;
 
 #[cfg(feature = "rsa")]
@@ -15,7 +15,7 @@ use {
 };
 
 /// RSA private key.
-#[derive(Clone)]
+#[derive(Clone, Encode)]
 pub struct RsaPrivateKey {
     /// RSA private exponent.
     d: Mpint,
@@ -39,13 +39,12 @@ impl RsaPrivateKey {
     /// - `q`: Second prime factor of `n`.
     ///
     /// # Errors
-    /// Returns [`Error::FormatEncoding`] if any of the provided values are negative.
+    /// Returns [`Error::FormatEncoding`] if any of the provided values are zero.
     pub fn new(d: Mpint, iqmp: Mpint, p: Mpint, q: Mpint) -> Result<Self> {
-        if d.is_positive() && iqmp.is_positive() && p.is_positive() && q.is_positive() {
-            Ok(Self { d, iqmp, p, q })
-        } else {
-            Err(Error::FormatEncoding)
+        if d.is_zero() || iqmp.is_zero() || p.is_zero() || q.is_zero() {
+            return Err(Error::FormatEncoding);
         }
+        Ok(Self { d, iqmp, p, q })
     }
 
     /// RSA private exponent.
@@ -76,7 +75,7 @@ impl RsaPrivateKey {
 impl CtEq for RsaPrivateKey {
     fn ct_eq(&self, other: &Self) -> Choice {
         self.d.ct_eq(&other.d)
-            & self.iqmp.ct_eq(&self.iqmp)
+            & self.iqmp.ct_eq(&other.iqmp)
             & self.p.ct_eq(&other.p)
             & self.q.ct_eq(&other.q)
     }
@@ -100,32 +99,12 @@ impl Drop for RsaPrivateKey {
 impl Decode for RsaPrivateKey {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let d = Mpint::decode(reader)?;
         let iqmp = Mpint::decode(reader)?;
         let p = Mpint::decode(reader)?;
         let q = Mpint::decode(reader)?;
         Self::new(d, iqmp, p, q)
-    }
-}
-
-impl Encode for RsaPrivateKey {
-    fn encoded_len(&self) -> encoding::Result<usize> {
-        [
-            self.d.encoded_len()?,
-            self.iqmp.encoded_len()?,
-            self.p.encoded_len()?,
-            self.q.encoded_len()?,
-        ]
-        .checked_sum()
-    }
-
-    fn encode(&self, writer: &mut impl Writer) -> encoding::Result<()> {
-        self.d.encode(writer)?;
-        self.iqmp.encode(writer)?;
-        self.p.encode(writer)?;
-        self.q.encode(writer)?;
-        Ok(())
     }
 }
 
@@ -199,7 +178,7 @@ impl Debug for RsaKeypair {
 impl Decode for RsaKeypair {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
         let n = Mpint::decode(reader)?;
         let e = Mpint::decode(reader)?;
         let public = RsaPublicKey::new(e, n)?;
@@ -259,13 +238,10 @@ impl TryFrom<&RsaKeypair> for rsa::PrivateKey {
 
     fn try_from(key: &RsaKeypair) -> Result<rsa::PrivateKey> {
         let ret = rsa::PrivateKey::from_components(
-            Uint::try_from(key.public.n())?,
-            Uint::try_from(key.public.e())?,
-            Uint::try_from(&key.private.d)?,
-            vec![
-                Uint::try_from(&key.private.p)?,
-                Uint::try_from(&key.private.q)?,
-            ],
+            Uint::from(key.public.n()),
+            Uint::from(key.public.e()),
+            Uint::from(&key.private.d),
+            vec![Uint::from(&key.private.p), Uint::from(&key.private.q)],
         )?;
 
         Ok(ret)
@@ -298,10 +274,10 @@ impl TryFrom<&rsa::PrivateKey> for RsaKeypair {
         let iqmp = key.crt_coefficient().ok_or(Error::Crypto)?;
 
         let private = RsaPrivateKey {
-            d: key.d().into(),
-            iqmp: iqmp.into(),
-            p: p.as_ref().into(),
-            q: q.as_ref().into(),
+            d: key.d().try_into()?,
+            iqmp: iqmp.try_into()?,
+            p: p.as_ref().try_into()?,
+            q: q.as_ref().try_into()?,
         };
 
         Ok(RsaKeypair { public, private })

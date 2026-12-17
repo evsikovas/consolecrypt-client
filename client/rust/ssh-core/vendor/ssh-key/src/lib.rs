@@ -121,6 +121,9 @@ extern crate alloc;
 #[cfg(feature = "std")]
 extern crate std;
 
+// The derive macros refer to the encoding crate as `::ssh_encoding`.
+extern crate encoding as ssh_encoding;
+
 pub mod authorized_keys;
 pub mod private;
 pub mod public;
@@ -137,11 +140,13 @@ mod kdf;
 
 #[cfg(feature = "alloc")]
 mod comment;
+#[cfg(feature = "mldsa")]
+mod composite;
 #[cfg(feature = "std")]
 mod dot_ssh;
 #[cfg(feature = "ppk")]
 mod ppk;
-#[cfg(feature = "alloc")]
+#[cfg(any(feature = "alloc", feature = "mldsa"))]
 mod signature;
 #[cfg(feature = "alloc")]
 mod sshsig;
@@ -157,25 +162,24 @@ pub use crate::{
 };
 pub use cipher::{self, Cipher};
 pub use encoding::{self, pem::LineEnding};
-pub use sha2;
 
 #[cfg(feature = "std")]
 pub use crate::dot_ssh::DotSsh;
+#[cfg(any(feature = "alloc", feature = "mldsa"))]
+pub use crate::signature::{Signature, SigningKey};
 #[cfg(feature = "getrandom")]
 pub use cipher::cipher::common::getrandom;
 #[cfg(feature = "rand_core")]
 pub use rand_core;
 #[cfg(feature = "ecdsa")]
 pub use sec1;
+#[cfg(feature = "sha2")]
+pub use sha2;
 #[cfg(feature = "alloc")]
 pub use {
     crate::{
-        algorithm::AlgorithmName,
-        certificate::Certificate,
-        comment::Comment,
-        known_hosts::KnownHosts,
-        signature::{Signature, SigningKey},
-        sshsig::SshSig,
+        algorithm::AlgorithmName, certificate::Certificate, comment::Comment,
+        known_hosts::KnownHosts, sshsig::SshSig,
     },
     encoding::Mpint,
 };

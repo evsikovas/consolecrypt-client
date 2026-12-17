@@ -565,6 +565,17 @@ mod tests {
         let info = inspect_private_key(k.private_openssh.expose_secret(), None).unwrap();
         assert_eq!(info.algorithm, Some(KeyAlgorithm::Rsa3072));
         assert_eq!(info.algorithm_name, "ssh-rsa");
+
+        // Exercise the locally patched signer through the stable ssh-key API.
+        let private = PrivateKey::from_openssh(k.private_openssh.expose_secret()).unwrap();
+        let public = PublicKey::from_openssh(&k.public_openssh).unwrap();
+        let message = b"ConsoleCrypt RSA round trip";
+        let signature = private
+            .sign("consolecrypt-test", HashAlg::Sha256, message)
+            .unwrap();
+        public
+            .verify("consolecrypt-test", message, &signature)
+            .unwrap();
     }
 
     #[test]

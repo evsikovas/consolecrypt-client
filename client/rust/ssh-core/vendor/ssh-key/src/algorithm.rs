@@ -5,11 +5,16 @@ mod name;
 
 use crate::{Error, Result};
 use core::{fmt, str};
-use encoding::{Label, LabelError};
-use sha2::{Digest, Sha256, Sha512};
+use encoding::{Label, LabelError, digest::Digest};
 
 #[cfg(feature = "alloc")]
-use alloc::{borrow::ToOwned, string::String, vec::Vec};
+use alloc::{borrow::ToOwned, string::String};
+
+#[cfg(all(feature = "alloc", feature = "sha2"))]
+use alloc::vec::Vec;
+
+#[cfg(feature = "sha2")]
+use sha2::{Sha256, Sha512};
 
 #[cfg(feature = "alloc")]
 pub use name::AlgorithmName;
@@ -46,6 +51,14 @@ const CERT_SK_ECDSA_SHA2_P256: &str = "sk-ecdsa-sha2-nistp256-cert-v01@openssh.c
 
 /// OpenSSH certificate for Ed25519 U2F/FIDO security key
 const CERT_SK_SSH_ED25519: &str = "sk-ssh-ed25519-cert-v01@openssh.com";
+
+/// OpenSSH certificate for MLDSA44-Ed25519 composite public key
+#[cfg(all(feature = "mldsa", feature = "ed25519"))]
+const CERT_MLDSA44_ED25519: &str = "ssh-mldsa44-ed25519-cert";
+
+/// SSH certificate for MLDSA87-P384 composite public key
+#[cfg(all(feature = "mldsa", feature = "p384"))]
+const CERT_MLDSA87_P384: &str = "ssh-mldsa87-p384-cert";
 
 /// ECDSA with SHA-256 + NIST P-256
 const ECDSA_SHA2_P256: &str = "ecdsa-sha2-nistp256";
@@ -86,6 +99,14 @@ const SK_ECDSA_SHA2_P256: &str = "sk-ecdsa-sha2-nistp256@openssh.com";
 /// U2F/FIDO security key with Ed25519
 const SK_SSH_ED25519: &str = "sk-ssh-ed25519@openssh.com";
 
+/// MLDSA44-Ed25519-SHA512 composite signature algorithm
+#[cfg(all(feature = "mldsa", feature = "ed25519"))]
+const SSH_MLDSA44_ED25519: &str = "ssh-mldsa44-ed25519";
+
+/// MLDSA87-P384-SHA512 composite signature algorithm
+#[cfg(all(feature = "mldsa", feature = "p384"))]
+const SSH_MLDSA87_P384: &str = "ssh-mldsa87-p384";
+
 /// SSH key algorithms, i.e. digital signature algorithms used with SSH private/public keys.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq, PartialOrd, Ord)]
 #[non_exhaustive]
@@ -121,6 +142,14 @@ pub enum Algorithm {
     /// FIDO/U2F key with Ed25519
     SkEd25519,
 
+    /// MLDSA44-Ed25519-SHA512 composite signature algorithm.
+    #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+    MlDsa44Ed25519,
+
+    /// MLDSA87-P384-SHA512 composite signature algorithm.
+    #[cfg(all(feature = "mldsa", feature = "p384"))]
+    MlDsa87P384,
+
     /// Other
     #[cfg(feature = "alloc")]
     Other(AlgorithmName),
@@ -138,6 +167,8 @@ impl Algorithm {
     /// - `ssh-rsa`
     /// - `sk-ecdsa-sha2-nistp256@openssh.com` (FIDO/U2F key)
     /// - `sk-ssh-ed25519@openssh.com` (FIDO/U2F key)
+    /// - `ssh-mldsa44-ed25519`
+    /// - `ssh-mldsa87-p384`
     ///
     /// Any other algorithms are mapped to the [`Algorithm::Other`] variant.
     ///
@@ -161,6 +192,8 @@ impl Algorithm {
     /// - `ssh-ed25519-cert-v01@openssh.com`
     /// - `sk-ecdsa-sha2-nistp256-cert-v01@openssh.com` (FIDO/U2F key)
     /// - `sk-ssh-ed25519-cert-v01@openssh.com` (FIDO/U2F key)
+    /// - `ssh-mldsa44-ed25519-cert`
+    /// - `ssh-mldsa87-p384-cert`
     ///
     /// Any other algorithms are mapped to the [`Algorithm::Other`] variant.
     ///
@@ -190,6 +223,10 @@ impl Algorithm {
             }),
             CERT_SK_ECDSA_SHA2_P256 => Ok(Algorithm::SkEcdsaSha2NistP256),
             CERT_SK_SSH_ED25519 => Ok(Algorithm::SkEd25519),
+            #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+            CERT_MLDSA44_ED25519 => Ok(Algorithm::MlDsa44Ed25519),
+            #[cfg(all(feature = "mldsa", feature = "p384"))]
+            CERT_MLDSA87_P384 => Ok(Algorithm::MlDsa87P384),
             #[cfg(feature = "alloc")]
             _ => Ok(Algorithm::Other(AlgorithmName::from_certificate_type(id)?)),
             #[cfg(not(feature = "alloc"))]
@@ -215,6 +252,10 @@ impl Algorithm {
             },
             Algorithm::SkEcdsaSha2NistP256 => SK_ECDSA_SHA2_P256,
             Algorithm::SkEd25519 => SK_SSH_ED25519,
+            #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+            Algorithm::MlDsa44Ed25519 => SSH_MLDSA44_ED25519,
+            #[cfg(all(feature = "mldsa", feature = "p384"))]
+            Algorithm::MlDsa87P384 => SSH_MLDSA87_P384,
             #[cfg(feature = "alloc")]
             Algorithm::Other(algorithm) => algorithm.as_str(),
         }
@@ -247,6 +288,10 @@ impl Algorithm {
             } => CERT_RSA_SHA2_512,
             Algorithm::SkEcdsaSha2NistP256 => CERT_SK_ECDSA_SHA2_P256,
             Algorithm::SkEd25519 => CERT_SK_SSH_ED25519,
+            #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+            Algorithm::MlDsa44Ed25519 => CERT_MLDSA44_ED25519,
+            #[cfg(all(feature = "mldsa", feature = "p384"))]
+            Algorithm::MlDsa87P384 => CERT_MLDSA87_P384,
             Algorithm::Other(algorithm) => return algorithm.certificate_type(),
         }
         .to_owned()
@@ -274,6 +319,20 @@ impl Algorithm {
     #[must_use]
     pub fn is_rsa(self) -> bool {
         matches!(self, Algorithm::Rsa { .. })
+    }
+
+    /// Is the algorithm the MLDSA44-Ed25519 composite scheme?
+    #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+    #[must_use]
+    pub fn is_mldsa44_ed25519(self) -> bool {
+        matches!(self, Algorithm::MlDsa44Ed25519)
+    }
+
+    /// Is the algorithm the MLDSA87-P384 composite scheme?
+    #[cfg(all(feature = "mldsa", feature = "p384"))]
+    #[must_use]
+    pub fn is_mldsa87_p384(self) -> bool {
+        matches!(self, Algorithm::MlDsa87P384)
     }
 
     /// Return an error indicating this algorithm is unsupported.
@@ -322,6 +381,10 @@ impl str::FromStr for Algorithm {
             SSH_RSA => Ok(Algorithm::Rsa { hash: None }),
             SK_ECDSA_SHA2_P256 => Ok(Algorithm::SkEcdsaSha2NistP256),
             SK_SSH_ED25519 => Ok(Algorithm::SkEd25519),
+            #[cfg(all(feature = "mldsa", feature = "ed25519"))]
+            SSH_MLDSA44_ED25519 => Ok(Algorithm::MlDsa44Ed25519),
+            #[cfg(all(feature = "mldsa", feature = "p384"))]
+            SSH_MLDSA87_P384 => Ok(Algorithm::MlDsa87P384),
             #[cfg(feature = "alloc")]
             _ => Ok(Algorithm::Other(AlgorithmName::from_str(id)?)),
             #[cfg(not(feature = "alloc"))]
@@ -369,7 +432,7 @@ impl EcdsaCurve {
     }
 
     /// Get the number of bytes needed to encode a field element for this curve.
-    #[cfg(feature = "alloc")]
+    #[cfg(any(feature = "alloc", feature = "mldsa"))]
     pub(crate) const fn field_size(self) -> usize {
         match self {
             EcdsaCurve::NistP256 => 32,
@@ -457,7 +520,7 @@ impl HashAlg {
     }
 
     /// Compute a digest of the given message using this hash function.
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", feature = "sha2"))]
     #[must_use]
     pub fn digest(self, msg: &[u8]) -> Vec<u8> {
         match self {
@@ -499,10 +562,12 @@ pub trait AssociatedHashAlg: Digest {
     const HASH_ALG: HashAlg;
 }
 
+#[cfg(feature = "sha2")]
 impl AssociatedHashAlg for Sha256 {
     const HASH_ALG: HashAlg = HashAlg::Sha256;
 }
 
+#[cfg(feature = "sha2")]
 impl AssociatedHashAlg for Sha512 {
     const HASH_ALG: HashAlg = HashAlg::Sha512;
 }

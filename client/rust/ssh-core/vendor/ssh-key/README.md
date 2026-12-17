@@ -29,6 +29,14 @@ When the `ed25519`, `p256`, and/or `rsa` features of this crate are enabled,
 provides key generation and certificate signing/verification support for that
 respective SSH key algorithm.
 
+Key fingerprints, certificate validation, and `sshsig` signing/verification of
+messages compute SHA-2 hashes using the `sha2` crate, and are only available
+when the `sha2` feature is enabled. It's on by default and implied by the
+`ed25519`, `p256`, `p384`, `p521`, `ppk`, and `rsa` features. With it disabled,
+`sshsig` signatures can still be created and verified from a digest computed by
+another SHA-2 implementation, using the `*_prehash` methods, or the `*_digest`
+methods with a type that implements `AssociatedHashAlg`.
+
 ## Features
 
 - [x] Constant-time Base64 decoder/encoder using `base64ct`/`pem-rfc7468` crates
@@ -42,7 +50,7 @@ respective SSH key algorithm.
   - [x] OpenSSH certificate authority (CA) support i.e. cert builder/signer
 - [x] Private key encryption/decryption (`bcrypt-pbkdf` + `aes256-ctr` only)
 - [x] Private key generation support: DSA, Ed25519, ECDSA (P-256/P-384/P-521),
-      and RSA
+      RSA, MLDSA44-Ed25519, and MLDSA87-P384
 - [x] FIDO/U2F key support (`sk-*`) as specified in [PROTOCOL.u2f]
 - [x] Fingerprint support
   - [x] "randomart" fingerprint visualizations
@@ -63,16 +71,18 @@ respective SSH key algorithm.
 
 ### Supported Signature Algorithms
 
-| Name                                 | Decode | Encode | Cert | Keygen | Sign | Verify | Feature   | `no_std` |
-|--------------------------------------|--------|--------|------|--------|------|--------|-----------|----------|
-| `ecdsa‑sha2‑nistp256`                | ✅     | ✅     | ✅   | ✅️     | ✅️   | ✅️     | `p256`    | heapless |
-| `ecdsa‑sha2‑nistp384`                | ✅     | ✅     | ✅   | ✅️     | ✅️   | ✅️     | `p384`    | heapless |
-| `ecdsa‑sha2‑nistp521`                | ✅     | ✅     | ✅   | ✅️️     | ✅️ ️  | ✅️️     | `p521`    | heapless |
+| Name                                 | Decode | Encode | Cert | Keygen | Sign | Verify | Feature   | Alloc? |
+|--------------------------------------|--------|--------|------|--------|------|--------|--------------------------|----------|
+| `ecdsa‑sha2‑nistp256`                | ✅     | ✅     | ✅   | ✅️     | ✅️   | ✅️     | `p256`    | `no_alloc` |
+| `ecdsa‑sha2‑nistp384`                | ✅     | ✅     | ✅   | ✅️     | ✅️   | ✅️     | `p384`    | `no_alloc` |
+| `ecdsa‑sha2‑nistp521`                | ✅     | ✅     | ✅   | ✅️️     | ✅️ ️  | ✅️️     | `p521`    | `no_alloc` |
 | `ssh‑dsa`                            | ✅     | ✅     | ✅   | ✅     | ✅️   | ✅️     | `dsa`     | `alloc` ️ |
-| `ssh‑ed25519`                        | ✅     | ✅     | ✅   | ✅️     | ✅️   | ✅     | `ed25519` | heapless |
+| `ssh‑ed25519`                        | ✅     | ✅     | ✅   | ✅️     | ✅️   | ✅     | `ed25519` | `no_alloc` |
 | `ssh‑rsa`                            | ✅     | ✅     | ✅   | ✅️     | ✅️   | ✅     | `rsa`     | `alloc`  |
 | `sk‑ecdsa‑sha2‑nistp256@openssh.com` | ✅     | ✅     | ✅   | ⛔     | ⛔️   | ✅️     | ⛔        | `alloc`  |
 | `sk‑ssh‑ed25519@openssh.com`         | ✅     | ✅     | ✅   | ⛔     | ⛔️   | ✅️️     | `ed25519` | `alloc`  |
+| `ssh-mldsa44-ed25519`                | ✅     | ✅     | ✅   | ✅️     | ✅️   | ✅️     | `mldsa44-ed25519` | `no_alloc` |
+| `ssh-mldsa87-p384`                   | ✅     | ✅     | ✅   | ✅️     | ✅️   | ✅️     | `mldsa87-p384` | `no_alloc` |
 
 By default *no SSH signature algorithms are enabled* and you will get an
 `Error::AlgorithmUnsupported` error if you try to use them.
@@ -83,6 +93,19 @@ chart above (e.g. `p256`, `rsa`) in order to use cryptographic functionality.
 The "Feature" column lists the name of `ssh-key` crate features which can
 be enabled to provide full support for the "Keygen", "Sign", and "Verify"
 functionality for a particular SSH key algorithm.
+
+`mldsa` enables the SSH composite for each enabled curve and requires at least
+one of `ed25519` or `p384`. Use `mldsa44-ed25519` or `mldsa87-p384` to select
+a pair, or combine `mldsa` with `crypto` to enable both composites.
+
+Both composites are specified in [draft-ietf-sshm-composite-sigs-01].
+The Ed25519 variant shipped in [OpenSSH 10.6].
+
+With default features disabled, both composites support key generation, OpenSSH
+key encoding and decoding, and signing and verification with `Signature`.
+Heapless builds store the public key and signature bytes inline. ML-DSA also
+uses stack space for its working buffers. Certificates and `SshSig` require
+the `alloc` feature.
 
 ## License
 
@@ -115,6 +138,8 @@ dual licensed as above, without any additional terms or conditions.
 [//]: # (links)
 
 [RustCrypto]: https://github.com/rustcrypto
+[draft-ietf-sshm-composite-sigs-01]: https://datatracker.ietf.org/doc/html/draft-ietf-sshm-composite-sigs-01
+[OpenSSH 10.6]: https://www.openssh.org/txt/release-10.6
 [RFC4251]: https://datatracker.ietf.org/doc/html/rfc4251
 [RFC4253]: https://datatracker.ietf.org/doc/html/rfc4253
 [RFC4716]: https://datatracker.ietf.org/doc/html/rfc4716

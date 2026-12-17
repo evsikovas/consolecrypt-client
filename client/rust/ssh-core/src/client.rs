@@ -34,10 +34,8 @@ use russh::client::{
     Msg,
 };
 use russh::keys::agent::AgentIdentity;
-use russh::keys::ssh_encoding::Decode;
 use russh::keys::ssh_key::certificate::CertType;
-use russh::keys::ssh_key::public::KeyData;
-use russh::keys::ssh_key::{Algorithm, Certificate, HashAlg};
+use russh::keys::ssh_key::{Algorithm, Certificate, HashAlg, PublicKey};
 use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::{
     Channel, ChannelMsg, ChannelOpenFailure, ChannelStream, Disconnect, MethodKind, Preferred,
@@ -374,7 +372,7 @@ impl ClientHandler {
             .iter()
             .filter(|e| e.is_cert_authority() && !e.revoked)
             .filter_map(|e| b64.decode(e.public_key.as_bytes()).ok())
-            .filter_map(|blob| KeyData::decode(&mut blob.as_slice()).ok())
+            .filter_map(|blob| PublicKey::from_bytes(&blob).ok())
             .map(|k| k.fingerprint(HashAlg::Sha256))
             .collect();
         if ca_fps.is_empty() {
@@ -1094,28 +1092,27 @@ impl SshConnector {
                 certificate,
             } => {
                 let key = self.decrypt_key(cred, &openssh, passphrase).await?;
-                let key = Arc::new(key);
-                let cert_line = certificate.or_else(|| cred.certificate.clone());
-                match cert_line {
-                    Some(line) => {
-                        let cert = Certificate::from_openssh(line.trim())
-                            .map_err(|e| KeyError::InvalidFormat(e.to_string()))?;
-                        if cert.public_key() != key.public_key().key_data() {
-                            return Err(KeyError::CertificateMismatch.into());
-                        }
-                        Ok(handle.authenticate_openssh_cert(user, key, cert).await?)
-                    }
-                    None => {
-                        let hash = if key.algorithm().is_rsa() {
-                            handle.best_supported_rsa_hash().await?.flatten()
-                        } else {
-                            None
-                        };
-                        Ok(handle
-                            .authenticate_publickey(user, PrivateKeyWithHashAlg::new(key, hash))
-                            .await?)
-                    }
+                let cert = certificate
+                    .or_else(|| cred.certificate.clone())
+                    .map(|line| Certificate::from_openssh(line.trim()))
+                    .transpose()
+                    .map_err(|e| KeyError::InvalidFormat(e.to_string()))?;
+                if cert
+                    .as_ref()
+                    .is_some_and(|c| c.public_key() != key.public_key().key_data())
+                {
+                    return Err(KeyError::CertificateMismatch.into());
                 }
+                let hash = if key.algorithm().is_rsa() {
+                    handle.best_supported_rsa_hash().await?.flatten()
+                } else {
+                    None
+                };
+                let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
+                Ok(match cert {
+                    Some(cert) => handle.authenticate_openssh_cert(user, key, cert).await?,
+                    None => handle.authenticate_publickey(user, key).await?,
+                })
             }
         }
     }

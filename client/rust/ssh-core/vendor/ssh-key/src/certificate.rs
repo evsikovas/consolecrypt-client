@@ -9,7 +9,7 @@ mod unix_time;
 pub use self::{builder::Builder, cert_type::CertType, field::Field, options_map::OptionsMap};
 
 use crate::{
-    Algorithm, Comment, Error, Fingerprint, HashAlg, Result, Signature,
+    Algorithm, Comment, Error, Result, Signature,
     public::{KeyData, SshFormat},
 };
 use alloc::{
@@ -17,11 +17,14 @@ use alloc::{
     vec::Vec,
 };
 use core::str::FromStr;
-use encoding::{Base64Reader, CheckedSum, Decode, Encode, Reader, Writer};
+use encoding::{CheckedSum, Decode, Decoder, Encode, Reader, Writer};
 use signature::Verifier;
 
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize, de, ser};
+
+#[cfg(feature = "sha2")]
+use crate::{Fingerprint, HashAlg};
 
 #[cfg(feature = "std")]
 use {
@@ -29,9 +32,16 @@ use {
     std::{fs, path::Path, time::SystemTime},
 };
 
+/// Maximum number of certificate principals. Matches OpenSSH's `SSHKEY_CERT_MAX_PRINCIPALS`.
+/// <https://github.com/openssh/openssh-portable/blob/65666f4/sshkey.h#L96>
+const MAX_PRINCIPALS: usize = 256;
+
 /// OpenSSH certificate as specified in [draft-ietf-sshm-cert].
 ///
 /// OpenSSH supports X.509-like certificate authorities, but using a custom encoding format.
+///
+/// The signed portion is retained verbatim when decoding and reused for signature verification
+/// and encoding. Certificates created with [`Builder`] retain the exact bytes passed to the signer.
 ///
 /// <div class="warning">
 /// <b>Security Warning</b>
@@ -158,6 +168,12 @@ pub struct Certificate {
 
     /// Comment on the certificate.
     comment: Comment,
+
+    /// Certificate algorithm, including any RSA hash selection in the wire identifier.
+    algorithm: Algorithm,
+
+    /// Exact signed bytes, from the initial algorithm string through the signature key.
+    tbs_certificate: Vec<u8>,
 }
 
 impl Certificate {
@@ -173,13 +189,14 @@ impl Certificate {
     /// # Errors
     /// - Returns [`Error::AlgorithmUnknown`] in the event of an algorithm mismatch.
     /// - Returns [`Error::Encoding`] in the event of an encoding error.
+    /// - Returns [`Error::CertificateFieldInvalid`] if a certificate field is invalid.
     pub fn from_openssh(certificate_str: &str) -> Result<Self> {
         let encapsulation = SshFormat::decode(certificate_str.trim_end().as_bytes())?;
-        let mut reader = Base64Reader::new(encapsulation.base64_data)?;
+        let mut reader = Decoder::from_base64(encapsulation.base64_data)?;
         let mut cert = Certificate::decode(&mut reader)?;
 
         // Verify that the algorithm in the Base64-encoded data matches the text
-        if encapsulation.algorithm_id != cert.algorithm().to_certificate_type() {
+        if encapsulation.algorithm_id != cert.algorithm.to_certificate_type() {
             return Err(Error::AlgorithmUnknown);
         }
 
@@ -190,10 +207,11 @@ impl Certificate {
     /// Parse a raw binary OpenSSH certificate.
     ///
     /// # Errors
-    /// Returns [`Error::Encoding`] in the event of an encoding error.
-    pub fn from_bytes(mut bytes: &[u8]) -> Result<Self> {
-        let reader = &mut bytes;
-        let cert = Certificate::decode(reader)?;
+    /// - Returns [`Error::Encoding`] in the event of an encoding error.
+    /// - Returns [`Error::CertificateFieldInvalid`] if a certificate field is invalid.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        let mut reader = Decoder::from_bytes(bytes)?;
+        let cert = Certificate::decode(&mut reader)?;
         Ok(reader.finish(cert)?)
     }
 
@@ -202,11 +220,7 @@ impl Certificate {
     /// # Errors
     /// Returns [`Error::Encoding`] in the event of an encoding error.
     pub fn to_openssh(&self) -> Result<String> {
-        SshFormat::encode_string(
-            &self.algorithm().to_certificate_type(),
-            self,
-            self.comment(),
-        )
+        SshFormat::encode_string(&self.algorithm.to_certificate_type(), self, self.comment())
     }
 
     /// Serialize OpenSSH certificate as raw bytes.
@@ -240,10 +254,10 @@ impl Certificate {
         Ok(())
     }
 
-    /// Get the public key algorithm for this certificate.
+    /// Get the algorithm identified by this certificate.
     #[must_use]
     pub fn algorithm(&self) -> Algorithm {
-        self.public_key.algorithm()
+        self.algorithm.clone()
     }
 
     /// Get the comment on this certificate.
@@ -300,7 +314,7 @@ impl Certificate {
         &self.key_id
     }
 
-    /// List of zero or more principals which this certificate is valid for.
+    /// List of 0 to 256 principals for which this certificate is valid.
     ///
     /// Principals are hostnames for host certificates and usernames for user
     /// certificates.
@@ -392,7 +406,7 @@ impl Certificate {
     ///
     /// # Errors
     /// Returns [`Error::CertificateValidation`] if the certificate failed to validate
-    #[cfg(feature = "std")]
+    #[cfg(all(feature = "sha2", feature = "std"))]
     pub fn validate<'a, I>(&self, ca_fingerprints: I) -> Result<()>
     where
         I: IntoIterator<Item = &'a Fingerprint>,
@@ -427,6 +441,7 @@ impl Certificate {
     ///
     /// # Errors
     /// Returns [`Error::CertificateValidation`] if the certificate failed to validate
+    #[cfg(feature = "sha2")]
     pub fn validate_at<'a, I>(&self, unix_timestamp: u64, ca_fingerprints: I) -> Result<()>
     where
         I: IntoIterator<Item = &'a Fingerprint>,
@@ -470,17 +485,14 @@ impl Certificate {
     /// </div>
     #[doc(hidden)]
     pub fn verify_signature(&self) -> Result<()> {
-        let mut tbs_certificate = Vec::new();
-        self.encode_tbs(&mut tbs_certificate)?;
         self.signature_key
-            .verify(&tbs_certificate, &self.signature)
+            .verify(&self.tbs_certificate, &self.signature)
             .map_err(|_| Error::CertificateValidation)
     }
 
-    /// Encode the portion of the certificate "to be signed" by the CA
-    /// (or to be verified against an existing CA signature)
+    /// Encode the fields of a newly built certificate before signing it.
     fn encode_tbs(&self, writer: &mut impl Writer) -> encoding::Result<()> {
-        self.algorithm().to_certificate_type().encode(writer)?;
+        self.algorithm.to_certificate_type().encode(writer)?;
         self.nonce.encode(writer)?;
         self.public_key.encode_key_data(writer)?;
         self.serial.encode(writer)?;
@@ -497,71 +509,113 @@ impl Certificate {
 
     /// Decode [`Certificate`] for the specified algorithm.
     ///
+    /// The initial algorithm string has already been consumed. Its encoding is supplied by
+    /// `algorithm.to_certificate_type()`; the remaining signed bytes are retained verbatim.
+    ///
     /// # Errors
-    /// Returns [`Error::Encoding`] in the event of an encoding error.
-    pub fn decode_as(reader: &mut impl Reader, algorithm: Algorithm) -> Result<Self> {
+    /// - Returns [`Error::Encoding`] in the event of an encoding error.
+    /// - Returns [`Error::CertificateFieldInvalid`] if a certificate field is invalid.
+    pub fn decode_as(reader: &mut Decoder<impl Reader>, algorithm: Algorithm) -> Result<Self> {
+        Self::decode_inner(reader, Some(algorithm))
+    }
+
+    fn decode_inner(
+        reader: &mut Decoder<impl Reader>,
+        algorithm: Option<Algorithm>,
+    ) -> Result<Self> {
+        let mut source = reader.clone();
+        let mut tbs = Vec::new();
+        let algorithm = match algorithm {
+            Some(algorithm) => {
+                // The caller already consumed the algorithm string.
+                algorithm.to_certificate_type().encode(&mut tbs)?;
+                algorithm
+            }
+            None => Algorithm::new_certificate(&String::decode(reader)?)?,
+        };
+
         Ok(Self {
             nonce: Vec::decode(reader)?,
-            public_key: KeyData::decode_as(reader, algorithm)?,
+            public_key: KeyData::decode_as(reader, algorithm.clone())?,
             serial: u64::decode(reader)?,
             cert_type: CertType::decode(reader)?,
             key_id: String::decode(reader)?,
-            valid_principals: Vec::decode(reader)?,
+            valid_principals: decode_principals(reader)?,
             valid_after: u64::decode(reader)?,
             valid_before: u64::decode(reader)?,
             critical_options: OptionsMap::decode(reader)?,
             extensions: OptionsMap::decode(reader)?,
             reserved: Vec::decode(reader)?,
-            signature_key: reader.read_prefixed(|reader| {
-                let algorithm = Algorithm::decode(reader)?;
-
-                // From draft-ietf-sshm-cert-01 §2.1.1:
-                // > Implementations MUST NOT accept certificate keys as CA keys
-                // (See https://www.ietf.org/archive/id/draft-ietf-sshm-cert-01.html#section-2.1.1)
-                if Algorithm::new_certificate(algorithm.as_str()).is_ok() {
-                    return Err(Field::SignatureKey.invalid_error());
-                }
-
-                KeyData::decode_as(reader, algorithm)
-            })?,
+            signature_key: decode_signature_key(reader)?,
+            tbs_certificate: {
+                // The signature covers everything consumed through the signature key.
+                let len = source.remaining_len() - reader.remaining_len();
+                let start = tbs.len();
+                tbs.try_reserve_exact(len).map_err(encoding::Error::from)?;
+                tbs.resize(start + len, 0);
+                source.read(&mut tbs[start..])?;
+                tbs
+            },
             signature: reader.read_prefixed(Signature::decode)?,
             comment: Comment::default(),
+            algorithm,
         })
     }
+}
+
+/// Enforces `MAX_PRINCIPALS`.
+fn decode_principals(reader: &mut Decoder<impl Reader>) -> Result<Vec<String>> {
+    reader.read_prefixed(|reader| {
+        let mut principals = Vec::new();
+
+        while !reader.is_finished() {
+            if principals.len() >= MAX_PRINCIPALS {
+                return Err(Field::ValidPrincipals.invalid_error());
+            }
+
+            principals.try_reserve(1).map_err(encoding::Error::from)?;
+            principals.push(String::decode(reader)?);
+        }
+
+        Ok(principals)
+    })
+}
+
+/// From draft-ietf-sshm-cert-01 §2.1.1:
+/// > Implementations MUST NOT accept certificate keys as CA keys
+///
+/// See: <https://www.ietf.org/archive/id/draft-ietf-sshm-cert-01.html#section-2.1.1>
+fn decode_signature_key(reader: &mut Decoder<impl Reader>) -> Result<KeyData> {
+    reader.read_prefixed(|reader| {
+        let algorithm = Algorithm::decode(reader)?;
+
+        if Algorithm::new_certificate(algorithm.as_str()).is_ok() {
+            return Err(Field::SignatureKey.invalid_error());
+        }
+
+        KeyData::decode_as(reader, algorithm)
+    })
 }
 
 impl Decode for Certificate {
     type Error = Error;
 
-    fn decode(reader: &mut impl Reader) -> Result<Self> {
-        let algorithm = Algorithm::new_certificate(&String::decode(reader)?)?;
-        Self::decode_as(reader, algorithm)
+    fn decode(reader: &mut Decoder<impl Reader>) -> Result<Self> {
+        Self::decode_inner(reader, None)
     }
 }
 
 impl Encode for Certificate {
     fn encoded_len(&self) -> encoding::Result<usize> {
         [
-            self.algorithm().to_certificate_type().encoded_len()?,
-            self.nonce.encoded_len()?,
-            self.public_key.encoded_key_data_len()?,
-            self.serial.encoded_len()?,
-            self.cert_type.encoded_len()?,
-            self.key_id.encoded_len()?,
-            self.valid_principals.encoded_len()?,
-            self.valid_after.encoded_len()?,
-            self.valid_before.encoded_len()?,
-            self.critical_options.encoded_len()?,
-            self.extensions.encoded_len()?,
-            self.reserved.encoded_len()?,
-            self.signature_key.encoded_len_prefixed()?,
+            self.tbs_certificate.len(),
             self.signature.encoded_len_prefixed()?,
         ]
         .checked_sum()
     }
 
     fn encode(&self, writer: &mut impl Writer) -> encoding::Result<()> {
-        self.encode_tbs(writer)?;
+        writer.write(&self.tbs_certificate)?;
         self.signature.encode_prefixed(writer)
     }
 }
