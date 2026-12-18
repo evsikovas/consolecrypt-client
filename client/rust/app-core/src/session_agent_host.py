@@ -39,6 +39,8 @@ MARKER = "# Managed by ConsoleCrypt Session Agent\n"
 HOME = Path.home()
 ROOT = HOME / ".local/share/consolecrypt/session-agent"
 STATE = HOME / ".local/state/consolecrypt/ta"
+# Never publish a system command pointing into an overridden HOME or another account.
+SYSTEM_BIN = Path("/usr/local/bin") if os.getuid() == 0 and HOME == Path(pwd.getpwuid(0).pw_dir) else None
 UNIT_FILE = HOME / ".config/systemd/user" / UNIT
 PROGRAMS = ("cc-terminal-agent-pilot", "cc-terminal-control")
 
@@ -157,40 +159,52 @@ def cli_bytes():
     return (f"#!{sys.executable} -I\n" + source.partition("\n")[2].replace("\r\n", "\n")).encode()
 
 
+def cli_links():
+    yield HOME / ".local/bin/cc-session"
+    # Ubuntu's root login shell may omit ~/.local/bin.
+    if SYSTEM_BIN is not None and SYSTEM_BIN.is_dir():
+        yield SYSTEM_BIN / "cc-session"
+
+
 def cli_current():
     command = ROOT / "cc-session"
     try:
         meta = command.lstat()
         expected = cli_bytes()
+        # Only a free name can be repaired by a regular update. A custom
+        # command (even a dangling symlink) must not trigger an update loop.
         return (stat.S_ISREG(meta.st_mode) and meta.st_uid == os.getuid()
                 and stat.S_IMODE(meta.st_mode) == 0o700 and meta.st_nlink == 1
-                and meta.st_size == len(expected) and command.read_bytes() == expected)
+                and meta.st_size == len(expected) and command.read_bytes() == expected
+                and all(os.path.lexists(link) for link in cli_links()))
     except OSError:
         return False
 
 
 def publish_cli():
     command = ROOT / "cc-session"
-    link = HOME / ".local/bin/cc-session"
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
         staged = Path(tmp) / "cc-session"
         staged.write_bytes(cli_bytes())
         staged.chmod(0o700)
         staged.replace(command)
     # Never replace an existing user command or edit login scripts.
-    try:
-        link.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-        link.symlink_to(command)
-    except OSError:
-        # The private command remains usable even on a read-only PATH.
-        pass
+    for link in cli_links():
+        try:
+            if link.parent != SYSTEM_BIN:
+                link.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+            link.symlink_to(command)
+        except OSError:
+            # An occupied name or read-only directory does not prevent
+            # installation of the per-account service or the other link.
+            continue
 
 
 def remove_cli():
     command = ROOT / "cc-session"
-    link = HOME / ".local/bin/cc-session"
-    if link.is_symlink() and os.readlink(link) == str(command):
-        link.unlink()
+    for link in cli_links():
+        if link.is_symlink() and os.readlink(link) == str(command):
+            link.unlink(missing_ok=True)
     command.unlink(missing_ok=True)
 
 

@@ -14,6 +14,7 @@ import tarfile
 import tempfile
 import termios
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -32,6 +33,44 @@ class SessionCli(unittest.TestCase):
         self.cli = self.home / ".local/bin/cc-session"
         self.root = self.host["ROOT"]
         self.root.mkdir(mode=0o700, parents=True)
+        self.system = self.home / "usr/local/bin"
+        self.system.mkdir(parents=True)
+        self.system_cli = self.system / "cc-session"
+        self.assertIsNone(self.host["SYSTEM_BIN"])
+
+    def test_system_link_only_for_root_with_its_own_home(self):
+        helper = CLIENT / "rust/app-core/src/session_agent_host.py"
+        for uid, account_home, expected in (
+                (1000, self.home, None), (0, Path("/root"), None),
+                (0, self.home, Path("/usr/local/bin"))):
+            with self.subTest(uid=uid, account_home=account_home), patch.dict(os.environ, HOME=str(self.home)), \
+                    patch("os.getuid", return_value=uid), \
+                    patch("pwd.getpwuid", return_value=SimpleNamespace(pw_dir=str(account_home))):
+                self.assertEqual(runpy.run_path(str(helper))["SYSTEM_BIN"], expected)
+
+    def test_update_repairs_missing_link_without_replacing_an_occupied_name(self):
+        self.host["publish_cli"]()
+        self.assertTrue(self.host["cli_current"]())
+        self.assertFalse(self.system_cli.is_symlink())
+        with patch.dict(self.host["cli_links"].__globals__, SYSTEM_BIN=self.system):
+            self.assertFalse(self.host["cli_current"]())
+            self.host["publish_cli"]()
+            self.host["publish_cli"]()
+            self.assertTrue(self.host["cli_current"]())
+            self.assertTrue(self.system_cli.samefile(self.cli))
+            self.host["remove_cli"]()
+            self.assertFalse(self.system_cli.is_symlink())
+            self.assertFalse(self.cli.is_symlink())
+            self.system_cli.symlink_to("other-tool")
+            self.host["publish_cli"]()
+            self.assertTrue(self.host["cli_current"]())
+            self.host["remove_cli"]()
+            self.assertEqual(os.readlink(self.system_cli), "other-tool")
+            self.system_cli.unlink()
+            self.system_cli.write_text("existing command")
+            self.host["publish_cli"]()
+            self.host["remove_cli"]()
+            self.assertEqual(self.system_cli.read_text(), "existing command")
 
     def test_publish_and_remove_preserve_existing_commands(self):
         self.cli.parent.mkdir()
@@ -77,6 +116,13 @@ class SessionCli(unittest.TestCase):
             return result.stdout if ok else result.stderr
         listing = cli("ls")
         self.assertIn("Build job", listing)
+        # Simulate an SSH login whose PATH has no ~/.local/bin.
+        login = dict(self.env, PATH=str(self.system))
+        with self.assertRaises(FileNotFoundError):
+            subprocess.check_output(["cc-session", "ls"], env=login, timeout=8)
+        with patch.dict(self.host["cli_links"].__globals__, SYSTEM_BIN=self.system):
+            self.host["publish_cli"]()
+            self.assertEqual(subprocess.check_output(["cc-session", "ls"], env=login, text=True, timeout=8), listing)
         self.assertNotIn("cccccccc", listing)
         self.assertIn("Ambiguous", cli("kill", "-t", "a", ok=False))
         self.assertIn("No matching", cli("detach", "cccccccc", ok=False))
