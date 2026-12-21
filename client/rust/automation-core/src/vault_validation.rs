@@ -63,6 +63,9 @@ impl VaultValidationRuntime {
             || matches!(
                 (value["environment_digest"].as_str(), value["helper_digest"].as_str()),
                 (
+                    Some("058b1f6e74cfd9934ebe6148975d631188a1130b6fc1ece39b82e2734bd491cc"),
+                    Some("ebe400ede1f33dea3790dbb2be4c555b6d43b8426996bea00c51c8386259b6e9")
+                ) | (
                     Some("bae8a4ae4e6b78bcbcac5ca6174c50e188e022dc969476f1466ad7fe3e1d7331"),
                     Some("7ae56c6de89564d6d4420c679b4a9e377a56fe731971e4c217a0b562d5e5ad6b")
                 ) | (

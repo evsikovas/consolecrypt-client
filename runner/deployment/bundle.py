@@ -263,6 +263,43 @@ def session_role(root, destination, machine):
    require(hashlib.sha256(data).hexdigest()==asset['sha256'])
    package.writestr(name,data)
 
+def collect_notices(root,bundle,machine):
+ metadata=json.loads(subprocess.check_output(['cargo','metadata','--locked','--format-version','1','--filter-platform',machine+'-unknown-linux-gnu','--manifest-path',str(root/'client/rust/Cargo.toml')],cwd=root))
+ packages={p['id']:p for p in metadata['packages']};nodes={p['id']:p for p in metadata['resolve']['nodes']}
+ roots=[p['id'] for p in packages.values() if p['name']=='cc-automation-core'];require(len(roots)==1)
+ pending=roots[:];selected=set()
+ while pending:
+  name=pending.pop()
+  if name in selected:continue
+  selected.add(name);require(len(selected)<=512);pending.extend(nodes[name]['dependencies'])
+ licenses=[]
+ for name in sorted(selected):
+  p=packages[name];require(p.get('license') or p.get('license_file'))
+  package=Path(p['manifest_path']).resolve().parent;notices=[]
+  candidates=[]
+  if p.get('license_file'):candidates.append(Path(p['license_file']))
+  for item in package.iterdir():
+   if item.name.upper().startswith(('LICENSE','COPYING','NOTICE')):candidates.append(item)
+  require(len(candidates)<=32)
+  key=p['name']+'-'+p['version'];require(re.fullmatch('[A-Za-z0-9_.+-]{1,128}',key))
+  # These published crates omit the workspace's license from the crate directory.
+  # The matching upstream license texts are tracked with the build sources.
+  extra={'russh-0.66.2':'russh','russh-util-0.66.0':'russh','russh-cryptovec-0.66.2':'russh',
+         'delegate-0.13.5':'delegate','bitcoin_hashes-0.14.101':'bitcoin_hashes','cc-protocol-0.1.0':'cc-protocol'}
+  if key in extra and not candidates:
+   package=root/'runner/deployment/notices'/extra[key]
+   candidates=list(package.glob('LICENSE*'))
+   require(candidates)
+  for item in sorted(set(candidates)):
+   if not item.is_absolute():item=package/item
+   require(item.resolve().is_relative_to(package) and not item.is_symlink())
+   if not item.is_file():continue
+   require(item.stat().st_size<=256*1024 and re.fullmatch('[A-Za-z0-9_.+-]{1,96}',item.name))
+   dest=bundle/'notices'/key/item.name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(item,dest)
+   notices.append(dest.relative_to(bundle).as_posix())
+  require(notices or package.is_relative_to(root))
+  licenses.append({'name':p['name'],'version':p['version'],'license':p.get('license'),'noticeFiles':notices})
+ (bundle/'dependency-licenses.json').write_text(json.dumps(licenses,indent=2)+'\n')
 def build(output):
  require(not any(os.environ.get(k) for k in ('RUSTFLAGS','CARGO_ENCODED_RUSTFLAGS','RUSTC_WRAPPER','RUSTC_WORKSPACE_WRAPPER')))
  machine=platform.machine()
@@ -272,7 +309,7 @@ def build(output):
  root=Path(__file__).resolve().parents[2]
  pins={
   ('debian','x86_64'):'runner/deployment/debian13-x86_64-runtime.json',
-  ('ubuntu','x86_64'):'client/rust/automation-core/src/vault_validation/runtime-pin-v1.json',
+  ('ubuntu','x86_64'):'runner/deployment/ubuntu24-x86_64-runtime.json',
   ('ubuntu','aarch64'):'runner/deployment/ubuntu24-aarch64-runtime.json',
  }
  pin_path=root/pins[distribution,machine]
@@ -308,42 +345,7 @@ def build(output):
   src=parent/'bootstrap/bundle_v1.py' if name=='bundle.py' else parent/name
   shutil.copy2(src,bundle/name)
  shutil.copy2(node,bundle/'cc-service-node');shutil.copy2(root/'LICENSE',bundle/'LICENSE')
- metadata=json.loads(subprocess.check_output(['cargo','metadata','--locked','--format-version','1','--filter-platform',machine+'-unknown-linux-gnu','--manifest-path',str(root/'client/rust/Cargo.toml')],cwd=root))
- packages={p['id']:p for p in metadata['packages']};nodes={p['id']:p for p in metadata['resolve']['nodes']}
- roots=[p['id'] for p in packages.values() if p['name']=='cc-automation-core'];require(len(roots)==1)
- pending=roots[:];selected=set()
- while pending:
-  name=pending.pop()
-  if name in selected:continue
-  selected.add(name);require(len(selected)<=512);pending.extend(nodes[name]['dependencies'])
- licenses=[]
- for name in sorted(selected):
-  p=packages[name];require(p.get('license') or p.get('license_file'))
-  package=Path(p['manifest_path']).resolve().parent;notices=[]
-  candidates=[]
-  if p.get('license_file'):candidates.append(Path(p['license_file']))
-  for item in package.iterdir():
-   if item.name.upper().startswith(('LICENSE','COPYING','NOTICE')):candidates.append(item)
-  require(len(candidates)<=32)
-  key=p['name']+'-'+p['version'];require(re.fullmatch('[A-Za-z0-9_.+-]{1,128}',key))
-  # These published crates omit the workspace's license from the crate directory.
-  # The matching upstream license texts are tracked with the build sources.
-  extra={'russh-0.65.4':'russh','russh-util-0.52.0':'russh','russh-cryptovec-0.62.0':'russh',
-         'delegate-0.13.5':'delegate','bitcoin_hashes-0.14.101':'bitcoin_hashes','cc-protocol-0.1.0':'cc-protocol'}
-  if key in extra and not candidates:
-   package=root/'runner/deployment/notices'/extra[key]
-   candidates=list(package.glob('LICENSE*'))
-   require(candidates)
-  for item in sorted(set(candidates)):
-   if not item.is_absolute():item=package/item
-   require(item.resolve().is_relative_to(package) and not item.is_symlink())
-   if not item.is_file():continue
-   require(item.stat().st_size<=256*1024 and re.fullmatch('[A-Za-z0-9_.+-]{1,96}',item.name))
-   dest=bundle/'notices'/key/item.name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(item,dest)
-   notices.append(dest.relative_to(bundle).as_posix())
-  require(notices or package.is_relative_to(root))
-  licenses.append({'name':p['name'],'version':p['version'],'license':p.get('license'),'noticeFiles':notices})
- (bundle/'dependency-licenses.json').write_text(json.dumps(licenses,indent=2)+'\n')
+ collect_notices(root,bundle,machine)
  for p in (root/'runner/src/consolecrypt_runner').rglob('*'):
   if p.is_file() and p.suffix in ('.py','.json'):
    require(not p.is_symlink());dest=bundle/'runner'/p.relative_to(root/'runner/src');dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(p,dest)
