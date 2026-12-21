@@ -136,13 +136,32 @@ async fn bridge_sftp_edit_account_plan_snippets_backup() {
     #[cfg(unix)]
     assert_eq!(st["permissions"], 0o640);
     let _ = st;
-    let preview = sftp::sftp_read_preview(sftp_id.clone(), "/srv/app.conf".into(), 7)
+    let preview = sftp::sftp_read_preview(sftp_id.clone(), "/srv/app.conf".into(), 7, 0)
         .await
         .unwrap();
     assert_eq!(
         (preview.data.as_slice(), preview.total_size),
         (&b"workers"[..], 10)
     );
+    let part = sftp::sftp_read_preview(sftp_id.clone(), "/srv/app.conf".into(), 4, 3)
+        .await
+        .unwrap();
+    assert_eq!((part.data.as_slice(), part.total_size), (&b"kers"[..], 10));
+
+    // A position beyond signed 32-bit offsets must not wrap to the head.
+    let offset = 2_u64 << 30;
+    {
+        use std::io::{Seek, SeekFrom, Write};
+        let mut log = std::fs::File::create(remote.join("large.log")).unwrap();
+        log.write_all(b"head\n").unwrap();
+        log.seek(SeekFrom::Start(offset)).unwrap();
+        log.write_all(b"tail\n").unwrap();
+    }
+    let tail = sftp::sftp_read_preview(sftp_id.clone(), "/large.log".into(), 32, offset)
+        .await
+        .unwrap();
+    assert_eq!(tail.data, b"tail\n");
+    assert_eq!(tail.total_size, offset + 5);
     assert_eq!(parse(&sftp::sftp_transfers().await.unwrap()), json!([]));
 
     // ── edit session ────────────────────────────────────────────────────

@@ -447,6 +447,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get agentTaskUnconfirmed => '无法确认是否已启动。重试前请按此 ID 查看任务状态。';
 
   @override
+  String get agentTaskSelect => '选择';
+
+  @override
+  String get agentTaskSelectAll => '全选';
+
+  @override
+  String get agentTaskClear => '取消全选';
+
+  @override
+  String get agentTaskDeleteTitle => '删除所选任务？';
+
+  @override
+  String agentTaskDeleteHint(int count, String host) {
+    return '已在 $host 上选择 $count 个任务。将从主机删除这些任务的命令、输出和附件，所有设备都将无法访问。仅保留 ID 以防止重复执行。';
+  }
+
+  @override
+  String get agentTaskDeleteBlocked => '任务仍在运行或已被删除。请检查列表后重试。';
+
+  @override
   String get agentTaskById => '按 ID 查找任务';
 
   @override
@@ -643,7 +663,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionAgentBusy => '请先结束运行中的会话，再更新或移除代理。';
 
   @override
-  String get sessionAgentUpdate => '更新 SSH 会话组件';
+  String get sessionAgentUpdate => '更新代理';
 
   @override
   String get sessionAgentUpdateHint => '要安装应用内置的版本并重新启动用户服务吗？';
@@ -1844,7 +1864,51 @@ class AppLocalizationsZh extends AppLocalizations {
   String get editorChanged => '磁盘上的文件已更改。你的编辑仍然保留，请在保存前比较版本。';
 
   @override
-  String get editorUnsupported => '请选择不超过 4 MiB 的 UTF-8 文本文件。';
+  String get editorViewLarge => '以只读模式打开？';
+
+  @override
+  String editorViewDetails(String name, String size) {
+    return '将分段加载 $name（$size）。你可以搜索和复制文本。';
+  }
+
+  @override
+  String get editorViewOnly => '只读';
+
+  @override
+  String get editorViewFirst => '文件开头';
+
+  @override
+  String get editorViewLast => '文件末尾';
+
+  @override
+  String get editorViewPrev => '上一段';
+
+  @override
+  String get editorViewNext => '下一段';
+
+  @override
+  String get editorViewFollow => '跟踪新行';
+
+  @override
+  String get editorViewError => '无法将此段读取为 UTF-8 文本';
+
+  @override
+  String get editorViewPosition => '文件位置';
+
+  @override
+  String get editorViewFind => '在此段中查找';
+
+  @override
+  String get editorBinaryFile => '文件包含空字节，无法作为文本打开';
+
+  @override
+  String get editorInvalidUtf8 => '文件不是有效的 UTF-8 文本。请尝试打开以 UTF-8 保存的副本。';
+
+  @override
+  String get editorEditLimit => '文本过大，无法编辑。更改未保存。';
+
+  @override
+  String get editorUnsupported => '编辑器不支持此文件类型';
 
   @override
   String get editorDiscard => '放弃更改';

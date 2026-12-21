@@ -462,6 +462,26 @@ class AppLocalizationsRu extends AppLocalizations {
   String get agentTaskUnconfirmed => 'Не удалось подтвердить запуск. Проверьте состояние по этому ID перед повтором.';
 
   @override
+  String get agentTaskSelect => 'Выбрать';
+
+  @override
+  String get agentTaskSelectAll => 'Выбрать все';
+
+  @override
+  String get agentTaskClear => 'Снять выделение';
+
+  @override
+  String get agentTaskDeleteTitle => 'Удалить выбранные задачи?';
+
+  @override
+  String agentTaskDeleteHint(int count, String host) {
+    return 'На хосте $host выбрано задач — $count. Команды, вывод и вложения будут удалены с хоста для всех устройств. Останутся только ID для защиты от повторного запуска.';
+  }
+
+  @override
+  String get agentTaskDeleteBlocked => 'Задача ещё выполняется или уже удалена. Проверьте список и повторите попытку.';
+
+  @override
   String get agentTaskById => 'Найти задачу по ID';
 
   @override
@@ -671,7 +691,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionAgentBusy => 'Для обновления или удаления агента завершите работающие сессии.';
 
   @override
-  String get sessionAgentUpdate => 'Обновить компонент SSH-сессий';
+  String get sessionAgentUpdate => 'Обновить агент';
 
   @override
   String get sessionAgentUpdateHint =>
@@ -1895,7 +1915,51 @@ class AppLocalizationsRu extends AppLocalizations {
       'Файл изменился на диске. Ваши правки остались во вкладке. Сверьте версии перед сохранением.';
 
   @override
-  String get editorUnsupported => 'Выберите текстовый файл UTF-8 размером до 4 МиБ.';
+  String get editorViewLarge => 'Открыть только для чтения?';
+
+  @override
+  String editorViewDetails(String name, String size) {
+    return 'Файл «$name» ($size) откроется по частям. Можно искать и копировать текст.';
+  }
+
+  @override
+  String get editorViewOnly => 'Только чтение';
+
+  @override
+  String get editorViewFirst => 'В начало файла';
+
+  @override
+  String get editorViewLast => 'В конец файла';
+
+  @override
+  String get editorViewPrev => 'Предыдущая часть';
+
+  @override
+  String get editorViewNext => 'Следующая часть';
+
+  @override
+  String get editorViewFollow => 'Следить за новыми строками';
+
+  @override
+  String get editorViewError => 'Не удалось прочитать эту часть как текст UTF-8';
+
+  @override
+  String get editorViewPosition => 'Позиция в файле';
+
+  @override
+  String get editorViewFind => 'Поиск в этой части';
+
+  @override
+  String get editorBinaryFile => 'В файле есть нулевые байты. Его нельзя открыть как текст UTF-8';
+
+  @override
+  String get editorInvalidUtf8 => 'Не удалось прочитать текст в UTF-8. Попробуйте открыть копию в кодировке UTF-8.';
+
+  @override
+  String get editorEditLimit => 'Текст слишком большой для редактирования. Изменения не сохранены.';
+
+  @override
+  String get editorUnsupported => 'Редактор не поддерживает этот тип файла';
 
   @override
   String get editorDiscard => 'Отбросить изменения';

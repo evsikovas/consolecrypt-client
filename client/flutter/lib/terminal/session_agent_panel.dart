@@ -34,6 +34,34 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
   bool busy = false;
   bool? _showTasks;
   Object? failure;
+  Set<String>? _selectedTasks;
+
+  @override
+  void didUpdateWidget(SessionAgentPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.parent, widget.parent)) {
+      _selectedTasks = null;
+      _showTasks = null;
+      failure = null;
+    }
+  }
+
+  Future<void> deleteTasks(Set<String> selected, String account) => run((tab) async {
+    final l = context.l10n;
+    final parent = widget.parent;
+    final ids = selected.toList(growable: false);
+    if (ids.isEmpty) return;
+    final ok = await showConfirmDialog(
+      context,
+      title: l.agentTaskDeleteTitle,
+      message: l.agentTaskDeleteHint(ids.length, account),
+      confirmLabel: l.commonDelete,
+      destructive: true,
+    );
+    if (!ok || !current(tab) || !identical(parent, widget.parent)) return;
+    await service.sessionAgentAction(parent.sessionId, 'task_delete', {'sessions': ids});
+    if (mounted && identical(parent, widget.parent)) setState(() => _selectedTasks = null);
+  });
 
   String message(Object error) {
     final l = context.l10n;
@@ -53,6 +81,9 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
         case 'host_probe_failed':
         case 'logout_policy':
           return l.sessionAgentRequirements;
+        case 'task_running':
+        case 'task_not_found':
+          return l.agentTaskDeleteBlocked;
         case 'sessions_running':
           return l.sessionAgentBusy;
       }
@@ -409,6 +440,20 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                       _ => task['label'] as String,
                     }
                   : task['label'] as String;
+              final deletable = <String>{
+                for (final task in tasks)
+                  if (task['id'] case final String id
+                      when const {'finished', 'failed', 'expired', 'interrupted'}.contains(task['state']) &&
+                          !sessions.any((s) => s['session'] == id && s['running'] == true))
+                    id,
+              };
+              final selected = _selectedTasks?.intersection(deletable);
+              void toggleTask(String id) {
+                setState(() {
+                  if (!_selectedTasks!.remove(id)) _selectedTasks!.add(id);
+                });
+              }
+
               final taskIds = tasks.map((t) => t['id']).toSet();
               final hasViews = !AppPlatform.isMobile && (sessions.isNotEmpty || tasks.isNotEmpty);
               final showTasks =
@@ -453,6 +498,28 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
               return [
                 if (!widget.hasOuterTitle) Text(account),
                 const SizedBox(height: 16),
+                if (installed &&
+                    (allowed || enableLinger) &&
+                    (host['version'] != host['available_version'] || host['session_cli_current'] == false)) ...[
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      key: const ValueKey('agent-update'),
+                      icon: const Icon(Icons.system_update_alt_rounded),
+                      label: Text(l.sessionAgentUpdate),
+                      onPressed: busy || live
+                          ? null
+                          : () => lifecycle(
+                              'install',
+                              l.sessionAgentUpdate,
+                              l.sessionAgentUpdateHint,
+                              enableLinger: enableLinger,
+                            ),
+                    ),
+                  ),
+                  if (live) Text(l.sessionAgentBusy),
+                  const SizedBox(height: 8),
+                ],
                 if (!ready && automationActions.isNotEmpty) ...[
                   Text(l.agentRolesDescription),
                   const SizedBox(height: 8),
@@ -515,7 +582,12 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                         ),
                         GlassSegment(value: true, label: l.agentTaskHeading, key: const ValueKey('agent-tasks-view')),
                       ],
-                      onChanged: busy ? null : (value) => setState(() => _showTasks = value),
+                      onChanged: busy
+                          ? null
+                          : (value) => setState(() {
+                              _showTasks = value;
+                              _selectedTasks = null;
+                            }),
                     ),
                     const SizedBox(height: 12),
                   ],
@@ -548,32 +620,64 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        TextButton.icon(
-                          icon: const Icon(Icons.search_rounded),
-                          label: Text(l.agentTaskById),
-                          onPressed: busy
-                              ? null
-                              : () => run((from) async {
-                                  final id = (await showTextInputDialog(
-                                    context,
-                                    title: l.agentTaskById,
-                                    label: 'ID', // l10n-ignore: fixed technical identifier abbreviation
-                                    confirmLabel: l.commonOpen,
-                                  ))?.trim();
-                                  if (id == null || !current(from)) return;
-                                  if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(id)) {
-                                    throw const FormatException('invalid_task_id');
-                                  }
-                                  final match = tasks.where((t) => t['id'] == id).firstOrNull;
-                                  await inspectTask(
-                                    from,
-                                    id,
-                                    match == null ? l.automationJobDetails : titleOf(match),
-                                    sessions.any((s) => s['session'] == id && s['running'] == true),
-                                    large,
-                                  );
-                                }),
-                        ),
+                        if (selected != null) ...[
+                          TextButton(
+                            key: const ValueKey('agent-task-select-all'),
+                            onPressed: busy || deletable.isEmpty
+                                ? null
+                                : () => setState(() {
+                                    _selectedTasks = selected.length == deletable.length ? <String>{} : {...deletable};
+                                  }),
+                            child: Text(
+                              selected.isNotEmpty && selected.length == deletable.length
+                                  ? l.agentTaskClear
+                                  : l.agentTaskSelectAll,
+                            ),
+                          ),
+                          TextButton.icon(
+                            key: const ValueKey('agent-task-delete'),
+                            icon: const Icon(Icons.delete_outline_rounded),
+                            label: Text('${l.commonDelete} (${selected.length})'),
+                            onPressed: busy || selected.isEmpty ? null : () => deleteTasks(selected, account),
+                          ),
+                          TextButton(
+                            onPressed: busy ? null : () => setState(() => _selectedTasks = null),
+                            child: Text(l.commonCancel),
+                          ),
+                        ] else ...[
+                          TextButton.icon(
+                            icon: const Icon(Icons.search_rounded),
+                            label: Text(l.agentTaskById),
+                            onPressed: busy
+                                ? null
+                                : () => run((from) async {
+                                    final id = (await showTextInputDialog(
+                                      context,
+                                      title: l.agentTaskById,
+                                      label: 'ID', // l10n-ignore: fixed technical identifier abbreviation
+                                      confirmLabel: l.commonOpen,
+                                    ))?.trim();
+                                    if (id == null || !current(from)) return;
+                                    if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(id)) {
+                                      throw const FormatException('invalid_task_id');
+                                    }
+                                    final match = tasks.where((t) => t['id'] == id).firstOrNull;
+                                    await inspectTask(
+                                      from,
+                                      id,
+                                      match == null ? l.automationJobDetails : titleOf(match),
+                                      sessions.any((s) => s['session'] == id && s['running'] == true),
+                                      large,
+                                    );
+                                  }),
+                          ),
+                          if (deletable.isNotEmpty)
+                            TextButton(
+                              key: const ValueKey('agent-task-select'),
+                              onPressed: busy ? null : () => setState(() => _selectedTasks = <String>{}),
+                              child: Text(l.agentTaskSelect),
+                            ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -581,27 +685,44 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                     for (final t in tasks)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
-                        child: ActionListRow(
-                          key: ValueKey('agent-task-${t['id']}'),
-                          title: titleOf(t),
-                          subtitle: [
-                            agentTaskStatus(l, t),
-                            if (t['created_at'] case final int seconds when seconds >= 0 && seconds <= 253402300799)
-                              DateFormat.yMd(l.localeName)
-                                  .add_Hm()
-                                  .format(DateTime.fromMillisecondsSinceEpoch(seconds * 1000)),
-                          ].join(' · '),
-                          onPressed: busy
-                              ? null
-                              : () => run(
-                                  (from) => inspectTask(
-                                    from,
-                                    t['id'] as String,
-                                    titleOf(t),
-                                    sessions.any((s) => s['session'] == t['id'] && s['running'] == true),
-                                    large,
-                                  ),
-                                ),
+                        child: Row(
+                          children: [
+                            if (selected != null)
+                              Checkbox(
+                                key: ValueKey('agent-check-${t['id']}'),
+                                value: selected.contains(t['id']),
+                                onChanged: busy || !deletable.contains(t['id'])
+                                    ? null
+                                    : (_) => toggleTask(t['id'] as String),
+                              ),
+                            Expanded(
+                              child: ActionListRow(
+                                key: ValueKey('agent-task-${t['id']}'),
+                                title: titleOf(t),
+                                subtitle: [
+                                  agentTaskStatus(l, t),
+                                  if (t['created_at'] case final int seconds
+                                      when seconds >= 0 && seconds <= 253402300799)
+                                    DateFormat.yMd(l.localeName)
+                                        .add_Hm()
+                                        .format(DateTime.fromMillisecondsSinceEpoch(seconds * 1000)),
+                                ].join(' · '),
+                                onPressed: busy || (selected != null && !deletable.contains(t['id']))
+                                    ? null
+                                    : selected != null
+                                    ? () => toggleTask(t['id'] as String)
+                                    : () => run(
+                                        (from) => inspectTask(
+                                          from,
+                                          t['id'] as String,
+                                          titleOf(t),
+                                          sessions.any((s) => s['session'] == t['id'] && s['running'] == true),
+                                          large,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     const SizedBox(height: 8),
@@ -640,18 +761,6 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
                         spacing: 8,
                         runSpacing: 4,
                         children: [
-                          if (host['version'] != host['available_version'])
-                            TextButton(
-                              onPressed: busy || live
-                                  ? null
-                                  : () => lifecycle(
-                                      'install',
-                                      l.sessionAgentUpdate,
-                                      l.sessionAgentUpdateHint,
-                                      enableLinger: enableLinger,
-                                    ),
-                              child: Text(l.sessionAgentUpdate),
-                            ),
                           TextButton(
                             onPressed: busy || live
                                 ? null

@@ -22,7 +22,8 @@ import subprocess
 import tempfile
 import termios
 import time
-import zlib
+
+from cc_session import AgentStream
 
 MODES = ('pty', 'tmux', 'agent_raw', 'agent_vt', 'agent_disk', 'agent_tmux')
 STRIP_VT = re.compile(rb'\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)')
@@ -31,16 +32,6 @@ STRIP_VT = re.compile(rb'\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)')
 def wait_read(fd, timeout):
     if not select.select([fd], [], [], timeout)[0]:
         raise TimeoutError('No terminal data before deadline')
-
-
-def exact(stream, count):
-    data = bytearray()
-    while len(data) < count:
-        block = stream.recv(count - len(data))
-        if not block:
-            raise EOFError('Agent disconnected')
-        data.extend(block)
-    return bytes(data)
 
 
 class ClientVt:
@@ -75,103 +66,6 @@ class ClientVt:
         finally:self.lib.cc_vt_string_free(value)
     def close(self):
         if self.handle: self.lib.cc_vt_free(self.handle);self.handle=None
-
-
-class AgentStream:
-    def __init__(self, path, sequence=0, snapshots=False, compressed=True, large=False):
-        self.wire_bytes = 0
-        self.compressed = snapshots and compressed
-
-        def connect(magic):
-            peer = socket.socket(socket.AF_UNIX)
-            try:
-                peer.settimeout(10)
-                peer.connect(str(path))
-                peer.sendall(magic + struct.pack('<Q', sequence))
-                self.wire_bytes += 12
-                return peer
-            except BaseException:
-                peer.close()
-                raise
-
-        self.wire = 'CCP2' if snapshots else 'CCP1'
-        self.data_frames = 0
-        self.data_payload_bytes = 0
-        self.max_decoded_frame = 0
-        self.frame_limit = 16384
-        if self.compressed:
-            offers = [('CCZ3', 65536), ('CCZ2', 16384)] if large else [('CCZ2', 16384)]
-            for protocol, limit in offers:
-                self.socket = connect(protocol.encode())
-                try:
-                    try:
-                        first = self.socket.recv(1)
-                    except ConnectionResetError:
-                        first = b''
-                    if not first:
-                        self.socket.close()
-                        continue
-                    if struct.unpack('<BQI', first + exact(self.socket, 12)) != (10, sequence, 0):
-                        raise ValueError('Invalid packed handshake')
-                    self.wire_bytes += 13
-                    self.wire, self.frame_limit = protocol, limit
-                    break
-                except BaseException:
-                    self.socket.close()
-                    raise
-            else:
-                self.compressed = False
-        if not self.compressed:
-            self.socket = connect(self.wire.encode())
-        self.sequence = sequence
-        self.last_size = None
-
-    def send(self, data, kind=16):
-        self.socket.sendall(struct.pack('<BI', kind, len(data)) + data)
-
-    def recv(self, timeout=10):
-        self.socket.settimeout(timeout)
-        header = exact(self.socket, 13)
-        kind, sequence, size = struct.unpack('<BQI', header)
-        if size > 65536:
-            raise ValueError('Unbounded server frame')
-        payload = exact(self.socket, size)
-        self.wire_bytes += 13 + size
-        if kind == 9:
-            if not self.compressed or not 4 < size <= self.frame_limit:
-                raise ValueError('Unexpected compressed output')
-            length, = struct.unpack_from('<I', payload)
-            if not 1 <= length <= self.frame_limit:
-                raise ValueError('Invalid original frame size')
-            decoder = zlib.decompressobj()
-            payload = decoder.decompress(payload[4:], length + 1)
-            if len(payload) != length or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
-                raise ValueError('Invalid compressed output')
-            kind = 1
-        if kind==8:
-            if len(payload)!=4:raise ValueError('Invalid snapshot geometry')
-            self.last_size=struct.unpack('<HH',payload)
-            self.sequence=sequence
-            return b''
-        if kind in (4, 5):
-            self.sequence=sequence
-            return payload
-        if kind == 3:
-            raise ValueError(f'GAP oldest={sequence}, requested={self.sequence}')
-        if sequence != self.sequence:
-            raise ValueError(f'Output sequence discontinuity: {sequence} != {self.sequence}')
-        self.sequence += len(payload)
-        if kind == 2:
-            raise EOFError('Terminal exited')
-        if kind != 1:
-            raise ValueError('Unexpected server frame')
-        self.data_frames += 1
-        self.data_payload_bytes += size
-        self.max_decoded_frame = max(self.max_decoded_frame, len(payload))
-        return payload
-
-    def close(self):
-        self.socket.close()
 
 
 class Endpoint:

@@ -1655,6 +1655,7 @@ abstract class RustLibApi extends BaseApi {
     required String sftpId,
     required String path,
     required int maxBytes,
+    required int offset,
   });
 
   Future<void> crateApiSshSftpRemove({required String sftpId, required String path, required bool recursive});
@@ -13076,6 +13077,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String sftpId,
     required String path,
     required int maxBytes,
+    required int offset,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -13084,18 +13086,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(sftpId, serializer);
           sse_encode_String(path, serializer);
           sse_encode_CastedPrimitive_u_64(maxBytes, serializer);
+          sse_encode_CastedPrimitive_u_64(offset, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 485, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_sftp_preview, decodeErrorData: sse_decode_bridge_error),
         constMeta: kCrateApiSftpSftpReadPreviewConstMeta,
-        argValues: [sftpId, path, maxBytes],
+        argValues: [sftpId, path, maxBytes, offset],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiSftpSftpReadPreviewConstMeta =>
-      const TaskConstMeta(debugName: "sftp_read_preview", argNames: ["sftpId", "path", "maxBytes"]);
+      const TaskConstMeta(debugName: "sftp_read_preview", argNames: ["sftpId", "path", "maxBytes", "offset"]);
 
   @override
   Future<void> crateApiSshSftpRemove({required String sftpId, required String path, required bool recursive}) {

@@ -13,7 +13,7 @@ import tempfile
 from threading import Barrier
 import time
 
-from benchmark import AgentStream, exact
+from cc_session import AgentStream, exact
 
 
 def rpc(path, method, params=None):

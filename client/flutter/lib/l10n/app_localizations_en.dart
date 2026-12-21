@@ -463,6 +463,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get agentTaskUnconfirmed => 'Launch could not be confirmed. Check this task ID before trying again.';
 
   @override
+  String get agentTaskSelect => 'Select';
+
+  @override
+  String get agentTaskSelectAll => 'Select all';
+
+  @override
+  String get agentTaskClear => 'Deselect all';
+
+  @override
+  String get agentTaskDeleteTitle => 'Delete selected tasks?';
+
+  @override
+  String agentTaskDeleteHint(int count, String host) {
+    return 'Tasks selected on $host: $count. Their commands, output and attachments will be deleted from the host for all devices. Only the IDs will remain to prevent repeat runs.';
+  }
+
+  @override
+  String get agentTaskDeleteBlocked =>
+      'A task is still running or has already been deleted. Check the list and try again.';
+
+  @override
   String get agentTaskById => 'Find a task by ID';
 
   @override
@@ -671,7 +692,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionAgentBusy => 'End running sessions before updating or removing the agent.';
 
   @override
-  String get sessionAgentUpdate => 'Update SSH session support';
+  String get sessionAgentUpdate => 'Update agent';
 
   @override
   String get sessionAgentUpdateHint => 'Install the bundled version and restart the user service?';
@@ -1889,7 +1910,51 @@ class AppLocalizationsEn extends AppLocalizations {
       'This file changed on disk. Your edits are still open. Compare the versions before saving.';
 
   @override
-  String get editorUnsupported => 'Open a UTF-8 text file up to 4 MiB.';
+  String get editorViewLarge => 'Open in read-only mode?';
+
+  @override
+  String editorViewDetails(String name, String size) {
+    return '$name ($size) will load in sections. You can search and copy text.';
+  }
+
+  @override
+  String get editorViewOnly => 'Read-only';
+
+  @override
+  String get editorViewFirst => 'Start of file';
+
+  @override
+  String get editorViewLast => 'End of file';
+
+  @override
+  String get editorViewPrev => 'Previous section';
+
+  @override
+  String get editorViewNext => 'Next section';
+
+  @override
+  String get editorViewFollow => 'Follow new lines';
+
+  @override
+  String get editorViewError => 'Cannot read this section as UTF-8 text';
+
+  @override
+  String get editorViewPosition => 'File position';
+
+  @override
+  String get editorViewFind => 'Find in this section';
+
+  @override
+  String get editorBinaryFile => 'The file contains null bytes and cannot be opened as text';
+
+  @override
+  String get editorInvalidUtf8 => 'The file is not valid UTF-8. Try opening a copy saved as UTF-8.';
+
+  @override
+  String get editorEditLimit => 'The text is too large to edit. No changes were saved.';
+
+  @override
+  String get editorUnsupported => 'The editor cannot open this type of file';
 
   @override
   String get editorDiscard => 'Discard edits';

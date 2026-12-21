@@ -15,7 +15,8 @@ import unittest
 CLIENT = Path(__file__).resolve().parents[1]
 SOURCE = CLIENT / "rust/app-core/src"
 WORKER = (SOURCE / "session_agent_rebind.py").read_text()
-HELPER = ("DOCKER_REBIND = " + repr(WORKER) + "\n").encode() + (SOURCE / "session_agent_tasks.py").read_bytes() + b"\n" + (SOURCE / "session_agent_host.py").read_bytes()
+CLI = (CLIENT / "session-agent/cc_session.py").read_text(encoding="utf-8")
+HELPER = ("SESSION_CLI = " + json.dumps(CLI) + "\nDOCKER_REBIND = " + repr(WORKER) + "\n").encode() + (SOURCE / "session_agent_tasks.py").read_bytes() + b"\n" + (SOURCE / "session_agent_host.py").read_bytes()
 
 
 class ProfileOperationTests(unittest.TestCase):
@@ -179,6 +180,9 @@ class AgentTaskTest(unittest.TestCase):
                 self.assertEqual(entry, {"id": run, "label": Path(sys.executable).name, "state": "waiting", "exit_code": None})
                 self.assertNotIn("tasks", call("probe", "connection"))
                 self.assertFalse((home/"count").exists())
+                call("task_delete", run, expected_error="task_running")
+                call("task_delete", "../outside", expected_error="invalid_task_id")
+                call("task_delete", run, run, expected_error="invalid_task_id")
                 call("task_grant",run,first,"no","yes")
                 call("task_result",run,first,expected_error="task_output_denied")
                 call("task_start",run,first)
@@ -254,6 +258,16 @@ class AgentTaskTest(unittest.TestCase):
                 call("profile_result", profiled, expected_error="task_access_revoked")
                 call("profile_submit", profiled, "save_note", note.encode().hex(), expected_error="task_access_revoked")
                 self.assertEqual(call("task_inspect", profiled)["exit_code"], 0)
+                call("task_delete", run, "0" * 32, expected_error="task_not_found")
+                self.assertTrue((state / "tasks" / run / "result.json").exists())
+                call("task_delete", run, profiled)
+                for task in (run, profiled):
+                    self.assertEqual(list((state / "tasks" / task).iterdir()), [])
+                    self.assertFalse((state / task).exists())
+                    call("task_inspect", task, expected_error="task_not_found")
+                self.assertNotIn(profiled, {row["id"] for row in call("probe")["tasks"]})
+                call("profile_submit", profiled, "save_note", note.encode().hex(), expected_error="task_conflict")
+                self.assertFalse(note_path.exists())
                 exact = "f" * 32
                 approved = {"cwd": directory, "argv": ["/usr/bin/printf", "%s", "$(literal)"]}
                 arg = json.dumps(approved).encode().hex()

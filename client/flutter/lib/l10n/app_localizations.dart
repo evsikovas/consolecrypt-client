@@ -892,6 +892,42 @@ abstract class AppLocalizations {
   /// **'Launch could not be confirmed. Check this task ID before trying again.'**
   String get agentTaskUnconfirmed;
 
+  /// SSH agent task history. Select
+  ///
+  /// In en, this message translates to:
+  /// **'Select'**
+  String get agentTaskSelect;
+
+  /// SSH agent task history. Select all
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get agentTaskSelectAll;
+
+  /// SSH agent task history. Deselect all
+  ///
+  /// In en, this message translates to:
+  /// **'Deselect all'**
+  String get agentTaskClear;
+
+  /// SSH agent task history. Delete selected tasks?
+  ///
+  /// In en, this message translates to:
+  /// **'Delete selected tasks?'**
+  String get agentTaskDeleteTitle;
+
+  /// SSH agent task history. Tasks selected on {host}: {count}. Their commands, output and attachments will be deleted from the host for all devices. Only the IDs will remain to prevent repeat runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks selected on {host}: {count}. Their commands, output and attachments will be deleted from the host for all devices. Only the IDs will remain to prevent repeat runs.'**
+  String agentTaskDeleteHint(int count, String host);
+
+  /// SSH agent task history. A task is still running or has already been deleted. Check the list and try again.
+  ///
+  /// In en, this message translates to:
+  /// **'A task is still running or has already been deleted. Check the list and try again.'**
+  String get agentTaskDeleteBlocked;
+
   /// Look up a previous CLI task on the current SSH host.
   ///
   /// In en, this message translates to:
@@ -1279,7 +1315,7 @@ abstract class AppLocalizations {
   /// Session agent panel: Update agent
   ///
   /// In en, this message translates to:
-  /// **'Update SSH session support'**
+  /// **'Update agent'**
   String get sessionAgentUpdate;
 
   /// Session agent panel: Install the bundled version and restart the user service?
@@ -3556,10 +3592,94 @@ abstract class AppLocalizations {
   /// **'This file changed on disk. Your edits are still open. Compare the versions before saving.'**
   String get editorChanged;
 
-  /// Local project editor: Open a UTF-8 text file up to 4 MiB.
+  /// Large file viewer: Open in read-only mode?
   ///
   /// In en, this message translates to:
-  /// **'Open a UTF-8 text file up to 4 MiB.'**
+  /// **'Open in read-only mode?'**
+  String get editorViewLarge;
+
+  /// File editor: {name} ({size}) will load in sections. You can search and copy text.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} ({size}) will load in sections. You can search and copy text.'**
+  String editorViewDetails(String name, String size);
+
+  /// Large file viewer: Read-only
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only'**
+  String get editorViewOnly;
+
+  /// Large file viewer: Start of file
+  ///
+  /// In en, this message translates to:
+  /// **'Start of file'**
+  String get editorViewFirst;
+
+  /// Large file viewer: End of file
+  ///
+  /// In en, this message translates to:
+  /// **'End of file'**
+  String get editorViewLast;
+
+  /// Large file viewer: Previous section
+  ///
+  /// In en, this message translates to:
+  /// **'Previous section'**
+  String get editorViewPrev;
+
+  /// Large file viewer: Next section
+  ///
+  /// In en, this message translates to:
+  /// **'Next section'**
+  String get editorViewNext;
+
+  /// Large file viewer: Follow new lines
+  ///
+  /// In en, this message translates to:
+  /// **'Follow new lines'**
+  String get editorViewFollow;
+
+  /// Large file viewer: Cannot read this section as UTF-8 text
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot read this section as UTF-8 text'**
+  String get editorViewError;
+
+  /// Large file viewer: File position
+  ///
+  /// In en, this message translates to:
+  /// **'File position'**
+  String get editorViewPosition;
+
+  /// Large file viewer: Find in this section
+  ///
+  /// In en, this message translates to:
+  /// **'Find in this section'**
+  String get editorViewFind;
+
+  /// File editor: The file contains null bytes and cannot be opened as text
+  ///
+  /// In en, this message translates to:
+  /// **'The file contains null bytes and cannot be opened as text'**
+  String get editorBinaryFile;
+
+  /// File editor: The file is not valid UTF-8. Try opening a copy saved as UTF-8.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is not valid UTF-8. Try opening a copy saved as UTF-8.'**
+  String get editorInvalidUtf8;
+
+  /// File editor: The text is too large to edit. No changes were saved.
+  ///
+  /// In en, this message translates to:
+  /// **'The text is too large to edit. No changes were saved.'**
+  String get editorEditLimit;
+
+  /// File editor: The editor cannot open this type of file
+  ///
+  /// In en, this message translates to:
+  /// **'The editor cannot open this type of file'**
   String get editorUnsupported;
 
   /// Local project editor: Discard edits

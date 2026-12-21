@@ -39,6 +39,8 @@ MARKER = "# Managed by ConsoleCrypt Session Agent\n"
 HOME = Path.home()
 ROOT = HOME / ".local/share/consolecrypt/session-agent"
 STATE = HOME / ".local/state/consolecrypt/ta"
+# Never publish a system command pointing into an overridden HOME or another account.
+SYSTEM_BIN = Path("/usr/local/bin") if os.getuid() == 0 and HOME == Path(pwd.getpwuid(0).pw_dir) else None
 UNIT_FILE = HOME / ".config/systemd/user" / UNIT
 PROGRAMS = ("cc-terminal-agent-pilot", "cc-terminal-control")
 
@@ -148,6 +150,64 @@ def publish_link(target):
         link.replace(ROOT / "current")
 
 
+# The command runs independently of the SSH helper in the same Linux account.
+# Keep it outside the verified native release directory.
+def cli_bytes():
+    source = globals().get("SESSION_CLI")
+    if source is None:  # Standalone lifecycle tests.
+        source = (Path(__file__).resolve().parents[3] / "session-agent/cc_session.py").read_text(encoding="utf-8")
+    return (f"#!{sys.executable} -I\n" + source.partition("\n")[2].replace("\r\n", "\n")).encode()
+
+
+def cli_links():
+    yield HOME / ".local/bin/cc-session"
+    # Ubuntu's root login shell may omit ~/.local/bin.
+    if SYSTEM_BIN is not None and SYSTEM_BIN.is_dir():
+        yield SYSTEM_BIN / "cc-session"
+
+
+def cli_current():
+    command = ROOT / "cc-session"
+    try:
+        meta = command.lstat()
+        expected = cli_bytes()
+        # Only a free name can be repaired by a regular update. A custom
+        # command (even a dangling symlink) must not trigger an update loop.
+        return (stat.S_ISREG(meta.st_mode) and meta.st_uid == os.getuid()
+                and stat.S_IMODE(meta.st_mode) == 0o700 and meta.st_nlink == 1
+                and meta.st_size == len(expected) and command.read_bytes() == expected
+                and all(os.path.lexists(link) for link in cli_links()))
+    except OSError:
+        return False
+
+
+def publish_cli():
+    command = ROOT / "cc-session"
+    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        staged = Path(tmp) / "cc-session"
+        staged.write_bytes(cli_bytes())
+        staged.chmod(0o700)
+        staged.replace(command)
+    # Never replace an existing user command or edit login scripts.
+    for link in cli_links():
+        try:
+            if link.parent != SYSTEM_BIN:
+                link.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+            link.symlink_to(command)
+        except OSError:
+            # An occupied name or read-only directory does not prevent
+            # installation of the per-account service or the other link.
+            continue
+
+
+def remove_cli():
+    command = ROOT / "cc-session"
+    for link in cli_links():
+        if link.is_symlink() and os.readlink(link) == str(command):
+            link.unlink(missing_ok=True)
+    command.unlink(missing_ok=True)
+
+
 def install(stage, hashes, env):
     if not env["policy"]:
         fail("logout_policy")
@@ -193,6 +253,7 @@ def install(stage, hashes, env):
             status = subprocess.run([str(ROOT / "current/cc-terminal-control"), "call", str(STATE / "manager.sock"),
                                      "protocol.info"], capture_output=True, timeout=4)
             if status.returncode == 0 and json.loads(status.stdout).get("control") == "CCC2/1":
+                publish_cli()
                 break
             if time.monotonic() >= deadline:
                 fail("manager_unreachable")
@@ -348,6 +409,8 @@ def dispatch(op, args):
     if op == "probe":
         env = environment()
         if not args:
+            if env.get("installed"):
+                env["session_cli_current"] = cli_current()
             env["tasks"] = task_list()
             env["ansibleInstances"] = sorted(ansible_pointers())
         # Old labels stay with the histories. Only current sockets need a UI label.
@@ -393,6 +456,9 @@ def dispatch(op, args):
     lock = os.open(ROOT / "lifecycle.lock", os.O_NOFOLLOW | os.O_CREAT | os.O_RDWR, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if op == "task_delete":
+            private_dir(STATE)
+            return delete_tasks(args)
         if op in ("profile_submit", "profile_result", "profile_status", "task_prepare", "task_grant", "task_revoke", "task_start", "task_status", "task_result", "task_inspect"):
             private_dir(STATE)
             return task_action(op, args)
@@ -454,6 +520,7 @@ def dispatch(op, args):
             UNIT_FILE.unlink(missing_ok=True)
             systemctl("daemon-reload")
             (ROOT / "current").unlink()
+            remove_cli()
             remove_version(target)
             return {}
         fail("unknown_operation")

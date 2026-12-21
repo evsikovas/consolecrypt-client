@@ -68,10 +68,13 @@ abstract interface class SftpBrowserService {
   /// `conflict` + `alreadyExists` if [to] exists.
   Future<void> duplicate(SftpSessionId session, String from, String to);
 
-  /// Reads at most [maxBytes] from the start of a regular file into memory
-  /// (Quick Look). Never touches the local disk. Core: `SftpClient::download_to`
-  /// with a bounded in-memory writer that stops after [maxBytes].
-  Future<SftpPreview> readPreview(SftpSessionId session, String path, {int maxBytes = defaultPreviewBytes});
+  /// Reads at most [maxBytes] from [offset] without staging the file on disk.
+  Future<SftpPreview> readPreview(
+    SftpSessionId session,
+    String path, {
+    int maxBytes = defaultPreviewBytes,
+    int offset = 0,
+  });
 
   /// Compare the opened SHA-256 revision and atomically replace a regular text file.
   Future<bool> saveEditorFile(
@@ -256,6 +259,7 @@ final class SftpBrowserFallback implements SftpBrowserService {
     SftpSessionId session,
     String path, {
     int maxBytes = SftpBrowserService.defaultPreviewBytes,
+    int offset = 0,
   }) async => _unsupported('preview');
 
   @override

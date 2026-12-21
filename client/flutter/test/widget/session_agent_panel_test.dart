@@ -47,6 +47,8 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
   String? policyReason;
   bool denyLinger = false;
   bool large = false;
+  bool cliCurrent = true;
+  List<String>? deleted;
   String? sessionName;
   Map<String, Object>? preparedTask;
   Map<String, Object>? readTask;
@@ -125,6 +127,7 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
           'large': large,
           'version': 'test',
           'available_version': 'test',
+          'session_cli_current': cliCurrent,
           'histories': sessionName == null ? 0 : 1,
           'labels': <String, dynamic>{'demo': sessionName, 'old': 'Previous session'},
           'sessions': [
@@ -135,7 +138,11 @@ class _Agent extends Fake implements TerminalService, SessionAgentService {
       case 'enable_linger':
         if (denyLinger) throw const AppException(AppErrorCode.validation, 'denied', args: {'rule': 'linger_denied'});
         policyReason = null;
+      case 'task_delete':
+        deleted = (fields['sessions']! as List).cast<String>();
+        tasks.removeWhere((task) => deleted!.contains(task['id']));
       case 'install':
+        cliCurrent = true;
         expect(policyReason, isNull);
         installed = true;
       case 'preference':
@@ -615,6 +622,59 @@ void main() {
     expect(find.text('Authorize a CLI task'), findsNothing);
     expect(find.text('AI proposals'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('agent offers an update above tasks and only deletes confirmed finished selections', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    const done = 'aabbccddeeff00112233445566778899';
+    const failed = 'babbccddeeff00112233445566778899';
+    const live = 'cabbccddeeff00112233445566778899';
+    final agent = _Agent()
+      ..installed = true
+      ..cliCurrent = false;
+    agent.tasks.addAll([
+      {'id': done, 'label': 'hostname', 'state': 'finished', 'exit_code': 0},
+      {'id': failed, 'label': 'uptime', 'state': 'failed'},
+      {'id': live, 'label': 'work', 'state': 'running'},
+    ]);
+    await pumpApp(
+      tester,
+      backend,
+      size: const Size(1440, 900),
+      overrides: [terminalServiceProvider.overrideWithValue(agent)],
+    );
+    await enterKey(tester, 'hosts-search', 'staging-web');
+    await tapKey(tester, 'connect-staging-web');
+    await tapKey(tester, 'nav-agent');
+    expect(find.text('Update agent'), findsOneWidget);
+    await tapKey(tester, 'agent-update');
+    await tapKey(tester, 'confirm-ok');
+    expect(agent.operations, contains('install'));
+    expect(find.text('Update agent'), findsNothing);
+    expect(find.byType(Checkbox), findsNothing);
+    await tapKey(tester, 'agent-task-select');
+    expect(tester.widget<Checkbox>(find.byKey(const ValueKey('agent-check-$live'))).onChanged, isNull);
+    await tapKey(tester, 'agent-task-$done');
+    await tapKey(tester, 'agent-task-delete');
+    await tapKey(tester, 'confirm-cancel');
+    expect(agent.deleted, isNull);
+    await tapKey(tester, 'agent-task-delete');
+    await tapKey(tester, 'confirm-ok');
+    expect(agent.deleted, [done]);
+    expect(find.byKey(const ValueKey('agent-task-$done')), findsNothing);
+    agent.tasks.add({'id': done, 'label': 'again', 'state': 'expired'});
+    await tester.tap(find.byTooltip('Refresh').last);
+    await settle(tester);
+    await tapKey(tester, 'agent-task-select');
+    await tapKey(tester, 'agent-task-select-all');
+    expect(find.text('Delete (2)'), findsOneWidget);
+    await tapKey(tester, 'agent-task-delete');
+    await tapKey(tester, 'confirm-ok');
+    expect(agent.deleted, unorderedEquals([failed, done]));
+    expect(agent.tasks.single['id'], live);
+    expect(tester.takeException(), isNull);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS}));
 
   testWidgets('empty host guides session creation; history opens without issuing CLI access', (tester) async {
     final backend = testBackend();

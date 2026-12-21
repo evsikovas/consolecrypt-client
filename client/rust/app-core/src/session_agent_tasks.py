@@ -178,17 +178,22 @@ def task_list():
         if not re.fullmatch(r"[a-f0-9]{32}", path.name) or path.is_symlink():
             continue
         spec = path / "spec.json"
-        if spec.is_file():
+        try:
             entries.append((spec.stat().st_mtime, path.name, spec))
+        except FileNotFoundError:
+            continue
     recent = []
     budget = 8192
     for created, run, spec in sorted(entries, reverse=True)[:64]:
-        definition = json.loads(spec.read_text())
+        try:
+            definition = json.loads(spec.read_text())
+            state = task_state(spec.parent)
+        except FileNotFoundError:
+            continue
         item = {"id": run, "label": definition.get("operation") or Path(definition["argv"][0]).name[:80]}
         if definition.get("operation"):
             item["operation"] = definition["operation"]
         item["created_at"] = int(created)
-        state = task_state(spec.parent)
         item["state"] = "queued" if state["state"] == "waiting" and (spec.parent / "launch").exists() else state["state"]
         item["exit_code"] = state.get("exit_code")
         budget -= len(json.dumps(item)) + 2
@@ -196,6 +201,50 @@ def task_list():
             break
         recent.append(item)
     return recent
+
+
+def delete_tasks(ids):
+    # Called under lifecycle.lock. Validate the entire selection before changing it.
+    if not 1 <= len(ids) <= 64 or len(set(ids)) != len(ids):
+        fail("invalid_task_id")
+    paths = [task_path(run) for run in ids]
+    sessions = {row["session"]: row for row in manager_call("session.list")}
+    allowed = {"spec.json", "result.json", "launch", "cancel", "access.json", "profile_revoked", "note.txt"}
+    for path in paths:
+        if path.is_symlink() or not path.is_dir() or path.stat().st_uid != os.getuid():
+            fail("task_not_found")
+        entries = list(path.iterdir())
+        if any(p.name not in allowed or not stat.S_ISREG(p.lstat().st_mode) for p in entries):
+            fail("invalid_task_files")
+        if not (path / "spec.json").is_file():
+            fail("task_not_found")
+        row = sessions.get(path.name)
+        if row is not None:
+            if row["mode"] != "vt" or row["command"][-1] != str(path):
+                fail("invalid_task_files")
+            if row["running"] and not manager_call("session.get", {"session": path.name})["state"]["eof"]:
+                fail("task_running")
+        # Never touch the private journal of a regular terminal.
+        worker = STATE / path.name
+        if worker.is_symlink() or (worker.exists() and (
+                not worker.is_dir() or worker.stat().st_uid != os.getuid()
+                or any(f.name not in ("daemon.log", "data.sock") for f in worker.iterdir()))):
+            fail("invalid_task_files")
+    for path in paths:
+        if path.name in sessions:
+            manager_call("session.close", {"session": path.name})
+    for path in paths:
+        worker = STATE / path.name
+        if worker.is_dir() and not worker.is_symlink():
+            (worker / "daemon.log").unlink(missing_ok=True)
+            (worker / "data.sock").unlink(missing_ok=True)
+            worker.rmdir()
+        # Keep the empty ID directory. Even older clients will reject a retry
+        # of profile_submit or task_prepare instead of launching the command again.
+        for name in allowed - {"spec.json"}:
+            (path / name).unlink(missing_ok=True)
+        (path / "spec.json").unlink()
+    return {}
 
 
 def task_prepare(run, spec, operation=None):

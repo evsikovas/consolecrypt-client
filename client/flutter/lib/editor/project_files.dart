@@ -8,6 +8,9 @@ import 'package:path/path.dart' as p;
 
 enum EditorIssue implements Exception {
   unsupported,
+  binaryFile,
+  invalidUtf8,
+  editLimit,
   changed,
   outside,
   gitMissing,
@@ -17,6 +20,9 @@ enum EditorIssue implements Exception {
 }
 
 const editorFileLimit = 4 * 1024 * 1024;
+
+typedef FileWindow = ({Uint8List bytes, int size});
+const maxWindowBytes = 128 * 1024;
 
 typedef ProjectEntry = ({String path, bool directory});
 
@@ -66,6 +72,27 @@ abstract class ProjectFiles extends SearchableProject {
   ProjectFiles(super.root, super.paths);
   static Future<LocalProjectFiles> open(String path) async =>
       LocalProjectFiles(await Directory(path).resolveSymbolicLinks());
+
+  /// Only user-initiated opens may offer the paged viewer. Searches, AI and
+  /// saves continue to use the strict, whole-file read limit.
+  Future<({ProjectText? text, int size})> readForOpen(String path) async {
+    final size = await fileSize(path);
+    if (size > editorFileLimit) return (text: null, size: size);
+    try {
+      final text = await read(path);
+      return (text: text, size: text.bytes.length);
+    } on EditorIssue catch (issue) {
+      // A live log may cross the editing limit between stat and read.
+      if (issue != EditorIssue.editLimit) rethrow;
+      final current = await fileSize(path);
+      if (current <= editorFileLimit) throw EditorIssue.changed;
+      return (text: null, size: current);
+    }
+  }
+
+  Future<int> fileSize(String path);
+  Future<FileWindow> readWindow(String path, int offset, int count);
+
   Future<String> createPath(String path);
   Future<void> createDirectory(String path);
   Future<void> relocate(ProjectEntry entry, String target);
@@ -123,7 +150,7 @@ class LocalProjectFiles extends ProjectFiles {
         await for (final chunk in process.stdout) {
           if (bytes.length + chunk.length > editorFileLimit) {
             process.kill();
-            throw EditorIssue.unsupported;
+            throw EditorIssue.editLimit;
           }
           bytes.add(chunk);
         }
@@ -284,6 +311,28 @@ class LocalProjectFiles extends ProjectFiles {
   }
 
   @override
+  Future<int> fileSize(String path) async {
+    await _check(path);
+    await requireRegularFile(path);
+    return File(path).length();
+  }
+
+  @override
+  Future<FileWindow> readWindow(String path, int offset, int count) async {
+    if (offset < 0 || count < 1 || count > maxWindowBytes) throw EditorIssue.unsupported;
+    await _check(path);
+    await requireRegularFile(path);
+    final handle = await File(path).open();
+    try {
+      final size = await handle.length();
+      await handle.setPosition(offset);
+      return (bytes: await handle.read(count), size: size);
+    } finally {
+      await handle.close();
+    }
+  }
+
+  @override
   Future<ProjectText> read(String path) async {
     await _check(path);
     await requireRegularFile(path);
@@ -302,7 +351,7 @@ class LocalProjectFiles extends ProjectFiles {
     final file = File(original.path);
     await _check(file.path);
     final bytes = original.encode(text);
-    if (bytes.length > editorFileLimit) throw EditorIssue.unsupported;
+    if (bytes.length > editorFileLimit) throw EditorIssue.editLimit;
     final temporary = await file.parent.createTemp('.consolecrypt-editor-');
     try {
       final staged = await file.copy(p.join(temporary.path, 'content'));
@@ -325,11 +374,12 @@ Future<void> requireRegularFile(String path) async {
 
 class ProjectText {
   factory ProjectText.decode(String path, Uint8List bytes) {
-    if (bytes.length > editorFileLimit || bytes.contains(0)) throw EditorIssue.unsupported;
+    if (bytes.length > editorFileLimit) throw EditorIssue.editLimit;
+    if (bytes.contains(0)) throw EditorIssue.binaryFile;
     try {
       return ProjectText(path, bytes, utf8.decode(bytes));
     } on FormatException {
-      throw EditorIssue.unsupported;
+      throw EditorIssue.invalidUtf8;
     }
   }
   ProjectText(this.path, this.bytes, this.original);

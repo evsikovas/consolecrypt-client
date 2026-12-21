@@ -32,7 +32,7 @@ void main() {
     expect(await f.readAsString(), 'edited elsewhere');
     await expectLater(project.create(f.path), throwsA(isA<FileSystemException>()));
     await f.writeAsBytes([0, 1, 2]);
-    await expectLater(project.read(f.path), throwsA(EditorIssue.unsupported));
+    await expectLater(project.read(f.path), throwsA(EditorIssue.binaryFile));
     await expectLater(project.create(p.join(root.parent.path, 'outside.txt')), throwsA(EditorIssue.outside));
   });
 

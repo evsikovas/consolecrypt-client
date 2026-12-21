@@ -162,6 +162,7 @@ final class MockSftpBrowserService implements SftpBrowserService, SftpBrowserDeb
     SftpSessionId session,
     String path, {
     int maxBytes = SftpBrowserService.defaultPreviewBytes,
+    int offset = 0,
   }) async {
     await mockDelay(_config.latency);
     final node = mockResolve(_root(session), path);
@@ -169,7 +170,11 @@ final class MockSftpBrowserService implements SftpBrowserService, SftpBrowserDeb
     if (!node.isFile) {
       throw const AppException(AppErrorCode.validation, 'Not a regular file', reason: AppErrorReason.selectFile);
     }
-    return SftpPreview(path: path, bytes: mockGeneratedContent(node, maxBytes), totalSize: node.size);
+    return SftpPreview(
+      path: path,
+      bytes: mockGeneratedContent(node, maxBytes, offset: offset),
+      totalSize: node.size,
+    );
   }
 
   @override

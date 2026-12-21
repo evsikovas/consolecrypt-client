@@ -19,6 +19,7 @@ Map<String, Object?> _workspaceSnapshot(List<_Folder> folders, _Folder? selected
               'root': doc.files.root,
               'remote': doc.files is SshProject,
               'path': doc.source.path,
+              if (doc.readOnly) 'viewSize': doc.viewSize,
               if (doc.pendingCreation) 'new': true,
               if (doc.aiDraft) 'aiDraft': true,
               // Keep the exact baseline for conflict checks, BOM and line endings.
@@ -65,7 +66,7 @@ Iterable<_Folder> _restoreFolders(Map<String, dynamic> state, WidgetRef ref) syn
           : LocalProjectFiles(origin);
       final source = ProjectText.decode(entry['path'] as String, base64Decode(entry['original'] as String));
       final draft = entry['draft'] as String?;
-      final doc = _Document(files, source)
+      final doc = _Document(files, source, viewSize: entry['viewSize'] as int?)
         ..markdownPreview = entry['preview'] as bool
         ..pendingCreation = entry['new'] == true
         ..aiDraft = entry['aiDraft'] == true

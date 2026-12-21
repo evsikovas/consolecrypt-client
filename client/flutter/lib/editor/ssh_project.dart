@@ -166,12 +166,26 @@ class SshProject extends ProjectFiles {
   }
 
   @override
-  Future<ProjectText> read(String path) async {
+  Future<int> fileSize(String path) async {
     await _checkFilePath(path);
     final entry = await browser.stat(await _connection.session, path);
-    if (entry.kind != RemoteEntryKind.file || entry.size > editorFileLimit) throw EditorIssue.unsupported;
+    if (entry.kind != RemoteEntryKind.file) throw EditorIssue.unsupported;
+    return entry.size;
+  }
+
+  @override
+  Future<FileWindow> readWindow(String path, int offset, int count) async {
+    if (offset < 0 || count < 1 || count > maxWindowBytes) throw EditorIssue.unsupported;
+    await _checkFilePath(path);
+    final part = await browser.readPreview(await _connection.session, path, offset: offset, maxBytes: count);
+    return (bytes: part.bytes, size: part.totalSize);
+  }
+
+  @override
+  Future<ProjectText> read(String path) async {
+    if (await fileSize(path) > editorFileLimit) throw EditorIssue.editLimit;
     final preview = await browser.readPreview(await _connection.session, path, maxBytes: editorFileLimit + 1);
-    if (preview.truncated) throw EditorIssue.unsupported;
+    if (preview.truncated) throw EditorIssue.editLimit;
     return ProjectText.decode(path, preview.bytes);
   }
 

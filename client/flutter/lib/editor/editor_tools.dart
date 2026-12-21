@@ -11,14 +11,15 @@ extension _WorkspaceTools on _EditorScreenState {
         project: folder.project,
         drafts: {
           for (final d in folder.documents)
-            if (folder.matches(d.files)) d.source.path: d.controller.text,
+            if (!d.readOnly && folder.matches(d.files)) d.source.path: d.controller.text,
         },
       ),
     );
     if (match == null || !mounted || selected != folder || _resumeKey == null) return;
     await _open(folder, match.path);
     if (!mounted || selected != folder || _resumeKey == null) return;
-    final doc = folder.active!;
+    final doc = folder.active;
+    if (doc == null || doc.readOnly || doc.source.path != match.path) return;
     bool matches() =>
         match.offset <= doc.controller.text.length && doc.controller.text.startsWith(match.matched, match.offset);
     if (!matches()) throw EditorIssue.changed;
@@ -48,7 +49,8 @@ extension _WorkspaceTools on _EditorScreenState {
       );
       if (!mounted || selected?.active != doc || _resumeKey == null || path == null) return;
       if (folder.findDocument(folder.project, path) == doc) return;
-      final other = _Document(folder.project, await folder.project.read(path));
+      final other = await _loadDocument(folder.project, path);
+      if (other == null) return;
       if (!mounted || _resumeKey == null || selected?.active != doc) {
         other.dispose();
         return;
@@ -153,7 +155,8 @@ extension _WorkspaceTools on _EditorScreenState {
     if (!mounted || _resumeKey == null || !_visible(doc)) return;
     if (doc.controller.text != expected) throw EditorIssue.changed;
     final source = external ?? doc.source;
-    if (value.contains('\u0000') || source.encode(value).length > editorFileLimit) throw EditorIssue.unsupported;
+    if (value.contains('\u0000')) throw EditorIssue.binaryFile;
+    if (source.encode(value).length > editorFileLimit) throw EditorIssue.editLimit;
     if (expected != value) _rememberVersion(doc, expected);
     doc.cancelAutoSave();
     _updateTools(() {
@@ -242,6 +245,7 @@ extension _WorkspaceTools on _EditorScreenState {
       beforeEditing: () {
         if (folder == null || doc == null) return;
         if (hasOther) add(l.editorSplit, () => _split(folder, doc));
+        if (doc.readOnly) return;
         add(l.editorCompareHead, () => _review(doc));
         add(l.editorHistory, () => _review(doc, history: true));
       },

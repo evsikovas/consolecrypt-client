@@ -464,6 +464,27 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo confirmar la ejecución. Consulta el estado por ID antes de reintentar.';
 
   @override
+  String get agentTaskSelect => 'Seleccionar';
+
+  @override
+  String get agentTaskSelectAll => 'Seleccionar todo';
+
+  @override
+  String get agentTaskClear => 'Desmarcar todo';
+
+  @override
+  String get agentTaskDeleteTitle => '¿Eliminar las tareas seleccionadas?';
+
+  @override
+  String agentTaskDeleteHint(int count, String host) {
+    return 'Has seleccionado $count tareas en $host. Se eliminarán del servidor los comandos, los resultados y los adjuntos para todos los dispositivos. Solo se conservarán los ID para evitar que se repitan las tareas.';
+  }
+
+  @override
+  String get agentTaskDeleteBlocked =>
+      'Una tarea sigue en curso o ya se ha eliminado. Revisa la lista e inténtalo de nuevo.';
+
+  @override
   String get agentTaskById => 'Buscar tarea por ID';
 
   @override
@@ -676,7 +697,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sessionAgentBusy => 'Finaliza las sesiones activas antes de actualizar o eliminar el agente.';
 
   @override
-  String get sessionAgentUpdate => 'Actualizar el componente de sesiones SSH';
+  String get sessionAgentUpdate => 'Actualizar agente';
 
   @override
   String get sessionAgentUpdateHint => '¿Instalar la versión incluida y reiniciar el servicio de usuario?';
@@ -1903,7 +1924,51 @@ class AppLocalizationsEs extends AppLocalizations {
       'El archivo cambió en el disco. Tus cambios siguen abiertos. Compara las versiones antes de guardar.';
 
   @override
-  String get editorUnsupported => 'Elige un archivo UTF-8 de hasta 4 MiB.';
+  String get editorViewLarge => '¿Abrir en modo de solo lectura?';
+
+  @override
+  String editorViewDetails(String name, String size) {
+    return '$name ($size) se cargará por partes. Puedes buscar y copiar texto.';
+  }
+
+  @override
+  String get editorViewOnly => 'Solo lectura';
+
+  @override
+  String get editorViewFirst => 'Inicio del archivo';
+
+  @override
+  String get editorViewLast => 'Fin del archivo';
+
+  @override
+  String get editorViewPrev => 'Sección anterior';
+
+  @override
+  String get editorViewNext => 'Sección siguiente';
+
+  @override
+  String get editorViewFollow => 'Seguir las líneas nuevas';
+
+  @override
+  String get editorViewError => 'No se pudo leer esta sección como texto UTF-8';
+
+  @override
+  String get editorViewPosition => 'Posición en el archivo';
+
+  @override
+  String get editorViewFind => 'Buscar en esta sección';
+
+  @override
+  String get editorBinaryFile => 'El archivo contiene bytes nulos y no se puede abrir como texto';
+
+  @override
+  String get editorInvalidUtf8 => 'El archivo no es UTF-8 válido. Prueba a abrir una copia guardada en UTF-8.';
+
+  @override
+  String get editorEditLimit => 'El texto es demasiado grande para editarlo. No se guardaron los cambios.';
+
+  @override
+  String get editorUnsupported => 'El editor no admite este tipo de archivo';
 
   @override
   String get editorDiscard => 'Descartar cambios';

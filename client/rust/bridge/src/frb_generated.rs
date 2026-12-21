@@ -19323,6 +19323,7 @@ fn wire__crate__api__sftp__sftp_read_preview_impl(
             let api_sftp_id = <String>::sse_decode(&mut deserializer);
             let api_path = <String>::sse_decode(&mut deserializer);
             let api_max_bytes = <u64>::sse_decode(&mut deserializer);
+            let api_offset = <u64>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::api::error::BridgeError>(
@@ -19331,6 +19332,7 @@ fn wire__crate__api__sftp__sftp_read_preview_impl(
                             api_sftp_id,
                             api_path,
                             api_max_bytes,
+                            api_offset,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)

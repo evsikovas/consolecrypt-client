@@ -44,7 +44,7 @@ Future<String> _editorPath(SftpBrowserService browser, SftpSessionId session, Re
     final parent = await browser.resolveDirectory(session, p.posix.dirname(target), base: p.posix.dirname(file.path));
     file = await browser.stat(session, p.posix.join(parent, p.posix.basename(target)));
   }
-  if (file.kind != RemoteEntryKind.file || file.size > editorFileLimit) throw EditorIssue.unsupported;
+  if (file.kind != RemoteEntryKind.file) throw EditorIssue.unsupported;
   final parent = await browser.resolveDirectory(session, p.posix.dirname(file.path), base: '/');
   return p.posix.join(parent, file.name);
 }
