@@ -261,7 +261,12 @@ fn marker_context_mismatch_fails_and_non_vault_summary_also_omits_raw_diagnostic
 fn only_exact_censused_helper_and_entire_environment_identity_get_loader_budget() {
     let pin: Value = serde_json::from_str(include_str!("runtime-pin-v1.json")).unwrap();
     assert!(VaultValidationRuntime::parse_pinned_probe(pin.clone()).is_ok());
+    let legacy: Value = serde_json::from_str(include_str!("runtime-pin-v1-legacy.json")).unwrap();
     for (environment, helper) in [
+        (
+            "058b1f6e74cfd9934ebe6148975d631188a1130b6fc1ece39b82e2734bd491cc",
+            "ebe400ede1f33dea3790dbb2be4c555b6d43b8426996bea00c51c8386259b6e9",
+        ),
         (
             "bae8a4ae4e6b78bcbcac5ca6174c50e188e022dc969476f1466ad7fe3e1d7331",
             "7ae56c6de89564d6d4420c679b4a9e377a56fe731971e4c217a0b562d5e5ad6b",
@@ -272,8 +277,14 @@ fn only_exact_censused_helper_and_entire_environment_identity_get_loader_budget(
         ),
     ] {
         let mut previous = pin.clone();
+        for key in ["installed", "dependency_lock", "dependency_files_digest"] {
+            previous[key] = legacy[key].clone();
+        }
         previous["environment_digest"] = json!(environment);
         previous["helper_digest"] = json!(helper);
+        let mut mixed = previous.clone();
+        mixed["installed"] = pin["installed"].clone();
+        assert!(VaultValidationRuntime::parse_pinned_probe(mixed).is_err());
         assert!(VaultValidationRuntime::parse_pinned_probe(previous).is_ok());
     }
     for (pointer, value) in [
