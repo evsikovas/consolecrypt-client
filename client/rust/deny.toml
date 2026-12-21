@@ -45,9 +45,9 @@ allow = ["blessing", "WTFPL"]
 
 # ConsoleCrypt code is AGPL-3.0-only; third-party policy remains unchanged.
 # Own crates (cc-*) are unpublished (publish = false) or come from the server
-# repository, so cargo-deny skips them here. dependency_audit.py checks the
-# namespace rule instead: every skipped crate is cc-* and AGPL-3.0-only, so a
-# new cc-* crate needs no exception entry.
+# repository. dependency-audit.py verifies the cc-* namespace and AGPL license.
+# It also verifies the vendored editor's exact path, Apache-2.0 AND MIT
+# license and the notices distributed with the app.
 [licenses.private]
 ignore = true
 ignore-sources = ["https://github.com/evsikovas/consolecrypt-server"]

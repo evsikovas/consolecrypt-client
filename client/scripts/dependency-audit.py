@@ -123,10 +123,35 @@ def deny_findings(lines, manifest):
     return findings
 
 
-def own_crate_findings(metadata, manifest):
-    """Crates skipped by [licenses.private] must be own cc-* crates under AGPL-3.0-only."""
+def reviewed_editor(package, root):
+    """Verify the unpublished third-party editor and its distributed notices."""
+    vendor = root / 'client/rust/editor-core/vendor/rscode'
+    if (package.get('source') is not None or package.get('publish') != []
+            or package.get('version') != '0.1.0' or package.get('license') != 'Apache-2.0 AND MIT'
+            or Path(package.get('manifest_path', '')) != vendor / 'Cargo.toml'
+            or vendor.resolve() != vendor or (vendor / 'Cargo.toml').is_symlink()):
+        return False
+    shipped = (root / 'client/flutter/assets/licenses/RSCODE.txt').read_text(encoding='utf-8')
+    for name, digest in {
+        'LICENSE.txt': '05bf016a195705b31fd4eda22d6b558ee3749437742b5c3eee258897867bf46e',
+        'NOTICE.txt': '900df0fe5aab4e325def11d647ca2d629e1a50087bce0f429e62473685829699',
+    }.items():
+        text = (vendor / name).read_text(encoding='utf-8')
+        if hashlib.sha256(text.encode()).hexdigest() != digest or text.strip() not in shipped:
+            return False
+    return True
+
+
+def own_crate_findings(metadata, manifest, root=ROOT):
+    """Apply the product license rule and check vendored RSCode separately."""
     findings = []
     for package in metadata['packages']:
+        if package['name'] == 'rscode-editor' and manifest == 'client/rust/Cargo.toml':
+            if not reviewed_editor(package, root):
+                findings.append({'source': manifest, 'id': 'vendored-editor-license',
+                                 'package': f"rscode-editor@{package['version']}",
+                                 'title': 'Check RSCode origin, Apache-2.0 AND MIT and distributed notices'})
+            continue
         skipped = package.get('publish') == [] or OWN_GIT.match(package.get('source') or '')
         if skipped and not (OWN_CRATE.fullmatch(package['name']) and package.get('license') == OWN_LICENSE):
             findings.append({
@@ -263,7 +288,7 @@ def check(root):
         if metadata.returncode:
             errors.append(f'cargo metadata {manifest}: {metadata.stderr.strip()[-500:]}')
         else:
-            findings += own_crate_findings(json.loads(metadata.stdout), manifest)
+            findings += own_crate_findings(json.loads(metadata.stdout), manifest, root)
     for manifest in CARGO_NATIVE_MANIFESTS:
         base = ['cargo', 'deny', '--manifest-path', manifest, '--locked',
                 '--config', 'client/native-deny.toml']

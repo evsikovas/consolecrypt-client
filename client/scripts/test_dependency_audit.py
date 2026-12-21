@@ -31,6 +31,21 @@ def package(name, publish=None, license='MIT', source='registry+https://github.c
 
 
 class DenyTests(unittest.TestCase):
+    def test_vendored_editor_requires_exact_source_and_bundled_notices(self):
+        manifest = 'client/rust/Cargo.toml'
+        editor = package('rscode-editor', [], 'Apache-2.0 AND MIT', None)
+        editor['manifest_path'] = str(audit.ROOT / 'client/rust/editor-core/vendor/rscode/Cargo.toml')
+        def findings(**changes):
+            return audit.own_crate_findings({'packages': [dict(editor, **changes)]}, manifest)
+        self.assertEqual(findings(), [])
+        for change in [dict(license='MIT'), dict(version='0.2.0'), dict(source='registry+other'),
+                       dict(manifest_path='other/Cargo.toml'), dict(publish=None)]:
+            self.assertEqual(findings(**change)[0]['id'], 'vendored-editor-license')
+        original = Path.read_text
+        for missing in ['NOTICE.txt', 'LICENSE.txt', 'RSCODE.txt']:
+            with patch.object(Path, 'read_text', lambda p, **kw: '' if p.name == missing else original(p, **kw)):
+                self.assertEqual(findings()[0]['id'], 'vendored-editor-license')
+
     def test_only_errors_become_findings(self):
         lines = [
             diagnostic('error', 'vulnerability', {'id': 'RUSTSEC-2026-0346', 'title': 'TLS secret in Debug'},
