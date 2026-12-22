@@ -12,6 +12,7 @@ import 'package:consolecrypt/core/bridge/mapping.dart' show hostFromJson, hostTo
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/error_messages.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/models/settings.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/security/secret_text.dart';
 import 'package:consolecrypt/core/services/errors.dart';
@@ -162,6 +163,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
   EditorExtension? extensionData;
   void _updateTools(VoidCallback update) => setState(update);
   double? _treeWidth;
+  String? _dragLayout;
   final _terminalOverrides = [terminalTabsProvider.overrideWith(TerminalTabsController.new)];
 
   late final EditorResume resume;
@@ -1291,9 +1293,24 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     final active = folder.active;
     const minTree = 140.0;
     final maxTree = (box.maxWidth - 320 - 12).clamp(minTree, double.infinity);
-    final defaultTree = (box.maxWidth * .22).clamp(185.0, 300.0);
-    double treeWidth() => (_treeWidth ?? defaultTree).clamp(minTree, maxTree);
-    void resize(double delta) => setState(() => _treeWidth = (treeWidth() + delta).clamp(minTree, maxTree));
+    final layouts = ref.watch(localSettingsProvider).value?.workspaceLayouts;
+    final saved = layouts?.current.editorWidth;
+    final defaultTree = saved == null || saved == 256 && layouts?.active == 'classic'
+        ? (box.maxWidth * .22).clamp(185.0, 300.0)
+        : saved;
+    double treeWidth() => ((_dragLayout == layouts?.active ? _treeWidth : null) ?? defaultTree).clamp(minTree, maxTree);
+    void resize(double delta) => setState(() {
+      _treeWidth = (treeWidth() + delta).clamp(minTree, maxTree.clamp(minTree, 640.0));
+      _dragLayout = layouts?.active;
+    });
+    void saveWidth() {
+      final settings = ref.read(settingsServiceProvider);
+      if (_treeWidth != null && settings.currentLocal.workspaceLayouts.active == _dragLayout) {
+        settings.updateLocal(settings.currentLocal.changeLayout({'editorWidth': _treeWidth})).ignore();
+      }
+      setState(() => _treeWidth = null);
+    }
+
     final tree = ProjectTree(
       project: current,
       expandedPaths: folder.expanded,
@@ -1317,11 +1334,71 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
           child: Row(
             children: [
               if (!compact) ...[
-                SizedBox(width: treeWidth(), child: tree),
+                SizedBox(
+                  width: treeWidth(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: tree),
+                      if (layouts?.current.preset == WorkspacePreset.developer && box.maxHeight >= 320) ...[
+                        const Divider(height: 1),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            key: const ValueKey('developer-git'),
+                            onPressed: busy ? null : () => _git(folder),
+                            icon: const Icon(Icons.account_tree_outlined, size: 16),
+                            label: Text(
+                              'Git · ${l.editorGitChanges}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ), // l10n-ignore: Git
+                          ),
+                        ),
+                        if (folder.documents.any((d) => d.dirty))
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxHeight: box.maxHeight * .28),
+                            child: ListView(
+                              shrinkWrap: true,
+                              primary: false,
+                              children: [
+                                Text(l.editorUnsaved, style: Theme.of(context).textTheme.labelSmall),
+                                for (final doc in folder.documents.where((d) => d.dirty))
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: TextButton(
+                                          onPressed: () => setState(() {
+                                            if (folder.beside == doc) folder.beside = folder.active;
+                                            folder.active = doc;
+                                          }),
+                                          child: Text(doc.name, overflow: TextOverflow.ellipsis, maxLines: 1),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.difference_outlined, size: 16),
+                                        tooltip: l.editorCompare,
+                                        onPressed: busy ? null : () => _run(() => _compare(doc)),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
                 Semantics(
                   label: l.keepassResizeGroups,
-                  onIncrease: () => resize(24),
-                  onDecrease: () => resize(-24),
+                  onIncrease: () {
+                    resize(24);
+                    saveWidth();
+                  },
+                  onDecrease: () {
+                    resize(-24);
+                    saveWidth();
+                  },
                   child: MouseRegion(
                     cursor: SystemMouseCursors.resizeColumn,
                     child: GestureDetector(
@@ -1329,6 +1406,8 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                       behavior: HitTestBehavior.opaque,
                       dragStartBehavior: DragStartBehavior.down,
                       onHorizontalDragUpdate: (d) => resize(d.delta.dx),
+                      onHorizontalDragEnd: (_) => saveWidth(),
+                      onHorizontalDragCancel: () => setState(() => _treeWidth = null),
                       child: const VerticalDivider(width: 12, thickness: 1),
                     ),
                   ),

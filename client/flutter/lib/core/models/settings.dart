@@ -10,6 +10,8 @@ import 'package:consolecrypt/core/models/terminal_colors.dart';
 
 export 'package:consolecrypt/core/models/glass_settings.dart';
 
+part 'workspace_layout.dart';
+
 /// Mirrors `cc_models::settings::TerminalHistoryMode` (CLIENT_SPEC §12.4).
 enum TerminalHistoryMode {
   /// History stays on this device (default).
@@ -219,6 +221,7 @@ enum AppLocale {
 /// Device-local preferences (`local_settings` table; never synced).
 final class LocalSettings {
   const LocalSettings({
+    this.workspaceLayouts = const WorkspaceLayouts(),
     this.savedForwards = const [],
     this.passwordVaultFiles = const [],
     this.passwordVaultRecentByProfile = const {},
@@ -354,6 +357,7 @@ final class LocalSettings {
 
   /// The user folded the app sidebar to icons (desktop).
   final bool sidebarCollapsed;
+  final WorkspaceLayouts workspaceLayouts;
 
   /// The user's sidebar choice next to the terminal tab column; `null`
   /// folds it there by default.
@@ -418,6 +422,8 @@ final class LocalSettings {
   final Map<String, int> dbFetchSizes;
 
   LocalSettings copyWith({
+    WorkspaceLayouts? workspaceLayouts,
+    bool clearSidebarBeside = false,
     List<SavedForward>? savedForwards,
     List<Map<String, String>>? passwordVaultFiles,
     Map<String, List<String>>? passwordVaultRecentByProfile,
@@ -517,7 +523,10 @@ final class LocalSettings {
     navigationByProfile: navigationByProfile ?? this.navigationByProfile,
     monitoringByProfile: monitoringByProfile ?? this.monitoringByProfile,
     sidebarCollapsed: sidebarCollapsed ?? this.sidebarCollapsed,
-    sidebarCollapsedBesideTabs: sidebarCollapsedBesideTabs ?? this.sidebarCollapsedBesideTabs,
+    workspaceLayouts: workspaceLayouts ?? this.workspaceLayouts,
+    sidebarCollapsedBesideTabs: clearSidebarBeside
+        ? null
+        : sidebarCollapsedBesideTabs ?? this.sidebarCollapsedBesideTabs,
     shortcutOverrides: shortcutOverrides ?? this.shortcutOverrides,
     terminalScrollback: terminalScrollback ?? this.terminalScrollback,
     clipboardClearSeconds: clipboardClearSeconds ?? this.clipboardClearSeconds,

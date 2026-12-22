@@ -33,6 +33,7 @@ import 'package:consolecrypt/keepass/password_manager.dart';
 import 'package:consolecrypt/kubernetes/kube_gitops_monitor.dart';
 import 'package:consolecrypt/notes/notes_reminders.dart';
 import 'package:consolecrypt/queues/queue_migration.dart';
+import 'package:consolecrypt/settings/workspace_layout_controls.dart';
 import 'package:consolecrypt/sftp/edit_flows.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
@@ -119,6 +120,26 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   final _workspaceKey = GlobalKey();
+  bool _editorChat = false;
+  bool _autoOpened = false;
+
+  // Only change the panel on entry/exit, never on a rebuild or after a manual close.
+  void _editorPanel(bool enabled) {
+    if (_editorChat == enabled) return;
+    _editorChat = enabled;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || enabled != _editorChat) return;
+      final selected = ref.read(workspaceToolsProvider).selected;
+      final tools = ref.read(workspaceToolsProvider.notifier);
+      if (enabled && selected == null && ref.read(appStageProvider) == AppStage.unlocked) {
+        tools.open(WorkspaceTool.ai);
+        _autoOpened = true;
+      } else if (!enabled && _autoOpened) {
+        if (selected == WorkspaceTool.ai) tools.close();
+        _autoOpened = false;
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -181,6 +202,23 @@ class _AppShellState extends ConsumerState<AppShell> {
     final sidebarWidth = minimal ? 0.0 : sidebarLayoutWidth;
     const band = GlassSizes.toolbarBand;
     final tools = ref.watch(workspaceToolsProvider);
+    final preference =
+        ref.watch(localSettingsProvider.select((s) => s.value?.workspaceLayouts.current)) ??
+        const WorkspaceLayout(WorkspacePreset.classic);
+    ref.listen(workspaceToolsProvider.select((s) => s.selected), (_, next) {
+      if (next != WorkspaceTool.ai) _autoOpened = false;
+    });
+    _editorPanel(
+      !AppPlatform.isMobile &&
+          preference.ai &&
+          (branch == ShellBranch.editor || branch == ShellBranch.automation) &&
+          width - sidebarWidth >= 1040,
+    );
+    final compactTools =
+        !AppPlatform.isMobile &&
+        branch == ShellBranch.terminal &&
+        preference.preset == WorkspacePreset.minimal &&
+        width - sidebarWidth >= 760;
     final integratedTools =
         ref.watch(
           localSettingsProvider.select(
@@ -199,13 +237,13 @@ class _AppShellState extends ConsumerState<AppShell> {
         final panelOpen = tools.selected != null;
         final top = minimal ? 0.0 : band;
         final rightInset = minimal || integratedTools ? 0.0 : inset;
-        final railSpace = minimal || integratedTools && panelOpen ? 0.0 : railWidth;
+        final railSpace = minimal || compactTools || integratedTools && panelOpen ? 0.0 : railWidth;
         final available = (w - sidebarWidth - railSpace - rightInset).clamp(0.0, double.infinity);
         final docked = available >= (integratedTools ? 960 : 1000);
         final panelWidth = docked
             ? tools.width.clamp(360.0, available - 600.0)
             : (tools.selected == WorkspaceTool.ai ? tools.chatWidth : 420.0).clamp(0.0, available);
-        final panelRight = minimal || integratedTools ? 0.0 : railWidth + inset;
+        final panelRight = minimal || compactTools || integratedTools ? 0.0 : railWidth + inset;
         final panelSpace = docked && panelOpen ? panelWidth + 8 : 0.0;
         final contentWidth = available - panelSpace;
         final sidebarRect = toolbarOnTop
@@ -259,7 +297,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               right: rightInset,
               width: railWidth,
               child: Offstage(
-                offstage: minimal || integratedTools && panelOpen,
+                offstage: minimal || compactTools || integratedTools && panelOpen,
                 child: ExcludeFocus(
                   excluding: minimal,
                   child: WorkspaceToolRail(integrated: integratedTools, branch: branch),
@@ -304,6 +342,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       branch: branch,
                       location: location,
                       compact: compact,
+                      compactTools: compactTools,
                       canCollapse: !narrowWindow,
                       leadingInset: toolbarOnTop
                           ? scope.trafficLightsLeading - GlassSpacing.s12 - GlassToolbar.frameInset
@@ -820,6 +859,7 @@ class _ShellToolbar extends ConsumerWidget {
     required this.location,
     required this.compact,
     required this.canCollapse,
+    required this.compactTools,
     required this.leadingInset,
     super.key,
   });
@@ -828,6 +868,7 @@ class _ShellToolbar extends ConsumerWidget {
   final String location;
   final bool compact;
   final bool canCollapse;
+  final bool compactTools;
   final double leadingInset;
 
   @override
@@ -883,6 +924,8 @@ class _ShellToolbar extends ConsumerWidget {
               onPressed: () => showConnectionPicker(context, ref),
             ),
           ),
+          if (compactTools) const CompactToolMenu(),
+          if (!AppPlatform.isMobile && constraints.maxWidth >= 760) const WorkspaceLayoutMenu(),
           const CriticalNoticeButton(),
           if (!compact) const SyncStatusPill(shortLabel: true),
           const _OverflowMenu(),

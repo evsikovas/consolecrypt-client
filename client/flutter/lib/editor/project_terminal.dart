@@ -1,5 +1,6 @@
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/models.dart';
+import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/editor/editor_toolbar_button.dart';
 import 'package:consolecrypt/terminal/terminal_screen.dart' show TerminalSessionPane;
@@ -68,6 +69,7 @@ class _ProjectTerminalState extends ConsumerState<ProjectTerminal> {
     final tabs = ref.watch(terminalTabsProvider);
     final selected = tabs.active;
     final l = context.l10n;
+    final height = ref.watch(localSettingsProvider.select((s) => s.value?.workspaceLayouts.current.editorHeight));
     return LayoutBuilder(
       builder: (context, box) => Column(
         children: [
@@ -142,7 +144,7 @@ class _ProjectTerminalState extends ConsumerState<ProjectTerminal> {
           ),
           if (selected != null && visible)
             SizedBox(
-              height: (box.maxHeight * 0.32).clamp(0, 300).toDouble(),
+              height: height?.clamp(0.0, box.maxHeight * .60) ?? (box.maxHeight * .32).clamp(0.0, 300.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

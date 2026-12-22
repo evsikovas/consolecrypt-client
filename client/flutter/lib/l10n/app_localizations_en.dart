@@ -22573,4 +22573,103 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cliChatCopyNoop => 'All destination files already exist. Nothing was copied.';
+
+  @override
+  String get layoutTitle => 'Workspace layout';
+
+  @override
+  String get layoutCycle => 'Next workspace layout';
+
+  @override
+  String get layoutClassic => 'Classic';
+
+  @override
+  String get layoutDeveloper => 'Developer';
+
+  @override
+  String get layoutInfrastructure => 'Infrastructure';
+
+  @override
+  String get layoutMinimal => 'Minimal';
+
+  @override
+  String get layoutClassicHint => 'Full navigation and horizontal tabs';
+
+  @override
+  String get layoutDeveloperHint => 'Editor, Git, terminal and AI';
+
+  @override
+  String get layoutInfrastructureHint => 'SSH, host tree, metrics and files';
+
+  @override
+  String get layoutMinimalHint => 'Vertical sessions and more room for commands';
+
+  @override
+  String get layoutNew => 'Save a copy';
+
+  @override
+  String get layoutReset => 'Restore layout';
+
+  @override
+  String get layoutRemove => 'Delete this custom layout?';
+
+  @override
+  String get layoutOptions => 'Customize layout';
+
+  @override
+  String get layoutTree => 'Host tree in terminal';
+
+  @override
+  String get layoutMetrics => 'Metrics below host tree';
+
+  @override
+  String get layoutDock => 'Bottom file panel in terminal';
+
+  @override
+  String get layoutAI => 'Open AI next to the editor when space permits';
+
+  @override
+  String get layoutCompact => 'Compact navigation';
+
+  @override
+  String get layoutLeft => 'Terminal tabs on the left';
+
+  @override
+  String get layoutTreeSize => 'Host tree width';
+
+  @override
+  String get layoutDockSize => 'File panel height';
+
+  @override
+  String get layoutChatSize => 'Chat width';
+
+  @override
+  String get layoutToolSize => 'Tool panel width';
+
+  @override
+  String get layoutEditorSize => 'Project terminal height';
+
+  @override
+  String get layoutNameError => 'Use a unique name of 1–48 characters.';
+
+  @override
+  String get layoutFiles => 'Files';
+
+  @override
+  String get layoutTransfers => 'Transfers';
+
+  @override
+  String get layoutTasks => 'Tasks';
+
+  @override
+  String get layoutOtherHost => 'SFTP is connected to another host. Manage it in SFTP.';
+
+  @override
+  String get layoutChoose => 'Switch workspace layout';
+
+  @override
+  String get layoutLocal => 'Layouts are saved on this device. Switching keeps open tabs and sessions.';
+
+  @override
+  String get layoutTools => 'Session tools';
 }

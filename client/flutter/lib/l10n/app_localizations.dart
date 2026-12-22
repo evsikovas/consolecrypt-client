@@ -40026,6 +40026,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All destination files already exist. Nothing was copied.'**
   String get cliChatCopyNoop;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace layout'**
+  String get layoutTitle;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Next workspace layout'**
+  String get layoutCycle;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic'**
+  String get layoutClassic;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Developer'**
+  String get layoutDeveloper;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Infrastructure'**
+  String get layoutInfrastructure;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimal'**
+  String get layoutMinimal;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Full navigation and horizontal tabs'**
+  String get layoutClassicHint;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Editor, Git, terminal and AI'**
+  String get layoutDeveloperHint;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH, host tree, metrics and files'**
+  String get layoutInfrastructureHint;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Vertical sessions and more room for commands'**
+  String get layoutMinimalHint;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a copy'**
+  String get layoutNew;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore layout'**
+  String get layoutReset;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this custom layout?'**
+  String get layoutRemove;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize layout'**
+  String get layoutOptions;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Host tree in terminal'**
+  String get layoutTree;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Metrics below host tree'**
+  String get layoutMetrics;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Bottom file panel in terminal'**
+  String get layoutDock;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Open AI next to the editor when space permits'**
+  String get layoutAI;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact navigation'**
+  String get layoutCompact;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal tabs on the left'**
+  String get layoutLeft;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Host tree width'**
+  String get layoutTreeSize;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'File panel height'**
+  String get layoutDockSize;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat width'**
+  String get layoutChatSize;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Tool panel width'**
+  String get layoutToolSize;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Project terminal height'**
+  String get layoutEditorSize;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a unique name of 1–48 characters.'**
+  String get layoutNameError;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get layoutFiles;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfers'**
+  String get layoutTransfers;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get layoutTasks;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'SFTP is connected to another host. Manage it in SFTP.'**
+  String get layoutOtherHost;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch workspace layout'**
+  String get layoutChoose;
+
+  /// Desktop workspace layout preference or dock control.
+  ///
+  /// In en, this message translates to:
+  /// **'Layouts are saved on this device. Switching keeps open tabs and sessions.'**
+  String get layoutLocal;
+
+  /// Menu for session tools in the minimal workspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Session tools'**
+  String get layoutTools;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

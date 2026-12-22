@@ -10,6 +10,7 @@ import 'package:consolecrypt/app/sidebar_state.dart';
 import 'package:consolecrypt/app/theme/glass_metrics.dart';
 import 'package:consolecrypt/app/workspace_tools_controller.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/models/settings.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
@@ -28,6 +29,7 @@ enum AppCommandId {
   openSettings,
   snippets,
   toggleSidebar,
+  cycleWorkspace,
   splitTerminalRight,
   splitTerminalDown,
   nextTerminalPane,
@@ -260,6 +262,7 @@ final class AppCommand {
     AppCommandId.lockVault => l.commandLockVault,
     AppCommandId.openSettings => l.commandOpenSettings,
     AppCommandId.snippets => l.navSnippets,
+    AppCommandId.cycleWorkspace => l.layoutCycle,
     AppCommandId.toggleSidebar => l.commandToggleSidebar,
     AppCommandId.customizeSidebar => l.navigationCustomize,
     AppCommandId.splitTerminalRight => l.terminalSplitRight,
@@ -298,6 +301,7 @@ const appCommands = [
   AppCommand(AppCommandId.lockVault, ShortcutBinding(LogicalKeyboardKey.keyL)),
   AppCommand(AppCommandId.openSettings, ShortcutBinding(LogicalKeyboardKey.comma)),
   AppCommand(AppCommandId.snippets, ShortcutBinding(LogicalKeyboardKey.period)),
+  AppCommand(AppCommandId.cycleWorkspace, ShortcutBinding(LogicalKeyboardKey.keyJ, shift: true)),
   AppCommand(AppCommandId.toggleSidebar, ShortcutBinding(LogicalKeyboardKey.keyS, shift: true)),
   AppCommand(AppCommandId.customizeSidebar, ShortcutBinding(LogicalKeyboardKey.keyB, shift: true)),
   AppCommand(AppCommandId.splitTerminalRight, ShortcutBinding(LogicalKeyboardKey.bracketLeft)),
@@ -397,6 +401,7 @@ final shortcutCommandsProvider = Provider<List<AppCommand>>((ref) {
       if (!item.syncedOnly || synced) item.branch,
   };
   return resolveAppCommands(overrides)
+      .where((c) => c.id != AppCommandId.cycleWorkspace || !AppPlatform.isMobile)
       .where(
         (c) => c.id.editorOnly
             ? available.contains(ShellBranch.editor)
@@ -519,6 +524,14 @@ final class AppCommandDispatcher {
         router.go(AppRoutes.settings);
       case AppCommandId.snippets:
         _ref.read(workspaceToolsProvider.notifier).toggle(WorkspaceTool.snippets);
+      case AppCommandId.cycleWorkspace:
+        if (context != null && !AppPlatform.isMobile) {
+          final settings = _ref.read(settingsServiceProvider);
+          final local = settings.currentLocal;
+          unawaited(
+            runWithFeedback(context, () => settings.updateLocal(local.switchLayout(local.workspaceLayouts.next))),
+          );
+        }
       case AppCommandId.toggleSidebar:
         // Phones have no sidebar; narrow windows keep it compact (no toggle).
         final narrow = context != null && MediaQuery.sizeOf(context).width < GlassSizes.compactBreakpoint;

@@ -16,6 +16,7 @@ class GlassTabColumn extends StatefulWidget {
     required this.onSelect,
     super.key,
     this.groups,
+    this.searchHint,
     this.width = defaultWidth,
     this.minWidth = defaultMinWidth,
     this.maxWidth = defaultMaxWidth,
@@ -39,6 +40,7 @@ class GlassTabColumn extends StatefulWidget {
   static const double handleWidth = GlassSpacing.s4;
 
   final List<GlassTab> tabs;
+  final String? searchHint;
   final List<({String id, String label})>? groups;
   final int? activeIndex;
   final ValueChanged<int> onSelect;
@@ -76,6 +78,7 @@ class _GlassTabColumnState extends State<GlassTabColumn> {
   static const _step = 20.0;
 
   final _scroll = ScrollController();
+  String _query = '';
   final _closedGroups = <String>{};
   final _rowKeys = <GlobalKey>[];
   final _focusNodes = <FocusNode>[];
@@ -106,6 +109,11 @@ class _GlassTabColumnState extends State<GlassTabColumn> {
   void didUpdateWidget(GlassTabColumn oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncChildren();
+    if (oldWidget.searchHint != widget.searchHint ||
+        oldWidget.collapsed != widget.collapsed ||
+        (oldWidget.maxWidth >= oldWidget.minWidth) != (widget.maxWidth >= widget.minWidth)) {
+      _query = '';
+    }
     if (oldWidget.width != widget.width || oldWidget.collapsed != widget.collapsed) _local = null;
     if (oldWidget.activeIndex != widget.activeIndex || oldWidget.tabs.length != widget.tabs.length) {
       final active = widget.activeIndex;
@@ -221,6 +229,17 @@ class _GlassTabColumnState extends State<GlassTabColumn> {
     }
 
     visit(null, 0);
+    final search = !folded && widget.searchHint != null;
+    if (search && _query.isNotEmpty) {
+      order.removeWhere((index) {
+        final tab = widget.tabs[index];
+        return ![
+          tab.title,
+          tab.subtitle,
+          groups?[index].label,
+        ].whereType<String>().any((s) => s.toLowerCase().contains(_query));
+      });
+    }
     final members = <String, List<int>>{};
     if (groups != null) {
       for (final i in order) {
@@ -345,6 +364,19 @@ class _GlassTabColumnState extends State<GlassTabColumn> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (search)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: TextField(
+                    key: const ValueKey('layout-session-search'),
+                    decoration: InputDecoration(
+                      hintText: widget.searchHint,
+                      isDense: true,
+                      prefixIcon: const Icon(Icons.search, size: 16),
+                    ),
+                    onChanged: (text) => setState(() => _query = text.trim().toLowerCase()),
+                  ),
+                ),
               Expanded(
                 child: FocusTraversalGroup(
                   child: SingleChildScrollView(

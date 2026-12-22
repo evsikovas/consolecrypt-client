@@ -31,6 +31,7 @@ import 'package:consolecrypt/settings/settings_search.dart';
 import 'package:consolecrypt/settings/sftp_settings.dart';
 import 'package:consolecrypt/settings/sharing_policy_settings.dart';
 import 'package:consolecrypt/settings/shortcut_settings.dart';
+import 'package:consolecrypt/settings/workspace_layout_controls.dart';
 import 'package:consolecrypt/sync/enable_sync_dialog.dart';
 import 'package:consolecrypt/teams/teams_settings.dart';
 import 'package:consolecrypt/updates/update_settings.dart';
@@ -558,6 +559,7 @@ class _AppearanceSection extends ConsumerWidget {
       child: Column(
         children: [
           const ThemeAndGlassControls(),
+          if (!AppPlatform.isMobile) const WorkspaceLayoutControls(),
           const InterfaceAppearanceControls(),
           LabeledValue(
             label: l10n.settingsSidebarLabel,

@@ -22920,4 +22920,104 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get cliChatCopyNoop => 'На всех остальных серверах этот файл уже есть. Ничего не скопировано.';
+
+  @override
+  String get layoutTitle => 'Рабочее пространство';
+
+  @override
+  String get layoutCycle => 'Следующая раскладка рабочего пространства';
+
+  @override
+  String get layoutClassic => 'Классический';
+
+  @override
+  String get layoutDeveloper => 'Разработка';
+
+  @override
+  String get layoutInfrastructure => 'Инфраструктура';
+
+  @override
+  String get layoutMinimal => 'Минимальный';
+
+  @override
+  String get layoutClassicHint => 'Полное меню и вкладки сверху';
+
+  @override
+  String get layoutDeveloperHint => 'Редактор, Git, терминал и ИИ';
+
+  @override
+  String get layoutInfrastructureHint => 'SSH, дерево хостов, метрики и файлы';
+
+  @override
+  String get layoutMinimalHint => 'Сессии слева и больше места для команд';
+
+  @override
+  String get layoutNew => 'Сохранить копию';
+
+  @override
+  String get layoutReset => 'Вернуть исходную раскладку';
+
+  @override
+  String get layoutRemove => 'Удалить эту пользовательскую раскладку?';
+
+  @override
+  String get layoutOptions => 'Настроить раскладку';
+
+  @override
+  String get layoutTree => 'Дерево хостов в терминале';
+
+  @override
+  String get layoutMetrics => 'Метрики под деревом хостов';
+
+  @override
+  String get layoutDock => 'Нижняя панель файлов в терминале';
+
+  @override
+  String get layoutAI => 'Открывать ИИ рядом с редактором, если хватает места';
+
+  @override
+  String get layoutCompact => 'Компактное меню';
+
+  @override
+  String get layoutLeft => 'Вкладки терминала слева';
+
+  @override
+  String get layoutTreeSize => 'Ширина дерева хостов';
+
+  @override
+  String get layoutDockSize => 'Высота панели файлов';
+
+  @override
+  String get layoutChatSize => 'Ширина чата';
+
+  @override
+  String get layoutToolSize => 'Ширина панели инструментов';
+
+  @override
+  String get layoutEditorSize => 'Высота терминала проекта';
+
+  @override
+  String get layoutNameError => 'Укажите уникальное имя длиной от 1 до 48 символов.';
+
+  @override
+  String get layoutFiles => 'Файлы';
+
+  @override
+  String get layoutTransfers => 'Передачи';
+
+  @override
+  String get layoutTasks => 'Задачи';
+
+  @override
+  String get layoutOtherHost => 'SFTP подключён к другому хосту. Смените подключение в разделе SFTP.';
+
+  @override
+  String get layoutChoose => 'Сменить раскладку';
+
+  @override
+  String get layoutLocal =>
+      'Раскладки сохраняются на этом устройстве. При переключении вкладки и сессии остаются открытыми.';
+
+  @override
+  String get layoutTools => 'Инструменты сессии';
 }

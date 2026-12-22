@@ -76,6 +76,29 @@ List<WorkspaceTool> _sessionTools(WidgetRef ref) {
   ];
 }
 
+class CompactToolMenu extends ConsumerWidget {
+  const CompactToolMenu({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(workspaceToolsProvider).selected;
+    return GlassMenuButton<WorkspaceTool>(
+      entries: [
+        for (final tool in [..._generalTools, ..._sessionTools(ref)])
+          GlassMenuItem(value: tool, label: workspaceToolLabel(context.l10n, tool), checked: selected == tool),
+      ],
+      onSelected: (tool) {
+        if (context.mounted) ref.read(workspaceToolsProvider.notifier).toggle(tool);
+      },
+      builder: (context, open) => GlassIconButton(
+        key: const ValueKey('compact-tool-menu'),
+        tooltip: context.l10n.layoutTools,
+        icon: Icons.tune_rounded,
+        onPressed: open,
+      ),
+    );
+  }
+}
+
 class MobileSessionActions extends ConsumerWidget {
   const MobileSessionActions({super.key});
 
@@ -416,18 +439,24 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
 class WorkspaceToolResizeHandle extends ConsumerWidget {
   const WorkspaceToolResizeHandle({required this.width, super.key});
   final double width;
+  void _resize(WidgetRef ref, double value) {
+    final controller = ref.read(workspaceToolsProvider.notifier);
+    controller.resize(value);
+    controller.saveWidth().ignore();
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Semantics(
     label: context.l10n.workspaceToolsResize,
-    onIncrease: () => ref.read(workspaceToolsProvider.notifier).resize(width + 20),
-    onDecrease: () => ref.read(workspaceToolsProvider.notifier).resize(width - 20),
+    onIncrease: () => _resize(ref, width + 20),
+    onDecrease: () => _resize(ref, width - 20),
     child: MouseRegion(
       cursor: SystemMouseCursors.resizeColumn,
       child: GestureDetector(
         key: const ValueKey('workspace-tools-resize'),
         behavior: HitTestBehavior.opaque,
         onHorizontalDragStart: (_) => ref.read(workspaceToolsProvider.notifier).resize(width),
+        onHorizontalDragEnd: (_) => ref.read(workspaceToolsProvider.notifier).saveWidth().ignore(),
         onHorizontalDragUpdate: (details) =>
             ref.read(workspaceToolsProvider.notifier).resize(ref.read(workspaceToolsProvider).width - details.delta.dx),
         child: Center(

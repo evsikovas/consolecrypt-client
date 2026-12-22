@@ -150,6 +150,13 @@ class _Empty extends StatelessWidget {
   }
 }
 
+class SftpTransferPanel extends ConsumerWidget {
+  const SftpTransferPanel({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      _TransfersList(transfers: ref.watch(transfersProvider).value ?? const <TransferJob>[]);
+}
+
 class _TransfersList extends ConsumerWidget {
   const _TransfersList({required this.transfers});
 

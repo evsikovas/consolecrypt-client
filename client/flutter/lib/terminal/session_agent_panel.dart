@@ -23,9 +23,10 @@ final _host = FutureProvider.autoDispose.family<Map<String, dynamic>, TerminalTa
 });
 
 class SessionAgentPanel extends ConsumerStatefulWidget {
-  const SessionAgentPanel({super.key, required this.parent, this.hasOuterTitle = false});
+  const SessionAgentPanel({super.key, required this.parent, this.initialTasks = false, this.hasOuterTitle = false});
   final TerminalTab parent;
   final bool hasOuterTitle;
+  final bool initialTasks;
   @override
   ConsumerState<SessionAgentPanel> createState() => _SessionAgentPanelState();
 }
@@ -458,7 +459,9 @@ class _SessionAgentPanelState extends ConsumerState<SessionAgentPanel> {
               final hasViews = !AppPlatform.isMobile && (sessions.isNotEmpty || tasks.isNotEmpty);
               final showTasks =
                   hasViews &&
-                  (_showTasks ?? (tasks.isNotEmpty && sessions.every((s) => taskIds.contains(s['session']))));
+                  (_showTasks ??
+                      (widget.initialTasks ||
+                          tasks.isNotEmpty && sessions.every((s) => taskIds.contains(s['session']))));
               final enableLinger =
                   host['policy_reason'] == 'linger_disabled' &&
                   host['linux'] == true &&

@@ -20,6 +20,7 @@ import 'package:consolecrypt/core/widgets/secret_field.dart';
 import 'package:consolecrypt/core/widgets/security_widgets.dart';
 import 'package:consolecrypt/sftp/sftp_controller.dart';
 import 'package:consolecrypt/teams/team_providers.dart';
+import 'package:consolecrypt/terminal/infrastructure_workspace.dart';
 import 'package:consolecrypt/terminal/terminal_context_menu.dart';
 import 'package:consolecrypt/terminal/terminal_find.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
@@ -92,7 +93,9 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
     final l10n = context.l10n;
     final minimal = ref.watch(terminalMinimalModeProvider);
     final macTitlebar = minimal && AppPlatform.isMacOS && GlassScope.of(context).unifiedTitlebar;
-    final pad = minimal
+    final layout = ref.watch(localSettingsProvider.select((s) => s.value?.workspaceLayouts));
+    final streamlined = layout?.current.preset == WorkspacePreset.minimal && !AppPlatform.isMobile;
+    final pad = minimal || streamlined
         ? 4.0
         : AppWindowLayout.isPhone(context)
         ? 6.0
@@ -222,6 +225,9 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                 ),
         ),
       );
+    }
+    if (!minimal && !AppPlatform.isMobile && layout != null && (layout.current.tree || layout.current.dock)) {
+      body = InfrastructureWorkspace(key: ValueKey(layout.active), layout: layout.current, child: body);
     }
     // Streaming output repaints every frame: all chrome stays static while
     // the terminal is visible (§3 rule 1, §6.6).
@@ -374,7 +380,11 @@ class _TerminalTabs extends ConsumerWidget {
         localSettingsProvider.select((s) => (s.value?.terminalTabColumnWidth, s.value?.terminalTabColumnCollapsed)),
       );
       final settings = ref.read(settingsServiceProvider);
+      final simple =
+          ref.watch(localSettingsProvider.select((s) => s.value?.workspaceLayouts.current.preset)) ==
+          WorkspacePreset.minimal;
       return GlassTabColumn(
+        searchHint: simple ? context.l10n.commonSearch : null,
         groups: grouped ? state.tabs.map(groupOf).toList() : null,
         key: const ValueKey('terminal-tab-column'),
         tabs: tabs,

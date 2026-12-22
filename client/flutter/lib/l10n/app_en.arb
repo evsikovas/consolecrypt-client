@@ -27128,5 +27128,135 @@
   "cliChatCopyNoop": "All destination files already exist. Nothing was copied.",
   "@cliChatCopyNoop": {
     "description": "Built-in cc-cli skill in the AI chat."
-  }
+  },
+  "layoutTitle": "Workspace layout",
+  "@layoutTitle": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutCycle": "Next workspace layout",
+  "@layoutCycle": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutClassic": "Classic",
+  "@layoutClassic": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutDeveloper": "Developer",
+  "@layoutDeveloper": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutInfrastructure": "Infrastructure",
+  "@layoutInfrastructure": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutMinimal": "Minimal",
+  "@layoutMinimal": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutClassicHint": "Full navigation and horizontal tabs",
+  "@layoutClassicHint": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutDeveloperHint": "Editor, Git, terminal and AI",
+  "@layoutDeveloperHint": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutInfrastructureHint": "SSH, host tree, metrics and files",
+  "@layoutInfrastructureHint": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutMinimalHint": "Vertical sessions and more room for commands",
+  "@layoutMinimalHint": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutNew": "Save a copy",
+  "@layoutNew": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutReset": "Restore layout",
+  "@layoutReset": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutRemove": "Delete this custom layout?",
+  "@layoutRemove": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutOptions": "Customize layout",
+  "@layoutOptions": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutTree": "Host tree in terminal",
+  "@layoutTree": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutMetrics": "Metrics below host tree",
+  "@layoutMetrics": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutDock": "Bottom file panel in terminal",
+  "@layoutDock": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutAI": "Open AI next to the editor when space permits",
+  "@layoutAI": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutCompact": "Compact navigation",
+  "@layoutCompact": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutLeft": "Terminal tabs on the left",
+  "@layoutLeft": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutTreeSize": "Host tree width",
+  "@layoutTreeSize": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutDockSize": "File panel height",
+  "@layoutDockSize": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutChatSize": "Chat width",
+  "@layoutChatSize": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutToolSize": "Tool panel width",
+  "@layoutToolSize": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutEditorSize": "Project terminal height",
+  "@layoutEditorSize": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutNameError": "Use a unique name of 1–48 characters.",
+  "@layoutNameError": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutFiles": "Files",
+  "@layoutFiles": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutTransfers": "Transfers",
+  "@layoutTransfers": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutTasks": "Tasks",
+  "@layoutTasks": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutOtherHost": "SFTP is connected to another host. Manage it in SFTP.",
+  "@layoutOtherHost": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutChoose": "Switch workspace layout",
+  "@layoutChoose": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutLocal": "Layouts are saved on this device. Switching keeps open tabs and sessions.",
+  "@layoutLocal": {
+    "description": "Desktop workspace layout preference or dock control."
+  },
+  "layoutTools": "Session tools",
+  "@layoutTools": {"description":"Menu for session tools in the minimal workspace."}
 }

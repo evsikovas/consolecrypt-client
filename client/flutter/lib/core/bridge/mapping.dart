@@ -898,6 +898,7 @@ Json localSettingsToJson(LocalSettings s) => {
   'terminal_tab_column_collapsed': s.terminalTabColumnCollapsed,
   'monitoring_by_profile': {for (final entry in s.monitoringByProfile.entries) entry.key: entry.value.toJson()},
   'navigation_by_profile': {for (final entry in s.navigationByProfile.entries) entry.key: entry.value.toJson()},
+  'workspace_layouts': s.workspaceLayouts.toJson(),
   'sidebar_collapsed': s.sidebarCollapsed,
   'sidebar_collapsed_beside_tabs': s.sidebarCollapsedBesideTabs,
   'shortcut_overrides': s.shortcutOverrides,
@@ -1056,6 +1057,7 @@ LocalSettings localSettingsFromJson(Json j) {
     terminalTabColumnCollapsed: j['terminal_tab_column_collapsed'] == true,
     monitoringByProfile: MonitoringPreferences.profilesFromJson(j['monitoring_by_profile']),
     navigationByProfile: NavigationPreferences.profilesFromJson(j['navigation_by_profile']),
+    workspaceLayouts: WorkspaceLayouts.decode(j['workspace_layouts']),
     sidebarCollapsed: j['sidebar_collapsed'] == true,
     sidebarCollapsedBesideTabs: switch (j['sidebar_collapsed_beside_tabs']) {
       final bool value => value,

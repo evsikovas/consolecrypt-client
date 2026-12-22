@@ -22754,4 +22754,104 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cliChatCopyNoop => 'El archivo ya existe en todos los demás servidores. No se ha copiado nada.';
+
+  @override
+  String get layoutTitle => 'Espacio de trabajo';
+
+  @override
+  String get layoutCycle => 'Siguiente distribución del espacio de trabajo';
+
+  @override
+  String get layoutClassic => 'Clásico';
+
+  @override
+  String get layoutDeveloper => 'Desarrollo';
+
+  @override
+  String get layoutInfrastructure => 'Infraestructura';
+
+  @override
+  String get layoutMinimal => 'Mínimo';
+
+  @override
+  String get layoutClassicHint => 'Menú completo y pestañas horizontales';
+
+  @override
+  String get layoutDeveloperHint => 'Editor, Git, terminal e IA';
+
+  @override
+  String get layoutInfrastructureHint => 'SSH, árbol de equipos, métricas y archivos';
+
+  @override
+  String get layoutMinimalHint => 'Sesiones verticales y más espacio para comandos';
+
+  @override
+  String get layoutNew => 'Guardar una copia';
+
+  @override
+  String get layoutReset => 'Restablecer distribución';
+
+  @override
+  String get layoutRemove => '¿Eliminar esta distribución personalizada?';
+
+  @override
+  String get layoutOptions => 'Personalizar distribución';
+
+  @override
+  String get layoutTree => 'Árbol de equipos en el terminal';
+
+  @override
+  String get layoutMetrics => 'Métricas bajo el árbol de equipos';
+
+  @override
+  String get layoutDock => 'Panel de archivos bajo el terminal';
+
+  @override
+  String get layoutAI => 'Abrir IA junto al editor si hay espacio';
+
+  @override
+  String get layoutCompact => 'Navegación compacta';
+
+  @override
+  String get layoutLeft => 'Pestañas de terminal a la izquierda';
+
+  @override
+  String get layoutTreeSize => 'Ancho del árbol de equipos';
+
+  @override
+  String get layoutDockSize => 'Altura del panel de archivos';
+
+  @override
+  String get layoutChatSize => 'Ancho del chat';
+
+  @override
+  String get layoutToolSize => 'Ancho del panel de herramientas';
+
+  @override
+  String get layoutEditorSize => 'Altura del terminal del proyecto';
+
+  @override
+  String get layoutNameError => 'Elige un nombre único de 1 a 48 caracteres.';
+
+  @override
+  String get layoutFiles => 'Archivos';
+
+  @override
+  String get layoutTransfers => 'Transferencias';
+
+  @override
+  String get layoutTasks => 'Tareas';
+
+  @override
+  String get layoutOtherHost => 'SFTP está conectado a otro equipo. Cambia la conexión en SFTP.';
+
+  @override
+  String get layoutChoose => 'Cambiar distribución';
+
+  @override
+  String get layoutLocal =>
+      'Las distribuciones se guardan en este dispositivo. El cambio conserva las pestañas y sesiones abiertas.';
+
+  @override
+  String get layoutTools => 'Herramientas de sesión';
 }

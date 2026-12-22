@@ -21659,4 +21659,103 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cliChatCopyNoop => '该文件已存在于所有其他服务器上，未复制任何内容。';
+
+  @override
+  String get layoutTitle => '工作区布局';
+
+  @override
+  String get layoutCycle => '下一个工作区布局';
+
+  @override
+  String get layoutClassic => '经典';
+
+  @override
+  String get layoutDeveloper => '开发';
+
+  @override
+  String get layoutInfrastructure => '基础设施';
+
+  @override
+  String get layoutMinimal => '极简';
+
+  @override
+  String get layoutClassicHint => '完整导航与顶部标签';
+
+  @override
+  String get layoutDeveloperHint => '编辑器、Git、终端和 AI';
+
+  @override
+  String get layoutInfrastructureHint => 'SSH、主机树、指标和文件';
+
+  @override
+  String get layoutMinimalHint => '左侧会话与更大的命令区域';
+
+  @override
+  String get layoutNew => '保存副本';
+
+  @override
+  String get layoutReset => '恢复默认布局';
+
+  @override
+  String get layoutRemove => '删除此自定义布局？';
+
+  @override
+  String get layoutOptions => '自定义布局';
+
+  @override
+  String get layoutTree => '终端中的主机树';
+
+  @override
+  String get layoutMetrics => '主机树下的指标';
+
+  @override
+  String get layoutDock => '终端底部文件面板';
+
+  @override
+  String get layoutAI => '空间足够时在编辑器旁打开 AI';
+
+  @override
+  String get layoutCompact => '紧凑导航';
+
+  @override
+  String get layoutLeft => '终端标签靠左';
+
+  @override
+  String get layoutTreeSize => '主机树宽度';
+
+  @override
+  String get layoutDockSize => '文件面板高度';
+
+  @override
+  String get layoutChatSize => '聊天宽度';
+
+  @override
+  String get layoutToolSize => '工具面板宽度';
+
+  @override
+  String get layoutEditorSize => '项目终端高度';
+
+  @override
+  String get layoutNameError => '请输入 1 至 48 个字符的唯一名称。';
+
+  @override
+  String get layoutFiles => '文件';
+
+  @override
+  String get layoutTransfers => '传输';
+
+  @override
+  String get layoutTasks => '任务';
+
+  @override
+  String get layoutOtherHost => 'SFTP 已连接其他主机。请在 SFTP 中切换连接。';
+
+  @override
+  String get layoutChoose => '切换布局';
+
+  @override
+  String get layoutLocal => '布局保存在此设备上。切换时保留打开的标签页和会话。';
+
+  @override
+  String get layoutTools => '会话工具';
 }

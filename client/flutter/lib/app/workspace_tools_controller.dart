@@ -62,19 +62,40 @@ final workspaceToolsProvider = NotifierProvider<WorkspaceToolsController, Worksp
 class WorkspaceToolsController extends Notifier<WorkspaceToolsState> {
   @override
   WorkspaceToolsState build() {
+    WorkspaceToolsState initial() {
+      final layout = ref.read(localSettingsProvider).value?.workspaceLayouts.current;
+      return WorkspaceToolsState(toolWidth: layout?.toolWidth ?? 420, chatWidth: layout?.chatWidth ?? 520);
+    }
+
+    ref.listen(
+      localSettingsProvider.select((s) {
+        final layout = s.value?.workspaceLayouts.current;
+        return (layout?.toolWidth, layout?.chatWidth);
+      }),
+      (_, next) {
+        state = WorkspaceToolsState(selected: state.selected, toolWidth: next.$1 ?? 420, chatWidth: next.$2 ?? 520);
+      },
+    );
     ref.listen(activeProfileProvider.select((p) => p?.id), (previous, next) {
-      if (previous != next) state = const WorkspaceToolsState();
+      if (previous != next) state = initial();
     });
     ref.listen(vaultStatusProvider.select((s) => s.value?.isUnlocked ?? false), (_, unlocked) {
-      if (!unlocked) state = const WorkspaceToolsState();
+      if (!unlocked) state = initial();
     });
-    return const WorkspaceToolsState();
+    return initial();
   }
 
   void open(WorkspaceTool tool) =>
       state = WorkspaceToolsState(selected: tool, toolWidth: state.toolWidth, chatWidth: state.chatWidth);
   void close() => state = WorkspaceToolsState(toolWidth: state.toolWidth, chatWidth: state.chatWidth);
   void toggle(WorkspaceTool tool) => state.selected == tool ? close() : open(tool);
+  Future<void> saveWidth() {
+    final service = ref.read(settingsServiceProvider);
+    return service.updateLocal(
+      service.currentLocal.changeLayout({'chatWidth': state.chatWidth, 'toolWidth': state.toolWidth}),
+    );
+  }
+
   void resize(double width) {
     final chat = state.selected == WorkspaceTool.ai;
     state = WorkspaceToolsState(
