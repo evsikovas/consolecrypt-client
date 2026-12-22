@@ -43,6 +43,7 @@ class GitStatus {
       throw const GitIssue('failed');
     }
     final head = records.first.substring(3);
+    // l10n-ignore: Git porcelain branch headers for an unborn branch.
     unborn = head.startsWith('No commits yet on ') || head.startsWith('Initial commit on ');
     branch = unborn ? head.split(' on ').skip(1).join(' on ') : head;
     for (final entry in records.skip(1)) {

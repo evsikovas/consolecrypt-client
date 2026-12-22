@@ -100,7 +100,7 @@ class AnsibleCodeEditorState extends State<AnsibleCodeEditor> {
     final lang = document.display.language;
     final alias = switch (prefix) {
       'task' => 'Ansible · task',
-      'compose' => 'Docker Compose · service',
+      'compose' => composeSnippetKey,
       'k8s' => 'Kubernetes · Service',
       _ => prefix,
     };

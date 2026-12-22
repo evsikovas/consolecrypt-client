@@ -203,6 +203,14 @@ Future<void> dragFile(WidgetTester tester, String path, String directory) async 
   await settle(tester);
 }
 
+void expectMovedTab(String oldPath, String newPath) {
+  expect(find.byKey(ValueKey('automation-tab-$oldPath')), findsNothing);
+  final tab = find.byKey(ValueKey('automation-tab-$newPath'));
+  expect(tab, findsOneWidget);
+  expect(find.descendant(of: tab, matching: find.byTooltip(newPath)), findsOneWidget);
+  expect(find.descendant(of: tab, matching: find.text(newPath.split('/').last)), findsOneWidget);
+}
+
 void main() {
   testWidgets('moving the selected file refreshes its path and preserves its unchanged editor', (tester) async {
     final service = _Files();
@@ -211,7 +219,7 @@ void main() {
     await dragFile(tester, 'playbook.yml', 'roles');
     expect(service.moves.single.$1, 'playbook.yml');
     expect(service.moves.single.$2, 'roles');
-    expect(find.text('roles/playbook.yml'), findsOneWidget);
+    expectMovedTab('playbook.yml', 'roles/playbook.yml');
     expect(tester.widget<TextField>(find.byKey(const ValueKey('automation-editor'))).controller!.text, before);
     expect(tester.takeException(), isNull);
   });
@@ -313,7 +321,11 @@ void main() {
     await tester.tap(find.text('Save').last);
     await settle(tester);
     expect(service.contents['renamed/main.yml'], '# nested fixture');
-    expect(find.text('renamed/main.yml'), findsOneWidget);
+    expectMovedTab('roles/main.yml', 'renamed/main.yml');
+    expect(
+      tester.widget<TextField>(find.byKey(const ValueKey('automation-editor'))).controller!.text,
+      '# nested fixture',
+    );
     expect(tester.takeException(), isNull);
   });
   testWidgets('the selected project menu renames and removes the catalog entry after confirmation', (tester) async {

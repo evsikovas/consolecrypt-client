@@ -92,7 +92,7 @@ class CodePairs extends TextInputFormatter {
       final extra =
           '[{('.contains(previous) && previous.isNotEmpty ||
           (previous == ':' && (language == 'yaml' || language == 'python'));
-      final prefix = '\n$indent${extra ? unit : ''}';
+      final prefix = extra ? '\n$indent$unit' : '\n$indent';
       return insert(extra && pairs[previous] == next ? '$prefix\n$indent' : prefix, prefix.length);
     }
     if (previous == '\\') return newValue;

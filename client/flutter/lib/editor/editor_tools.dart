@@ -68,6 +68,7 @@ extension _WorkspaceTools on _EditorScreenState {
   });
 
   Widget _side(_Folder folder, _Document other, AppLocalizations l) {
+    final location = _location(other);
     void save() {
       if (other.dirty) unawaited(_run(() => _writeDocument(other)));
     }
@@ -83,12 +84,8 @@ extension _WorkspaceTools on _EditorScreenState {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Tooltip(
-                    message: _location(other),
-                    child: Text(
-                      '${other.dirty ? '• ' : ''}${_location(other)}',
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
+                    message: location,
+                    child: Text(other.dirty ? '• $location' : location, overflow: TextOverflow.ellipsis, maxLines: 1),
                   ),
                 ),
                 EditorToolbarButton(

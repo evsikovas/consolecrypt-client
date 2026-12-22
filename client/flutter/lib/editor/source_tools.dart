@@ -117,15 +117,19 @@ class CodeTemplate {
   final stops = <(int, TextSelection)>[];
 }
 
+// l10n-ignore: Literal snippet trigger shared by completion and Tab expansion.
+const composeSnippetKey = 'Docker Compose · service';
+
 Map<String, String> templatesFor(String? lang) => switch (lang) {
   'yaml' || 'jinja' => const {
     'Ansible · task':
+        // l10n-ignore: Ansible YAML source inserted into the document.
         r'- name: ${1:Install package}'
         '\n  ansible.builtin.package:\n    name: '
         r'${2:nginx}'
         '\n    state: present\n'
         r'$0',
-    'Docker Compose · service':
+    composeSnippetKey:
         'services:\n  '
         r'${1:web}:'
         '\n    image: '
@@ -135,8 +139,10 @@ Map<String, String> templatesFor(String? lang) => switch (lang) {
         '\n'
         r'$0',
     'Kubernetes · Service':
+        // l10n-ignore: Kubernetes YAML keys and resource kind.
         'apiVersion: v1\nkind: Service\nmetadata:\n  name: '
         r'${1:web}'
+        // l10n-ignore: Kubernetes service selector.
         '\nspec:\n  selector:\n    app: '
         r'${2:web}'
         '\n  ports:\n    - port: '
@@ -176,6 +182,7 @@ Map<String, String> templatesFor(String? lang) => switch (lang) {
   },
   'dockerfile' => const {
     'FROM':
+        // l10n-ignore: Dockerfile instructions.
         r'FROM ${1:alpine:latest}'
         '\nWORKDIR /app\nCOPY . .\n'
         r'$0',
@@ -193,6 +200,7 @@ Map<String, String> templatesFor(String? lang) => switch (lang) {
 Iterable<String> suggestWords(String text, String? lang, String prefix) {
   final words = <String>{
     if (lang == 'yaml' || lang == 'jinja')
+      // l10n-ignore: Literal completion keys for Kubernetes, Compose and Ansible.
       ...'apiVersion kind metadata name namespace labels spec selector containers image ports containerPort replicas template env volumeMounts volumes configMap resources limits requests services build environment restart depends_on networks hosts become tasks roles vars ansible.builtin.copy ansible.builtin.package ansible.builtin.service ansible.builtin.template when loop register state'
           .split(' '),
     if (lang == 'bash')
