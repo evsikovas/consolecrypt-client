@@ -10,6 +10,14 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get infrastructureMenuHint =>
+      'Marca las secciones que quieras ver en Infraestructura. Arrástralas para cambiar el orden.';
+
+  @override
+  String get settingsAppearanceSyncHint =>
+      'El tema, el color de acento, el tono de fondo y el menú de Infraestructura se sincronizan entre dispositivos. Cada dispositivo conserva su propia distribución.';
+
+  @override
   String automationJobApprovedAt(String time) {
     return 'Aprobado el $time';
   }

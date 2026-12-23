@@ -1,3 +1,5 @@
+import 'package:consolecrypt/core/models/glass_settings.dart';
+
 /// Stable wire keys for the built-in folder icons.
 const navigationGroupIcons = [
   'folder',
@@ -82,6 +84,8 @@ final class NavigationGroup {
 final class NavigationPreferences {
   NavigationPreferences({
     int? schemaVersion,
+    this.appearance,
+    this.infrastructure,
     required Map<String, bool> visibility,
     List<String> order = const [],
     List<NavigationGroup> groups = const [],
@@ -95,6 +99,8 @@ final class NavigationPreferences {
 
   NavigationPreferences._future(this.schemaVersion, Map<String, Object?> record)
     : _futureRecord = Map.unmodifiable(record),
+      appearance = null,
+      infrastructure = null,
       visibility = const {},
       order = const [],
       groups = const [],
@@ -102,6 +108,8 @@ final class NavigationPreferences {
 
   static const maxGroups = 64;
   final int schemaVersion;
+  final ProfileAppearance? appearance;
+  final NavigationPreferences? infrastructure;
   final Map<String, bool> visibility;
   final List<String> order;
   final List<NavigationGroup> groups;
@@ -116,6 +124,8 @@ final class NavigationPreferences {
   }
 
   NavigationPreferences _copy({
+    NavigationPreferences? infrastructure,
+    ProfileAppearance? appearance,
     Map<String, bool>? visibility,
     List<String>? order,
     List<NavigationGroup>? groups,
@@ -124,6 +134,8 @@ final class NavigationPreferences {
     if (!supported) throw StateError('Unsupported navigation preferences version');
     final folders = groups ?? this.groups;
     return NavigationPreferences(
+      infrastructure: infrastructure ?? this.infrastructure,
+      appearance: appearance ?? this.appearance,
       visibility: visibility ?? this.visibility,
       order: order ?? this.order,
       groups: folders,
@@ -132,6 +144,12 @@ final class NavigationPreferences {
   }
 
   NavigationPreferences withVisibility(String id, bool value) => _copy(visibility: {...visibility, id: value});
+
+  NavigationPreferences withAppearance(ProfileAppearance value) => _copy(appearance: value);
+  NavigationPreferences withInfrastructure(NavigationPreferences value) => _copy(infrastructure: value);
+
+  NavigationPreferences restoreMenu(Map<String, bool> defaults) =>
+      _copy(visibility: {...visibility, ...defaults}, order: const [], groups: const [], membership: const {});
 
   NavigationPreferences addGroup(NavigationGroup group) {
     if (groups.length >= maxGroups ||
@@ -232,12 +250,17 @@ final class NavigationPreferences {
       {
         'version': schemaVersion,
         'visibility': visibility,
+        if (appearance case final a?)
+          'appearance': {'mode': a.mode.name, 'accent': a.accent, 'background': a.background},
+        if (infrastructure != null) 'infrastructure': infrastructure!.toJson(),
         if (order.isNotEmpty) 'order': order,
         if (groups.isNotEmpty) 'groups': [for (final group in groups) group.toJson()],
         if (membership.isNotEmpty) 'membership': membership,
       };
 
-  static NavigationPreferences? fromJson(Object? value) {
+  static NavigationPreferences? fromJson(Object? value) => _decode(value, root: true);
+
+  static NavigationPreferences? _decode(Object? value, {required bool root}) {
     if (value is! Map || value['version'] is! int) return null;
     final version = value['version'] as int;
     if (version < 1) return null;
@@ -262,6 +285,8 @@ final class NavigationPreferences {
     final membership = value['membership'];
     return NavigationPreferences(
       schemaVersion: version,
+      appearance: root ? profileAppearanceFromJson(value['appearance']) : null,
+      infrastructure: root ? _decode(value['infrastructure'], root: false) : null,
       order: order is List && order.length <= 256
           ? [
               for (final id in order)

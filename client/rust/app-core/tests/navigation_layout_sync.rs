@@ -28,7 +28,9 @@ async fn folders_sync_between_distinct_profiles_and_survive_legacy_settings_edit
     let layout = json!({
         "version":2, "order":["docker","hosts"], "visibility":{"hosts":false},
         "groups":[{"id":"ops","name":"Сервера","icon":"nf:f1234","collapsed":true}],
-        "membership":{"docker":"ops"}
+        "membership":{"docker":"ops"},
+        "appearance":{"mode":"dark","accent":0x7c5cfc,"background":0x16324f},
+        "infrastructure":{"version":1,"order":["sftp","hosts"],"visibility":{"hosts":true,"sftp":true,"docker":false}}
     });
     first.navigation_layout = Some(layout.clone());
     first.edit_navigation = true;
@@ -57,7 +59,11 @@ async fn folders_sync_between_distinct_profiles_and_survive_legacy_settings_edit
         Some(layout)
     );
 
-    let reset = json!({"version":1,"visibility":{}});
+    let reset = json!({
+        "version":1, "visibility":{},
+        "appearance":{"mode":"system","accent":null,"background":null},
+        "infrastructure":{"version":1,"order":["editor","hosts"],"visibility":{"editor":true,"hosts":false}}
+    });
     let mut change = second;
     change.navigation_layout = Some(reset.clone());
     change.edit_navigation = true;

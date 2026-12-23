@@ -494,13 +494,15 @@ class _SidebarState extends ConsumerState<_Sidebar> with WidgetsBindingObserver 
         ? ref.watch(kubeGitOpsAlertsProvider.select((alerts) => alerts.values.fold(0, (sum, count) => sum + count)))
         : 0;
     final l10n = context.l10n;
-    final preferences = ref.watch(navigationPreferencesProvider);
+    final preferences = ref.watch(desktopNavigationProvider);
+    final infrastructure = ref.watch(infrastructureMenuProvider);
     final available = ref
         .watch(availableNavigationSectionsProvider)
         .where(
           (i) =>
               (!i.syncedOnly || (profile?.isSynced ?? false)) &&
-              (preferences?.visible(i.id, defaultVisible: i.defaultPinned) ?? i.defaultPinned),
+              ((infrastructure && i.branch == ShellBranch.settings) ||
+                  (preferences?.visible(i.id, defaultVisible: i.defaultPinned) ?? i.defaultPinned)),
         );
     return GlassSidebar(
       navigationWrapper: (child) => NavigationContextArea(child: child),

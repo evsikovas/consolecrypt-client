@@ -1,4 +1,6 @@
 {
+  "infrastructureMenuHint": "Отметьте разделы для панели «Инфраструктура». Перетаскивайте их, чтобы поменять порядок.",
+  "settingsAppearanceSyncHint": "Тема, акцент, оттенок фона и меню «Инфраструктуры» синхронизируются между устройствами. Раскладку вы выбираете на каждом устройстве отдельно.",
   "automationJobApprovedAt": "Подтверждено {time}",
   "automationJobStartedAt": "Начато {time}",
   "automationJobAcceptedAt": "Принято {time}",

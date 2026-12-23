@@ -1,4 +1,6 @@
 {
+  "infrastructureMenuHint": "Marca las secciones que quieras ver en Infraestructura. Arrástralas para cambiar el orden.",
+  "settingsAppearanceSyncHint": "El tema, el color de acento, el tono de fondo y el menú de Infraestructura se sincronizan entre dispositivos. Cada dispositivo conserva su propia distribución.",
   "automationJobApprovedAt": "Aprobado el {time}",
   "automationJobStartedAt": "Inicio: {time}",
   "automationJobAcceptedAt": "Aceptado: {time}",

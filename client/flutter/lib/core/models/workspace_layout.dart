@@ -2,12 +2,12 @@ part of 'settings.dart';
 
 enum WorkspacePreset { classic, developer, infrastructure, minimal }
 
-/// Only presentation preferences. No host, vault, project path or session identifiers.
+/// Layout only. Theme and colors belong to LocalSettings, including for saved copies.
+/// No host, vault, project path or session identifiers.
 final class WorkspaceLayout {
   const WorkspaceLayout(
     this.preset, {
     this.name,
-    this.theme,
     this.tree = false,
     this.metrics = true,
     this.dock = false,
@@ -29,7 +29,6 @@ final class WorkspaceLayout {
   });
   final WorkspacePreset preset;
   final String? name;
-  final AppThemeMode? theme;
   final bool tree, metrics, dock, ai, collapsed, left, grouped, columnCollapsed, edge, integrated;
   final bool? beside;
   final double? editorHeight;
@@ -42,32 +41,13 @@ final class WorkspaceLayout {
       chatWidth: 520,
       columnWidth: LocalSettings.terminalTabColumnDefault,
     ),
-    'developer': WorkspaceLayout(
-      WorkspacePreset.developer,
-      theme: AppThemeMode.light,
-      collapsed: true,
-      ai: true,
-      chatWidth: 384,
-    ),
-    'infrastructure': WorkspaceLayout(
-      WorkspacePreset.infrastructure,
-      theme: AppThemeMode.dark,
-      collapsed: true,
-      tree: true,
-      dock: true,
-    ),
-    'minimal': WorkspaceLayout(
-      WorkspacePreset.minimal,
-      theme: AppThemeMode.dark,
-      collapsed: true,
-      left: true,
-      grouped: true,
-    ),
+    'developer': WorkspaceLayout(WorkspacePreset.developer, collapsed: true, ai: true, chatWidth: 384),
+    'infrastructure': WorkspaceLayout(WorkspacePreset.infrastructure, collapsed: true, tree: true, dock: true),
+    'minimal': WorkspaceLayout(WorkspacePreset.minimal, collapsed: true, left: true, grouped: true),
   };
   Map<String, Object?> toJson() => {
     'preset': preset.name,
     'name': name,
-    'theme': theme?.name,
     'tree': tree,
     'metrics': metrics,
     'dock': dock,
@@ -97,7 +77,6 @@ final class WorkspaceLayout {
     final title = values['name'];
     return WorkspaceLayout(
       preset,
-      theme: AppThemeMode.values.where((mode) => mode.name == values['theme']).firstOrNull ?? theme,
       name: title is String && title.trim().isNotEmpty && title.length <= 48 ? title.trim() : name,
       tree: flag('tree', tree),
       metrics: flag('metrics', metrics),
@@ -127,7 +106,6 @@ final class WorkspaceLayout {
 
   // Capture controls also edited via existing sidebar and terminal menus.
   WorkspaceLayout capture(LocalSettings local) => withValues({
-    'theme': local.themeMode.name,
     'collapsed': local.sidebarCollapsed,
     'beside': local.sidebarCollapsedBesideTabs,
     'left': local.terminalTabPlacement == TerminalTabPlacement.left,
@@ -201,7 +179,6 @@ extension WorkspacePreferences on LocalSettings {
     final layout = items[id]!;
     return copyWith(
       workspaceLayouts: WorkspaceLayouts(active: id, items: items),
-      themeMode: layout.theme ?? themeMode,
       sidebarCollapsed: layout.collapsed,
       sidebarCollapsedBesideTabs: layout.beside,
       clearSidebarBeside: layout.beside == null,

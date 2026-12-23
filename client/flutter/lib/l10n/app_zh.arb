@@ -1,4 +1,6 @@
 {
+  "infrastructureMenuHint": "勾选要在基础设施面板中显示的分区。拖动分区可调整顺序。",
+  "settingsAppearanceSyncHint": "主题、强调色、背景色调和基础设施菜单会在设备间同步。每台设备可单独选择布局。",
   "automationJobApprovedAt": "批准于 {time}",
   "automationJobStartedAt": "开始于 {time}",
   "automationJobAcceptedAt": "接受于 {time}",

@@ -9,10 +9,12 @@ import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/ids.dart';
 import 'package:consolecrypt/core/models/navigation.dart';
+import 'package:consolecrypt/core/models/settings.dart';
 import 'package:consolecrypt/core/models/sync.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/core/widgets/nerd_symbols.dart';
+import 'package:consolecrypt/terminal/terminal_minimal_mode.dart' show terminalOnlyModeProvider;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +41,59 @@ final navigationPreferencesProvider = Provider<NavigationPreferences?>((ref) {
 });
 
 final navigationPreferencesControllerProvider = Provider(NavigationPreferencesController.new);
+
+final syncedAppearanceProfileProvider = Provider<String?>((ref) {
+  if (ref.watch(terminalOnlyModeProvider) || ref.watch(appStageProvider) != AppStage.unlocked) return null;
+  final profile = ref.watch(activeProfileProvider);
+  return profile != null && profile.isSynced ? profile.id.value : null;
+});
+
+final appearanceSettingsProvider = Provider<LocalSettings>((ref) {
+  final local = ref.watch(localSettingsProvider).value ?? ref.read(settingsServiceProvider).currentLocal;
+  final id = ref.watch(syncedAppearanceProfileProvider);
+  if (id == null) return local;
+  final appearance = ref.watch(
+    vaultSettingsProvider.select((s) {
+      final vault = s.value;
+      return vault?.navigationProfile == id ? vault?.navigationLayout?.appearance : null;
+    }),
+  );
+  return appearance == null ? local : local.withAppearance(appearance);
+});
+
+final infrastructureMenuProvider = Provider<bool>(
+  (ref) =>
+      !AppPlatform.isMobile &&
+      ref.watch(localSettingsProvider.select((s) => s.value?.workspaceLayouts.current.preset)) ==
+          WorkspacePreset.infrastructure,
+);
+
+const _infrastructureBranches = [
+  ShellBranch.terminal,
+  ShellBranch.hosts,
+  ShellBranch.sftp,
+  ShellBranch.tunnels,
+  ShellBranch.docker,
+  ShellBranch.kubernetes,
+  ShellBranch.databases,
+  ShellBranch.monitoring,
+  ShellBranch.automation,
+  ShellBranch.editor,
+];
+
+final _defaultInfrastructure = NavigationPreferences(
+  visibility: {for (final branch in _infrastructureBranches) branch.name: true},
+  order: [for (final branch in _infrastructureBranches) branch.name],
+);
+
+NavigationPreferences _infrastructureMenu(NavigationPreferences? prefs) =>
+    prefs?.infrastructure ?? _defaultInfrastructure;
+
+final desktopNavigationProvider = Provider<NavigationPreferences?>((ref) {
+  final prefs = ref.watch(navigationPreferencesProvider);
+  if (!ref.watch(infrastructureMenuProvider) || prefs?.supported == false) return prefs;
+  return _infrastructureMenu(prefs);
+});
 
 final class NavigationPreferencesController {
   NavigationPreferencesController(this.ref);
@@ -98,14 +153,27 @@ final class NavigationPreferencesController {
   Iterable<String> get _sectionIds => navigationSections.map((item) => item.id);
   Set<String> get _availableIds => ref.read(availableNavigationSectionsProvider).map((item) => item.id).toSet();
 
+  Future<void> changeAppearance(String id, LocalSettings Function(LocalSettings) edit) => _change(id, (prefs) {
+    final local = ref.read(settingsServiceProvider).currentLocal;
+    final current = prefs.appearance == null ? local : local.withAppearance(prefs.appearance!);
+    return prefs.withAppearance(edit(current).appearance);
+  });
+
+  Future<void> changeInfrastructure(String id, NavigationPreferences Function(NavigationPreferences) edit) =>
+      _change(id, (prefs) {
+        final menu = _infrastructureMenu(prefs);
+        if (!menu.supported) return prefs;
+        final result = prefs.withInfrastructure(edit(menu));
+        if (prefs.appearance != null || ref.read(syncedAppearanceProfileProvider) != id) return result;
+        return result.withAppearance(ref.read(settingsServiceProvider).currentLocal.appearance);
+      });
+
   Future<void> setVisible(String profileId, String id, bool visible) =>
       _change(profileId, (prefs) => _sectionIds.contains(id) ? prefs.withVisibility(id, visible) : prefs);
 
   Future<void> restore(String profileId) => _change(
     profileId,
-    (prefs) => NavigationPreferences(
-      visibility: {...prefs.visibility, for (final item in navigationSections) item.id: item.defaultPinned},
-    ),
+    (prefs) => prefs.restoreMenu({for (final item in navigationSections) item.id: item.defaultPinned}),
   );
 
   Future<void> reorder(String profileId, List<String> arranged) => _change(profileId, (prefs) {

@@ -15,21 +15,10 @@ class _InfrastructureRail extends ConsumerWidget {
     final l = context.l10n;
     final theme = Theme.of(context);
     final sections = ref.watch(availableNavigationSectionsProvider);
-    final preferences = ref.watch(navigationPreferencesProvider);
+    final preferences = ref.watch(desktopNavigationProvider);
     final synced = ref.watch(activeProfileProvider)?.isSynced ?? false;
     final active = _navigationBranch(ShellBranch.values[navigationShell.currentIndex]);
-    final tools = [
-      ShellBranch.terminal,
-      ShellBranch.hosts,
-      ShellBranch.sftp,
-      ShellBranch.tunnels,
-      ShellBranch.docker,
-      ShellBranch.kubernetes,
-      ShellBranch.databases,
-      ShellBranch.monitoring,
-      ShellBranch.automation,
-      ShellBranch.editor,
-    ];
+    final tools = preferences?.ordered(sections, (item) => item.id) ?? sections;
     void go(ShellBranch section) => _openSection(ref, navigationShell, section, overlay);
     return Material(
       key: const ValueKey('infrastructure-rail'),
@@ -42,25 +31,22 @@ class _InfrastructureRail extends ConsumerWidget {
                 primary: false,
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
                 children: [
-                  for (final branch in tools)
-                    for (final item in sections)
-                      if (item.branch == branch &&
-                          (!item.syncedOnly || synced) &&
-                          (item.branch == active ||
-                              (preferences?.visible(item.id, defaultVisible: item.defaultPinned) ??
-                                  item.defaultPinned)))
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: GlassSidebarItem(
-                            key: ValueKey('nav-${item.id}'),
-                            icon: item.icon,
-                            leading: navigationSectionIcon(item),
-                            label: shellBranchLabel(branch, l),
-                            compact: true,
-                            selected: branch == active,
-                            onPressed: () => go(branch),
-                          ),
+                  for (final item in tools)
+                    if (item.branch != ShellBranch.settings &&
+                        (!item.syncedOnly || synced) &&
+                        (preferences?.visible(item.id, defaultVisible: item.defaultPinned) ?? item.defaultPinned))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: GlassSidebarItem(
+                          key: ValueKey('nav-${item.id}'),
+                          icon: item.icon,
+                          leading: navigationSectionIcon(item),
+                          label: shellBranchLabel(item.branch, l),
+                          compact: true,
+                          selected: item.branch == active,
+                          onPressed: () => go(item.branch),
                         ),
+                      ),
                   const Divider(height: 16),
                   GlassSidebarItem(
                     key: const ValueKey('nav-all-sections'),

@@ -7,6 +7,7 @@ import 'package:consolecrypt/app/capture_protection.dart';
 import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/app/design_gallery_screen.dart';
 import 'package:consolecrypt/app/gate.dart';
+import 'package:consolecrypt/app/navigation_customization.dart' show appearanceSettingsProvider;
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/app/theme.dart';
@@ -30,7 +31,7 @@ class ConsoleCryptApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
-    final preferences = ref.watch(localSettingsProvider).value ?? const LocalSettings();
+    final preferences = ref.watch(appearanceSettingsProvider);
     final themeMode = preferences.themeMode;
     final appLocale = ref.watch(localSettingsProvider.select((s) => s.value?.appLocale ?? AppLocale.system));
     // macOS Increase Contrast arrives over the native accessibility bridge;

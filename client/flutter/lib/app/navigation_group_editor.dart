@@ -83,12 +83,17 @@ class _NavigationCustomizationState extends ConsumerState<_NavigationCustomizati
     if (ref.watch(activeProfileProvider)?.id.value != _profile || ref.watch(appStageProvider) != AppStage.unlocked) {
       return const SizedBox.shrink();
     }
-    final preferences = ref.watch(navigationPreferencesProvider);
+    final infrastructure = ref.watch(infrastructureMenuProvider);
+    final preferences = ref.watch(desktopNavigationProvider);
     final synced = ref.watch(activeProfileProvider)?.isSynced ?? false;
-    final available = ref.watch(availableNavigationSectionsProvider).where((item) => !item.syncedOnly || synced);
+    final available = ref
+        .watch(availableNavigationSectionsProvider)
+        .where((item) => (!item.syncedOnly || synced) && (!infrastructure || item.branch != ShellBranch.settings));
     final items = preferences?.ordered(available, (item) => item.id) ?? available.toList();
     final editable = preferences?.supported ?? true;
-    final groups = editable ? preferences?.groups ?? const <NavigationGroup>[] : const <NavigationGroup>[];
+    final groups = editable && !infrastructure
+        ? preferences?.groups ?? const <NavigationGroup>[]
+        : const <NavigationGroup>[];
     if (editable) {
       switch (_page) {
         case _SidebarEditorPage.symbols:
@@ -127,15 +132,21 @@ class _NavigationCustomizationState extends ConsumerState<_NavigationCustomizati
     }
     return GlassDialog(
       key: const ValueKey('navigation-customization'),
-      title: l.navigationCustomize,
+      title: infrastructure ? l.layoutInfrastructure : l.navigationCustomize,
       content: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .68),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(editable ? l.navigationDragHint : l.navigationFutureVersion),
-            if (editable)
+            Text(
+              !editable
+                  ? l.navigationFutureVersion
+                  : infrastructure
+                  ? l.infrastructureMenuHint
+                  : l.navigationDragHint,
+            ),
+            if (editable && !infrastructure)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: GlassButton.plain(
@@ -186,7 +197,13 @@ class _NavigationCustomizationState extends ConsumerState<_NavigationCustomizati
           key: const ValueKey('navigation-restore-defaults'),
           label: l.navigationRestore,
           icon: Icons.restore_rounded,
-          onPressed: enabled ? () => _write(() => _controller.restore(_profile)) : null,
+          onPressed: enabled
+              ? () => _write(
+                  () => infrastructure
+                      ? _controller.changeInfrastructure(_profile, (_) => _defaultInfrastructure)
+                      : _controller.restore(_profile),
+                )
+              : null,
         ),
       ],
     );
@@ -238,6 +255,7 @@ class _NavigationCustomizationState extends ConsumerState<_NavigationCustomizati
   ) sync* {
     final editable = preferences?.supported ?? true;
     final siblings = [for (final item in items) item.id];
+    final infrastructure = ref.read(infrastructureMenuProvider);
     for (final item in items) {
       final label = shellBranchLabel(item.branch, context.l10n);
       yield _NavDropTarget(
@@ -246,6 +264,14 @@ class _NavigationCustomizationState extends ConsumerState<_NavigationCustomizati
         drop: (drag) {
           final old = siblings.indexOf(drag.id);
           final next = siblings.indexOf(item.id);
+          if (infrastructure) {
+            final order = [...siblings]
+              ..remove(drag.id)
+              ..insert(next, drag.id);
+            return _write(
+              () => _controller.changeInfrastructure(_profile, (menu) => menu.reorder(order, _controller._sectionIds)),
+            );
+          }
           // Moving down drops after the target, moving up drops before it.
           final anchor = old >= 0 && old < next ? siblings.elementAtOrNull(next + 1) : item.id;
           return _moveSection(drag.id, folder, beforeId: anchor);
@@ -270,10 +296,17 @@ class _NavigationCustomizationState extends ConsumerState<_NavigationCustomizati
                   value: preferences?.visible(item.id, defaultVisible: item.defaultPinned) ?? item.defaultPinned,
                   onChanged: !enabled
                       ? null
-                      : (value) => _write(() => _controller.setVisible(_profile, item.id, value!)),
+                      : (value) => _write(
+                          () => infrastructure
+                              ? _controller.changeInfrastructure(
+                                  _profile,
+                                  (menu) => menu.withVisibility(item.id, value!),
+                                )
+                              : _controller.setVisible(_profile, item.id, value!),
+                        ),
                 ),
               ),
-              if (editable)
+              if (editable && !infrastructure)
                 GlassIconButton(
                   key: ValueKey('move-nav-${item.id}'),
                   icon: Icons.drive_file_move_outline,

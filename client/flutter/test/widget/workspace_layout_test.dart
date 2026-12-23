@@ -1,10 +1,13 @@
 import 'dart:convert';
 
 import 'package:consolecrypt/app/gate.dart';
+import 'package:consolecrypt/app/navigation_customization.dart';
 import 'package:consolecrypt/app/router.dart';
 import 'package:consolecrypt/app/workspace_tools_controller.dart';
 import 'package:consolecrypt/core/bridge/mapping.dart';
 import 'package:consolecrypt/core/models/models.dart';
+import 'package:consolecrypt/core/models/navigation.dart';
+import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/sftp/sftp_controller.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
@@ -25,13 +28,13 @@ void main() {
     expect(initial.workspaceLayouts.active, 'classic');
     final dev = initial.switchLayout('developer').changeLayout({'editorWidth': 316, 'chatWidth': 412});
     expect(dev.workspaceLayouts.current.ai, isTrue);
-    expect(dev.themeMode, AppThemeMode.light);
+    expect(dev.themeMode, initial.themeMode);
     final darkDev = dev.copyWith(themeMode: AppThemeMode.dark).switchLayout('minimal');
     expect(darkDev.themeMode, AppThemeMode.dark);
     final saved = localSettingsFromJson(jsonDecode(jsonEncode(localSettingsToJson(darkDev))) as Map<String, dynamic>);
     expect(saved.switchLayout('developer').themeMode, AppThemeMode.dark);
-    expect(saved.switchLayout('developer').resetLayout().themeMode, AppThemeMode.light);
-    expect(saved.switchLayout('classic').themeMode, initial.themeMode);
+    expect(saved.switchLayout('developer').resetLayout().themeMode, AppThemeMode.dark);
+    expect(saved.switchLayout('classic').themeMode, AppThemeMode.dark);
     expect(dev.terminalTabPlacement, TerminalTabPlacement.top);
     final custom = dev.switchLayout('custom-42', copyAs: 'Personal').changeLayout({
       'dock': true,
@@ -62,6 +65,99 @@ void main() {
       180,
     );
   });
+
+  test('legacy layout themes never override global colors on switch, copy or reset', () {
+    for (final mode in AppThemeMode.values) {
+      final initial = localSettingsFromJson({
+        'theme_mode': mode.name,
+        'ui_accent_color': 0x654321,
+        'ui_background_color': 0x123456,
+        'workspace_layouts': {
+          'items': {
+            'developer': {'theme': 'light', 'editorWidth': 307},
+            'custom-1': {'theme': 'dark', 'preset': 'minimal', 'name': 'Copy'},
+          },
+        },
+      });
+      var settings = initial.switchLayout('custom-2', copyAs: 'New');
+      expect(settings.switchLayout('developer').workspaceLayouts.current.editorWidth, 307);
+      for (final key in settings.workspaceLayouts.items.keys) {
+        settings = settings.switchLayout(key);
+        expect(settings.appearance, initial.appearance);
+        expect(settings.workspaceLayouts.current.toJson(), isNot(contains('theme')));
+        settings = settings.resetLayout();
+        expect(settings.appearance, initial.appearance);
+      }
+    }
+  });
+
+  testWidgets('Infrastructure rail has independent pins, order and reset, including after sync', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final settings = backend.services.settings;
+    await settings.updateLocal(
+      settings.currentLocal
+          .switchLayout('infrastructure')
+          .copyWith(themeMode: AppThemeMode.dark, uiAccentColor: 0x123456, uiBackgroundColor: 0x16324f),
+    );
+    await pumpApp(tester, backend);
+    final all = find.byKey(const ValueKey('nav-all-sections'));
+    final dialog = showNavigationCustomization(tester.element(all));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('create-nav-folder')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('pin-nav-hosts')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('nav-hosts')), findsNothing);
+    expect(all, findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-settings')), findsOneWidget);
+    final firstRow = tester.getTopLeft(find.byKey(const ValueKey('order-nav-terminal')));
+    final drag = await tester.startGesture(tester.getCenter(find.byKey(const ValueKey('drag-nav-sftp'))));
+    await drag.moveBy(const Offset(0, -18));
+    await tester.pump();
+    await drag.moveTo(firstRow + const Offset(16, 26));
+    await tester.pump(const Duration(milliseconds: 300));
+    await drag.up();
+    await settle(tester);
+    final prefs = settings.currentVault!.navigationLayout!;
+    expect(prefs.visible('hosts'), isTrue);
+    expect(prefs.infrastructure!.visible('hosts'), isFalse);
+    expect(prefs.infrastructure!.order.first, 'sftp');
+    expect(prefs.appearance, settings.currentLocal.appearance);
+    await tapKey(tester, 'navigation-restore-defaults');
+    expect(settings.currentVault!.navigationLayout!.infrastructure!.visible('hosts'), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    await dialog;
+    await settings.updateLocal(settings.currentLocal.switchLayout('developer').copyWith(themeMode: AppThemeMode.light));
+    final payload = prefs.withAppearance((mode: AppThemeMode.dark, accent: 0x26c3a5, background: null));
+    final incoming = NavigationPreferences.fromJson(jsonDecode(jsonEncode(payload.toJson())))!;
+    await settings.updateVault(settings.currentVault!.copyWith(navigationLayout: incoming));
+    await settle(tester);
+    final header = tester.element(find.byKey(const ValueKey('workspace-header-developer')));
+    expect(Theme.of(header).brightness, Brightness.dark);
+    expect(settings.currentLocal.workspaceLayouts.active, 'developer');
+    final container = ProviderScope.containerOf(header);
+    expect(container.read(appearanceSettingsProvider).appearance, payload.appearance);
+    final profile = container.read(activeProfileProvider)!.id.value;
+    await container.read(navigationPreferencesControllerProvider).restore(profile);
+    expect(settings.currentVault!.navigationLayout!.infrastructure!.order.first, 'sftp');
+    expect(settings.currentVault!.navigationLayout!.appearance, payload.appearance);
+    await settings.updateLocal(settings.currentLocal.switchLayout('classic'));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('nav-hosts')), findsOneWidget);
+    await settings.updateLocal(settings.currentLocal.switchLayout('infrastructure'));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('nav-hosts')), findsNothing);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('nav-sftp'))).dy,
+      lessThan(tester.getTopLeft(find.byKey(const ValueKey('nav-terminal'))).dy),
+    );
+    await tapKey(tester, 'toggle-sidebar');
+    expect(find.byKey(const ValueKey('nav-hosts')), findsNothing);
+    expect(find.byKey(const ValueKey('nav-sftp')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   const desktop = TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS, TargetPlatform.linux});
   testWidgets('switch live layouts, keep the same SSH view, connect files only on demand', (tester) async {
