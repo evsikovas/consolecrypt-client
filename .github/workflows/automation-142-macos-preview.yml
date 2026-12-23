@@ -45,7 +45,7 @@ jobs:
         run: |
           git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            export CC_BUILD_NUMBER=132042
+            export CC_BUILD_NUMBER=132043
           elif [[ -n "$PREVIEW_BUILD_NUMBER" ]]; then
             export CC_BUILD_NUMBER="$PREVIEW_BUILD_NUMBER"
           fi

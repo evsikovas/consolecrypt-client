@@ -2,7 +2,7 @@
 name: cc-cli
 description: Use ConsoleCrypt to diagnose services and containers on authorized SSH hosts, manage reviewed Docker deployments, ports, container lifecycle and host maintenance, and read existing task results by ID after a disconnect.
 metadata:
-  version: "1.6.0+101091"
+  version: "2.0.0+101092"
 ---
 
 For a temporary desktop profile, start with `consolecrypt-cli access info`. For an inventory question, report the host names and access levels from this response. For a task, match the requested host to its ID and use that row’s `level` and `operations`. Older versions report these fields at the profile level. The remaining time is determined by `expires_at`. An active profile can last up to 12 hours and covers further requested work within those limits. Use `--all` only if the user requested every host in the profile. Keep credentials and access grants out of arguments, logs and chat.
