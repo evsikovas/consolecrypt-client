@@ -275,6 +275,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ? _InfrastructureRail(navigationShell: navigationShell, overlay: !docked)
                       : _Sidebar(
                           navigationShell: navigationShell,
+                          showBrand: !custom,
                           overlayTools: !docked,
                           compact: compact,
                           style: style,
@@ -411,6 +412,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 class _Sidebar extends ConsumerStatefulWidget {
   const _Sidebar({
     required this.navigationShell,
+    required this.showBrand,
     required this.overlayTools,
     required this.compact,
     required this.style,
@@ -418,6 +420,7 @@ class _Sidebar extends ConsumerStatefulWidget {
   });
 
   final StatefulNavigationShell navigationShell;
+  final bool showBrand;
   final bool overlayTools;
   final bool compact;
   final GlassSidebarStyle style;
@@ -515,7 +518,8 @@ class _SidebarState extends ConsumerState<_Sidebar> with WidgetsBindingObserver 
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(padding: EdgeInsets.fromLTRB(8, 0, 8, 12), child: BrandMark.wordmark(height: 27)),
+                if (widget.showBrand)
+                  const Padding(padding: EdgeInsets.fromLTRB(8, 0, 8, 12), child: BrandMark.wordmark(height: 27)),
                 ProfileSwitcher(compact: compact),
               ],
             ),
