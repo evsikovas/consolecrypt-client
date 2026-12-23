@@ -2,6 +2,7 @@ import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/models/models.dart';
 import 'package:consolecrypt/core/providers.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/core/widgets/workspace_frame.dart';
 import 'package:consolecrypt/editor/editor_toolbar_button.dart';
 import 'package:consolecrypt/terminal/terminal_screen.dart' show TerminalSessionPane;
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
@@ -90,6 +91,15 @@ class _ProjectTerminalState extends ConsumerState<ProjectTerminal> {
                       : () => setState(() => visible = !visible),
                   icon: Icons.terminal_rounded,
                 ),
+                if (WorkspaceFrame.of(context)?.preset == WorkspacePreset.developer && box.maxWidth >= 420)
+                  TextButton(
+                    onPressed: opening
+                        ? null
+                        : selected == null
+                        ? _launch
+                        : () => setState(() => visible = !visible),
+                    child: Text(l.navTerminal),
+                  ),
                 if (selected != null) ...[
                   Expanded(
                     child: ListView(

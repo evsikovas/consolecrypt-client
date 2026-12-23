@@ -28,6 +28,8 @@ import 'package:consolecrypt/core/services/ai_service.dart';
 import 'package:consolecrypt/core/util/formatting.dart';
 import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
+import 'package:consolecrypt/core/widgets/workspace_frame.dart';
+import 'package:consolecrypt/editor/editor_ai.dart';
 import 'package:consolecrypt/hosts/connection_picker.dart';
 import 'package:consolecrypt/keepass/password_manager.dart';
 import 'package:consolecrypt/kubernetes/kube_gitops_monitor.dart';
@@ -36,6 +38,7 @@ import 'package:consolecrypt/queues/queue_migration.dart';
 import 'package:consolecrypt/settings/workspace_layout_controls.dart';
 import 'package:consolecrypt/sftp/edit_flows.dart';
 import 'package:consolecrypt/terminal/terminal_minimal_mode.dart';
+import 'package:consolecrypt/terminal/terminal_screen.dart' show SessionHeaderActions;
 import 'package:consolecrypt/terminal/terminal_tabs_controller.dart';
 import 'package:consolecrypt/vault/device_unlock_offer.dart';
 import 'package:flutter/services.dart';
@@ -47,6 +50,7 @@ export 'package:consolecrypt/app/navigation_registry.dart' show shellBranchLabel
 
 part 'mobile_shell.dart';
 part 'navigation_tree.dart';
+part 'workspace_chrome.dart';
 
 // Older /groups links still open the group browser inside the Hosts section.
 ShellBranch _navigationBranch(ShellBranch branch) => branch == ShellBranch.groups ? ShellBranch.hosts : branch;
@@ -195,16 +199,20 @@ class _AppShellState extends ConsumerState<AppShell> {
     final trafficLights = tokens.platform == TargetPlatform.macOS && scope.unifiedTitlebar;
     // Compact + traffic lights: the lights move into the toolbar band, which
     // then spans the window above the icon rail (§4.1).
-    final toolbarOnTop = compact && trafficLights;
-    final branch = ShellBranch.values[navigationShell.currentIndex];
-    final minimal = branch == ShellBranch.terminal && ref.watch(terminalMinimalModeProvider);
-    final sidebarLayoutWidth = (compact ? GlassSizes.sidebarCompactWidth : GlassSizes.sidebarWidth) + inset;
-    final sidebarWidth = minimal ? 0.0 : sidebarLayoutWidth;
-    const band = GlassSizes.toolbarBand;
-    final tools = ref.watch(workspaceToolsProvider);
     final preference =
         ref.watch(localSettingsProvider.select((s) => s.value?.workspaceLayouts.current)) ??
         const WorkspaceLayout(WorkspacePreset.classic);
+    final preset = AppPlatform.isMobile ? WorkspacePreset.classic : preference.preset;
+    final custom = preset != WorkspacePreset.classic;
+    final infrastructure = preset == WorkspacePreset.infrastructure;
+    final hiddenNav = compact && custom && !infrastructure;
+    final toolbarOnTop = custom || compact && trafficLights;
+    final branch = ShellBranch.values[navigationShell.currentIndex];
+    final minimal = branch == ShellBranch.terminal && ref.watch(terminalMinimalModeProvider);
+    final sidebarLayoutWidth = (compact ? GlassSizes.sidebarCompactWidth : GlassSizes.sidebarWidth) + inset;
+    final sidebarWidth = minimal || hiddenNav ? 0.0 : sidebarLayoutWidth;
+    const band = GlassSizes.toolbarBand;
+    final tools = ref.watch(workspaceToolsProvider);
     ref.listen(workspaceToolsProvider.select((s) => s.selected), (_, next) {
       if (next != WorkspaceTool.ai) _autoOpened = false;
     });
@@ -214,11 +222,12 @@ class _AppShellState extends ConsumerState<AppShell> {
           (branch == ShellBranch.editor || branch == ShellBranch.automation) &&
           width - sidebarWidth >= 1040,
     );
-    final compactTools =
-        !AppPlatform.isMobile &&
+    final compactTools = custom && branch != ShellBranch.automation && width >= 600;
+    final sessionHeader =
+        preset == WorkspacePreset.minimal &&
         branch == ShellBranch.terminal &&
-        preference.preset == WorkspacePreset.minimal &&
-        width - sidebarWidth >= 760;
+        width >= (trafficLights ? 1140 : 1040) &&
+        ref.watch(localSettingsProvider.select((s) => s.value?.terminalTabPlacement)) == TerminalTabPlacement.left;
     final integratedTools =
         ref.watch(
           localSettingsProvider.select(
@@ -236,7 +245,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         const railWidth = GlassSizes.workspaceRailWidth;
         final panelOpen = tools.selected != null;
         final top = minimal ? 0.0 : band;
-        final rightInset = minimal || integratedTools ? 0.0 : inset;
+        final rightInset = minimal || integratedTools || hiddenNav ? 0.0 : inset;
         final railSpace = minimal || compactTools || integratedTools && panelOpen ? 0.0 : railWidth;
         final available = (w - sidebarWidth - railSpace - rightInset).clamp(0.0, double.infinity);
         final docked = available >= (integratedTools ? 960 : 1000);
@@ -246,8 +255,9 @@ class _AppShellState extends ConsumerState<AppShell> {
         final panelRight = minimal || compactTools || integratedTools ? 0.0 : railWidth + inset;
         final panelSpace = docked && panelOpen ? panelWidth + 8 : 0.0;
         final contentWidth = available - panelSpace;
+        final sidebarTop = custom ? band : band - inset;
         final sidebarRect = toolbarOnTop
-            ? Rect.fromLTWH(0, band - inset, sidebarLayoutWidth, h - band + inset)
+            ? Rect.fromLTWH(0, sidebarTop, sidebarLayoutWidth, h - sidebarTop)
             : Rect.fromLTWH(0, 0, sidebarLayoutWidth, h);
         // The tool rail starts below the toolbar, so only the sidebar shares its row.
         final toolbarLeft = toolbarOnTop ? 0.0 : contentLeft;
@@ -258,16 +268,18 @@ class _AppShellState extends ConsumerState<AppShell> {
             Positioned.fromRect(
               rect: sidebarRect,
               child: Offstage(
-                offstage: minimal,
+                offstage: minimal || hiddenNav,
                 child: ExcludeFocus(
-                  excluding: minimal,
-                  child: _Sidebar(
-                    navigationShell: navigationShell,
-                    overlayTools: !docked,
-                    compact: compact,
-                    style: style,
-                    reserveTrafficLights: trafficLights && !toolbarOnTop,
-                  ),
+                  excluding: minimal || hiddenNav,
+                  child: infrastructure && compact
+                      ? _InfrastructureRail(navigationShell: navigationShell, overlay: !docked)
+                      : _Sidebar(
+                          navigationShell: navigationShell,
+                          overlayTools: !docked,
+                          compact: compact,
+                          style: style,
+                          reserveTrafficLights: trafficLights && !toolbarOnTop,
+                        ),
                 ),
               ),
             ),
@@ -285,7 +297,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                     if (minimal) const CriticalNoticeAttentionBar(),
                     // Offers to recover SFTP edit sessions left by a crash / quit (once per unlock).
                     Expanded(
-                      child: ExcludeFocus(excluding: panelOpen && !docked, child: workspace),
+                      child: ExcludeFocus(
+                        excluding: panelOpen && !docked,
+                        child: WorkspaceFrame(preset: preset, sessionHeader: sessionHeader, child: workspace),
+                      ),
                     ),
                   ],
                 ),
@@ -336,6 +351,18 @@ class _AppShellState extends ConsumerState<AppShell> {
               // toolbar rectangles must not intercept minimal-mode drags.
               child: minimal
                   ? const SizedBox.shrink()
+                  : custom
+                  ? _WorkspaceHeader(
+                      key: ValueKey('workspace-header-${preset.name}'),
+                      navigationShell: navigationShell,
+                      location: location,
+                      preset: preset,
+                      compact: compact,
+                      compactTools: compactTools,
+                      overlay: !docked,
+                      sessionHeader: sessionHeader,
+                      leadingInset: trafficLights ? scope.trafficLightsLeading : 0,
+                    )
                   : _ShellToolbar(
                       // Recreate native passthrough regions when the band moves.
                       key: ValueKey('toolbar-$toolbarOnTop-$compact-$floating'),
@@ -353,7 +380,13 @@ class _AppShellState extends ConsumerState<AppShell> {
         );
       },
     );
-    final desktop = Scaffold(body: AppPlatform.isAndroid ? SafeArea(child: layout) : layout);
+    final transparent =
+        branch == ShellBranch.terminal &&
+        (ref.watch(localSettingsProvider.select((s) => s.value?.terminalWindowTransparency)) ?? 0) > 0;
+    final desktop = Scaffold(
+      backgroundColor: custom && !transparent ? Theme.of(context).colorScheme.surface : null,
+      body: AppPlatform.isAndroid ? SafeArea(child: layout) : layout,
+    );
     return NotesReminderWatcher(
       child: AppPlatform.isAndroid
           ? PopScope(

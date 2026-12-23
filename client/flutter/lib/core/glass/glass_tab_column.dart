@@ -17,6 +17,8 @@ class GlassTabColumn extends StatefulWidget {
     super.key,
     this.groups,
     this.searchHint,
+    this.heading,
+    this.navigation,
     this.width = defaultWidth,
     this.minWidth = defaultMinWidth,
     this.maxWidth = defaultMaxWidth,
@@ -41,6 +43,8 @@ class GlassTabColumn extends StatefulWidget {
 
   final List<GlassTab> tabs;
   final String? searchHint;
+  final String? heading;
+  final Widget? navigation;
   final List<({String id, String label})>? groups;
   final int? activeIndex;
   final ValueChanged<int> onSelect;
@@ -350,11 +354,13 @@ class _GlassTabColumnState extends State<GlassTabColumn> {
               ?toggle,
             ],
           )
-        : Row(children: [?add, const Spacer(), ?toggle]);
+        : Row(children: [if (widget.heading == null) ?add, const Spacer(), ?toggle]);
     final panel = GlassSurface(
       key: const ValueKey('glass-tab-column'),
       variant: GlassVariant.thin,
-      shape: GlassRadii.shape(tokens.radii.card),
+      shape: GlassRadii.shape(widget.heading == null ? tokens.radii.card : 0),
+      shadows: widget.heading == null,
+      tint: widget.heading == null ? null : Theme.of(context).colorScheme.surfaceContainerLow,
       child: Semantics(
         container: true,
         explicitChildNodes: true,
@@ -375,6 +381,24 @@ class _GlassTabColumnState extends State<GlassTabColumn> {
                       prefixIcon: const Icon(Icons.search, size: 16),
                     ),
                     onChanged: (text) => setState(() => _query = text.trim().toLowerCase()),
+                  ),
+                ),
+              if (!folded && widget.heading != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 0, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.heading!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tokens.typography.bodyEmph,
+                        ),
+                      ),
+                      ?add,
+                      ?toggle,
+                    ],
                   ),
                 ),
               Expanded(
@@ -428,7 +452,8 @@ class _GlassTabColumnState extends State<GlassTabColumn> {
                   ),
                 ),
               ),
-              if (add != null || toggle != null)
+              if (!folded && widget.navigation != null && MediaQuery.sizeOf(context).height >= 340) widget.navigation!,
+              if ((folded || widget.heading == null) && (add != null || toggle != null))
                 Padding(
                   padding: const EdgeInsets.only(top: GlassSpacing.s4),
                   child: footer,

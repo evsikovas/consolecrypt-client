@@ -25,6 +25,13 @@ void main() {
     expect(initial.workspaceLayouts.active, 'classic');
     final dev = initial.switchLayout('developer').changeLayout({'editorWidth': 316, 'chatWidth': 412});
     expect(dev.workspaceLayouts.current.ai, isTrue);
+    expect(dev.themeMode, AppThemeMode.light);
+    final darkDev = dev.copyWith(themeMode: AppThemeMode.dark).switchLayout('minimal');
+    expect(darkDev.themeMode, AppThemeMode.dark);
+    final saved = localSettingsFromJson(jsonDecode(jsonEncode(localSettingsToJson(darkDev))) as Map<String, dynamic>);
+    expect(saved.switchLayout('developer').themeMode, AppThemeMode.dark);
+    expect(saved.switchLayout('developer').resetLayout().themeMode, AppThemeMode.light);
+    expect(saved.switchLayout('classic').themeMode, initial.themeMode);
     expect(dev.terminalTabPlacement, TerminalTabPlacement.top);
     final custom = dev.switchLayout('custom-42', copyAs: 'Personal').changeLayout({
       'dock': true,
@@ -77,6 +84,8 @@ void main() {
 
     await use('infrastructure');
     expect(find.byKey(const ValueKey('layout-host-tree')), findsOneWidget);
+    expect(find.byKey(const ValueKey('infrastructure-rail')), findsOneWidget);
+    expect(find.byKey(const ValueKey('workspace-header-infrastructure')), findsOneWidget);
     expect(find.byKey(const ValueKey('layout-dock')), findsOneWidget);
     expect(container.read(sftpControllerProvider).isConnected, isFalse);
     await tapKey(tester, 'layout-dock-connect');
@@ -86,8 +95,17 @@ void main() {
     final session = container.read(sftpControllerProvider).session;
     await use('minimal');
     expect(find.byKey(const ValueKey('terminal-tab-column')), findsOneWidget);
+    expect(find.byKey(const ValueKey('session-sections')), findsOneWidget);
+    expect(find.byKey(const ValueKey('workspace-header-minimal')), findsOneWidget);
+    expect(find.byKey(const ValueKey('terminal-session-bar')), findsNothing);
+    expect(find.byKey(const ValueKey('terminal-ask-ai')), findsOneWidget);
+    await tapKey(tester, 'session-sections');
+    await tapKey(tester, 'all-nav-terminal');
     await use('developer');
+    expect(find.byKey(const ValueKey('workspace-header-developer')), findsOneWidget);
+    expect(find.byKey(const ValueKey('infrastructure-rail')), findsNothing);
     await use('classic');
+    expect(find.byKey(const ValueKey('glass-sidebar')), findsOneWidget);
     expect(container.read(sftpControllerProvider).session, session);
     await use('infrastructure');
     tester.view.physicalSize = const Size(800, 520);
@@ -139,4 +157,34 @@ void main() {
     expect(settings.currentLocal.workspaceLayouts.current.metrics, isFalse);
     expect(tester.takeException(), isNull);
   }, variant: desktop);
+  testWidgets('large Russian settings keep padding and wrap labels at narrow sizes', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    final settings = backend.services.settings;
+    await settings.updateLocal(settings.currentLocal.switchLayout('infrastructure').copyWith(uiFontScale: 1.4));
+    await pumpApp(tester, backend, locale: AppLocale.ru, size: const Size(860, 760));
+    await tapKey(tester, 'nav-settings');
+    await enterKey(tester, 'settings-search', 'раскладк');
+    await tester.tap(find.text('Рабочее пространство · Сменить раскладку').hitTestable());
+    await settle(tester);
+    await tapKey(tester, 'layout-options');
+    final tile = find.byKey(const ValueKey('layout-option-tree'));
+    await tester.ensureVisible(tile);
+    await settle(tester);
+    final label = tester.getRect(find.text('Дерево хостов в терминале'));
+    final bounds = tester.getRect(tile);
+    expect(label.left - bounds.left, greaterThanOrEqualTo(10));
+    expect(bounds.right - label.right, greaterThanOrEqualTo(44));
+    expect(label.bottom, lessThanOrEqualTo(bounds.bottom));
+    await settings.updateLocal(settings.currentLocal.switchLayout('developer'));
+    tester.view.physicalSize = const Size(1440, 900);
+    await settle(tester);
+    expect(tile, findsOneWidget, reason: 'switch to developer');
+    await settings.updateLocal(settings.currentLocal.switchLayout('infrastructure'));
+    tester.view.physicalSize = const Size(860, 760);
+    await settle(tester);
+    expect(tile, findsOneWidget, reason: 'switch back to infrastructure');
+    expect(tester.takeException(), isNull);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
 }

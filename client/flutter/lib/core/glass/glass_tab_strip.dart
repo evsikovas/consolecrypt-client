@@ -10,6 +10,7 @@ import 'package:consolecrypt/core/glass/glass_scope.dart';
 import 'package:consolecrypt/core/glass/glass_strings.dart';
 import 'package:consolecrypt/core/glass/glass_surface.dart';
 import 'package:consolecrypt/core/glass/glass_tab_drag.dart';
+import 'package:consolecrypt/core/widgets/workspace_frame.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -112,6 +113,7 @@ class GlassTabStrip extends StatelessWidget {
       builder: (context, constraints) {
         // A narrow desktop workspace must keep space for its tabs and count.
         // Keep the track subtree stable when the session actions move below it.
+        final flat = WorkspaceFrame.flat(context);
         final stackActions = trailing != null && constraints.maxWidth < minInlineWidth;
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -122,12 +124,10 @@ class GlassTabStrip extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: GlassSurface(
-                      variant: GlassVariant.thin,
-                      shape: GlassRadii.shape(GlassTokens.of(context).radii.menu),
-                      shadows: false,
+                    child: _TabTrack(
+                      flat: flat,
                       child: Padding(
-                        padding: const EdgeInsets.all(GlassSpacing.s4),
+                        padding: flat ? EdgeInsets.zero : const EdgeInsets.all(GlassSpacing.s4),
                         child: _EdgeFadeScroll(
                           activeIndex: activeIndex,
                           children: [
@@ -187,6 +187,22 @@ class GlassTabStrip extends StatelessWidget {
   }
 }
 
+class _TabTrack extends StatelessWidget {
+  const _TabTrack({required this.flat, required this.child});
+  final bool flat;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    if (flat) return ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerLow, child: child);
+    return GlassSurface(
+      variant: GlassVariant.thin,
+      shape: GlassRadii.shape(GlassTokens.of(context).radii.menu),
+      shadows: false,
+      child: child,
+    );
+  }
+}
+
 class _TabChip extends StatelessWidget {
   const _TabChip({required this.tab, required this.active, required this.onSelect, this.onClose});
 
@@ -199,7 +215,8 @@ class _TabChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = GlassTokens.of(context);
     final p = tokens.palette;
-    final shape = GlassRadii.shape(tokens.radii.sm);
+    final flat = WorkspaceFrame.flat(context);
+    final shape = GlassRadii.shape(flat ? 0 : tokens.radii.sm);
     Widget chip = GlassInteractive(
       onPressed: onSelect,
       selected: active,
@@ -219,14 +236,23 @@ class _TabChip extends StatelessWidget {
           visible: state.focusVisible,
           shape: shape,
           child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: bg,
-              shape: active ? shape.copyWith(side: BorderSide(color: tokens.surfaces.separator)) : shape,
-            ),
+            decoration: flat
+                ? BoxDecoration(
+                    color: active ? Theme.of(context).colorScheme.surface : bg,
+                    border: Border(bottom: BorderSide(color: active ? p.accent : Colors.transparent, width: 2)),
+                  )
+                : ShapeDecoration(
+                    color: bg,
+                    shape: active ? shape.copyWith(side: BorderSide(color: tokens.surfaces.separator)) : shape,
+                  ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: GlassSizes.tabMinWidth, maxWidth: GlassSizes.tabMaxWidth),
               child: SizedBox(
-                height: AppWindowLayout.isPhone(context) ? 48 : GlassSizes.tab,
+                height: AppWindowLayout.isPhone(context)
+                    ? 48
+                    : flat
+                    ? GlassSizes.tabTrack
+                    : GlassSizes.tab,
                 child: Padding(
                   padding: const EdgeInsetsDirectional.only(start: GlassSpacing.s12, end: GlassSpacing.s4),
                   child: Row(
