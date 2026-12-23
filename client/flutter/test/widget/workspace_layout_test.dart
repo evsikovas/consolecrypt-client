@@ -160,6 +160,32 @@ void main() {
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   const desktop = TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.macOS, TargetPlatform.linux});
+  testWidgets('workspace header owns the only wordmark when the sidebar opens', (tester) async {
+    final backend = testBackend();
+    addTearDown(backend.dispose);
+    await backend.debugSignInDemoAndUnlock();
+    await pumpApp(tester, backend, size: const Size(1100, 800));
+    await tapKey(tester, 'nav-settings');
+    final settings = backend.services.settings;
+    final logo = find.byKey(const ValueKey('brand-wordmark'));
+    final sidebar = find.byKey(const ValueKey('glass-sidebar'));
+    expect(find.descendant(of: sidebar, matching: logo), findsOneWidget);
+    for (final layout in ['developer', 'infrastructure', 'minimal']) {
+      await settings.updateLocal(settings.currentLocal.switchLayout(layout));
+      await settle(tester);
+      expect(logo, findsOneWidget);
+      await tapKey(tester, 'toggle-sidebar');
+      expect(find.descendant(of: sidebar, matching: find.byKey(const ValueKey('profile-switcher'))), findsOneWidget);
+      expect(logo, findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('workspace-sections')), matching: logo), findsOneWidget);
+      await tapKey(tester, 'toggle-sidebar');
+      expect(logo, findsOneWidget);
+    }
+    await settings.updateLocal(settings.currentLocal.switchLayout('classic'));
+    await settle(tester);
+    expect(find.descendant(of: sidebar, matching: logo), findsOneWidget);
+  }, variant: desktop);
+
   testWidgets('switch live layouts, keep the same SSH view, connect files only on demand', (tester) async {
     final backend = testBackend();
     addTearDown(backend.dispose);
