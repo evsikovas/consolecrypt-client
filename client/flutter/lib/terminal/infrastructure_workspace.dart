@@ -124,7 +124,7 @@ class _InfrastructureState extends ConsumerState<InfrastructureWorkspace> {
                       key: const ValueKey('layout-dock'),
                       height: folded ? 40 : size,
                       child: Material(
-                        color: GlassTokens.of(context).surfaces.contentSolid,
+                        color: Theme.of(context).colorScheme.surfaceContainerLow,
                         child: _Dock(
                           active: active,
                           view: view,
@@ -183,7 +183,13 @@ class _TreeState extends ConsumerState<_HostTree> {
             padding: EdgeInsets.fromLTRB(8 + depth * 16, 8, 8, 8),
             child: Row(
               children: [
-                Icon(icon, size: 16, color: selected ? colors.primary : null),
+                if (selected)
+                  SizedBox.square(
+                    dimension: 16,
+                    child: Center(child: Icon(Icons.circle, size: 8, color: GlassTokens.of(context).palette.success)),
+                  )
+                else
+                  Icon(icon, size: 16),
                 const SizedBox(width: 8),
                 Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
               ],
@@ -196,10 +202,14 @@ class _TreeState extends ConsumerState<_HostTree> {
     final hasDocker = active != null && dockerEnabled && ref.watch(sessionHasDockerProvider(active)).value == true;
     return Material(
       key: const ValueKey('layout-host-tree'),
-      color: GlassTokens.of(context).surfaces.contentSolid,
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 8, 4),
+            child: Text(l.layoutInfrastructure, style: GlassTokens.of(context).typography.bodyEmph),
+          ),
           Padding(
             padding: const EdgeInsets.all(8),
             child: TextField(
@@ -348,7 +358,12 @@ class _DockState extends ConsumerState<_Dock> {
     final parent = widget.active.sshParent ?? widget.active;
     final tasks = ref.watch(sessionAgentSupportedProvider);
     final view = widget.view == _View.tasks && !tasks ? _View.files : widget.view;
-    Widget button(_View v, String title) => TextButton(
+    Widget button(_View v, String title) => TextButton.icon(
+      icon: Icon(switch (v) {
+        _View.files => Icons.folder_outlined,
+        _View.transfers => Icons.swap_vert,
+        _View.tasks => Icons.task_outlined,
+      }, size: 16),
       key: ValueKey('layout-dock-${v.name}'),
       onPressed: () => widget.select(v),
       style: TextButton.styleFrom(
@@ -356,7 +371,7 @@ class _DockState extends ConsumerState<_Dock> {
             ? Theme.of(context).colorScheme.primary
             : Theme.of(context).colorScheme.onSurface,
       ),
-      child: Text(title),
+      label: Text(title),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

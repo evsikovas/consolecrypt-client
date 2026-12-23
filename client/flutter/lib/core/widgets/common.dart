@@ -1,6 +1,8 @@
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/error_messages.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/core/models/settings.dart' show WorkspacePreset;
+import 'package:consolecrypt/core/widgets/workspace_frame.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,7 +43,17 @@ class PageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = GlassTokens.of(context);
-    final pad = embedded ? 12.0 : pagePadding(context);
+    final preset = embedded ? WorkspacePreset.classic : WorkspaceFrame.of(context)?.preset ?? WorkspacePreset.classic;
+    final flat = preset != WorkspacePreset.classic;
+    final infra = preset == WorkspacePreset.infrastructure;
+    final dev = preset == WorkspacePreset.developer;
+    final pad = embedded
+        ? 12.0
+        : switch (preset) {
+            WorkspacePreset.infrastructure => 8.0,
+            WorkspacePreset.developer => 12.0,
+            _ => pagePadding(context),
+          };
     Widget content = Padding(padding: EdgeInsets.fromLTRB(pad, 0, pad, bottomPadding ?? pad), child: body);
     if (maxWidth != null) {
       content = Align(
@@ -61,7 +73,10 @@ class PageScaffold extends StatelessWidget {
         if (!embedded)
           Semantics(
             header: true,
-            child: Text(title, style: tokens.typography.title1.copyWith(color: colors.label)),
+            child: Text(
+              title,
+              style: (infra || dev ? tokens.typography.title3 : tokens.typography.title1).copyWith(color: colors.label),
+            ),
           ),
         if (subtitle case final value?) ...[
           if (!embedded) const SizedBox(height: GlassSpacing.s4),
@@ -69,6 +84,7 @@ class PageScaffold extends StatelessWidget {
         ],
       ],
     );
+    final minHeading = flat ? 28.0 : GlassSizes.pageHeaderContent;
     Widget buildHeader() => LayoutBuilder(
       builder: (context, constraints) {
         final wide = !embedded && constraints.maxWidth >= 600;
@@ -97,17 +113,14 @@ class PageScaffold extends StatelessWidget {
           children: [
             Expanded(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: GlassSizes.pageHeaderContent),
+                constraints: BoxConstraints(minHeight: minHeading),
                 child: heading,
               ),
             ),
             if (actions.isNotEmpty) ...[
               const SizedBox(width: GlassSpacing.s12),
               ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: GlassSizes.pageHeaderContent,
-                  maxWidth: constraints.maxWidth * .6,
-                ),
+                constraints: BoxConstraints(minHeight: minHeading, maxWidth: constraints.maxWidth * .6),
                 child: actionRow,
               ),
             ],
@@ -131,18 +144,29 @@ class PageScaffold extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (showHeader)
-              Padding(
-                padding: EdgeInsets.fromLTRB(pad, headerGap, pad, headerGap),
-                child: embedded
-                    ? buildHeader()
-                    : ContentSurface(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: compact ? GlassSpacing.s8 : GlassSpacing.s16,
-                          vertical: headerGap,
+              if (flat)
+                Container(
+                  margin: EdgeInsets.only(bottom: pad),
+                  padding: EdgeInsets.symmetric(horizontal: pad, vertical: infra ? 8 : 12),
+                  decoration: BoxDecoration(
+                    color: infra ? Theme.of(context).colorScheme.surfaceContainerLow : null,
+                    border: Border(bottom: BorderSide(color: tokens.surfaces.separator)),
+                  ),
+                  child: buildHeader(),
+                )
+              else
+                Padding(
+                  padding: EdgeInsets.fromLTRB(pad, headerGap, pad, headerGap),
+                  child: embedded
+                      ? buildHeader()
+                      : ContentSurface(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: compact ? GlassSpacing.s8 : GlassSpacing.s16,
+                            vertical: headerGap,
+                          ),
+                          child: buildHeader(),
                         ),
-                        child: buildHeader(),
-                      ),
-              ),
+                ),
             Expanded(child: content),
           ],
         ),

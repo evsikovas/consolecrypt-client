@@ -3460,10 +3460,22 @@ abstract class AppLocalizations {
   /// **'Select a file or commit to view its changes'**
   String get editorGitSelect;
 
-  /// Editor source control: Git uses saved files. Save your edits before switching branches or pulling.
+  /// Git working tree block discard dialog
   ///
   /// In en, this message translates to:
-  /// **'Git uses saved files. Save your edits before switching branches or pulling.'**
+  /// **'Discard change'**
+  String get editorGitDiscardBlock;
+
+  /// Git working tree block discard dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Restore this block from the Git index? Other edits will be kept.'**
+  String get editorGitDiscardHint;
+
+  /// Reminder to save drafts before modifying the working tree.
+  ///
+  /// In en, this message translates to:
+  /// **'Git uses files on disk. Save edits before discarding a change, switching branches or pulling.'**
   String get editorGitDraft;
 
   /// Editor source control: Git is unavailable in this environment.

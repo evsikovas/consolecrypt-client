@@ -1853,8 +1853,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get editorGitSelect => 'Selecciona un archivo o commit para ver sus cambios';
 
   @override
+  String get editorGitDiscardBlock => 'Descartar cambio';
+
+  @override
+  String get editorGitDiscardHint =>
+      '¿Restaurar este fragmento desde el índice de Git? Se conservarán los demás cambios.';
+
+  @override
   String get editorGitDraft =>
-      'Git usa los archivos guardados. Guarda los cambios antes de cambiar de rama o hacer pull.';
+      'Git usa los archivos en disco. Guarda los cambios antes de descartar un fragmento, cambiar de rama o hacer pull.';
 
   @override
   String get editorGitMissing => 'Git no está disponible en este entorno.';

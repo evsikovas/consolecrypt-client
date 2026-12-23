@@ -1846,7 +1846,14 @@ class AppLocalizationsRu extends AppLocalizations {
   String get editorGitSelect => 'Выберите файл или коммит для просмотра изменений';
 
   @override
-  String get editorGitDraft => 'Git работает с файлами на диске. Сохраните правки перед сменой ветки или pull.';
+  String get editorGitDiscardBlock => 'Откатить фрагмент';
+
+  @override
+  String get editorGitDiscardHint => 'Вернуть этот фрагмент к версии из индекса Git? Остальные правки сохранятся.';
+
+  @override
+  String get editorGitDraft =>
+      'Git работает с файлами на диске. Сохраните правки перед откатом фрагмента, сменой ветки или pull.';
 
   @override
   String get editorGitMissing => 'Git недоступен в окружении проекта.';

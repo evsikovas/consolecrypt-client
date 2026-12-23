@@ -68,19 +68,22 @@ class ContentSurface extends StatelessWidget {
         child: Padding(padding: padding, child: child),
       ),
     );
-    if (tokens.isDark && kind != ContentSurfaceKind.inset) {
+    // Workspace changes can switch themes with an open form or editor.
+    // Keep the content at the same element depth in both themes.
+    if (kind != ContentSurfaceKind.inset) {
       result = Stack(
         // Same size as without the highlight (stretches like the light card).
         fit: StackFit.passthrough,
         children: [
           result,
-          Positioned(
-            top: 0.5,
-            left: r,
-            right: r,
-            height: 1,
-            child: IgnorePointer(child: ColoredBox(color: s.cardTopHighlight)),
-          ),
+          if (tokens.isDark)
+            Positioned(
+              top: 0.5,
+              left: r,
+              right: r,
+              height: 1,
+              child: IgnorePointer(child: ColoredBox(color: s.cardTopHighlight)),
+            ),
         ],
       );
     }

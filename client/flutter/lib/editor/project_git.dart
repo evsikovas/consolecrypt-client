@@ -4,6 +4,7 @@ import 'package:consolecrypt/core/bridge/mapping.dart' show guard;
 import 'package:consolecrypt/editor/project_files.dart';
 import 'package:consolecrypt/editor/ssh_project.dart';
 import 'package:consolecrypt/src/rust/api/sftp.dart' as native;
+import 'package:crypto/crypto.dart' show sha256;
 
 enum GitAction {
   status,
@@ -12,6 +13,7 @@ enum GitAction {
   show,
   diff,
   cached,
+  discardBlock,
   stage,
   unstage,
   commit,
@@ -100,6 +102,14 @@ class ProjectGit {
   }
 
   Future<String> prefix() async => (await run(GitAction.prefix)).replaceFirst(RegExp(r'\r?\n$'), '');
+
+  Future<void> discardBlock(GitFile file, String preview, int line) async {
+    if (file.group != GitGroup.working || file.code != 'M') throw const GitIssue('changed');
+    await run(
+      GitAction.discardBlock,
+      jsonEncode({'path': file.path, 'line': line, 'digest': sha256.convert(utf8.encode(preview)).toString()}),
+    );
+  }
 
   Future<String> preview(GitFile file) async {
     if (file.code != '?') return run(file.group == GitGroup.staged ? GitAction.cached : GitAction.diff, file.path);

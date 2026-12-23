@@ -115,33 +115,52 @@ class _LayoutControlsState extends ConsumerState<WorkspaceLayoutControls> {
     final local = ref.watch(localSettingsProvider).value ?? const LocalSettings();
     final book = local.workspaceLayouts;
     final layout = book.current.capture(local);
+    final labelScale = MediaQuery.textScalerOf(context).scale(1) * local.effectiveUiFontScale.clamp(1.0, 1.4);
     final l = context.l10n;
     final theme = Theme.of(context);
     final tokens = GlassTokens.of(context);
     void change(String key, Object value) => save((s) => s.changeLayout({key: value}));
-    Widget toggle(String key, String label, bool value) => SwitchListTile.adaptive(
-      key: ValueKey('layout-option-$key'),
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      title: Text(label),
-      value: value,
-      onChanged: (v) => save((s) => s.changeLayout({key: v, if (key == 'collapsed') 'beside': v})),
+    Widget toggle(String key, String label, bool value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: SwitchListTile.adaptive(
+        key: ValueKey('layout-option-$key'),
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 4, 8, 4),
+        title: Text(label, style: tokens.typography.body),
+        value: value,
+        onChanged: (v) => save((s) => s.changeLayout({key: v, if (key == 'collapsed') 'beside': v})),
+      ),
     );
-    Widget slider(String key, String label, double value, double min, double max) => Row(
-      children: [
-        Expanded(child: Text(label)),
-        Expanded(
-          child: Slider(
-            key: ValueKey('layout-size-$key'),
-            value: value,
-            min: min,
-            max: max,
-            divisions: ((max - min) / 4).round(),
-            onChanged: (v) => change(key, v.roundToDouble()),
-          ),
-        ),
-        SizedBox(width: 40, child: Text(value.round().toString(), textAlign: TextAlign.end)),
-      ],
+    Widget slider(String key, String label, double value, double min, double max) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final control = Row(
+            children: [
+              Expanded(
+                child: Slider(
+                  key: ValueKey('layout-size-$key'),
+                  value: value,
+                  min: min,
+                  max: max,
+                  divisions: ((max - min) / 4).round(),
+                  onChanged: (v) => change(key, v.roundToDouble()),
+                ),
+              ),
+              Text(value.round().toString(), style: tokens.typography.bodyEmph),
+            ],
+          );
+          final caption = Text(label, style: tokens.typography.body);
+          if (box.maxWidth < 400 * labelScale) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [caption, control]);
+          }
+          return Row(
+            children: [
+              Expanded(child: caption),
+              Expanded(child: control),
+            ],
+          );
+        },
+      ),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -156,7 +175,7 @@ class _LayoutControlsState extends ConsumerState<WorkspaceLayoutControls> {
         const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, box) {
-            final columns = (box.maxWidth / (172 * MediaQuery.textScalerOf(context).scale(1))).floor().clamp(1, 4);
+            final columns = (box.maxWidth / (172 * labelScale)).floor().clamp(1, 4);
             final width = (box.maxWidth - (columns - 1) * 8) / columns;
             return Wrap(
               spacing: 8,
@@ -282,32 +301,107 @@ class _Preview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    Widget pane(int flex, {bool main = false}) => Expanded(
-      flex: flex,
-      child: ColoredBox(color: main ? colors.primary.withValues(alpha: .32) : colors.onSurface.withValues(alpha: .13)),
-    );
-    return SizedBox(
-      height: 56,
-      child: Row(
-        spacing: 3,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final dev = layout.preset == WorkspacePreset.developer;
+    final infra = layout.preset == WorkspacePreset.infrastructure;
+    final classic = layout.preset == WorkspacePreset.classic;
+    final dark = switch (layout.theme) {
+      AppThemeMode.light => false,
+      AppThemeMode.dark => true,
+      _ => Theme.of(context).brightness == Brightness.dark,
+    };
+    final base = dark ? const Color(0xff1b1e26) : const Color(0xffeff1f7);
+    final panel = dark ? const Color(0xff262933) : Colors.white;
+    final ink = (dark ? Colors.white : Colors.black).withValues(alpha: .24);
+    final accent = colors.primary;
+    Widget lines(int count, {bool selected = false}) => Padding(
+      padding: const EdgeInsets.all(4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          pane(layout.collapsed ? 1 : 4),
-          if (layout.tree || layout.left || layout.preset == WorkspacePreset.developer) pane(4),
-          Expanded(
-            flex: 14,
-            child: Column(
-              spacing: 3,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!layout.left) pane(1),
-                pane(5, main: true),
-                if (layout.dock || layout.preset == WorkspacePreset.developer) pane(3),
-              ],
+          for (var i = 0; i < count; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: FractionallySizedBox(
+                widthFactor: const [.78, .55, .88, .62][i % 4],
+                child: ColoredBox(color: selected && i == 1 ? accent : ink, child: const SizedBox(height: 2)),
+              ),
             ),
-          ),
-          if (layout.ai) pane(5),
         ],
+      ),
+    );
+    Widget side(int flex) => Expanded(
+      flex: flex,
+      child: ColoredBox(color: panel, child: lines(5, selected: true)),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(4)),
+      child: SizedBox(
+        height: 76,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 4,
+            children: [
+              Row(
+                spacing: 4,
+                children: [
+                  SizedBox.square(dimension: 6, child: ColoredBox(color: accent)),
+                  if (infra || dev || classic)
+                    Expanded(
+                      child: Center(
+                        child: FractionallySizedBox(
+                          widthFactor: .45,
+                          child: ColoredBox(color: panel, child: const SizedBox(height: 6)),
+                        ),
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                  SizedBox(width: 12, height: 4, child: ColoredBox(color: infra ? accent : ink)),
+                ],
+              ),
+              Expanded(
+                child: Row(
+                  spacing: 3,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!layout.collapsed)
+                      side(5)
+                    else if (infra || classic)
+                      SizedBox(width: 5, child: ColoredBox(color: panel)),
+                    if (layout.tree || layout.left || dev) side(5),
+                    Expanded(
+                      flex: 14,
+                      child: Column(
+                        spacing: 3,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: ColoredBox(
+                              color: panel,
+                              child: lines(dev || layout.dock ? 3 : 4, selected: dev),
+                            ),
+                          ),
+                          if (dev || layout.dock)
+                            Expanded(
+                              flex: 4,
+                              child: ColoredBox(
+                                color: dev ? const Color(0xff20232c) : panel,
+                                child: layout.dock ? lines(2) : const SizedBox.shrink(),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (layout.ai) side(6),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

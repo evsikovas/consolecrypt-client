@@ -37,7 +37,7 @@ jobs:
         run: |
           flutter pub get
           flutter test --no-pub test/unit/cli_installer_test.dart --plain-name macOS
-          flutter test --no-pub test/unit/runtime_terminal_bridge_test.dart test/widget/cli_settings_test.dart test/widget/session_agent_panel_test.dart test/large_file_test.dart test/widget/editor_local_large_file_test.dart test/widget/workspace_layout_test.dart
+          flutter test --no-pub test/unit/runtime_terminal_bridge_test.dart test/widget/cli_settings_test.dart test/widget/session_agent_panel_test.dart test/large_file_test.dart test/widget/editor_local_large_file_test.dart test/widget/workspace_layout_test.dart test/widget/editor_git_test.dart
       - name: Build universal macOS preview
         env:
           PREVIEW_BUILD_NUMBER: ${{ inputs.build_number }}
@@ -45,7 +45,7 @@ jobs:
         run: |
           git restore --source=HEAD -- client/flutter/pubspec.yaml client/flutter/lib/app/app_info.dart
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            export CC_BUILD_NUMBER=132039
+            export CC_BUILD_NUMBER=132040
           elif [[ -n "$PREVIEW_BUILD_NUMBER" ]]; then
             export CC_BUILD_NUMBER="$PREVIEW_BUILD_NUMBER"
           fi

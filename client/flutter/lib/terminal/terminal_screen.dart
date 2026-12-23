@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:consolecrypt/ai/terminal_attachment.dart';
 import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/app/gate.dart';
+import 'package:consolecrypt/app/navigation_customization.dart' show showAllNavigationSections;
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/sidebar_state.dart';
 import 'package:consolecrypt/app/theme.dart';
@@ -18,6 +19,7 @@ import 'package:consolecrypt/core/widgets/common.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/core/widgets/secret_field.dart';
 import 'package:consolecrypt/core/widgets/security_widgets.dart';
+import 'package:consolecrypt/core/widgets/workspace_frame.dart';
 import 'package:consolecrypt/sftp/sftp_controller.dart';
 import 'package:consolecrypt/teams/team_providers.dart';
 import 'package:consolecrypt/terminal/infrastructure_workspace.dart';
@@ -95,13 +97,16 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
     final macTitlebar = minimal && AppPlatform.isMacOS && GlassScope.of(context).unifiedTitlebar;
     final layout = ref.watch(localSettingsProvider.select((s) => s.value?.workspaceLayouts));
     final streamlined = layout?.current.preset == WorkspacePreset.minimal && !AppPlatform.isMobile;
-    final pad = minimal || streamlined
+    final flat = !minimal && WorkspaceFrame.flat(context);
+    final pad = flat
+        ? 0.0
+        : minimal || streamlined
         ? 4.0
         : AppWindowLayout.isPhone(context)
         ? 6.0
         : pagePadding(context);
     final compactSidebar = ref.watch(sidebarCollapsedProvider);
-    final leftPad = column && compactSidebar ? GlassSpacing.s4 : pad;
+    final leftPad = !flat && column && compactSidebar ? GlassSpacing.s4 : pad;
     Widget body;
     if (state.tabs.isEmpty) {
       body = Material(
@@ -155,13 +160,13 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             leftPad,
-            macTitlebar
+            macTitlebar || flat
                 ? 0
                 : minimal
                 ? 4
                 : GlassSpacing.s8,
             pad,
-            minimal ? pad : GlassSpacing.s6,
+            minimal || flat ? pad : GlassSpacing.s6,
           ),
           child: column
               ? Column(
@@ -193,8 +198,9 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                if (!macTitlebar) _SessionBar(tab: active),
-                                SizedBox(height: minimal ? 0 : GlassSpacing.s8),
+                                if (!macTitlebar && (minimal || WorkspaceFrame.of(context)?.sessionHeader != true))
+                                  _SessionBar(tab: active),
+                                SizedBox(height: minimal || flat ? 0 : GlassSpacing.s8),
                                 _SessionBanners(tab: active),
                                 card,
                               ],
@@ -217,7 +223,13 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                       )
                     else
                       _TerminalTabs(state: state, active: active, onNewTab: _newTab, placement: placement),
-                    SizedBox(height: minimal ? 4 : GlassSpacing.s8),
+                    SizedBox(
+                      height: flat
+                          ? 0
+                          : minimal
+                          ? 4
+                          : GlassSpacing.s8,
+                    ),
                     _SessionBanners(tab: active),
                     card,
                     if (AppWindowLayout.isPhone(context)) _MobileTerminalKeys(tab: active),
@@ -331,13 +343,19 @@ class _TerminalTabs extends ConsumerWidget {
     final grouped =
         (placement == TerminalTabPlacement.left || AppWindowLayout.isPhone(context)) &&
         (ref.watch(localSettingsProvider.select((s) => s.value?.terminalTabGrouped)) ?? false);
+    final framed = WorkspaceFrame.of(context)?.preset;
+    final sessionList = framed == WorkspacePreset.minimal;
     String titleFor(TerminalTab tab) =>
-        grouped && tab.sshParent == null && tab.customTitle == null && (tab.host?.name.trim().isNotEmpty ?? false)
+        (grouped || framed == WorkspacePreset.infrastructure) &&
+            tab.sshParent == null &&
+            tab.customTitle == null &&
+            (tab.host?.name.trim().isNotEmpty ?? false)
         ? tab.host!.name
         : tab.displayTitle;
     String? subtitleFor(TerminalTab tab) {
       final subtitle = terminalTabSubtitle(context, tab, subtitleMode);
-      return subtitle == titleFor(tab) ? null : subtitle;
+      if (subtitle != titleFor(tab)) return subtitle;
+      return sessionList && tab.displayTitle != subtitle ? tab.displayTitle : null;
     }
 
     final indices = {for (final (i, tab) in state.tabs.indexed) tab: i};
@@ -384,6 +402,8 @@ class _TerminalTabs extends ConsumerWidget {
           ref.watch(localSettingsProvider.select((s) => s.value?.workspaceLayouts.current.preset)) ==
           WorkspacePreset.minimal;
       return GlassTabColumn(
+        heading: simple ? context.l10n.agentSessionList : null,
+        navigation: simple ? const _SessionNavigation() : null,
         searchHint: simple ? context.l10n.commonSearch : null,
         groups: grouped ? state.tabs.map(groupOf).toList() : null,
         key: const ValueKey('terminal-tab-column'),
@@ -645,9 +665,57 @@ Future<void> _tabMenu(BuildContext context, WidgetRef ref, TerminalTab tab, int 
   }
 }
 
-/// Session actions: one static glass capsule group in the tab-strip row.
+/// Section shortcuts at the foot of the minimal session list.
+class _SessionNavigation extends ConsumerWidget {
+  const _SessionNavigation();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 16),
+        GlassSidebarItem(
+          key: const ValueKey('session-sections'),
+          label: l.navigationAllSections,
+          icon: Icons.apps_outlined,
+          compact: false,
+          onPressed: () => showAllNavigationSections(
+            context,
+            onSelect: (b) {
+              if (context.mounted) StatefulNavigationShell.of(context).goBranch(b.index);
+            },
+          ),
+        ),
+        GlassSidebarItem(
+          key: const ValueKey('session-settings'),
+          label: l.navSettings,
+          icon: Icons.settings_outlined,
+          compact: false,
+          onPressed: () => ref.read(appCommandDispatcherProvider).invoke(AppCommandId.openSettings),
+        ),
+      ],
+    );
+  }
+}
+
+class SessionHeaderActions extends StatelessWidget {
+  const SessionHeaderActions({required this.tab, super.key});
+  final TerminalTab tab;
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (tab.host != null) _TerminalSftpButton(tab: tab),
+      _SessionToolbar(tab: tab, inline: true),
+    ],
+  );
+}
+
 class _SessionToolbar extends ConsumerWidget {
-  const _SessionToolbar({required this.tab});
+  const _SessionToolbar({required this.tab, this.inline = false});
+  final bool inline;
 
   final TerminalTab tab;
 
@@ -655,61 +723,62 @@ class _SessionToolbar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final minimal = !AppWindowLayout.isPhone(context) && ref.watch(terminalMinimalModeProvider);
-    return GlassToolbarGroup(
-      children: [
-        ?_agentRestoreButton(context, ref),
-        TerminalFindButton(tab: tab),
-        if (AppPlatform.isAndroid && !AppWindowLayout.isPhone(context)) const _TerminalKeyboardButton(),
-        TerminalEncodingButton(tab: tab),
-        if (minimal) _MinimalTerminalMenu(tab: tab),
-        if (minimal && ref.watch(activeSshTerminalProvider) != null) ...[
-          const _ServerMetricsButton(),
-          const SessionToolButton(tool: WorkspaceTool.systemd, inTerminal: true),
-          const SessionToolButton(tool: WorkspaceTool.scheduler, inTerminal: true),
-          if (ref.watch(sessionAgentSupportedProvider))
-            const SessionToolButton(tool: WorkspaceTool.agent, inTerminal: true),
-        ],
-        if (!minimal) ...[
-          GlassIconButton(
-            key: const ValueKey('terminal-snippets'),
-            icon: Icons.code_rounded,
-            tooltip: l10n.terminalSnippets,
-            style: GlassIconButtonStyle.plain,
-            size: GlassSizes.tab,
-            iconSize: GlassSizes.iconRow,
-            onPressed: () => ref.read(workspaceToolsProvider.notifier).toggle(WorkspaceTool.snippets),
-          ),
-          GlassIconButton(
-            key: const ValueKey('terminal-ask-ai'),
-            icon: Icons.auto_awesome_rounded,
-            tooltip: l10n.terminalAskAi,
-            style: GlassIconButtonStyle.plain,
-            size: GlassSizes.tab,
-            iconSize: GlassSizes.iconRow,
-            onPressed: () {
-              final selection = tab.selectedText;
-              final attachment = ref.read(terminalAttachmentProvider.notifier);
-              if (selection == null) {
-                attachment.clear();
-              } else {
-                attachment.attach(tab, selection);
-              }
-              ref.read(workspaceToolsProvider.notifier).open(WorkspaceTool.ai);
-            },
-          ),
-          if (AppWindowLayout.isPhone(context) && tab.host != null) _TerminalSftpButton(tab: tab),
-        ],
-        if (!AppWindowLayout.isPhone(context)) ...[
-          ...terminalSplitButtons(
-            context,
-            tab,
-            (axis) =>
-                unawaited(runWithFeedback(context, () => ref.read(terminalTabsProvider.notifier).split(tab, axis))),
-          ),
-          const _TerminalMinimalButton(),
-        ],
+    final actions = <Widget>[
+      ?_agentRestoreButton(context, ref),
+      TerminalFindButton(tab: tab),
+      if (AppPlatform.isAndroid && !AppWindowLayout.isPhone(context)) const _TerminalKeyboardButton(),
+      TerminalEncodingButton(tab: tab),
+      if (minimal) _MinimalTerminalMenu(tab: tab),
+      if (minimal && ref.watch(activeSshTerminalProvider) != null) ...[
+        const _ServerMetricsButton(),
+        const SessionToolButton(tool: WorkspaceTool.systemd, inTerminal: true),
+        const SessionToolButton(tool: WorkspaceTool.scheduler, inTerminal: true),
+        if (ref.watch(sessionAgentSupportedProvider))
+          const SessionToolButton(tool: WorkspaceTool.agent, inTerminal: true),
       ],
-    );
+      if (!minimal) ...[
+        GlassIconButton(
+          key: const ValueKey('terminal-snippets'),
+          icon: Icons.code_rounded,
+          tooltip: l10n.terminalSnippets,
+          style: GlassIconButtonStyle.plain,
+          size: GlassSizes.tab,
+          iconSize: GlassSizes.iconRow,
+          onPressed: () => ref.read(workspaceToolsProvider.notifier).toggle(WorkspaceTool.snippets),
+        ),
+        GlassIconButton(
+          key: const ValueKey('terminal-ask-ai'),
+          icon: Icons.auto_awesome_rounded,
+          tooltip: l10n.terminalAskAi,
+          style: GlassIconButtonStyle.plain,
+          size: GlassSizes.tab,
+          iconSize: GlassSizes.iconRow,
+          onPressed: () {
+            final selection = tab.selectedText;
+            final attachment = ref.read(terminalAttachmentProvider.notifier);
+            if (selection == null) {
+              attachment.clear();
+            } else {
+              attachment.attach(tab, selection);
+            }
+            ref.read(workspaceToolsProvider.notifier).open(WorkspaceTool.ai);
+          },
+        ),
+        if (AppWindowLayout.isPhone(context) && tab.host != null) _TerminalSftpButton(tab: tab),
+      ],
+      if (!AppWindowLayout.isPhone(context)) ...[
+        ...terminalSplitButtons(
+          context,
+          tab,
+          (axis) => unawaited(runWithFeedback(context, () => ref.read(terminalTabsProvider.notifier).split(tab, axis))),
+        ),
+        const _TerminalMinimalButton(),
+      ],
+    ];
+    if (inline || !minimal && WorkspaceFrame.flat(context)) {
+      return Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: actions);
+    }
+    return GlassToolbarGroup(children: actions);
   }
 }
 
@@ -840,11 +909,12 @@ class _TerminalCard extends ConsumerWidget {
         active.isConnected &&
         !active.exited &&
         (ref.watch(localSettingsProvider.select((s) => s.value?.terminalMetricsBar)) ?? true);
+    final square = minimal || WorkspaceFrame.flat(context);
     final card = DecoratedBox(
       key: const ValueKey('terminal-card'),
       decoration: ShapeDecoration(
         color: percent == 0 ? theme.background : Colors.transparent,
-        shape: minimal
+        shape: square
             ? const RoundedRectangleBorder()
             : GlassRadii.shape(tokens.radii.card).copyWith(side: BorderSide(color: tokens.surfaces.hairlineCard)),
       ),
@@ -888,7 +958,7 @@ class _TerminalCard extends ConsumerWidget {
     return TerminalCardBackground(
       color: theme.background,
       percent: percent,
-      radius: minimal ? 0 : tokens.radii.card,
+      radius: square ? 0 : tokens.radii.card,
       child: card,
     );
   }

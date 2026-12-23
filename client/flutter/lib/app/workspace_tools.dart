@@ -11,7 +11,9 @@ import 'package:consolecrypt/app/workspace_tools_controller.dart';
 import 'package:consolecrypt/automation/automation_screen.dart' show AutomationToolRailItems;
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
-import 'package:consolecrypt/core/providers.dart' show activeProfileProvider, vaultStatusProvider;
+import 'package:consolecrypt/core/models/settings.dart';
+import 'package:consolecrypt/core/providers.dart'
+    show activeProfileProvider, vaultStatusProvider, localSettingsProvider;
 import 'package:consolecrypt/docker/docker_providers.dart';
 import 'package:consolecrypt/docker/docker_service.dart';
 import 'package:consolecrypt/editor/editor_ai_panel.dart';
@@ -77,21 +79,40 @@ List<WorkspaceTool> _sessionTools(WidgetRef ref) {
 }
 
 class CompactToolMenu extends ConsumerWidget {
-  const CompactToolMenu({super.key});
+  const CompactToolMenu({this.session = true, super.key});
+  final bool session;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(workspaceToolsProvider).selected;
-    return GlassMenuButton<WorkspaceTool>(
+    final l = context.l10n;
+    final editor = session && ref.watch(editorCommandsProvider).isNotEmpty;
+    return GlassMenuButton<Object>(
       entries: [
-        for (final tool in [..._generalTools, ..._sessionTools(ref)])
+        for (final tool in [..._generalTools, if (session) ..._sessionTools(ref)])
           GlassMenuItem(value: tool, label: workspaceToolLabel(context.l10n, tool), checked: selected == tool),
+        if (editor) ...[
+          const GlassMenuDivider(),
+          for (final (tool, label) in [
+            (EditorTool.palette, l.editorCommands),
+            (EditorTool.quick, l.editorQuick),
+            (EditorTool.search, l.editorSearchFiles),
+          ])
+            GlassMenuItem(value: tool, label: '${l.editorTitle} · $label'),
+        ],
       ],
       onSelected: (tool) {
-        if (context.mounted) ref.read(workspaceToolsProvider.notifier).toggle(tool);
+        if (!context.mounted) return;
+        if (tool is WorkspaceTool) ref.read(workspaceToolsProvider.notifier).toggle(tool);
+        if (tool is EditorTool) {
+          ref.read(workspaceToolsProvider.notifier).close();
+          ref.read(routerProvider).go(AppRoutes.editor);
+          ref.read(editorToolRequestProvider.notifier).open(tool);
+        }
       },
       builder: (context, open) => GlassIconButton(
         key: const ValueKey('compact-tool-menu'),
-        tooltip: context.l10n.layoutTools,
+        tooltip: session ? l.layoutTools : l.settingsWorkspacePanel,
+        style: GlassIconButtonStyle.plain,
         icon: Icons.tune_rounded,
         onPressed: open,
       ),
@@ -275,7 +296,6 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
     final tab = widget.branch == ShellBranch.terminal ? ref.watch(activeSshTerminalProvider) : null;
     final active = widget.branch == ShellBranch.terminal ? ref.watch(terminalTabsProvider).active : null;
     final tools = widget.branch == ShellBranch.terminal ? _sessionTools(ref) : const <WorkspaceTool>[];
-    final mobileTools = widget.integrated && AppWindowLayout.isPhone(context) && tools.isNotEmpty;
     if (selected != null && !_generalTools.contains(selected) && !tools.contains(selected)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && ref.read(workspaceToolsProvider).selected == selected) _close();
@@ -283,6 +303,12 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
     }
     final l = context.l10n;
     final tokens = GlassTokens.of(context);
+    final titled =
+        widget.integrated &&
+        !AppPlatform.isMobile &&
+        ref.watch(localSettingsProvider.select((s) => s.value?.workspaceLayouts.current.preset)) ==
+            WorkspacePreset.developer;
+    final separateTools = widget.integrated && (titled || AppWindowLayout.isPhone(context)) && tools.isNotEmpty;
     return Offstage(
       offstage: selected == null,
       child: ExcludeFocus(
@@ -305,7 +331,7 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
                       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
                       child: Row(
                         children: [
-                          if (widget.integrated)
+                          if (widget.integrated && !titled)
                             Expanded(
                               child: GlassSegmented<WorkspaceTool>(
                                 key: const ValueKey('workspace-tools-tabs'),
@@ -335,11 +361,11 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
                               ),
                             ),
                           ],
-                          if (widget.integrated && !mobileTools)
+                          if (widget.integrated && !separateTools)
                             for (final tool in tools) SessionToolButton(tool: tool),
                           GlassIconButton(
                             key: const ValueKey('workspace-tools-close'),
-                            icon: widget.integrated && !AppWindowLayout.isPhone(context)
+                            icon: widget.integrated && !titled && !AppWindowLayout.isPhone(context)
                                 ? Icons.chevron_right_rounded
                                 : Icons.close_rounded,
                             tooltip: widget.integrated ? l.workspaceToolsCollapse : l.workspaceToolsClose,
@@ -349,7 +375,7 @@ class _WorkspaceToolPanelState extends ConsumerState<WorkspaceToolPanel> {
                         ],
                       ),
                     ),
-                    if (mobileTools)
+                    if (separateTools)
                       Wrap(
                         spacing: GlassSpacing.s4,
                         children: [for (final tool in tools) SessionToolButton(tool: tool)],
