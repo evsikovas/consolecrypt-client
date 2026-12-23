@@ -1,4 +1,12 @@
 {
+  "infrastructureMenuHint": "Check the sections to show in Infrastructure. Drag them to change their order.",
+  "@infrastructureMenuHint": {
+    "description": "Instructions for the Infrastructure navigation editor."
+  },
+  "settingsAppearanceSyncHint": "Your theme, accent color, background tint and Infrastructure menu sync across devices. Each device keeps its own layout.",
+  "@settingsAppearanceSyncHint": {
+    "description": "Describes synced appearance and device-local workspace selection."
+  },
   "automationJobApprovedAt": "Approved {time}",
   "@automationJobApprovedAt": {"description":"When the owner approved the run","placeholders":{"time":{"type":"String"}}},
   "automationJobStartedAt": "Started {time}",

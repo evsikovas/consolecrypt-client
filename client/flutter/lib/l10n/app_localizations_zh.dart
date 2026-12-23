@@ -10,6 +10,12 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get infrastructureMenuHint => '勾选要在基础设施面板中显示的分区。拖动分区可调整顺序。';
+
+  @override
+  String get settingsAppearanceSyncHint => '主题、强调色、背景色调和基础设施菜单会在设备间同步。每台设备可单独选择布局。';
+
+  @override
   String automationJobApprovedAt(String time) {
     return '批准于 $time';
   }

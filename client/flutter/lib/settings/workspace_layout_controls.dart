@@ -304,14 +304,9 @@ class _Preview extends StatelessWidget {
     final dev = layout.preset == WorkspacePreset.developer;
     final infra = layout.preset == WorkspacePreset.infrastructure;
     final classic = layout.preset == WorkspacePreset.classic;
-    final dark = switch (layout.theme) {
-      AppThemeMode.light => false,
-      AppThemeMode.dark => true,
-      _ => Theme.of(context).brightness == Brightness.dark,
-    };
-    final base = dark ? const Color(0xff1b1e26) : const Color(0xffeff1f7);
-    final panel = dark ? const Color(0xff262933) : Colors.white;
-    final ink = (dark ? Colors.white : Colors.black).withValues(alpha: .24);
+    final base = colors.surfaceContainerHigh;
+    final panel = colors.surface;
+    final ink = colors.onSurface.withValues(alpha: .24);
     final accent = colors.primary;
     Widget lines(int count, {bool selected = false}) => Padding(
       padding: const EdgeInsets.all(4),
@@ -387,10 +382,7 @@ class _Preview extends StatelessWidget {
                           if (dev || layout.dock)
                             Expanded(
                               flex: 4,
-                              child: ColoredBox(
-                                color: dev ? const Color(0xff20232c) : panel,
-                                child: layout.dock ? lines(2) : const SizedBox.shrink(),
-                              ),
+                              child: ColoredBox(color: dev ? colors.surfaceContainerLow : panel, child: lines(2)),
                             ),
                         ],
                       ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:consolecrypt/app/commands.dart';
+import 'package:consolecrypt/app/navigation_customization.dart' show appearanceSettingsProvider;
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/theme.dart';
 import 'package:consolecrypt/app/workspace_tools_controller.dart';
@@ -234,7 +235,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       localSettingsProvider.select((s) => s.value?.terminalColorScheme ?? TerminalColorScheme.system),
     );
     final custom = ref.watch(localSettingsProvider.select((s) => s.value?.customTerminalColors));
-    final tint = ref.watch(localSettingsProvider.select((s) => s.value?.uiBackgroundColor));
+    final tint = ref.watch(appearanceSettingsProvider.select((s) => s.uiBackgroundColor));
     if (!standalone) {
       ref.listen(workspaceToolsProvider.select((s) => s.selected), (previous, next) {
         if (previous == null || next != null) return;

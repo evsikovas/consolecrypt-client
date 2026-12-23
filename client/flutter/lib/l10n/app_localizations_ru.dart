@@ -10,6 +10,14 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get infrastructureMenuHint =>
+      'Отметьте разделы для панели «Инфраструктура». Перетаскивайте их, чтобы поменять порядок.';
+
+  @override
+  String get settingsAppearanceSyncHint =>
+      'Тема, акцент, оттенок фона и меню «Инфраструктуры» синхронизируются между устройствами. Раскладку вы выбираете на каждом устройстве отдельно.';
+
+  @override
   String automationJobApprovedAt(String time) {
     return 'Подтверждено $time';
   }

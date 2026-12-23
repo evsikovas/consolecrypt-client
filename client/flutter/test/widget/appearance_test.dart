@@ -75,6 +75,13 @@ void main() {
     );
     await pumpApp(tester, backend, size: const Size(1024, 720), locale: AppLocale.ru);
     await tapKey(tester, 'nav-settings');
+    final theme = find.byKey(const ValueKey('theme-mode'));
+    await tester.ensureVisible(theme);
+    await tester.pump();
+    await tester.tap(find.descendant(of: theme, matching: find.text('Тёмная')));
+    await settle(tester);
+    expect(settings.currentVault!.navigationLayout!.appearance?.mode, AppThemeMode.dark);
+    expect(Theme.of(tester.element(theme)).brightness, Brightness.dark);
     final slider = find.byKey(const ValueKey('ui-font-scale'));
     await tester.ensureVisible(slider);
     await tester.tapAt(tester.getTopLeft(slider) + Offset(24, tester.getSize(slider).height / 2));
@@ -95,10 +102,12 @@ void main() {
     await enterKey(tester, 'ui-background-hex', '16324F');
     await tapKey(tester, 'ui-background-apply');
     expect(settings.currentLocal.uiBackgroundColor, 0x16324F);
+    expect(settings.currentVault!.navigationLayout!.appearance, settings.currentLocal.appearance);
     await tapKey(tester, 'reset-ui-appearance');
     expect(settings.currentLocal.uiFontScale, 1);
     expect(settings.currentLocal.uiAccentColor, isNull);
     expect(settings.currentLocal.uiBackgroundColor, isNull);
+    expect(settings.currentVault!.navigationLayout!.appearance, settings.currentLocal.appearance);
     expect(
       GlassTokens.of(tester.element(find.byKey(const ValueKey('ui-accent-hex')))).palette.accentFill,
       GlassPalette.brandBlue,

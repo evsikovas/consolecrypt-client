@@ -113,7 +113,7 @@ class CompactToolMenu extends ConsumerWidget {
         key: const ValueKey('compact-tool-menu'),
         tooltip: session ? l.layoutTools : l.settingsWorkspacePanel,
         style: GlassIconButtonStyle.plain,
-        icon: Icons.tune_rounded,
+        icon: Icons.vertical_split_rounded,
         onPressed: open,
       ),
     );

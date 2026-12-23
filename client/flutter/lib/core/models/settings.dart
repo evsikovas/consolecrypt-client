@@ -162,8 +162,6 @@ final class VaultSettings {
   );
 }
 
-enum AppThemeMode { system, light, dark }
-
 /// Presentation of the device-local workspace tools on the right.
 enum WorkspacePanelStyle { floating, expanded }
 
@@ -290,9 +288,16 @@ final class LocalSettings {
   double get effectiveUiFontScale =>
       uiFontBase * (uiFontScale.isFinite ? uiFontScale.clamp(uiFontScaleMin, uiFontScaleMax) : 1);
 
-  /// Optional opaque RGB colours (0x000000–0xFFFFFF), never synced.
+  /// Local fallback before the encrypted profile is available.
   final int? uiAccentColor;
   final int? uiBackgroundColor;
+  ProfileAppearance get appearance => (mode: themeMode, accent: uiAccentColor, background: uiBackgroundColor);
+
+  LocalSettings withAppearance(ProfileAppearance value) => appearance == value
+      ? this
+      : copyWith(resetUiColors: true)
+            .copyWith(themeMode: value.mode, uiAccentColor: value.accent, uiBackgroundColor: value.background);
+
   static const maxTerminalWindowTransparency = 75;
   final int terminalWindowTransparency;
   final TerminalColorScheme terminalColorScheme;

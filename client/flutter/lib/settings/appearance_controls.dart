@@ -1,3 +1,4 @@
+import 'package:consolecrypt/app/navigation_customization.dart';
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/theme.dart';
 import 'package:consolecrypt/app/theme/terminal_palettes.dart';
@@ -17,6 +18,18 @@ import 'package:material_ui/material_ui.dart';
 // Technical example data, never an actual connection or command execution.
 const _terminalExample = (user: 'user@host', directory: ' ~/projects', command: ' % ls\n', file: 'README.md  ');
 
+void _saveAppearance(BuildContext context, WidgetRef ref, LocalSettings Function(LocalSettings) edit) {
+  final settings = ref.read(settingsServiceProvider);
+  final id = ref.read(syncedAppearanceProfileProvider);
+  runWithFeedback(context, () async {
+    if (id != null) {
+      await ref.read(navigationPreferencesControllerProvider).changeAppearance(id, edit);
+      if (!context.mounted || ref.read(syncedAppearanceProfileProvider) != id) return;
+    }
+    await settings.updateLocal(edit(settings.currentLocal));
+  });
+}
+
 class InterfaceAppearanceControls extends ConsumerWidget {
   const InterfaceAppearanceControls({this.showProfilePreference = true, super.key});
 
@@ -24,7 +37,7 @@ class InterfaceAppearanceControls extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final local = ref.watch(localSettingsProvider).value ?? const LocalSettings();
+    final local = ref.watch(appearanceSettingsProvider);
     final settings = ref.read(settingsServiceProvider);
     final l = context.l10n;
     final tokens = GlassTokens.of(context);
@@ -62,7 +75,7 @@ class InterfaceAppearanceControls extends ConsumerWidget {
           value: _ColorPreference(
             id: 'ui-accent',
             value: local.uiAccentColor ?? (GlassPalette.brandBlue.toARGB32() & 0xFFFFFF),
-            onChanged: (value) => save(settings.currentLocal.copyWith(uiAccentColor: value)),
+            onChanged: (value) => _saveAppearance(context, ref, (s) => s.copyWith(uiAccentColor: value)),
           ),
         ),
         const SizedBox(height: 8),
@@ -71,7 +84,7 @@ class InterfaceAppearanceControls extends ConsumerWidget {
           value: _ColorPreference(
             id: 'ui-background',
             value: local.uiBackgroundColor ?? 0x8793A5,
-            onChanged: (value) => save(settings.currentLocal.copyWith(uiBackgroundColor: value)),
+            onChanged: (value) => _saveAppearance(context, ref, (s) => s.copyWith(uiBackgroundColor: value)),
           ),
         ),
         const SizedBox(height: 4),
@@ -81,7 +94,7 @@ class InterfaceAppearanceControls extends ConsumerWidget {
           child: GlassButton.plain(
             key: const ValueKey('reset-ui-appearance'),
             label: l.settingsResetUi,
-            onPressed: () => save(settings.currentLocal.copyWith(uiFontScale: 1, resetUiColors: true)),
+            onPressed: () => _saveAppearance(context, ref, (s) => s.copyWith(uiFontScale: 1, resetUiColors: true)),
           ),
         ),
         if (showProfilePreference)
@@ -94,7 +107,12 @@ class InterfaceAppearanceControls extends ConsumerWidget {
             subtitle: Text(l.reopenLastProfileHelp),
             onChanged: (value) => save(settings.currentLocal.copyWith(reopenLastProfile: value ?? false)),
           ),
-        Text(l.settingsAppearanceLocalHint, style: help),
+        Text(
+          ref.watch(syncedAppearanceProfileProvider) != null
+              ? l.settingsAppearanceSyncHint
+              : l.settingsAppearanceLocalHint,
+          style: help,
+        ),
         const SizedBox(height: 12),
       ],
     );
@@ -689,8 +707,8 @@ class ThemeAndGlassControls extends ConsumerWidget {
                 GlassSegment(value: AppThemeMode.light, label: l10n.settingsThemeLight),
                 GlassSegment(value: AppThemeMode.dark, label: l10n.settingsThemeDark),
               ],
-              selected: local.themeMode,
-              onChanged: (m) => settings.updateLocal(local.copyWith(themeMode: m)),
+              selected: ref.watch(appearanceSettingsProvider.select((s) => s.themeMode)),
+              onChanged: (m) => _saveAppearance(context, ref, (s) => s.copyWith(themeMode: m)),
             ),
           ),
         ),

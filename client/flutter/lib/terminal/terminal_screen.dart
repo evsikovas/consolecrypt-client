@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:consolecrypt/ai/terminal_attachment.dart';
 import 'package:consolecrypt/app/commands.dart';
 import 'package:consolecrypt/app/gate.dart';
-import 'package:consolecrypt/app/navigation_customization.dart' show showAllNavigationSections;
+import 'package:consolecrypt/app/navigation_customization.dart'
+    show appearanceSettingsProvider, showAllNavigationSections;
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/app/sidebar_state.dart';
 import 'package:consolecrypt/app/theme.dart';
@@ -873,7 +874,7 @@ Color _terminalBackground(WidgetRef ref, BuildContext context) => AppTheme.termi
   Theme.of(context).brightness,
   scheme: ref.watch(localSettingsProvider.select((s) => s.value?.terminalColorScheme ?? TerminalColorScheme.system)),
   custom: ref.watch(localSettingsProvider.select((s) => s.value?.customTerminalColors)),
-  backgroundTint: ref.watch(localSettingsProvider.select((s) => s.value?.uiBackgroundColor)),
+  backgroundTint: ref.watch(appearanceSettingsProvider.select((s) => s.uiBackgroundColor)),
 ).background;
 
 /// The terminal card (§4.9): the configured terminal background,
@@ -894,7 +895,7 @@ class _TerminalCard extends ConsumerWidget {
       localSettingsProvider.select((s) => s.value?.terminalColorScheme ?? TerminalColorScheme.system),
     );
     final custom = ref.watch(localSettingsProvider.select((s) => s.value?.customTerminalColors));
-    final tint = ref.watch(localSettingsProvider.select((s) => s.value?.uiBackgroundColor));
+    final tint = ref.watch(appearanceSettingsProvider.select((s) => s.uiBackgroundColor));
     final theme = AppTheme.terminalTheme(
       Theme.of(context).brightness,
       scheme: scheme,

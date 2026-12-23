@@ -94,6 +94,18 @@ abstract class AppLocalizations {
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('es'), Locale('ru'), Locale('zh')];
 
+  /// Instructions for the Infrastructure navigation editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the sections to show in Infrastructure. Drag them to change their order.'**
+  String get infrastructureMenuHint;
+
+  /// Describes synced appearance and device-local workspace selection.
+  ///
+  /// In en, this message translates to:
+  /// **'Your theme, accent color, background tint and Infrastructure menu sync across devices. Each device keeps its own layout.'**
+  String get settingsAppearanceSyncHint;
+
   /// When the owner approved the run
   ///
   /// In en, this message translates to:
