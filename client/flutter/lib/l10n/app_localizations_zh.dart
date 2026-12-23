@@ -1798,7 +1798,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get editorGitSelect => '选择文件或提交以查看更改';
 
   @override
-  String get editorGitDraft => 'Git 使用磁盘上的文件。请先保存更改再切换分支或拉取。';
+  String get editorGitDiscardBlock => '撤销此处更改';
+
+  @override
+  String get editorGitDiscardHint => '从 Git 暂存区恢复此片段吗？其他更改将保留。';
+
+  @override
+  String get editorGitDraft => 'Git 使用磁盘上的文件。请先保存修改，再撤销片段、切换分支或拉取。';
 
   @override
   String get editorGitMissing => '当前环境中没有 Git。';

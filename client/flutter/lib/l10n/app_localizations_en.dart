@@ -1842,7 +1842,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editorGitSelect => 'Select a file or commit to view its changes';
 
   @override
-  String get editorGitDraft => 'Git uses saved files. Save your edits before switching branches or pulling.';
+  String get editorGitDiscardBlock => 'Discard change';
+
+  @override
+  String get editorGitDiscardHint => 'Restore this block from the Git index? Other edits will be kept.';
+
+  @override
+  String get editorGitDraft =>
+      'Git uses files on disk. Save edits before discarding a change, switching branches or pulling.';
 
   @override
   String get editorGitMissing => 'Git is unavailable in this environment.';

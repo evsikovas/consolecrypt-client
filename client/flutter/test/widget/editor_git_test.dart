@@ -1,11 +1,20 @@
+import 'dart:convert';
+
 import 'package:consolecrypt/app/theme.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
+import 'package:consolecrypt/editor/git_diff.dart';
 import 'package:consolecrypt/editor/git_panel.dart';
 import 'package:consolecrypt/editor/project_files.dart';
 import 'package:consolecrypt/editor/project_git.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+const _diff =
+    'diff --git a/playbook.yml b/playbook.yml\n'
+    'index ab1..def 100644\n--- a/playbook.yml\n+++ b/playbook.yml\n'
+    '@@ -10,3 +10,4 @@\n-old\n+new\n+extra\n middle\n-left\n+right\n';
 
 class _Project extends LocalProjectFiles {
   _Project() : super('demo');
@@ -16,6 +25,8 @@ class _Project extends LocalProjectFiles {
 class _Git extends ProjectGit {
   _Git() : super(_Project());
   String state = '## main...origin/main\x00 M playbook.yml\x00';
+  String diff = '-old\n+new';
+  int reloads = 0;
   final calls = <(GitAction, String)>[];
   @override
   Future<String> run(GitAction action, [String value = '']) async {
@@ -24,9 +35,11 @@ class _Git extends ProjectGit {
       case GitAction.status:
         return state;
       case GitAction.diff:
-        return '-old\n+new';
+        return diff;
+      case GitAction.discardBlock:
+        diff = diff.replaceFirst('-old\n+new\n+extra\n', ' old\n');
       case GitAction.cached:
-        return '+staged';
+        return diff == _diff ? diff : '+staged';
       case GitAction.stage:
         state = '## main...origin/main\x00M  playbook.yml\x00';
       case GitAction.commit:
@@ -70,7 +83,10 @@ void main() {
               title: 'Demo',
               dirty: dirty,
               active: () => true,
-              onWorktreeChanged: () async => true,
+              onWorktreeChanged: () async {
+                git.reloads++;
+                return true;
+              },
             ),
           ),
         ),
@@ -86,6 +102,61 @@ void main() {
   }
 
   Finder key(String name) => find.byKey(ValueKey(name));
+
+  test('unified diff counts separate edits, CRLF, missing newline and a second hunk', () {
+    final first = _diff.replaceAll('\n', '\r\n');
+    final rows = parseGitDiff('$first@@ -25 +26 @@\n-a\n\\ No newline at end of file\n+b\n');
+    expect(rows.where((r) => r.block != null).map((r) => r.block), [5, 9, 12]);
+    expect(rows.where((r) => r.before != null).map((r) => r.before), [10, 11, 12, 25]);
+    expect(rows.where((r) => r.after != null).map((r) => r.after), [10, 11, 12, 13, 26]);
+    expect(parseGitDiff(_diff.replaceFirst('100644', '120000')).every((r) => r.block == null), isTrue);
+    expect(parseGitDiff('+new', untracked: true).single.after, 1);
+  });
+
+  testWidgets('cancel or discard only the selected working block and keep reviewing', (tester) async {
+    final git = await open(tester);
+    git.diff = _diff;
+    await tap(tester, find.text('playbook.yml'));
+    expect(find.text('10'), findsNWidgets(2));
+    expect(key('git-discard-9'), findsOneWidget);
+    await tap(tester, key('git-discard-5'));
+    expect(find.text('+new'), findsNWidgets(2));
+    expect(find.text('+right'), findsOneWidget);
+    await tap(tester, key('confirm-cancel'));
+    expect(git.calls.where((c) => c.$1 == GitAction.discardBlock), isEmpty);
+    await tap(tester, key('git-discard-5'));
+    await tap(tester, key('confirm-ok'));
+    expect(jsonDecode(git.calls.singleWhere((c) => c.$1 == GitAction.discardBlock).$2), {
+      'path': 'playbook.yml',
+      'line': 5,
+      'digest': sha256.convert(utf8.encode(_diff)).toString(),
+    });
+    expect(git.reloads, 1);
+    expect(find.text('+new'), findsNothing);
+    expect(find.text('+right'), findsOneWidget);
+    expect(git.calls.where((c) => c.$1 == GitAction.stage || c.$1 == GitAction.unstage), isEmpty);
+  });
+
+  testWidgets('no discard for drafts', (tester) async {
+    final git = await open(tester, dirty: true);
+    git.diff = _diff;
+    await tap(tester, find.text('playbook.yml'));
+    expect(key('git-discard-5'), findsNothing);
+    expect(find.text('+right'), findsOneWidget);
+  });
+
+  testWidgets('staged block stays read only, changing branch cancels a pending discard', (tester) async {
+    final git = await open(tester, width: 450);
+    git.diff = _diff;
+    await tap(tester, find.text('playbook.yml'));
+    await tap(tester, key('git-discard-5'));
+    git.state = '## dev\x00M  playbook.yml\x00';
+    await tap(tester, key('confirm-ok'));
+    expect(git.calls.where((c) => c.$1 == GitAction.discardBlock), isEmpty);
+    await tap(tester, find.text('playbook.yml'));
+    expect(find.text('+right'), findsOneWidget);
+    expect(key('git-discard-5'), findsNothing);
+  });
 
   testWidgets('inspect working and staged diffs and confirm a commit', (tester) async {
     final git = await open(tester);

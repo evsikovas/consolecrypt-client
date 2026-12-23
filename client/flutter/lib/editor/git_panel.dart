@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:consolecrypt/app/platform.dart';
 import 'package:consolecrypt/core/glass/glass.dart';
 import 'package:consolecrypt/core/l10n/l10n.dart';
 import 'package:consolecrypt/core/widgets/dialogs.dart';
 import 'package:consolecrypt/editor/editor_toolbar_button.dart';
+import 'package:consolecrypt/editor/git_diff.dart';
 import 'package:consolecrypt/editor/project_files.dart';
 import 'package:consolecrypt/editor/project_git.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,7 +40,8 @@ class _GitPanelState extends State<GitPanel> {
   ProjectBranches? branches;
   List<GitCommit> history = [];
   String? error, notice, caption;
-  List<String> patch = [];
+  String preview = '';
+  List<DiffLine> patch = [];
   Object? selected;
   bool busy = false, writing = false;
   bool get current => mounted && widget.active();
@@ -86,6 +87,7 @@ class _GitPanelState extends State<GitPanel> {
   void _clear() {
     selected = null;
     caption = null;
+    preview = '';
     patch = [];
   }
 
@@ -141,10 +143,59 @@ class _GitPanelState extends State<GitPanel> {
   Future<void> _inspect(Object item, String label, Future<String> Function() read) => _perform(() async {
     selected = item;
     caption = label;
+    preview = '';
     patch = [];
     final text = await read();
-    if (current) patch = const LineSplitter().convert(text);
+    if (current && selected == item) {
+      preview = text;
+      patch = parseGitDiff(text, untracked: item is GitFile && item.code == '?');
+    }
   });
+
+  Future<void> _discard(GitFile file, int line) async {
+    if (!current || busy || widget.dirty || selected != file || status == null) return;
+    final l = context.l10n;
+    final start = patch.indexWhere((row) => row.block == line);
+    if (start == -1) return;
+    final changes = patch
+        .skip(start)
+        .takeWhile((row) => (row.before == null) != (row.after == null) || row.text.startsWith('\\'))
+        .toList();
+    final original = preview;
+    final snapshot = status!;
+    final ok = await showConfirmDialog(
+      context,
+      title: l.editorGitDiscardBlock,
+      message: [file.path, l.editorGitDiscardHint].join('\n'),
+      confirmLabel: l.editorGitDiscardBlock,
+      secure: true,
+      extra: SizedBox(
+        height: (changes.length * 32.0).clamp(64.0, 180.0),
+        child: GitDiffView(rows: changes, discard: null),
+      ),
+      destructive: true,
+    );
+    if (!ok || !current || widget.dirty || selected != file || preview != original || status != snapshot) return;
+    await _perform(() async {
+      if (await widget.git.run(GitAction.status) != snapshot.raw) throw const GitIssue('changed');
+      if (!current || widget.dirty) return;
+      await widget.git.discardBlock(file, original, line);
+      if (!current) return;
+      final loaded = await widget.onWorktreeChanged();
+      if (!current) return;
+      await _refresh();
+      if (!current) return;
+      notice = loaded ? l.editorGitDone : l.editorGitReload;
+      if (status!.files.contains(file)) {
+        final next = await widget.git.preview(file);
+        if (!current) return;
+        selected = file;
+        caption = file.path;
+        preview = next;
+        patch = parseGitDiff(next);
+      }
+    }, write: true);
+  }
 
   Future<void> _update(GitAction action, {String value = '', String? confirm, String? detail}) async {
     if (busy || !current || status == null) return;
@@ -412,7 +463,7 @@ class _GitPanelState extends State<GitPanel> {
 
   Widget _patch(bool compact) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final file = selected;
     if (caption == null) {
       return Center(
         child: Padding(padding: const EdgeInsets.all(16), child: Text(l.editorGitSelect)),
@@ -423,34 +474,22 @@ class _GitPanelState extends State<GitPanel> {
         Row(
           children: [
             if (compact)
-              EditorToolbarButton(tooltip: l.commonBack, icon: Icons.arrow_back, onPressed: () => setState(_clear)),
+              EditorToolbarButton(
+                tooltip: l.commonBack,
+                icon: Icons.arrow_back,
+                onPressed: busy ? null : () => setState(_clear),
+              ),
             Expanded(child: SelectableText(caption!, style: GlassTokens.of(context).typography.bodyEmph, maxLines: 2)),
           ],
         ),
         const Divider(),
         Expanded(
-          child: SelectionArea(
-            child: ListView.builder(
-              key: ValueKey(selected),
-              itemCount: patch.length,
-              itemBuilder: (context, i) {
-                final line = patch[i];
-                final color = line.startsWith('+')
-                    ? GlassTokens.of(context).palette.success
-                    : line.startsWith('-')
-                    ? theme.colorScheme.error
-                    : line.startsWith('@@')
-                    ? theme.colorScheme.primary
-                    : null;
-                return ColoredBox(
-                  color: color?.withValues(alpha: .09) ?? Colors.transparent,
-                  child: Text(
-                    line,
-                    style: TextStyle(fontFamily: AppPlatform.monospaceFamily, color: color, fontSize: 12, height: 1.55),
-                  ),
-                );
-              },
-            ),
+          child: GitDiffView(
+            key: ValueKey(file),
+            rows: patch,
+            discard: !busy && !widget.dirty && file is GitFile && file.group == GitGroup.working && file.code == 'M'
+                ? (line) => _discard(file, line)
+                : null,
           ),
         ),
       ],

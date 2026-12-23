@@ -15,37 +15,180 @@ impl AppCore {
         value: String,
     ) -> AppResult<serde_json::Value> {
         let path = remote_path_arg("directory", &directory)?;
-        let request = Request::new(&action, &value)?;
         let (_, unlocked) = self.unlocked().await?;
-        let output = if let Some(id) = id {
-            if !path.starts_with('/') {
-                return Err(AppError::invalid("directory", "expected an absolute path"));
-            }
-            let ssh = unlocked.ssh.sftp_transport(&id).await?;
-            let out = ssh
-                .exec_bounded_input(
-                    &request.remote_command(&path),
-                    request.input.as_bytes(),
-                    LIMIT,
-                    tokio::time::sleep(request.timeout()),
-                )
-                .await?
-                .ok_or(AppError::Cancelled)?;
-            (
-                out.exit_status
-                    .and_then(|c| i32::try_from(c).ok())
-                    .unwrap_or(-1),
-                out.stdout,
-                out.stderr,
-            )
-        } else {
-            if !std::path::Path::new(&path).is_absolute() {
-                return Err(AppError::invalid("directory", "expected an absolute path"));
-            }
-            request.local(&path).await?
+        let ssh = match id {
+            Some(id) if path.starts_with('/') => Some(unlocked.ssh.sftp_transport(&id).await?),
+            None if std::path::Path::new(&path).is_absolute() => None,
+            _ => return Err(AppError::invalid("directory", "expected an absolute path")),
         };
-        Ok(request.response(output))
+        Repository {
+            path: &path,
+            ssh: ssh.as_deref(),
+        }
+        .run(&action, &value)
+        .await
     }
+}
+
+struct Repository<'a> {
+    path: &'a str,
+    ssh: Option<&'a cc_ssh_core::SshSession>,
+}
+
+impl Repository<'_> {
+    async fn execute(&self, request: &Request<'_>) -> AppResult<Output> {
+        let Some(ssh) = self.ssh else {
+            return request.local(self.path).await;
+        };
+        let out = ssh
+            .exec_bounded_input(
+                &request.remote_command(self.path),
+                request.input.as_bytes(),
+                LIMIT,
+                tokio::time::sleep(request.timeout()),
+            )
+            .await?
+            .ok_or(AppError::Cancelled)?;
+        Ok((
+            out.exit_status
+                .and_then(|c| i32::try_from(c).ok())
+                .unwrap_or(-1),
+            out.stdout,
+            out.stderr,
+        ))
+    }
+
+    async fn run(&self, action: &str, value: &str) -> AppResult<serde_json::Value> {
+        use serde_json::json;
+        use sha2::{Digest, Sha256};
+        if action != "discardBlock" {
+            let request = Request::new(action, value)?;
+            return Ok(request.response(self.execute(&request).await?));
+        }
+        // Only a location and a fingerprint cross the bridge. Never accept a
+        // caller-supplied patch or send file contents in command arguments.
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Selection {
+            path: String,
+            line: usize,
+            digest: String,
+        }
+        let invalid = || AppError::invalid("git", "invalid change selection");
+        if value.len() > 64 * 1024 {
+            return Err(invalid());
+        }
+        let selection: Selection = serde_json::from_str(value).map_err(|_| invalid())?;
+        let diff = Request::new("diff", &selection.path)?;
+        let prefix = Request::new("prefix", "")?;
+        let (code, dir, _) = self.execute(&prefix).await?;
+        if code != 0
+            || !selection
+                .path
+                .as_bytes()
+                .starts_with(dir.strip_suffix(b"\n").ok_or_else(invalid)?)
+        {
+            return Ok(json!({"error":"changed"}));
+        }
+        let output = self.execute(&diff).await?;
+        if output.0 != 0 {
+            return Ok(diff.response(output));
+        }
+        if hex::encode(Sha256::digest(&output.1)) != selection.digest {
+            return Ok(json!({"error":"changed"}));
+        }
+        let text = std::str::from_utf8(&output.1).map_err(|_| invalid())?;
+        let patch = block_patch(text, selection.line).ok_or_else(invalid)?;
+        let apply = Request::reverse(&patch);
+        let result = self.execute(&apply).await?;
+        if result.0 != 0 {
+            return Ok(json!({"error":"changed"}));
+        }
+        Ok(apply.response(result))
+    }
+}
+
+// A Git hunk may contain several edits separated by only one unchanged
+// line. Turn the other edits into context from the current (+) side. The
+// result can be applied in reverse without touching any neighbouring edit.
+fn block_patch(diff: &str, selected: usize) -> Option<String> {
+    let mut lines = diff.split_terminator('\n').enumerate();
+    let (_, file) = lines.next()?;
+    let (_, index) = lines.next()?;
+    let (_, old) = lines.next()?;
+    let (_, new) = lines.next()?;
+    if !file.starts_with("diff --git ")
+        || !index.starts_with("index ")
+        || !(index.ends_with(" 100644") || index.ends_with(" 100755"))
+        || !old.starts_with("--- ")
+        || !new.starts_with("+++ ")
+    {
+        return None;
+    }
+    let mut header = None;
+    let mut body = String::new();
+    let (mut before, mut after) = (0usize, 0usize);
+    let (mut editing, mut keep, mut found, mut chosen) = (false, false, false, false);
+    for (i, line) in lines {
+        if line.starts_with("@@ ") {
+            if found {
+                break;
+            }
+            header = Some(line);
+            body.clear();
+            before = 0;
+            after = 0;
+            editing = false;
+            keep = false;
+            continue;
+        }
+        let (sign, rest) = line.split_at_checked(1)?;
+        match sign {
+            " " => {
+                editing = false;
+                keep = true;
+            }
+            "+" | "-" => {
+                if !editing {
+                    editing = true;
+                    chosen = i == selected;
+                    found |= chosen;
+                }
+                if !chosen && sign == "-" {
+                    keep = false;
+                    continue;
+                }
+                keep = true;
+            }
+            "\\" if line == "\\ No newline at end of file" => {
+                if keep {
+                    body.push_str(line);
+                    body.push('\n');
+                }
+                continue;
+            }
+            _ => return None,
+        }
+        let mark = if chosen && editing { sign } else { " " };
+        if mark != "+" {
+            before += 1;
+        }
+        if mark != "-" {
+            after += 1;
+        }
+        body.push_str(mark);
+        body.push_str(rest);
+        body.push('\n');
+    }
+    if !found {
+        return None;
+    }
+    let range = header?.split_whitespace().nth(2)?.strip_prefix('+')?;
+    let start = range.split(',').next()?.parse::<usize>().ok()?;
+    let old_start = if before == 0 { 0 } else { start.max(1) };
+    Some(format!(
+        "{file}\n{old}\n{new}\n@@ -{old_start},{before} +{start},{after} @@\n{body}"
+    ))
 }
 
 const LIMIT: usize = 4 * 1024 * 1024;
@@ -144,7 +287,16 @@ impl<'a> Request<'a> {
                 ]);
             }
             "diff" | "cached" => {
-                add(&["diff", "--no-ext-diff", "--no-textconv", "--no-renames"]);
+                add(&[
+                    "diff",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--no-renames",
+                    "--no-relative",
+                    "--src-prefix=a/",
+                    "--dst-prefix=b/",
+                    "--unified=3",
+                ]);
                 if action == "cached" {
                     add(&["--cached"]);
                 }
@@ -191,6 +343,21 @@ impl<'a> Request<'a> {
             args,
             input,
         })
+    }
+
+    fn reverse(patch: &'a str) -> Self {
+        let args = [
+            "--no-pager",
+            "apply",
+            "--reverse",
+            "--whitespace=nowarn",
+            "-",
+        ];
+        Self {
+            action: "apply",
+            args: args.into_iter().map(str::to_owned).collect(),
+            input: patch,
+        }
     }
 
     fn timeout(&self) -> Duration {
@@ -344,6 +511,99 @@ mod tests {
             .unwrap()
             .to_owned()
     }
+    fn pick(path: &str, diff: &str, first: &str) -> String {
+        use sha2::{Digest, Sha256};
+        let line = diff.lines().position(|s| s == first).unwrap();
+        serde_json::json!({"path":path,"line":line,"digest":hex::encode(Sha256::digest(diff.as_bytes()))}).to_string()
+    }
+
+    #[tokio::test]
+    async fn undo_worktree_block_keeps_index_neighbours_and_rejects_stale_diff() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        git(root, &["init", "-b", "main"]);
+        git(root, &["config", "core.autocrlf", "false"]);
+        let sub = root.join("data");
+        fs::create_dir(&sub).unwrap();
+        let path = "data/тест [1].txt";
+        let file = root.join(path);
+        let repo = Repository {
+            path: sub.to_str().unwrap(),
+            ssh: None,
+        };
+        fs::write(&file, "staged\nmiddle\nold").unwrap();
+        git(root, &["add", "--", path]);
+        let index = run(&sub, "cached", path).await;
+        fs::write(&file, "one\ntwo\nmiddle\nnew").unwrap();
+        let diff = run(&sub, "diff", path).await;
+        assert_eq!(diff.matches("@@ -").count(), 1);
+        let undo = pick(path, &diff, "-staged");
+        fs::write(&file, "external\nmiddle\nnew").unwrap();
+        assert_eq!(
+            repo.run("discardBlock", &undo).await.unwrap()["error"],
+            "changed"
+        );
+        assert_eq!(fs::read_to_string(&file).unwrap(), "external\nmiddle\nnew");
+        fs::write(&file, "one\ntwo\nmiddle\nnew").unwrap();
+        let result = repo.run("discardBlock", &undo).await.unwrap();
+        assert_eq!(result["text"], "", "{result}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "staged\nmiddle\nnew");
+        let diff = run(&sub, "diff", path).await;
+        let result = repo
+            .run("discardBlock", &pick(path, &diff, "-old"))
+            .await
+            .unwrap();
+        assert_eq!(result["text"], "", "{result}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "staged\nmiddle\nold");
+        assert_eq!(run(&sub, "cached", path).await, index);
+        assert!(repo.run("unstageBlock", &undo).await.is_err());
+        assert!(
+            repo.run("discardBlock", &pick(path, &index, "+staged"))
+                .await
+                .unwrap()["error"]
+                == "changed"
+        );
+    }
+
+    #[tokio::test]
+    async fn discard_insert_delete_empty_and_later_blocks() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        git(root, &["init", "-b", "main"]);
+        git(root, &["config", "core.autocrlf", "false"]);
+        let path = "test.txt";
+        let file = root.join(path);
+        let repo = Repository {
+            path: root.to_str().unwrap(),
+            ssh: None,
+        };
+        for (before, after, first, expected) in [
+            ("a\nb\n", "a\nadded\nb\n", "+added", "a\nb\n"),
+            ("a\nb\n", "a\n", "-b", "a\nb\n"),
+            ("", "added\n", "+added", ""),
+            ("removed\n", "", "-removed", "removed\n"),
+            ("A\nB\nC\n", "X\nY\nB\nZ\n", "-C", "X\nY\nB\nC\n"),
+            (
+                "a\nb\nc\nd\ne\nf\ng\nh\ni\n",
+                "x\ny\nb\nc\nd\ne\nf\ng\nh\nz\n",
+                "-i",
+                "x\ny\nb\nc\nd\ne\nf\ng\nh\ni\n",
+            ),
+            ("a\r\nb\r\n", "a\r\nchange\r\n", "-b", "a\r\nb\r\n"),
+        ] {
+            fs::write(&file, before).unwrap();
+            git(root, &["add", path]);
+            fs::write(&file, after).unwrap();
+            let diff = run(root, "diff", path).await;
+            let result = repo
+                .run("discardBlock", &pick(path, &diff, first))
+                .await
+                .unwrap();
+            assert_eq!(result["text"], "", "{diff:?}: {result}");
+            assert_eq!(fs::read_to_string(&file).unwrap(), expected);
+        }
+    }
+
     #[test]
     fn only_supported_arguments() {
         for (action, value) in [
@@ -415,6 +675,23 @@ mod tests {
         let history = remote("history", "");
         assert_eq!(history.split_terminator('\0').count(), 5);
         assert!(history.contains("first 'commit'"));
+        git(&repo, &["config", "core.autocrlf", "false"]);
+        fs::write(repo.join(name), "changed\n").unwrap();
+        let diff = remote("diff", name);
+        let patch =
+            block_patch(&diff, diff.lines().position(|s| s == "-example").unwrap()).unwrap();
+        let apply = Request::reverse(&patch);
+        assert!(!apply.remote_command(dir).contains("changed"));
+        let mut child = Command::new(shell)
+            .current_dir(root)
+            .args(["-c", &apply.remote_command(dir)])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::io::Write::write_all(&mut child.stdin.take().unwrap(), apply.input.as_bytes())
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+        assert_eq!(fs::read_to_string(repo.join(name)).unwrap(), "example\n");
     }
 
     #[tokio::test]
