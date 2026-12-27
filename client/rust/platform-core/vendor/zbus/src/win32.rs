@@ -9,8 +9,6 @@ use std::{
     ptr,
 };
 
-#[cfg(feature = "service")]
-use windows_sys::Win32::System::WindowsProgramming::{GetCurrentHwProfileA, HW_PROFILE_INFOA};
 use windows_sys::Win32::{
     Foundation::{
         ERROR_INSUFFICIENT_BUFFER, FALSE, HANDLE, LocalFree, NO_ERROR, WAIT_ABANDONED,
@@ -229,6 +227,33 @@ fn last_err() -> std::io::Error {
     std::io::Error::from_raw_os_error(err)
 }
 
+/// The address family of `socket`, as the address it is bound to says.
+#[cfg(feature = "tokio")]
+pub fn socket_family(socket: std::os::windows::io::BorrowedSocket<'_>) -> Result<u16, Error> {
+    use std::os::windows::io::AsRawSocket;
+    use windows_sys::Win32::Networking::WinSock::{
+        SOCKADDR, SOCKADDR_STORAGE, SOCKET_ERROR, getsockname,
+    };
+
+    // SAFETY: `SOCKADDR_STORAGE` is plain old data, for which all zeroes are a valid value.
+    let mut address: SOCKADDR_STORAGE = unsafe { std::mem::zeroed() };
+    let mut len = std::mem::size_of_val(&address) as i32;
+    // SAFETY: `socket` is open for as long as it is borrowed, and `address` has room for the `len`
+    // bytes that `getsockname` may write.
+    let r = unsafe {
+        getsockname(
+            socket.as_raw_socket() as _,
+            ptr::addr_of_mut!(address).cast::<SOCKADDR>(),
+            &mut len,
+        )
+    };
+    if r == SOCKET_ERROR {
+        return Err(last_err());
+    }
+
+    Ok(address.ss_family)
+}
+
 /// Get the process ID of the connected peer.
 pub fn unix_stream_get_peer_pid(
     stream: &impl std::os::windows::io::AsRawSocket,
@@ -307,26 +332,6 @@ pub fn autolaunch_bus_address() -> Result<Address, crate::Error> {
     addr.parse()
 }
 
-/// Get the machine ID using the hardware profile GUID.
-///
-/// As per the D-Bus specification, on Windows we use the `GetCurrentHwProfile` API.
-#[cfg(feature = "service")]
-pub fn machine_id() -> Result<String, Error> {
-    let mut hw_profile: HW_PROFILE_INFOA = unsafe { std::mem::zeroed() };
-
-    let ret = unsafe { GetCurrentHwProfileA(&mut hw_profile) };
-    if ret == 0 {
-        return Err(Error::last_os_error());
-    }
-
-    let guid = unsafe { CStr::from_ptr(hw_profile.szHwProfileGuid.as_ptr().cast()) };
-    let guid = guid
-        .to_str()
-        .map_err(|_| Error::other("Invalid hardware profile GUID"))?;
-
-    Ok(guid.replace(['{', '}', '-'], ""))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,16 +347,5 @@ mod tests {
         let process_token = ProcessToken::open(if pid != 0 { Some(pid) } else { None }).unwrap();
         let sid = process_token.sid().unwrap();
         assert!(!sid.is_empty());
-    }
-
-    #[cfg(feature = "service")]
-    #[test]
-    fn machine_id() {
-        let id = super::machine_id().expect("machine_id should succeed");
-        assert_eq!(id.len(), 32, "machine ID should be 32 hex characters");
-        assert!(
-            id.chars().all(|c| c.is_ascii_hexdigit()),
-            "machine ID should only contain hex characters"
-        );
     }
 }

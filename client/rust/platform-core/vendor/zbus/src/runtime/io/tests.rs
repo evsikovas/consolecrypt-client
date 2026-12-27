@@ -8,34 +8,34 @@ use std::{
     collections::VecDeque,
     io::IoSlice,
     os::{
-        fd::{AsFd, BorrowedFd, OwnedFd},
+        fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd},
         unix::net::UnixStream,
     },
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use std::{
     io::{Read, Write},
-    mem::MaybeUninit,
-    net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, ToSocketAddrs},
+    net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs},
     sync::Arc,
 };
+#[cfg(all(target_os = "linux", feature = "handover"))]
+use std::{pin::Pin, task::Poll};
 
 use ntest::timeout;
-
-use socket2::{Domain, SockRef, Socket, Type};
+use tokio::net::TcpSocket;
 
 #[cfg(all(unix, any(feature = "default-rt", feature = "tokio")))]
 use super::unix_socket_address;
 #[cfg(unix)]
-use super::{Reader, SocketOps, UnixOps};
+use super::{Reader, Recv, SocketOps, UnixOps, fds_dropped_error};
 use super::{RegisteredIo, TcpOps};
 #[cfg(unix)]
 use crate::runtime::{Runtime, test_runtime::TestRuntime};
 #[cfg(unix)]
-use crate::{
-    Fd,
-    connection::socket::{ReadHalf, RecvmsgResult},
-};
+use crate::{Fd, connection::socket::ReadHalf};
 use crate::{
     Message,
     connection::socket::WriteHalf,
@@ -50,7 +50,7 @@ fn a_partial_write_is_reported_as_success() {
         let (left, right) = UnixStream::pair().unwrap();
         // A send buffer far smaller than the write below is what makes the kernel take only part
         // of it.
-        rustix::net::sockopt::set_socket_send_buffer_size(&left, 1024).unwrap();
+        set_send_buffer_size(&left, 1024);
         let mut socket = half(&runtime, left, UnixOps);
 
         let written = socket.sendmsg(&[b'z'; 64 * 1024], &[]).await.unwrap();
@@ -95,13 +95,36 @@ fn file_descriptors_cross_a_unix_socket() {
     });
 }
 
-/// A batch of messages goes in writes of several, each of which starts at a message, and a
-/// message with file descriptors starts one of its own, which they go with. Each message comes out
-/// of the other end in order, with its own descriptors and no others.
+/// The file descriptors that come in over a unix socket are close-on-exec, so that no program that
+/// the process executes inherits them.
 #[cfg(unix)]
 #[test]
 #[timeout(15000)]
-fn a_message_with_descriptors_starts_a_write_of_its_own() {
+fn file_descriptors_come_in_close_on_exec() {
+    under_every_runtime(|runtime| async move {
+        let (left, right) = UnixStream::pair().unwrap();
+        let mut sender = half(&runtime, left, UnixOps);
+        let receiver = half(&runtime, right, UnixOps);
+        let (read_end, _write_end) = std::io::pipe().unwrap();
+
+        sender.sendmsg(b"!", &[read_end.as_fd()]).await.unwrap();
+        let (_, fds) = receiver.recv(&mut [0; 1]).await.unwrap();
+
+        assert_eq!(fds.len(), 1, "the descriptor did not come with the byte");
+        // SAFETY: The call reads the flags of `fds[0]`, which stays open for as long as it lasts.
+        let flags = unsafe { libc::fcntl(fds[0].as_raw_fd(), libc::F_GETFD) };
+        assert!(flags >= 0, "{}", std::io::Error::last_os_error());
+        assert!(flags & libc::FD_CLOEXEC != 0, "{flags:#x}");
+    });
+}
+
+/// A batch of messages goes in writes of several, each of which starts at a message, and a
+/// message with file descriptors goes in one of its own, which they go with. Each message comes
+/// out of the other end in order, with its own descriptors and no others.
+#[cfg(unix)]
+#[test]
+#[timeout(15000)]
+fn a_message_with_descriptors_goes_in_a_write_of_its_own() {
     under_every_runtime(|runtime| async move {
         let (left, right) = UnixStream::pair().unwrap();
         let ops = Recording::default();
@@ -126,7 +149,7 @@ fn a_message_with_descriptors_starts_a_write_of_its_own() {
 
         assert_eq!(
             *writes.lock().unwrap(),
-            [(16, 0), (2, 0), (2, 1), (1, 1)],
+            [(16, 0), (2, 0), (1, 1), (1, 0), (1, 1)],
             "the writes were not split as expected, as (messages, descriptors)",
         );
         for (seq, sent) in msgs.iter().enumerate() {
@@ -196,7 +219,7 @@ fn a_write_ends_with_the_message_that_brings_it_to_16_kib() {
 fn a_batch_larger_than_the_send_buffer_goes_through_in_order() {
     under_every_runtime(|runtime| async move {
         let (left, right) = UnixStream::pair().unwrap();
-        rustix::net::sockopt::set_socket_send_buffer_size(&left, 4096).unwrap();
+        set_send_buffer_size(&left, 4096);
         let mut sender = half(&runtime, left, UnixOps);
         let mut receiver = Reader::new(half(&runtime, right, UnixOps));
         let msgs: Vec<_> = (0..40u8)
@@ -576,6 +599,97 @@ fn too_many_descriptors_that_no_header_counts_are_an_error() {
     }
 }
 
+/// Where the kernel drops file descriptors that come along with a read, the messages before the
+/// first one that then lacks some come out as ever, and that one fails with an error that says
+/// why, rather than as a message that counts more descriptors than came with it.
+#[cfg(unix)]
+#[test]
+#[timeout(15000)]
+fn a_message_whose_descriptors_the_kernel_dropped_fails() {
+    let pipe = pipe_with("");
+    let before = Message::method_call("/", "Test").build(&1u32).unwrap();
+    let lacking = Message::method_call("/", "Test")
+        .build(&(Fd::from(pipe.as_fd()), Fd::from(pipe.as_fd())))
+        .unwrap();
+    let bytes = [&before.data()[..], &lacking.data()[..]].concat();
+
+    under_every_runtime(|runtime| {
+        // Of the two descriptors that came with both messages, for the second, one is left.
+        let reads = VecDeque::from([(bytes.clone(), vec![pipe.try_clone().unwrap()])]);
+        let before = &before;
+
+        async move {
+            let (left, mut right) = UnixStream::pair().unwrap();
+            // The reads don't take this byte, so the socket stays readable for any runtime that
+            // waits for it to be before each read.
+            right.write_all(b"!").unwrap();
+            let mut receiver = Reader::new(half(&runtime, left, CutOff::new(reads)));
+
+            let received = receiver
+                .receive_message(0, &mut vec![], &mut vec![])
+                .await
+                .unwrap();
+            assert_eq!(&received.data()[..], &before.data()[..]);
+            let error = receiver
+                .receive_message(1, &mut vec![], &mut vec![])
+                .await
+                .unwrap_err();
+            assert_fds_dropped(&error);
+        }
+    });
+}
+
+/// Once the kernel dropped file descriptors that came along with a read, those that come with the
+/// reads after it are closed, as there is no telling which messages they are for: a message that
+/// lost some of its own fails, rather than take those of the message after it.
+#[cfg(unix)]
+#[test]
+#[timeout(15000)]
+fn the_descriptors_after_those_that_the_kernel_dropped_are_closed() {
+    let pipe = pipe_with("");
+    let lacking = Message::method_call("/", "Test")
+        .build(&(Fd::from(pipe.as_fd()), Fd::from(pipe.as_fd())))
+        .unwrap();
+    let next = Message::method_call("/", "Test")
+        .build(&Fd::from(pipe.as_fd()))
+        .unwrap();
+    let (start, end) = lacking.data().split_at(lacking.data().len() / 2);
+    let rest = [end, &next.data()[..]].concat();
+
+    under_every_runtime(|runtime| {
+        // The descriptor that comes with the next message is the only one of the read end of its
+        // pipe, so a write to the other end tells whether it was closed.
+        let (read_end, write_end) = std::io::pipe().unwrap();
+        // Of the two descriptors that came with the start of the first message, one is left, and
+        // that of the next message comes with the end of the first.
+        let reads = VecDeque::from([
+            (start.to_vec(), vec![pipe.try_clone().unwrap()]),
+            (rest.clone(), vec![read_end.into()]),
+        ]);
+
+        async move {
+            let (left, mut right) = UnixStream::pair().unwrap();
+            // The reads don't take this byte, so the socket stays readable for any runtime that
+            // waits for it to be before each read.
+            right.write_all(b"!").unwrap();
+            let mut receiver = Reader::new(half(&runtime, left, CutOff::new(reads)));
+
+            let error = receiver
+                .receive_message(0, &mut vec![], &mut vec![])
+                .await
+                .unwrap_err();
+
+            assert_fds_dropped(&error);
+            let error = (&write_end).write(b"!").unwrap_err();
+            assert_eq!(
+                error.kind(),
+                std::io::ErrorKind::BrokenPipe,
+                "the descriptor of the next message is open",
+            );
+        }
+    });
+}
+
 /// What the handshake read past its end comes out first, and the rest from the socket after it,
 /// even where it is more than the buffer holds.
 #[cfg(unix)]
@@ -689,8 +803,8 @@ fn a_tcp_connect_reaches_the_listener_in_non_blocking_mode() {
         // The address the listener sees the connection come from is the socket's own.
         let (_accepted, peer) = listener.accept().unwrap();
         assert_eq!(
-            SockRef::from(&source).local_addr().unwrap().as_socket(),
-            Some(peer),
+            local_addr(&source),
+            peer,
             "the connection reached some other socket",
         );
         assert_non_blocking(&source);
@@ -784,8 +898,7 @@ fn a_unix_connect_reaches_the_listener_in_non_blocking_mode() {
         // are joined, since neither end of a connection to a path names the other.
         let (mut accepted, _) = listener.accept().unwrap();
         accepted.write_all(b"!").unwrap();
-        let mut byte = [MaybeUninit::uninit(); 1];
-        assert_eq!(SockRef::from(&source).recv(&mut byte).unwrap(), 1);
+        assert_eq!(read(&source, &mut [0; 1]).unwrap(), 1);
         assert_non_blocking(&source);
     });
 }
@@ -884,8 +997,8 @@ fn a_unix_connect_reaches_an_abstract_socket() {
             .unwrap();
 
         listener.accept().unwrap();
-        let peer = SockRef::from(&source).peer_addr().unwrap();
-        assert_eq!(peer.as_abstract_namespace(), Some(name.as_bytes()));
+        let peer = peer_addr(&source).unwrap();
+        assert_eq!(peer.as_abstract_name(), Some(name.as_bytes()));
     });
 }
 
@@ -897,14 +1010,10 @@ fn a_unix_connect_reaches_an_abstract_socket() {
 #[test]
 #[timeout(15000)]
 fn a_unix_connect_to_a_full_backlog_is_made_once_the_listener_accepts() {
-    use socket2::SockAddr;
-
     under_every_runtime(|runtime| async move {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("socket");
-        let listener = Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
-        listener.bind(&SockAddr::unix(&path).unwrap()).unwrap();
-        listener.listen(0).unwrap();
+        let listener = listener_with_room_for_one(&path);
 
         // The listener's one place is taken from here on, so a further connection has to wait
         // until it accepts this one.
@@ -921,10 +1030,728 @@ fn a_unix_connect_to_a_full_backlog_is_made_once_the_listener_accepts() {
         let source = pending.await.unwrap();
 
         assert!(
-            SockRef::from(&source).peer_addr().is_ok(),
+            peer_addr(&source).is_ok(),
             "the connection was reported without a peer at the other end",
         );
     });
+}
+
+/// A message longer than the buffer of a reader comes out whole however often the call that
+/// receives it is dropped while it waits for more of the message, and another made in its place,
+/// both where the reads take in what the socket holds and where they take in a few bytes at a
+/// time.
+#[cfg(unix)]
+#[test]
+#[timeout(15000)]
+fn a_long_message_comes_out_whole_from_calls_dropped_while_they_wait() {
+    under_every_runtime(|runtime| receive_long_dropping_every_wait(runtime, UnixOps));
+    under_every_runtime(|runtime| {
+        receive_long_dropping_every_wait(runtime, Trickle::with_sizes(&[1, 7, 30, 1000]))
+    });
+}
+
+/// Receives a message of 10 KiB through a reader over `ops`, which the peer writes in three
+/// pieces, the next of them each time a call pends. Each call is polled once, and dropped if it
+/// pends, and the waker that it left behind is what has another made in its place.
+#[cfg(unix)]
+async fn receive_long_dropping_every_wait<O>(runtime: Runtime, ops: O)
+where
+    O: SocketOps,
+{
+    let (left, mut right) = UnixStream::pair().unwrap();
+    let mut receiver = Reader::new(half(&runtime, left, ops));
+    let msg = Message::method_call("/", "Test")
+        .build(&vec![7u8; 10 * 1024])
+        .unwrap();
+    let mut pieces = msg.data().chunks(msg.data().len().div_ceil(3));
+    right.write_all(pieces.next().unwrap()).unwrap();
+
+    let mut dropped = 0;
+    let received = std::future::poll_fn(|cx| {
+        let polled = receiver
+            .receive_message(0, &mut vec![], &mut vec![])
+            .as_mut()
+            .poll(cx);
+        if polled.is_pending() {
+            dropped += 1;
+            if let Some(piece) = pieces.next() {
+                right.write_all(piece).unwrap();
+            }
+        }
+
+        polled
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(&received.data()[..], &msg.data()[..]);
+    assert!(
+        dropped >= 2,
+        "the message came out before the rest of it was written"
+    );
+}
+
+/// What a reader read and is yet to return in a message is what it hands over: exactly the bytes
+/// that are yet to be taken as messages, and the file descriptors that wait, all of their sets in
+/// one list, in the order that they came in. That holds wherever the reader is stopped: by
+/// dropping a call that waits for the rest of a primary header, of a body or of a message longer
+/// than its buffer, or between calls, with whole messages in its buffer. The reader that was
+/// stopped takes back what it handed over, yields the messages that are whole in it, and hands over
+/// the rest once stopped again. A reader that takes over that rest, over a socket that carries what
+/// follows it, yields the messages that are left. All of them come with the same descriptors as
+/// from a reader that was never stopped.
+#[cfg(all(target_os = "linux", feature = "handover"))]
+#[test]
+#[timeout(15000)]
+fn a_reader_hands_over_what_it_is_yet_to_return() {
+    // Each run reads the same pipes, which are told apart by their inodes.
+    let names = ["a", "b", "c", "d", "e"];
+    let pipes = names.map(pipe_with);
+    let inodes = pipes.each_ref().map(inode);
+    let fd = |i: usize| Fd::from(pipes[i].as_fd());
+    // Message 0 counts the descriptor of pipe a, message 1 those of pipes b and c, message 2
+    // none, message 3 that of pipe d, and message 4, which is longer than the buffer of a reader,
+    // that of pipe e.
+    let msgs = [
+        Message::method_call("/", "Test")
+            .build(&(0u32, fd(0)))
+            .unwrap(),
+        Message::method_call("/", "Test")
+            .build(&(1u32, fd(1), fd(2)))
+            .unwrap(),
+        Message::method_call("/", "Test").build(&2u32).unwrap(),
+        Message::method_call("/", "Test")
+            .build(&(3u32, fd(3)))
+            .unwrap(),
+        Message::method_call("/", "Test")
+            .build(&(fd(4), vec![4u8; 6000]))
+            .unwrap(),
+    ];
+    let bytes: Vec<u8> = msgs.iter().flat_map(|msg| msg.data().to_vec()).collect();
+    // Where each message starts in `bytes`, and where the last one ends.
+    let mut at = vec![0];
+    for msg in &msgs {
+        at.push(at.last().unwrap() + msg.data().len());
+    }
+    let stops = [
+        // In the primary header of message 1.
+        Stop {
+            reads: &[
+                (at[1], &[0]),
+                (at[1] + 10, &[1, 2]),
+                (at[2], &[]),
+                (at[4], &[3]),
+                (at[5], &[4]),
+            ],
+            made: 2,
+            out: 1,
+            waits: true,
+        },
+        // In the body of message 1, whose descriptors come in two sets.
+        Stop {
+            reads: &[
+                (at[1], &[0]),
+                (at[1] + 20, &[1]),
+                (at[2] - 4, &[2]),
+                (at[2], &[]),
+                (at[4], &[3]),
+                (at[5], &[4]),
+            ],
+            made: 3,
+            out: 1,
+            waits: true,
+        },
+        // In message 4, which is longer than the buffer.
+        Stop {
+            reads: &[
+                (at[1], &[0]),
+                (at[2], &[1, 2]),
+                (at[4], &[3]),
+                (at[4] + 1000, &[4]),
+                (at[4] + 5000, &[]),
+                (at[5], &[]),
+            ],
+            made: 5,
+            out: 4,
+            waits: true,
+        },
+        // Between calls, with messages 1 to 3 whole in the buffer, which one read brought along
+        // with message 0, and with all of their descriptors.
+        Stop {
+            reads: &[(at[4], &[0, 1, 2, 3]), (at[5], &[4])],
+            made: 1,
+            out: 1,
+            waits: false,
+        },
+    ];
+
+    for stop in stops {
+        let Stop {
+            reads,
+            made,
+            out,
+            waits,
+        } = stop;
+        under_every_runtime(|runtime| {
+            // The reads of `reads[range]`, each of which starts where the one before it ends.
+            let script = |range: std::ops::Range<usize>| -> VecDeque<_> {
+                let mut start = range.start.checked_sub(1).map_or(0, |i| reads[i].0);
+
+                reads[range]
+                    .iter()
+                    .map(|(end, of)| {
+                        let fds = of.iter().map(|i| pipes[*i].try_clone().unwrap());
+                        let read = (bytes[start..*end].to_vec(), fds.collect());
+                        start = *end;
+
+                        read
+                    })
+                    .collect()
+            };
+            let all = script(0..reads.len());
+            let (before, after) = (script(0..made), script(made..reads.len()));
+            let name = |fd: &dyn AsFd| names[inodes.iter().position(|i| *i == inode(&fd)).unwrap()];
+            let describe = move |msg: Message| {
+                let fds = msg
+                    .data()
+                    .fds()
+                    .iter()
+                    .map(|fd| name(fd))
+                    .collect::<Vec<_>>();
+
+                (msg.data().to_vec(), fds)
+            };
+            let (msgs, bytes, at) = (&msgs, &bytes, &at);
+
+            async move {
+                let (mut uninterrupted, _peer) = scripted(&runtime, Scripted(Mutex::new(all)));
+                let mut expected = vec![];
+                for seq in 0..msgs.len() {
+                    let received = uninterrupted
+                        .receive_message(seq as u64, &mut vec![], &mut vec![])
+                        .await
+                        .unwrap();
+                    expected.push(describe(received));
+                }
+                let none: [&str; 0] = [];
+                assert_eq!(
+                    expected.iter().map(|(_, fds)| &fds[..]).collect::<Vec<_>>(),
+                    [&["a"][..], &["b", "c"], &none, &["d"], &["e"]],
+                    "the descriptors went with other messages than their own",
+                );
+
+                let stalled = Arc::new(AtomicBool::new(false));
+                let ops = Stalling(Scripted(Mutex::new(before)), stalled.clone());
+                let (mut stopped, _peer) = scripted(&runtime, ops);
+                assert!(stopped.can_take_unread());
+                let mut received = vec![];
+                for seq in 0..out {
+                    let msg = stopped
+                        .receive_message(seq as u64, &mut vec![], &mut vec![])
+                        .await
+                        .unwrap();
+                    received.push(describe(msg));
+                }
+                if waits {
+                    let (mut bytes, mut fds) = (vec![], vec![]);
+                    let call = stopped.receive_message(out as u64, &mut bytes, &mut fds);
+                    drop_once_stalled(call, &stalled).await;
+                }
+                let (mut unread, mut unread_fds) = (vec![], vec![]);
+                stopped.take_unread(&mut unread, &mut unread_fds);
+                let (mut again, mut again_fds) = (vec![], vec![]);
+                stopped.take_unread(&mut again, &mut again_fds);
+                assert!(
+                    again.is_empty() && again_fds.is_empty(),
+                    "the reader kept what it handed over",
+                );
+
+                // What the reader hands over once it has returned the messages before message
+                // `from`: the bytes from where that one starts, and the descriptors that came in
+                // and that none of the messages before it took.
+                let end = reads[made - 1].0;
+                let handed_over = |unread: &[u8], unread_fds: &[OwnedFd], from: usize| {
+                    assert_eq!(unread, &bytes[at[from]..end]);
+                    let came_in = reads[..made]
+                        .iter()
+                        .flat_map(|(_, of)| of.iter().map(|i| names[*i]));
+                    let taken: usize = msgs[..from].iter().map(|msg| msg.data().fds().len()).sum();
+                    assert_eq!(
+                        unread_fds.iter().map(|fd| name(fd)).collect::<Vec<_>>(),
+                        came_in.skip(taken).collect::<Vec<_>>(),
+                        "the descriptors that wait were not handed over in the order they came in",
+                    );
+                };
+                handed_over(&unread, &unread_fds, out);
+
+                // The reader that was stopped takes back what it handed over, as a connection
+                // that goes on over the same halves does, and yields the messages that are whole
+                // in it. Stopped again, while it waits for more, it hands over what is left.
+                let whole = (out..msgs.len()).take_while(|i| at[i + 1] <= end).count();
+                let resumed = out + whole;
+                for seq in out..resumed {
+                    let msg = stopped
+                        .receive_message(seq as u64, &mut unread, &mut unread_fds)
+                        .await
+                        .unwrap();
+                    received.push(describe(msg));
+                }
+                // The flag stays set if a call was dropped before, as the peer sends nothing more
+                // either way, so this one may be dropped as soon as it waits. That is after it
+                // took back what it was given, which it does before it waits for anything.
+                let call = stopped.receive_message(resumed as u64, &mut unread, &mut unread_fds);
+                drop_once_stalled(call, &stalled).await;
+                stopped.take_unread(&mut unread, &mut unread_fds);
+                handed_over(&unread, &unread_fds, resumed);
+
+                let (mut taking_over, _peer) = scripted(&runtime, Scripted(Mutex::new(after)));
+                for seq in resumed..msgs.len() {
+                    let msg = taking_over
+                        .receive_message(seq as u64, &mut unread, &mut unread_fds)
+                        .await
+                        .unwrap();
+                    received.push(describe(msg));
+                }
+                assert_eq!(received, expected);
+            }
+        });
+    }
+}
+
+/// Where a reader is stopped, in [`a_reader_hands_over_what_it_is_yet_to_return`].
+#[cfg(all(target_os = "linux", feature = "handover"))]
+struct Stop<'a> {
+    /// The reads, each as where in the bytes of the messages it ends, and the pipes whose
+    /// descriptors come with it.
+    reads: &'a [(usize, &'a [usize])],
+    /// How many of the reads the reader makes before it is stopped.
+    made: usize,
+    /// How many messages the reader returns before it is stopped.
+    out: usize,
+    /// Whether the reader is stopped by dropping a call that waits, rather than between calls.
+    waits: bool,
+}
+
+/// The file descriptors that a reader takes over wait as one set, however many sets they waited
+/// in where they were handed over. Two more sets may then come in for them to wait with, and a
+/// fourth is an error, as with the sets that come with the reads of a reader of its own.
+#[cfg(all(target_os = "linux", feature = "handover"))]
+#[test]
+#[timeout(15000)]
+fn descriptors_taken_over_wait_as_one_set() {
+    let msg = Message::method_call("/", "Test")
+        .build(&vec![0u8; 6000])
+        .unwrap();
+
+    for more in [2, 3] {
+        under_every_runtime(|runtime| {
+            // The message is longer than the buffer of a reader, and comes in reads that each come
+            // with a descriptor that its header doesn't count. The reader that is stopped makes the
+            // first two.
+            let mut reads: VecDeque<_> = msg
+                .data()
+                .chunks(msg.data().len().div_ceil(2 + more))
+                .map(|bytes| (bytes.to_vec(), vec![pipe_with("")]))
+                .collect();
+            let rest = reads.split_off(2);
+            let msg = &msg;
+
+            async move {
+                let stalled = Arc::new(AtomicBool::new(false));
+                let ops = Stalling(Scripted(Mutex::new(reads)), stalled.clone());
+                let (mut stopped, _peer) = scripted(&runtime, ops);
+                let (mut bytes, mut fds) = (vec![], vec![]);
+                let call = stopped.receive_message(0, &mut bytes, &mut fds);
+                drop_once_stalled(call, &stalled).await;
+                let (mut unread, mut unread_fds) = (vec![], vec![]);
+                stopped.take_unread(&mut unread, &mut unread_fds);
+                assert_eq!(unread_fds.len(), 2);
+                let (mut again, mut again_fds) = (vec![], vec![]);
+                stopped.take_unread(&mut again, &mut again_fds);
+                assert!(
+                    again.is_empty() && again_fds.is_empty(),
+                    "the reader kept what it handed over",
+                );
+
+                let (mut taking_over, _peer) = scripted(&runtime, Scripted(Mutex::new(rest)));
+                let received = taking_over
+                    .receive_message(0, &mut unread, &mut unread_fds)
+                    .await;
+
+                match more {
+                    2 => assert_eq!(&received.unwrap().data()[..], &msg.data()[..]),
+                    _ => assert!(
+                        matches!(
+                            &received,
+                            Err(crate::Error::InputOutput(e))
+                                if e.kind() == std::io::ErrorKind::InvalidData
+                        ),
+                        "{received:?}",
+                    ),
+                }
+            }
+        });
+    }
+}
+
+/// A reader that takes over the start of a message longer than its buffer reads the rest of it
+/// straight into an allocation of the message's own: the one that it takes over, if it takes
+/// nothing else over, or else one that the start moves into, out of the buffer, which grew to hold
+/// what the reader took over and then gives that room back. Either way, the read after the message
+/// has no more room than that of a reader that took nothing over.
+#[cfg(all(target_os = "linux", feature = "handover"))]
+#[test]
+#[timeout(15000)]
+fn the_start_of_a_long_message_taken_over_is_read_into_an_allocation_of_its_own() {
+    let long = Message::method_call("/", "Test")
+        .build(&vec![0u8; 64 * 1024])
+        .unwrap();
+    let short = Message::method_call("/", "Test").build(&()).unwrap();
+    let taken_over = 32 * 1024;
+
+    under_every_runtime(|runtime| {
+        let (long, short) = (&long, &short);
+
+        async move {
+            let buffer = room_of_a_fresh_reader(&runtime, short).await;
+            assert!(
+                buffer < taken_over,
+                "the buffer of a reader holds {buffer} bytes"
+            );
+
+            // Whether a whole message comes before the start of the long one.
+            for before in [false, true] {
+                let rooms = Arc::new(Mutex::new(vec![]));
+                let script = VecDeque::from([
+                    (long.data()[taken_over..].to_vec(), vec![]),
+                    (short.data().to_vec(), vec![]),
+                ]);
+                let ops = Rooms(Scripted(Mutex::new(script)), rooms.clone());
+                let (mut reader, _peer) = scripted(&runtime, ops);
+                let mut unread = long.data()[..taken_over].to_vec();
+                let mut sent = vec![long, short];
+                if before {
+                    unread.splice(..0, short.data().iter().copied());
+                    sent.insert(0, short);
+                }
+                for (seq, sent) in sent.into_iter().enumerate() {
+                    let received = reader
+                        .receive_message(seq as u64, &mut unread, &mut vec![])
+                        .await
+                        .unwrap();
+                    assert_eq!(&received.data()[..], &sent.data()[..], "before: {before}");
+                }
+
+                // The first read is into the allocation of the long message, the second into the
+                // buffer.
+                let rest = long.data().len() - taken_over;
+                assert_eq!(*rooms.lock().unwrap(), [rest, buffer], "before: {before}");
+            }
+        }
+    });
+}
+
+/// A reader hands over the buffer that it reads into, room and all, with what it holds moved to
+/// its start, rather than a copy of what it holds, where nothing comes before that. It hands over
+/// the allocation of a message longer than its buffer that it was stopped in the middle of as it
+/// is too, with room for the rest of the message, which a reader that takes it over reads the rest
+/// into: the message that it yields is in that very allocation.
+#[cfg(all(target_os = "linux", feature = "handover"))]
+#[test]
+#[timeout(15000)]
+fn a_reader_hands_its_buffer_over_as_it_is() {
+    let short = Message::method_call("/", "Test")
+        .build(&vec![0u8; 100])
+        .unwrap();
+    let long = Message::method_call("/", "Test")
+        .build(&vec![0u8; 64 * 1024])
+        .unwrap();
+
+    under_every_runtime(|runtime| {
+        let (short, long) = (&short, &long);
+
+        async move {
+            // Where the reader is stopped in each message.
+            for (msg, at) in [(short, 10), (long, 32 * 1024)] {
+                let stalled = Arc::new(AtomicBool::new(false));
+                let script = VecDeque::from([(msg.data()[..at].to_vec(), vec![])]);
+                let ops = Stalling(Scripted(Mutex::new(script)), stalled.clone());
+                let (mut stopped, _peer) = scripted(&runtime, ops);
+                let (mut bytes, mut fds) = (vec![], vec![]);
+                let call = stopped.receive_message(0, &mut bytes, &mut fds);
+                drop_once_stalled(call, &stalled).await;
+                let (mut unread, mut fds) = (vec![], vec![]);
+
+                stopped.take_unread(&mut unread, &mut fds);
+
+                assert_eq!(unread, &msg.data()[..at]);
+                assert!(
+                    unread.capacity() > at,
+                    "the reader handed over a copy of what it read"
+                );
+                let allocation = unread.as_ptr();
+                let rest = VecDeque::from([(msg.data()[at..].to_vec(), vec![])]);
+                let (mut taking_over, _peer) = scripted(&runtime, Scripted(Mutex::new(rest)));
+                let received = taking_over
+                    .receive_message(0, &mut unread, &mut fds)
+                    .await
+                    .unwrap();
+                assert_eq!(&received.data()[..], &msg.data()[..]);
+                if at > 10 {
+                    assert_eq!(
+                        received.data().as_ptr(),
+                        allocation,
+                        "the message was copied"
+                    );
+                }
+            }
+        }
+    });
+}
+
+/// A reader that handed its buffer over, and isn't given back what it held, as nothing else does,
+/// reads on into a new buffer.
+#[cfg(all(target_os = "linux", feature = "handover"))]
+#[test]
+#[timeout(15000)]
+fn a_reader_that_handed_its_buffer_over_reads_into_a_new_one() {
+    under_every_runtime(|runtime| async move {
+        let (ours, peer) = UnixStream::pair().unwrap();
+        let probe = ours.try_clone().unwrap();
+        let mut reader = Reader::new(half(&runtime, ours, UnixOps));
+        let msg = Message::method_call("/", "Test").build(&()).unwrap();
+        (&peer).write_all(&msg.data()[..10]).unwrap();
+        let (mut bytes, mut fds) = (vec![], vec![]);
+        {
+            let mut call = reader.receive_message(0, &mut bytes, &mut fds);
+            while unread_len(&probe) > 0 {
+                let received = futures_lite::future::poll_once(&mut call).await;
+                assert!(received.is_none(), "a message came out of part of one");
+                runtime.sleep(std::time::Duration::from_millis(1)).await;
+            }
+        }
+        let (mut unread, mut fds) = (vec![], vec![]);
+        reader.take_unread(&mut unread, &mut fds);
+        assert_eq!(unread, &msg.data()[..10]);
+
+        (&peer).write_all(&msg.data()[..]).unwrap();
+        let received = reader.receive_message(1, &mut vec![], &mut vec![]).await;
+
+        assert_eq!(&received.unwrap().data()[..], &msg.data()[..]);
+    });
+}
+
+/// A message that is whole but can't be taken, as its header counts more file descriptors than
+/// came in, or as it is invalid, is an error that leaves it in the reader, with the descriptors
+/// that wait, whether it is in the buffer or in an allocation of its own.
+#[cfg(all(target_os = "linux", feature = "handover"))]
+#[test]
+#[timeout(15000)]
+fn a_message_that_is_an_error_stays_in_the_reader() {
+    let (read_end, _write_end) = std::io::pipe().unwrap();
+    // A short message and a long one, each of which counts two descriptors.
+    let msgs = [100, 64 * 1024].map(|len| {
+        let fd = || Fd::from(read_end.as_fd());
+        let msg = Message::method_call("/", "Test")
+            .build(&(vec![0u8; len], fd(), fd()))
+            .unwrap();
+
+        msg.data().to_vec()
+    });
+
+    under_every_runtime(|runtime| {
+        let (msgs, read_end) = (&msgs, &read_end);
+
+        async move {
+            for msg in msgs {
+                // A protocol version that doesn't exist makes the message invalid.
+                let mut invalid = msg.clone();
+                invalid[3] = 2;
+                for bytes in [msg, &invalid] {
+                    // One of the two descriptors comes in.
+                    let fds = vec![read_end.try_clone().unwrap().into()];
+                    let script = VecDeque::from([(bytes.clone(), fds)]);
+                    let (mut reader, _peer) = scripted(&runtime, Scripted(Mutex::new(script)));
+
+                    let received = reader.receive_message(0, &mut vec![], &mut vec![]).await;
+
+                    match received.unwrap_err() {
+                        crate::Error::MissingParameter(_) if bytes == msg => (),
+                        crate::Error::InvalidField if bytes != msg => (),
+                        e => panic!("{e:?}"),
+                    }
+                    let (mut unread, mut fds) = (vec![], vec![]);
+                    reader.take_unread(&mut unread, &mut fds);
+                    assert_eq!(&unread, bytes);
+                    assert_eq!(fds.len(), 1, "the descriptor was taken");
+                }
+            }
+        }
+    });
+}
+
+/// A reader that takes over many long messages, as a connection that was handed over with a
+/// backlog leaves unread, grows its buffer to hold them all, and gives that room back once it took
+/// them out, whether the last of them is whole, or comes in part and moves into an allocation of
+/// its own: the read after the messages has no more room than that of a reader that took nothing
+/// over.
+#[cfg(all(target_os = "linux", feature = "handover"))]
+#[test]
+#[timeout(15000)]
+fn a_reader_gives_back_the_room_of_the_messages_that_it_took_over() {
+    let long = |n: u8| {
+        Message::method_call("/", "Test")
+            .build(&vec![n; 256 * 1024])
+            .unwrap()
+    };
+    let msgs = [long(1), long(2), long(3), long(4)];
+    let short = Message::method_call("/", "Test").build(&()).unwrap();
+    let last = msgs[3].data().len();
+
+    under_every_runtime(|runtime| {
+        let (msgs, short) = (&msgs, &short);
+
+        async move {
+            let buffer = room_of_a_fresh_reader(&runtime, short).await;
+
+            // However much of the last message was taken over.
+            for taken_over in [last, 32 * 1024] {
+                let rest = &msgs[3].data()[taken_over..];
+                let mut script = VecDeque::from([(short.data().to_vec(), vec![])]);
+                if !rest.is_empty() {
+                    script.push_front((rest.to_vec(), vec![]));
+                }
+                let rooms = Arc::new(Mutex::new(vec![]));
+                let ops = Rooms(Scripted(Mutex::new(script)), rooms.clone());
+                let (mut reader, _peer) = scripted(&runtime, ops);
+                let mut unread: Vec<u8> = msgs.iter().flat_map(|msg| msg.data().to_vec()).collect();
+                unread.truncate(unread.len() - rest.len());
+                for (seq, sent) in msgs.iter().chain([short]).enumerate() {
+                    let received = reader
+                        .receive_message(seq as u64, &mut unread, &mut vec![])
+                        .await
+                        .unwrap();
+                    assert_eq!(&received.data()[..], &sent.data()[..]);
+                }
+
+                // The rest of the last message, if any, is read into an allocation of its own.
+                let mut reads = vec![];
+                if !rest.is_empty() {
+                    reads.push(rest.len());
+                }
+                reads.push(buffer);
+                assert_eq!(*rooms.lock().unwrap(), reads, "taken over: {taken_over}");
+            }
+        }
+    });
+}
+
+/// The room of the read of a reader that took nothing over, and reads `msg`.
+#[cfg(all(target_os = "linux", feature = "handover"))]
+async fn room_of_a_fresh_reader(runtime: &Runtime, msg: &Message) -> usize {
+    let rooms = Arc::new(Mutex::new(vec![]));
+    let script = VecDeque::from([(msg.data().to_vec(), vec![])]);
+    let ops = Rooms(Scripted(Mutex::new(script)), rooms.clone());
+    let (mut fresh, _peer) = scripted(runtime, ops);
+    fresh
+        .receive_message(0, &mut vec![], &mut vec![])
+        .await
+        .unwrap();
+
+    rooms.lock().unwrap()[0]
+}
+
+/// Polls `call` until it waits with `stalled` set, that is for a read that found that the peer
+/// sends nothing more, and drops it there.
+///
+/// A runtime that waits for the socket to be readable before each read can have a call wait before
+/// it gets to that read, so a call that waits may not be done with the script yet.
+#[cfg(all(target_os = "linux", feature = "handover"))]
+async fn drop_once_stalled<F>(mut call: F, stalled: &AtomicBool)
+where
+    F: Future<Output = crate::Result<Message>> + Unpin,
+{
+    std::future::poll_fn(|cx| match Pin::new(&mut call).poll(cx) {
+        Poll::Ready(received) => panic!("a call returned with no message whole: {received:?}"),
+        Poll::Pending if stalled.load(Ordering::Relaxed) => Poll::Ready(()),
+        Poll::Pending => Poll::Pending,
+    })
+    .await
+}
+
+/// A reader through `ops` over one end of a new socket pair, as a connection holds it, and the
+/// other end.
+///
+/// The other end has written a byte, which the reads of `ops` leave alone, so the socket stays
+/// readable for any runtime that waits for it to be before each read.
+#[cfg(all(target_os = "linux", feature = "handover"))]
+fn scripted<O>(runtime: &Runtime, ops: O) -> (Box<dyn ReadHalf>, UnixStream)
+where
+    O: SocketOps,
+{
+    let (left, mut right) = UnixStream::pair().unwrap();
+    right.write_all(b"!").unwrap();
+
+    (Box::new(Reader::new(half(runtime, left, ops))), right)
+}
+
+/// The operations of a [`Scripted`] socket whose peer sends nothing more once the script is out,
+/// rather than closing its end, so that a read then waits. The flag is set once a read finds that.
+#[cfg(all(target_os = "linux", feature = "handover"))]
+#[derive(Debug)]
+struct Stalling(Scripted, Arc<AtomicBool>);
+
+#[cfg(all(target_os = "linux", feature = "handover"))]
+impl SocketOps for Stalling {
+    fn recv(&self, source: &IoSource, buffer: &mut [u8]) -> std::io::Result<Recv> {
+        if self.0.0.lock().unwrap().is_empty() {
+            self.1.store(true, Ordering::Relaxed);
+
+            return Err(std::io::ErrorKind::WouldBlock.into());
+        }
+
+        self.0.recv(source, buffer)
+    }
+
+    fn send(
+        &self,
+        source: &IoSource,
+        buffers: &[IoSlice<'_>],
+        fds: &[BorrowedFd<'_>],
+    ) -> std::io::Result<usize> {
+        self.0.send(source, buffers, fds)
+    }
+
+    fn can_pass_unix_fd(&self) -> bool {
+        true
+    }
+}
+
+/// The operations of a [`Scripted`] socket that note how much room each read is given.
+#[cfg(all(target_os = "linux", feature = "handover"))]
+#[derive(Debug)]
+struct Rooms(Scripted, Arc<Mutex<Vec<usize>>>);
+
+#[cfg(all(target_os = "linux", feature = "handover"))]
+impl SocketOps for Rooms {
+    fn recv(&self, source: &IoSource, buffer: &mut [u8]) -> std::io::Result<Recv> {
+        self.1.lock().unwrap().push(buffer.len());
+
+        self.0.recv(source, buffer)
+    }
+
+    fn send(
+        &self,
+        source: &IoSource,
+        buffers: &[IoSlice<'_>],
+        fds: &[BorrowedFd<'_>],
+    ) -> std::io::Result<usize> {
+        self.0.send(source, buffers, fds)
+    }
+
+    fn can_pass_unix_fd(&self) -> bool {
+        true
+    }
 }
 
 /// Asserts that `source` is in non-blocking mode.
@@ -932,15 +1759,46 @@ fn a_unix_connect_to_a_full_backlog_is_made_once_the_listener_accepts() {
 /// A read on a socket with nothing to read is how it shows: a socket that blocks would wait for
 /// something that never comes, and the test's timeout is what ends it.
 fn assert_non_blocking(source: &IoSource) {
-    let error = SockRef::from(source)
-        .recv(&mut [MaybeUninit::uninit(); 1])
-        .unwrap_err();
+    let error = read(source, &mut [0; 1]).unwrap_err();
 
     assert_eq!(
         error.kind(),
         std::io::ErrorKind::WouldBlock,
         "the connected socket is not in non-blocking mode",
     );
+}
+
+/// Reads what the socket of `source` holds into `buffer`, as std's TCP stream, which reads a socket
+/// of any kind.
+pub(crate) fn read(source: &IoSource, buffer: &mut [u8]) -> std::io::Result<usize> {
+    super::with_std(source, |mut stream: &TcpStream| stream.read(buffer))
+}
+
+/// The address that the TCP stream of `source` is bound to.
+pub(crate) fn local_addr(source: &IoSource) -> SocketAddr {
+    super::with_std(source, |stream: &TcpStream| stream.local_addr()).unwrap()
+}
+
+/// The address of the peer of the unix-domain stream of `source`.
+#[cfg(any(target_os = "android", target_os = "linux"))]
+pub(crate) fn peer_addr(source: &IoSource) -> std::io::Result<std::os::unix::net::SocketAddr> {
+    super::with_std(source, |stream: &UnixStream| stream.peer_addr())
+}
+
+/// A unix-domain listener bound to `path`, with room in its backlog for one connection.
+///
+/// std listens with a backlog of its own, and listening again sets it anew. On Linux and Android, a
+/// backlog of zero has room for one connection, and a connect waits for room once that is taken.
+#[cfg(any(target_os = "android", target_os = "linux"))]
+pub(crate) fn listener_with_room_for_one(
+    path: &std::path::Path,
+) -> std::os::unix::net::UnixListener {
+    let listener = std::os::unix::net::UnixListener::bind(path).unwrap();
+    // SAFETY: `listener` keeps its descriptor open for as long as the call lasts.
+    let ret = unsafe { libc::listen(listener.as_raw_fd(), 0) };
+    assert_eq!(ret, 0, "{}", std::io::Error::last_os_error());
+
+    listener
 }
 
 /// A loopback TCP port that refuses every connection made to it.
@@ -951,7 +1809,7 @@ fn assert_non_blocking(source: &IoSource) {
 /// dropped.
 pub(crate) struct RefusedPort {
     // Holding the bound sockets is what holds the port; nothing else is ever done with them.
-    _bound: Vec<Socket>,
+    _bound: Vec<TcpSocket>,
     addresses: Vec<SocketAddr>,
 }
 
@@ -1015,8 +1873,6 @@ impl RefusedPort {
         let port = first
             .local_addr()
             .expect("a bound socket reports the address it was given")
-            .as_socket()
-            .expect("a bound TCP socket has an IP address")
             .port();
 
         let mut sockets = vec![first];
@@ -1048,10 +1904,16 @@ impl RefusedPort {
 const PORT_ATTEMPTS: usize = 8;
 
 /// A TCP socket bound to `address` and listened on by nobody.
-fn bound(address: SocketAddr) -> std::io::Result<Socket> {
-    let socket = Socket::new(Domain::for_address(address), Type::STREAM, None)?;
+///
+/// std binds a TCP socket only to listen on it, and Tokio's socket binds one without listening. It
+/// makes the socket and binds it with a call each, and needs no runtime for either.
+fn bound(address: SocketAddr) -> std::io::Result<TcpSocket> {
+    let socket = match address {
+        SocketAddr::V4(_) => TcpSocket::new_v4(),
+        SocketAddr::V6(_) => TcpSocket::new_v6(),
+    }?;
 
-    socket.bind(&address.into()).map(|()| socket)
+    socket.bind(address).map(|()| socket)
 }
 
 /// `stream`, registered on `runtime` as one half of a socket with `ops`.
@@ -1069,13 +1931,14 @@ where
 /// A message is a buffer of a write of its own, so the buffers are the messages.
 #[cfg(unix)]
 #[derive(Debug, Default)]
-struct Recording {
-    writes: Arc<Mutex<Vec<(usize, usize)>>>,
+pub(crate) struct Recording {
+    /// How many buffers, and so messages, and how many descriptors each write took, in order.
+    pub(crate) writes: Arc<Mutex<Vec<(usize, usize)>>>,
 }
 
 #[cfg(unix)]
 impl SocketOps for Recording {
-    fn recv(&self, source: &IoSource, buffer: &mut [u8]) -> RecvmsgResult {
+    fn recv(&self, source: &IoSource, buffer: &mut [u8]) -> std::io::Result<Recv> {
         UnixOps.recv(source, buffer)
     }
 
@@ -1126,7 +1989,7 @@ impl Default for Trickle {
 
 #[cfg(unix)]
 impl SocketOps for Trickle {
-    fn recv(&self, source: &IoSource, buffer: &mut [u8]) -> RecvmsgResult {
+    fn recv(&self, source: &IoSource, buffer: &mut [u8]) -> std::io::Result<Recv> {
         let mut reads = self.reads.lock().unwrap();
         let len = buffer.len().min(self.sizes[*reads % self.sizes.len()]);
         let received = UnixOps.recv(source, &mut buffer[..len])?;
@@ -1161,10 +2024,10 @@ struct Scripted(Mutex<VecDeque<(Vec<u8>, Vec<OwnedFd>)>>);
 
 #[cfg(unix)]
 impl SocketOps for Scripted {
-    fn recv(&self, _source: &IoSource, buffer: &mut [u8]) -> RecvmsgResult {
+    fn recv(&self, _source: &IoSource, buffer: &mut [u8]) -> std::io::Result<Recv> {
         let mut reads = self.0.lock().unwrap();
         let Some((bytes, fds)) = reads.pop_front() else {
-            return Ok((0, vec![]));
+            return Ok(Recv::bytes(0));
         };
         let len = bytes.len().min(buffer.len());
         buffer[..len].copy_from_slice(&bytes[..len]);
@@ -1172,7 +2035,11 @@ impl SocketOps for Scripted {
             reads.push_front((bytes[len..].to_vec(), vec![]));
         }
 
-        Ok((len, fds))
+        Ok(Recv {
+            len,
+            fds,
+            control_truncated: false,
+        })
     }
 
     fn send(
@@ -1187,6 +2054,141 @@ impl SocketOps for Scripted {
     fn can_pass_unix_fd(&self) -> bool {
         true
     }
+}
+
+/// The operations of a [`Scripted`] socket whose first read is cut off in what came along with its
+/// bytes, as the kernel cuts off a read whose file descriptors it drops: the descriptors of that
+/// read of the script stand for the first of those that came.
+#[cfg(unix)]
+#[derive(Debug)]
+struct CutOff(Scripted, AtomicBool);
+
+#[cfg(unix)]
+impl CutOff {
+    /// The reads of `script`, the first of them cut off.
+    fn new(script: VecDeque<(Vec<u8>, Vec<OwnedFd>)>) -> Self {
+        Self(Scripted(Mutex::new(script)), AtomicBool::new(false))
+    }
+}
+
+#[cfg(unix)]
+impl SocketOps for CutOff {
+    fn recv(&self, source: &IoSource, buffer: &mut [u8]) -> std::io::Result<Recv> {
+        let mut recv = self.0.recv(source, buffer)?;
+        recv.control_truncated = !self.1.swap(true, Ordering::Relaxed);
+
+        Ok(recv)
+    }
+
+    fn send(
+        &self,
+        source: &IoSource,
+        buffers: &[IoSlice<'_>],
+        fds: &[BorrowedFd<'_>],
+    ) -> std::io::Result<usize> {
+        self.0.send(source, buffers, fds)
+    }
+
+    fn can_pass_unix_fd(&self) -> bool {
+        true
+    }
+}
+
+/// The operations of a unix socket whose first read that brings file descriptors drops the last of
+/// them, and is cut off in what came along with its bytes, as the kernel cuts off a read that
+/// brings more descriptors than the process has room for.
+#[cfg(all(unix, feature = "p2p"))]
+#[derive(Debug, Default)]
+pub(crate) struct DropsOne(AtomicBool);
+
+#[cfg(all(unix, feature = "p2p"))]
+impl SocketOps for DropsOne {
+    fn recv(&self, source: &IoSource, buffer: &mut [u8]) -> std::io::Result<Recv> {
+        let mut recv = UnixOps.recv(source, buffer)?;
+        if !recv.fds.is_empty() && !self.0.swap(true, Ordering::Relaxed) {
+            let _ = recv.fds.pop();
+            recv.control_truncated = true;
+        }
+
+        Ok(recv)
+    }
+
+    fn send(
+        &self,
+        source: &IoSource,
+        buffers: &[IoSlice<'_>],
+        fds: &[BorrowedFd<'_>],
+    ) -> std::io::Result<usize> {
+        UnixOps.send(source, buffers, fds)
+    }
+
+    fn can_pass_unix_fd(&self) -> bool {
+        true
+    }
+}
+
+/// Asserts that `error` is that of a message whose file descriptors the kernel dropped, or of a
+/// hand-over of a connection over a socket that it dropped some of.
+#[cfg(unix)]
+pub(crate) fn assert_fds_dropped(error: &crate::Error) {
+    let crate::Error::InputOutput(e) = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(e.to_string(), fds_dropped_error().to_string(), "{error:?}");
+}
+
+/// Polls `sending` until it wrote part of its message to the socket of `peer`, which doesn't
+/// read, and waits for room for the rest.
+#[cfg(all(unix, feature = "p2p"))]
+pub(crate) async fn stuck<F>(
+    runtime: &Runtime,
+    mut sending: std::pin::Pin<&mut F>,
+    peer: &UnixStream,
+) where
+    F: Future<Output = crate::Result<()>>,
+{
+    while unread_len(peer) == 0 {
+        let sent = futures_lite::future::poll_once(sending.as_mut()).await;
+        assert!(
+            sent.is_none(),
+            "the socket took the whole message: {sent:?}"
+        );
+        // For the runtime to see the socket writable, if it waits for that first.
+        runtime.sleep(std::time::Duration::from_millis(1)).await;
+    }
+}
+
+/// How many bytes are in `socket`, yet to be read: what a peer that doesn't read was sent, or what
+/// a connection has yet to read of what its peer sent.
+#[cfg(all(
+    unix,
+    any(feature = "p2p", all(target_os = "linux", feature = "handover"))
+))]
+pub(crate) fn unread_len(socket: impl AsFd) -> usize {
+    let mut unread: libc::c_int = 0;
+    // SAFETY: `unread` is the `int` that the call writes, and `socket` stays open for as long as
+    // the call lasts.
+    let ret = unsafe { libc::ioctl(socket.as_fd().as_raw_fd(), libc::FIONREAD, &raw mut unread) };
+    assert!(ret >= 0, "{}", std::io::Error::last_os_error());
+
+    usize::try_from(unread).unwrap()
+}
+
+/// Sets the size of the send buffer of `socket` to `size` bytes, as the kernel rounds it.
+#[cfg(unix)]
+fn set_send_buffer_size(socket: &impl AsFd, size: libc::c_int) {
+    // SAFETY: The value is the `int` whose size the call is given, and `socket` stays open for as
+    // long as the call lasts.
+    let ret = unsafe {
+        libc::setsockopt(
+            socket.as_fd().as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_SNDBUF,
+            (&raw const size).cast(),
+            std::mem::size_of_val(&size) as libc::socklen_t,
+        )
+    };
+    assert_eq!(ret, 0, "{}", std::io::Error::last_os_error());
 }
 
 /// The read end of a pipe that holds `contents`, and nothing after them.
@@ -1327,15 +2329,15 @@ impl Drop for WatchingRegistration {
     }
 }
 
-/// A peer's supplementary groups are looked up through the runtime, and only where zbus makes
-/// that lookup.
+/// The credentials of the peer of a unix socket come from the socket alone, so the runtime is
+/// handed no blocking work for them.
 ///
 /// The peer of a socket pair is this process itself, so what the lookup finds is of no interest
 /// here; what is, is whether the runtime was handed any blocking work to find it.
 #[cfg(unix)]
 #[test]
 #[timeout(15000)]
-fn a_group_lookup_reaches_the_runtime_only_where_there_is_one() {
+fn the_credentials_of_a_unix_peer_hand_the_runtime_no_work() {
     let counting = TestRuntime::new();
     let (left, _peer) = UnixStream::pair().unwrap();
     let mut socket = Reader::new(half(
@@ -1346,8 +2348,5 @@ fn a_group_lookup_reaches_the_runtime_only_where_there_is_one() {
 
     futures_lite::future::block_on(ReadHalf::peer_credentials(&mut socket)).unwrap();
 
-    // zbus looks supplementary groups up on Linux and Android only, and one call is what that
-    // takes.
-    let expected = usize::from(cfg!(any(target_os = "android", target_os = "linux")));
-    assert_eq!(counting.blocking_calls(), expected);
+    assert_eq!(counting.blocking_calls(), 0);
 }

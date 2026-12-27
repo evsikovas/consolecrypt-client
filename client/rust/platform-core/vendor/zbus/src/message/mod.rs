@@ -1,18 +1,27 @@
 //! D-Bus Message.
-use std::{fmt, ops::Range, sync::Arc};
+#[cfg(unix)]
+use std::os::fd::OwnedFd;
+use std::{fmt, num::NonZeroU32, sync::Arc};
 
 use crate::{
     Error, ObjectPath, Result,
-    names::{ErrorName, InterfaceName, MemberName},
+    names::{BusName, ErrorName, InterfaceName, MemberName},
     utils::padding_for_8_bytes,
-    wire::{Endian, serialized},
+    wire::{
+        Endian,
+        serialized::{self, Context},
+    },
 };
 
 mod builder;
 pub use builder::Builder;
 
 mod field_code;
+#[cfg(not(fuzzing))]
 pub(crate) use field_code::FieldCode;
+// Public for the `header` fuzz target, a crate of its own. `cargo fuzz` sets `fuzzing`.
+#[cfg(fuzzing)]
+pub use field_code::FieldCode;
 
 mod fields;
 pub(crate) use fields::Fields;
@@ -21,18 +30,21 @@ mod body;
 pub use body::Body;
 
 pub(crate) mod header;
-use header::PROTOCOL_VERSION;
-pub use header::{EndianSig, Flags, Header, NATIVE_ENDIAN_SIG, PrimaryHeader, Type};
 #[cfg(feature = "bus-impl")]
-use header::{MAX_MESSAGE_SIZE, PRIMARY_HEADER_SIZE};
+use crate::wire::MAX_ARRAY_LEN;
+#[cfg(feature = "bus-impl")]
+use header::PRIMARY_HEADER_SIZE;
+pub use header::{EndianSig, Flags, Header, NATIVE_ENDIAN_SIG, PrimaryHeader, Type};
+use header::{MAX_MESSAGE_SIZE, PROTOCOL_VERSION};
 
 pub(crate) mod parser;
 use parser::QuickFields;
 
-/// A position in the stream of [`Message`] objects received by a single [`zbus::Connection`].
+/// A position in the stream of [`Message`] objects received by a single `zbus::Connection` (which
+/// requires the `comms` feature).
 ///
-/// Note: the relative ordering of values obtained from distinct [`zbus::Connection`] objects is
-/// not specified; only sequence numbers originating from the same connection should be compared.
+/// Note: the relative ordering of values obtained from distinct connections is not specified; only
+/// sequence numbers originating from the same connection should be compared.
 #[derive(Debug, Default, Copy, Clone, Ord, PartialOrd, Eq, PartialEq, Hash)]
 pub struct Sequence {
     recv_seq: u64,
@@ -40,6 +52,7 @@ pub struct Sequence {
 
 impl Sequence {
     /// A sequence number that is higher than any other; used by errors that terminate a stream.
+    #[cfg(feature = "comms")]
     pub(crate) const LAST: Self = Self { recv_seq: u64::MAX };
 }
 
@@ -51,8 +64,8 @@ impl Sequence {
 ///
 /// Also provided are constructors for messages of different types. These will mainly be useful for
 /// very advanced use cases as typically you will want to create a message for immediate dispatch
-/// and hence use the API provided by [`crate::connection::Connection::call_method`], even when
-/// using the low-level API.
+/// and hence use the API provided by `Connection::call_method` (which requires the `comms`
+/// feature), even when using the low-level API.
 ///
 /// **Note**: The message owns the received FDs and will close them when dropped. You can
 /// deserialize the body (that you get using [`Message::body`]) to [`crate::OwnedFd`] if
@@ -131,17 +144,164 @@ impl Message {
             .error_name(name)
     }
 
-    /// Create a message from bytes.
+    /// Build an error reply from the caller and call serial when the original call header is
+    /// unavailable.
     ///
-    /// **Note:** Since the message is not constructed by zbus, the receive sequence,
-    /// which can be acquired from [`Message::recv_position`], is not applicable and hence set
-    /// to `0`.
+    /// This creates a builder for a message of type [`Type::Error`]. The reply goes to `caller`,
+    /// and answers the method call that has the serial number `serial`. A bus that keeps only a
+    /// record of each call, and not the call itself, is one sender that needs this.
+    ///
+    /// [`Message::error`] takes the caller, the serial and the endianness from the header of the
+    /// call. This function can't know the endianness of the call, so the message uses the native
+    /// one unless [`Builder::endian`] sets another.
+    ///
+    /// An invalid caller name or error name is reported by [`Builder::build`].
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use std::num::NonZeroU32;
+    /// use zbus::message::Message;
+    ///
+    /// let serial = NonZeroU32::new(7).unwrap();
+    /// let error = Message::error_for_serial(":1.42", serial, "org.zbus.Error.Failed")
+    ///     .build(&("kaboom!",))
+    ///     .unwrap();
+    /// let header = error.header();
+    ///
+    /// assert_eq!(header.reply_serial(), Some(serial));
+    /// assert_eq!(header.destination().unwrap().as_str(), ":1.42");
+    /// assert_eq!(header.error_name().unwrap().as_str(), "org.zbus.Error.Failed");
+    /// ```
+    #[must_use]
+    pub fn error_for_serial<'b, 'c: 'b, 'e: 'b, C, E>(
+        caller: C,
+        serial: NonZeroU32,
+        name: E,
+    ) -> Builder<'b>
+    where
+        C: TryInto<BusName<'c>>,
+        E: TryInto<ErrorName<'e>>,
+        C::Error: Into<Error>,
+        E::Error: Into<Error>,
+    {
+        Builder::new(Type::Error)
+            .destination(caller)
+            .reply_serial(Some(serial))
+            .error_name(name)
+    }
+
+    /// Create a message from bytes, like [`Message::from_parts`], but without checking that the
+    /// bytes end where the header says, and with all the file descriptors that `bytes` carry, where
+    /// [`Message::from_parts`] takes as many as the header counts and leaves the others.
     ///
     /// # Safety
     ///
-    /// This method is unsafe as bytes may have an invalid encoding.
+    /// The caller has nothing to uphold: nothing in this method is unsafe.
+    #[deprecated(
+        since = "6.6.0",
+        note = "Nothing in it is unsafe: use Message::from_parts, which takes the bytes and the file \
+                descriptors of the message rather than `serialized::Data`. This will be removed in \
+                zbus 7."
+    )]
     pub unsafe fn from_bytes(bytes: serialized::Data<'static, 'static>) -> Result<Self> {
         Self::from_raw_parts(bytes, 0)
+    }
+
+    /// Create a message from its bytes and the file descriptors that it carries.
+    ///
+    /// `bytes` are those of the whole message, and no more. The message takes as many of the
+    /// first of `fds` as its header counts ([`Header::unix_fds`]), and leaves the others in `fds`.
+    ///
+    /// A program that reads messages off its own socket finds where each of them ends with
+    /// [`PrimaryHeader::parse_with_len`]. The file descriptors that come in wait for the messages,
+    /// in the order that they came in: each message takes as many of the first of them as its
+    /// header counts, whichever of its bytes they came with, as the reference implementation of
+    /// D-Bus has it. So `fds` are those that wait, and those that the message doesn't take wait on
+    /// in `fds` for the messages after it. Only the header tells how many the message takes, which
+    /// is why this takes them out of `fds`, rather than be given exactly those of the message.
+    ///
+    /// The message is checked as a connection checks the messages that it receives: its header, its
+    /// protocol version, the fields that its type requires, and the padding after the header. The
+    /// bytes must also end where the header says, and `fds` hold at least as many file descriptors
+    /// as the header counts. The body is not checked against its signature, nor are the values of
+    /// header fields that zbus doesn't know, which it ignores: [`Body::validate`] checks both.
+    ///
+    /// The message keeps the allocation of `bytes`. It is at receive position 0
+    /// ([`Message::recv_position`]), as no connection received it.
+    ///
+    /// The method takes `fds` on Unix only, where messages carry file descriptors.
+    ///
+    /// # Errors
+    ///
+    /// The error that tells what is wrong with the message, such as:
+    ///
+    /// * [`Error::OutOfBounds`] if `bytes` are fewer than the header says, and
+    ///   [`Error::ExcessData`] if they are more;
+    /// * [`Error::MissingParameter`] if `fds` are fewer than the header counts.
+    ///
+    /// On an error, nothing is taken out of `fds`.
+    ///
+    /// # Example
+    ///
+    /// A call that carries a file descriptor comes in, and so does a file descriptor of the message
+    /// after it.
+    ///
+    /// ```
+    /// # #[cfg(unix)]
+    /// # fn main() -> zbus::Result<()> {
+    /// use std::os::fd::OwnedFd;
+    /// use zbus::{
+    ///     message::{Message, PrimaryHeader},
+    ///     wire::Fd,
+    /// };
+    ///
+    /// let (input, _) = std::io::pipe()?;
+    /// let sent = Message::method_call("/org/zbus/Example", "Read").build(&Fd::from(&input))?;
+    /// let bytes = sent.data().to_vec();
+    /// let mut fds: Vec<OwnedFd> = vec![input.into(), std::io::pipe()?.0.into()];
+    ///
+    /// // The bytes hold the whole call.
+    /// let (_, len) = PrimaryHeader::parse_with_len(&bytes)?;
+    /// assert_eq!(bytes.len(), len);
+    ///
+    /// // The call takes the file descriptor that its header counts, and leaves the other.
+    /// let call = Message::from_parts(bytes, &mut fds)?;
+    /// assert_eq!(call.header().member().unwrap().as_str(), "Read");
+    /// assert_eq!(call.data().fds().len(), 1);
+    /// assert_eq!(fds.len(), 1);
+    /// # Ok(())
+    /// # }
+    /// #
+    /// # #[cfg(not(unix))]
+    /// # fn main() {}
+    /// ```
+    pub fn from_parts(bytes: Vec<u8>, #[cfg(unix)] fds: &mut Vec<OwnedFd>) -> Result<Self> {
+        let (_, len) = PrimaryHeader::parse_with_len(&bytes)?;
+        if bytes.len() < len {
+            return Err(Error::OutOfBounds);
+        }
+        if bytes.len() > len {
+            return Err(Error::ExcessData);
+        }
+        let received = Received::check(
+            &bytes,
+            #[cfg(unix)]
+            fds.len(),
+        )?;
+        #[cfg(unix)]
+        let fds = fds.drain(..received.fds()).collect();
+        // SAFETY: `bytes` are those that were just checked.
+        let msg = unsafe {
+            received.into_message(
+                bytes,
+                #[cfg(unix)]
+                fds,
+                0,
+            )
+        };
+
+        Ok(msg)
     }
 
     /// Create a message from its full contents.
@@ -149,29 +309,52 @@ impl Message {
         bytes: serialized::Data<'static, 'static>,
         recv_seq: u64,
     ) -> Result<Self> {
+        // The parser enforces the limits of the specification on the header, and this its limit on
+        // the message.
+        if bytes.len() > MAX_MESSAGE_SIZE {
+            return Err(Error::ExcessData);
+        }
         let (primary_header, header_len, quick_fields) = parser::parse(&bytes)?;
         if Endian::from(primary_header.endian_sig()) != bytes.context().endian() {
             return Err(Error::IncorrectEndian);
         }
-
-        let body_offset = header_len + padding_for_8_bytes(header_len);
-        check_whole(
-            &primary_header,
-            &quick_fields,
+        let received = Received::checked(
+            primary_header,
+            header_len,
+            quick_fields,
             &bytes,
-            header_len..body_offset,
+            #[cfg(unix)]
+            bytes.fds().len(),
         )?;
-        let quick_fields = quick_fields.into();
 
-        Ok(Self {
+        // SAFETY: `bytes` are those that were just checked.
+        Ok(unsafe { received.message_of(bytes, recv_seq) })
+    }
+
+    /// The message, at position `recv_seq` of those that a connection received.
+    ///
+    /// The position is set on the message itself, unless a clone of it is held elsewhere, such as
+    /// by the sender of one that came over a channel. That clone keeps its own position, so the
+    /// message is then a new one, which shares the bytes and the file descriptors of this one, and
+    /// what was parsed of them.
+    #[cfg(feature = "p2p")]
+    pub(crate) fn at_position(mut self, recv_seq: u64) -> Self {
+        if let Some(inner) = Arc::get_mut(&mut self.inner) {
+            inner.recv_seq = Sequence { recv_seq };
+
+            return self;
+        }
+        let inner = &self.inner;
+
+        Self {
             inner: Arc::new(Inner {
-                primary_header,
-                quick_fields,
-                bytes,
-                body_offset,
+                primary_header: inner.primary_header.clone(),
+                quick_fields: inner.quick_fields.clone(),
+                bytes: inner.bytes.clone(),
+                body_offset: inner.body_offset,
                 recv_seq: Sequence { recv_seq },
             }),
-        })
+        }
     }
 
     /// The primary header of the message.
@@ -220,6 +403,12 @@ impl Message {
     ///
     /// assert_eq!(reply_value.0, 7);
     /// assert_eq!(reply_value.2.len(), 1);
+    ///
+    /// // A body of a single structure holds the structure, not its fields.
+    /// let message = Message::method_call("/", "ping").build(&((2i32, "foo"),))?;
+    /// let body = message.body();
+    /// let body: zbus::Structure<'_> = body.deserialize()?;
+    /// assert!(matches!(body.fields(), [zbus::Variant::Structure(_)]));
     /// # Ok(()) })().unwrap()
     /// ```
     pub fn body(&self) -> Body {
@@ -237,7 +426,7 @@ impl Message {
     /// Get the receive ordering of a message.
     ///
     /// This may be used to identify how two events were ordered on the bus. It only produces a
-    /// useful ordering for messages that were produced by the same [`zbus::Connection`].
+    /// useful ordering for messages that were produced by the same connection.
     ///
     /// This is completely unrelated to the serial number on the message, which is set by the peer
     /// and might not be ordered at all.
@@ -245,9 +434,8 @@ impl Message {
         self.inner.recv_seq
     }
 
-    /// Check the body against its signature, as [`Body::validate`] does, without making a [`Body`]
-    /// of it, which takes more than a check of a small body does.
-    #[cfg(feature = "bus-impl")]
+    /// Check the body, and the header fields that zbus ignores, as [`Body::validate`] does, without
+    /// making a [`Body`], which takes more than a check of a small body does.
     pub(crate) fn validate_body(&self) -> Result<()> {
         let bytes = self.inner.bytes.bytes();
         let quick_fields = self.quick_fields();
@@ -256,6 +444,10 @@ impl Message {
         // Without file descriptors, a signature can't have them.
         #[cfg(not(unix))]
         let fds = 0;
+        // The parser checked the known fields already, and few messages have others.
+        if quick_fields.unknown() {
+            parser::validate_header(bytes, fds)?;
+        }
 
         parser::validate_body(
             &bytes[self.inner.body_offset..],
@@ -275,6 +467,11 @@ impl Message {
     /// This is mainly provided for bus implementations, and hence only available when the
     /// `bus-impl` feature is enabled.
     #[cfg(feature = "bus-impl")]
+    #[deprecated(
+        since = "6.6.0",
+        note = "Only a bus sets the sender of a peer's message, and a bus implements that itself. \
+                This will be removed in zbus 7."
+    )]
     pub fn with_sender(&self, sender: &crate::names::UniqueName<'_>) -> Result<Self> {
         let data = &self.inner.bytes;
         let bytes = data.bytes();
@@ -304,7 +501,9 @@ impl Message {
         let body_offset = new_fields_end + padding_for_8_bytes(new_fields_end);
         let body = &bytes[self.inner.body_offset..];
         let len = body_offset + body.len();
-        if len > MAX_MESSAGE_SIZE {
+        // The specification limits a message to 128 MiB, and its header fields, an array, to 64
+        // MiB.
+        if len > MAX_MESSAGE_SIZE || new_fields_end - fields_start > MAX_ARRAY_LEN as usize {
             return Err(Error::ExcessData);
         }
 
@@ -370,35 +569,131 @@ impl Message {
     }
 }
 
-/// Check what makes the message in `bytes` whole, beyond each field of its header, which parsing
-/// the header checks: its protocol version, the fields that its type requires, the padding between
-/// its header and its body, at `padding`, which must be 0, and, on Unix, that it brought as many
-/// file descriptors as its header says.
+/// A message whose bytes were checked where they lie, before they are taken out of what was read,
+/// as a connection checks a message that it receives: what was parsed of them, which the message is
+/// then made of, so that its header is parsed once.
+pub(crate) struct Received {
+    primary_header: PrimaryHeader,
+    quick_fields: QuickFields,
+    body_offset: usize,
+}
+
+impl Received {
+    /// Check the message of `bytes`, which start with it and end where it does, with `fds` file
+    /// descriptors waiting for it, as [`Received::checked`] does.
+    pub(crate) fn check(bytes: &[u8], #[cfg(unix)] fds: usize) -> Result<Self> {
+        let (primary_header, header_len, quick_fields) = parser::parse(bytes)?;
+
+        Self::checked(
+            primary_header,
+            header_len,
+            quick_fields,
+            bytes,
+            #[cfg(unix)]
+            fds,
+        )
+    }
+
+    /// How many file descriptors the message takes: as many as its header counts.
+    #[cfg(unix)]
+    pub(crate) fn fds(&self) -> usize {
+        self.quick_fields.unix_fds().unwrap_or(0) as usize
+    }
+
+    /// The message, of the bytes that were checked and of the file descriptors that it takes, at
+    /// position `recv_seq` of those that a connection received.
+    ///
+    /// # Safety
+    ///
+    /// `bytes` must be those that were checked, as the message reads the names in its header out
+    /// of them where they were found, without checking them again.
+    pub(crate) unsafe fn into_message(
+        self,
+        bytes: Vec<u8>,
+        #[cfg(unix)] fds: Vec<OwnedFd>,
+        recv_seq: u64,
+    ) -> Message {
+        #[cfg(unix)]
+        debug_assert_eq!(
+            fds.len(),
+            self.fds(),
+            "the message takes the FDs that it counts"
+        );
+        let ctxt = Context::new(self.primary_header.endian_sig().into(), 0);
+        #[cfg(unix)]
+        let bytes = serialized::Data::new_fds(bytes, ctxt, fds);
+        #[cfg(not(unix))]
+        let bytes = serialized::Data::new(bytes, ctxt);
+
+        // SAFETY: The caller ensures that `bytes` are those that were checked.
+        unsafe { self.message_of(bytes, recv_seq) }
+    }
+
+    /// Check what makes the message whose header, `header_len` bytes of `bytes`, was parsed into
+    /// `primary_header` and `quick_fields` whole: its header, as [`check_header`] checks it, the
+    /// padding between its header and its body, which must be 0, and, on Unix, that the `fds` file
+    /// descriptors that came with it are no fewer than its header counts.
+    fn checked(
+        primary_header: PrimaryHeader,
+        header_len: usize,
+        quick_fields: QuickFields,
+        bytes: &[u8],
+        #[cfg(unix)] fds: usize,
+    ) -> Result<Self> {
+        check_header(&primary_header, &quick_fields)?;
+        let body_offset = header_len + padding_for_8_bytes(header_len);
+        let Some(padding) = bytes.get(header_len..body_offset) else {
+            return Err(Error::OutOfBounds);
+        };
+        if let Some(byte) = padding.iter().find(|byte| **byte != 0) {
+            return Err(Error::PaddingNot0(*byte));
+        }
+        let received = Self {
+            primary_header,
+            quick_fields,
+            body_offset,
+        };
+        #[cfg(unix)]
+        if fds < received.fds() {
+            return Err(Error::MissingParameter("Missing file descriptors"));
+        }
+
+        Ok(received)
+    }
+
+    /// The message of `bytes`, at position `recv_seq`.
+    ///
+    /// # Safety
+    ///
+    /// `bytes` must be those that were checked, as for [`Received::into_message`].
+    unsafe fn message_of(
+        self,
+        bytes: serialized::Data<'static, 'static>,
+        recv_seq: u64,
+    ) -> Message {
+        Message {
+            inner: Arc::new(Inner {
+                primary_header: self.primary_header,
+                quick_fields: self.quick_fields.into(),
+                bytes,
+                body_offset: self.body_offset,
+                recv_seq: Sequence { recv_seq },
+            }),
+        }
+    }
+}
+
+/// Check what makes the header of a message whole, beyond each of its fields, which parsing the
+/// header checks: its protocol version, and the fields that its type requires.
 ///
 /// Only a received message is checked so: one that zbus builds may lack a field that the
 /// specification requires, if it was built so.
-fn check_whole(
-    primary_header: &PrimaryHeader,
-    quick_fields: &QuickFields,
-    bytes: &serialized::Data<'static, 'static>,
-    padding: Range<usize>,
-) -> Result<()> {
+fn check_header(primary_header: &PrimaryHeader, quick_fields: &QuickFields) -> Result<()> {
     if primary_header.protocol_version() != PROTOCOL_VERSION {
         return Err(Error::InvalidField);
     }
-    quick_fields.check_required(primary_header.msg_type())?;
-    let Some(padding) = bytes.get(padding) else {
-        return Err(Error::OutOfBounds);
-    };
-    if let Some(byte) = padding.iter().find(|byte| **byte != 0) {
-        return Err(Error::PaddingNot0(*byte));
-    }
-    #[cfg(unix)]
-    if bytes.fds().len() < quick_fields.unix_fds().unwrap_or(0) as usize {
-        return Err(Error::MissingParameter("Missing file descriptors"));
-    }
 
-    Ok(())
+    quick_fields.check_required(primary_header.msg_type())
 }
 
 impl fmt::Debug for Message {
@@ -489,12 +784,16 @@ mod tests {
     #[cfg(unix)]
     use crate::Fd;
     use crate::Signature;
+    use std::num::NonZeroU32;
     #[cfg(unix)]
-    use std::os::fd::{AsFd, AsRawFd};
+    use std::os::fd::{AsFd, AsRawFd, OwnedFd};
     use test_log::test;
 
-    use super::{Message, Type, parser};
-    use crate::{Error, wire::serialized::Data};
+    use super::{MAX_MESSAGE_SIZE, Message, Sequence, Type, parser};
+    use crate::{
+        Error,
+        wire::{Endian, serialized::Data},
+    };
 
     #[test]
     fn test() {
@@ -535,6 +834,63 @@ mod tests {
             .build(&("kaboom!", 32))
             .unwrap();
         assert_eq!(e.to_string(), "Error org.freedesktop.zbus.Error: kaboom!");
+    }
+
+    #[test]
+    fn error_for_serial() {
+        let call = Message::method_call("/", "do")
+            .sender(":1.72")
+            .serial(NonZeroU32::new(5).unwrap())
+            .build(&())
+            .unwrap();
+        let name = "org.freedesktop.zbus.Error";
+        let from_header = Message::error(&call.header(), name)
+            .build(&("kaboom!", 32))
+            .unwrap();
+        let sender = call.header().sender().unwrap().clone();
+        let serial = call.header().primary().serial_num();
+
+        let from_serial = Message::error_for_serial(sender, serial, name)
+            .build(&("kaboom!", 32))
+            .unwrap();
+
+        let (expected, got) = (from_header.header(), from_serial.header());
+        assert_eq!(got.message_type(), Type::Error);
+        assert_eq!(got.destination(), expected.destination());
+        assert_eq!(got.reply_serial(), Some(serial));
+        assert_eq!(got.reply_serial(), expected.reply_serial());
+        assert_eq!(got.error_name(), expected.error_name());
+        assert_eq!(
+            from_serial.body().deserialize::<(String, i32)>().unwrap(),
+            from_header.body().deserialize::<(String, i32)>().unwrap(),
+        );
+        assert_eq!(
+            from_serial.body().signature(),
+            from_header.body().signature()
+        );
+    }
+
+    /// Adding a sender fails where it would take the header fields past the 64 MiB that the
+    /// specification allows an array.
+    #[cfg(feature = "bus-impl")]
+    #[test]
+    fn with_sender_past_the_limit_of_the_header_fields() {
+        use crate::{names::UniqueName, wire::MAX_ARRAY_LEN};
+
+        let max = MAX_ARRAY_LEN as usize;
+        // A path that leaves the header fields, with the member after it, 3 bytes short of 64 MiB.
+        let path = format!("/{}", "a".repeat(max - 26));
+        let msg = Message::method_call(path.as_str(), "Test")
+            .build(&())
+            .unwrap();
+        let bytes = msg.data().bytes();
+        let fields_len = msg.data().context().endian().read_u32(&bytes[12..16]) as usize;
+        assert_eq!(fields_len, max - 3);
+
+        let sender = UniqueName::try_from(":1.7").unwrap();
+        #[allow(deprecated)]
+        let error = msg.with_sender(&sender).unwrap_err();
+        assert_eq!(error, Error::ExcessData);
     }
 
     #[cfg(feature = "bus-impl")]
@@ -584,6 +940,7 @@ mod tests {
                     .unwrap(),
             ];
             for msg in messages {
+                #[allow(deprecated)]
                 let new = msg.with_sender(&sender).unwrap();
                 assert_eq!(new.header().sender(), Some(&sender));
                 assert_eq!(new.body().data().bytes(), msg.body().data().bytes());
@@ -620,6 +977,31 @@ mod tests {
                 assert_eq!(new.data().fds().len(), msg.data().fds().len());
             }
         }
+    }
+
+    /// A message that nothing else holds gets its position in place, and one held elsewhere
+    /// becomes a new message, which leaves the position of the one held elsewhere as it was.
+    #[cfg(feature = "p2p")]
+    #[test]
+    fn at_position() {
+        use std::sync::Arc;
+
+        use super::Sequence;
+
+        let msg = Message::method_call("/", "Test").build(&()).unwrap();
+        let held = msg.clone();
+
+        let msg = msg.at_position(1);
+        assert_eq!(msg.recv_position(), Sequence { recv_seq: 1 });
+        assert_eq!(held.recv_position(), Sequence::default());
+        assert!(!Arc::ptr_eq(&msg.inner, &held.inner));
+        assert_eq!(msg.data().bytes(), held.data().bytes());
+
+        drop(held);
+        let inner = Arc::as_ptr(&msg.inner);
+        let msg = msg.at_position(2);
+        assert_eq!(msg.recv_position(), Sequence { recv_seq: 2 });
+        assert_eq!(Arc::as_ptr(&msg.inner), inner, "the message was copied");
     }
 
     #[test]
@@ -725,5 +1107,389 @@ mod tests {
         let data = Data::new_fds(bytes, m.data().context(), fds);
         let error = Message::from_raw_parts(data, 0).unwrap_err();
         assert!(matches!(error, Error::MissingParameter(_)), "{error:?}");
+    }
+
+    /// A message made of the bytes of another is the same message, in either byte order. Bytes
+    /// that end before or after where the header says that the message ends are an error.
+    #[test]
+    fn from_parts() {
+        for endian in [Endian::Little, Endian::Big] {
+            let msg = Message::method_call("/org/zbus/Test", "Test")
+                .interface("org.zbus.Test")
+                .endian(endian)
+                .build(&(7u32, "seven"))
+                .unwrap();
+            let bytes = msg.data().to_vec();
+
+            let copy = Message::from_parts(
+                bytes.clone(),
+                #[cfg(unix)]
+                &mut vec![],
+            )
+            .unwrap();
+            assert_eq!(copy.data().bytes(), msg.data().bytes());
+            assert_eq!(copy.data().context().endian(), endian);
+            assert_eq!(
+                format!("{:?}", copy.header()),
+                format!("{:?}", msg.header())
+            );
+            let body: (u32, String) = copy.body().deserialize().unwrap();
+            assert_eq!(body, (7, "seven".to_string()));
+            assert_eq!(copy.recv_position(), Sequence::default());
+
+            // Too few bytes for a primary header, and for the whole message, and too many.
+            for (bytes, expected) in [
+                (bytes[..10].to_vec(), Error::OutOfBounds),
+                (bytes[..bytes.len() - 1].to_vec(), Error::OutOfBounds),
+                ([&bytes[..], &[0]].concat(), Error::ExcessData),
+            ] {
+                let error = Message::from_parts(
+                    bytes,
+                    #[cfg(unix)]
+                    &mut vec![],
+                )
+                .unwrap_err();
+
+                assert_eq!(error, expected);
+            }
+        }
+    }
+
+    /// Making a message of its bytes fails if they exceed the 128 MiB that the specification allows
+    /// a message, even where they aren't checked to end where the header says.
+    #[test]
+    fn from_bytes_longer_than_the_specification_allows() {
+        let msg = Message::method_call("/", "Test").build(&()).unwrap();
+        // Zeros past the message, which the allocator hands over without writing them.
+        let mut bytes = vec![0; MAX_MESSAGE_SIZE + 1];
+        bytes[..msg.data().len()].copy_from_slice(msg.data().bytes());
+        let data = Data::new(bytes, msg.data().context());
+
+        // SAFETY: Nothing in it is unsafe.
+        #[allow(deprecated)]
+        let error = unsafe { Message::from_bytes(data) }.unwrap_err();
+        assert_eq!(error, Error::ExcessData);
+    }
+
+    /// A message made of bytes takes as many of the first file descriptors as its header counts,
+    /// and leaves the others for the messages after it. A message whose header counts more than
+    /// there are, or that is invalid, is an error that takes none of them.
+    #[cfg(unix)]
+    #[test]
+    fn from_parts_with_fds() {
+        let stdout = std::io::stdout();
+        let fd = || Fd::from(&stdout);
+        let msgs = [
+            Message::method_call("/", "Two")
+                .build(&(fd(), fd()))
+                .unwrap(),
+            Message::method_call("/", "None").build(&()).unwrap(),
+            Message::method_call("/", "One").build(&fd()).unwrap(),
+        ];
+        // The descriptors of the three messages, and one more for a message after them.
+        let mut fds: Vec<OwnedFd> = (0..4).map(|_| std::io::pipe().unwrap().0.into()).collect();
+        let raw: Vec<_> = fds.iter().map(AsRawFd::as_raw_fd).collect();
+
+        for (msg, expected) in msgs.iter().zip([&raw[..2], &[], &raw[2..3]]) {
+            let copy = Message::from_parts(msg.data().to_vec(), &mut fds).unwrap();
+
+            let taken: Vec<_> = copy
+                .data()
+                .fds()
+                .iter()
+                .map(|fd| fd.as_fd().as_raw_fd())
+                .collect();
+            assert_eq!(taken, expected);
+        }
+        let left: Vec<_> = fds.iter().map(AsRawFd::as_raw_fd).collect();
+        assert_eq!(left, &raw[3..]);
+
+        // A message that counts two descriptors, of which one is there, and one that counts the
+        // one that is there, but whose protocol version doesn't exist.
+        let mut invalid = msgs[2].data().to_vec();
+        invalid[3] = 2;
+        for bytes in [msgs[0].data().to_vec(), invalid] {
+            let error = Message::from_parts(bytes, &mut fds).unwrap_err();
+
+            assert!(
+                matches!(error, Error::MissingParameter(_) | Error::InvalidField),
+                "{error:?}"
+            );
+            assert_eq!(fds.len(), 1, "a descriptor was taken");
+        }
+    }
+
+    /// Bytes that don't start with a valid message are an error.
+    #[test]
+    fn from_parts_invalid() {
+        let msg = Message::method_call("/", "Test").build(&()).unwrap();
+        // An unknown endian signature, and a protocol version that doesn't exist.
+        for (at, byte, expected) in [
+            (0, b'x', Error::IncorrectEndian),
+            (3, 2, Error::InvalidField),
+        ] {
+            let mut bytes = msg.data().to_vec();
+            bytes[at] = byte;
+
+            let error = Message::from_parts(
+                bytes,
+                #[cfg(unix)]
+                &mut vec![],
+            )
+            .unwrap_err();
+
+            assert_eq!(error, expected);
+        }
+
+        // A method call with nothing but its path, and one whose path holds an array of 4 bytes.
+        for (field, expected) in [
+            (
+                &b"\x01\x01o\x00\x01\x00\x00\x00/\x00"[..],
+                Error::MissingField,
+            ),
+            (
+                &b"\x01\x02ay\x00\x00\x00\x00\x04\x00\x00\x00abcd"[..],
+                Error::InvalidField,
+            ),
+        ] {
+            let mut bytes = vec![b'l', 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0];
+            bytes.extend_from_slice(&(field.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(field);
+            // The empty body starts on an 8-byte boundary.
+            bytes.resize(bytes.len().next_multiple_of(8), 0);
+
+            let error = Message::from_parts(
+                bytes,
+                #[cfg(unix)]
+                &mut vec![],
+            )
+            .unwrap_err();
+
+            assert_eq!(error, expected);
+        }
+    }
+
+    /// The value of a header field that zbus doesn't know is only checked along with the body.
+    #[test]
+    fn validating_unknown_header_fields() {
+        // An object path, and one that isn't.
+        for (path, valid) in [(b'/', true), (b'a', false)] {
+            let msg = received_with(&[10, 1, b'o', 0, 1, 0, 0, 0, path, 0], &[]);
+
+            assert_eq!(msg.body().validate().is_ok(), valid);
+        }
+    }
+
+    /// A body is sent as the values that it holds, one after the other, and read back with the
+    /// signature of what it was built from: a structure that is the whole body is its fields, but
+    /// a body of one structure stays one.
+    #[test]
+    fn body_signatures() {
+        use crate::signature;
+
+        let su = signature!("(su)");
+        let one_structure = Signature::structure([su.clone()]);
+        let cases = [
+            (with_body(&()), "", Signature::Unit),
+            (with_body(&"a"), "s", Signature::Str),
+            // A single value in a tuple is the value alone.
+            (with_body(&("a",)), "s", Signature::Str),
+            (with_body(&("a", 7u32)), "su", su.clone()),
+            (with_body(&pair()), "su", su.clone()),
+            (with_body(&(pair(),)), "(su)", one_structure.clone()),
+            (
+                with_body(&((pair(),),)),
+                "((su))",
+                Signature::structure([Signature::structure([su.clone()])]),
+            ),
+            (with_body(&Wrapper { pair: pair() }), "(su)", one_structure),
+        ];
+
+        for (msg, sent, reported) in cases {
+            assert_eq!(sent_signature(&msg), sent);
+            assert_eq!(msg.body().signature(), &reported, "{sent}");
+            assert_eq!(msg.header().signature(), &reported, "{sent}");
+        }
+    }
+
+    /// A body of one structure has the bytes of a body of its fields: only the signature tells
+    /// them apart.
+    #[test]
+    fn one_structure_and_its_fields_have_the_same_bytes() {
+        let one = with_body(&(pair(),));
+        let fields = with_body(&pair());
+
+        assert_eq!(one.body().data().bytes(), fields.body().data().bytes());
+    }
+
+    /// A received body of one structure, `(su)`, is told from one of its fields, `su`, and either
+    /// deserializes into the structure, or into its fields, as a peer's body may have either.
+    #[test]
+    fn received_body_of_one_structure() {
+        let su = crate::signature!("(su)");
+
+        for (signature, reported, fields) in [
+            (&b"(su)"[..], Signature::structure([su.clone()]), 1),
+            (b"su", su, 2),
+        ] {
+            let msg = received(signature, &[1, 0, 0, 0, b'a', 0, 0, 0, 7, 0, 0, 0]);
+            let body = msg.body();
+            let name = String::from_utf8_lossy(signature);
+
+            assert_eq!(body.signature(), &reported, "{name}");
+            let structure: crate::Structure<'_> = body.deserialize().unwrap();
+            assert_eq!(structure.fields().len(), fields, "{name}");
+            assert_eq!(body.deserialize::<Pair>().unwrap(), pair(), "{name}");
+            assert_eq!(body.deserialize::<(Pair,)>().unwrap(), (pair(),), "{name}");
+            let (s, u) = body.deserialize::<(String, u32)>().unwrap();
+            assert_eq!((s.as_str(), u), ("a", 7), "{name}");
+            let crate::DynamicTuple((s, u)) = body
+                .deserialize::<crate::DynamicTuple<(String, u32)>>()
+                .unwrap();
+            assert_eq!((s.as_str(), u), ("a", 7), "{name}");
+        }
+    }
+
+    /// The fields of a structure keep their signatures, of which a structure of one field isn't
+    /// that field's, as their alignments differ, whether in a body or not.
+    #[test]
+    fn nested_structures_keep_their_signatures() {
+        use crate::wire::{DynamicTuple, LE, serialized::Context, to_bytes};
+
+        let msg = with_body(&((7u32,), (9u32,)));
+        let msg = received(sent_signature(&msg).as_bytes(), msg.body().data().bytes());
+        assert!(
+            msg.body()
+                .deserialize::<DynamicTuple<(u32, u32)>>()
+                .is_err()
+        );
+        let DynamicTuple(fields) = msg
+            .body()
+            .deserialize::<DynamicTuple<((u32,), (u32,))>>()
+            .unwrap();
+        assert_eq!(fields, ((7,), (9,)));
+
+        let data = to_bytes(Context::new(LE, 4), &(7u32,)).unwrap();
+        assert!(
+            data.deserialize_for_dynamic_signature::<_, u32>("(u)")
+                .is_err()
+        );
+
+        // A body of a single value still deserializes into a structure of the value alone.
+        let msg = with_body(&7u32);
+        assert_eq!(msg.body().deserialize::<(u32,)>().unwrap(), (7,));
+    }
+
+    /// The structure of a body's arguments isn't a container on the wire: a body of the deepest
+    /// structure that a signature can hold, alone or after another argument, deserializes as
+    /// [`Body::validate`] takes it.
+    #[test]
+    fn deepest_structures_in_a_body() {
+        let deepest = [vec![b'('; 32], vec![b'u'], vec![b')'; 32]].concat();
+
+        for (signature, body) in [
+            (deepest.clone(), &[7, 0, 0, 0][..]),
+            (
+                [&b"s"[..], &deepest].concat(),
+                &[1, 0, 0, 0, b'a', 0, 0, 0, 7, 0, 0, 0],
+            ),
+        ] {
+            let msg = received(&signature, body);
+            let body = msg.body();
+            let name = String::from_utf8_lossy(&signature);
+
+            body.validate().unwrap();
+            body.deserialize::<crate::Structure<'_>>()
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+    }
+
+    /// A body of one structure that deserializes into the structure's type, without the
+    /// arguments around it, is in as many containers as [`Body::validate`] counts: a structure can
+    /// contain at most 63 nested variants.
+    #[test]
+    fn deepest_variants_in_a_body_of_one_structure() {
+        for (variants, valid) in [(63, true), (64, false)] {
+            let mut body = [1, b'v', 0].repeat(variants - 1);
+            body.extend([1, b'u', 0]);
+            body.resize(body.len().next_multiple_of(4), 0);
+            body.extend(7u32.to_le_bytes());
+            let msg = received(b"(v)", &body);
+            let body = msg.body();
+
+            assert_eq!(body.validate().is_ok(), valid, "{variants}");
+            let typed = body.deserialize::<(crate::Variant<'_>,)>();
+            assert_eq!(typed.is_ok(), valid, "{variants}: {typed:?}");
+            let structure = body.deserialize::<crate::Structure<'_>>();
+            assert_eq!(structure.is_ok(), valid, "{variants}: {structure:?}");
+        }
+    }
+
+    /// Two fields, as the body of a message or as a structure in it.
+    #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize, crate::Type)]
+    struct Pair {
+        s: String,
+        u: u32,
+    }
+
+    /// A structure whose only field is a structure.
+    #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize, crate::Type)]
+    struct Wrapper {
+        pair: Pair,
+    }
+
+    fn pair() -> Pair {
+        Pair {
+            s: "a".into(),
+            u: 7,
+        }
+    }
+
+    /// The signature of the body of `msg` as its header carries it.
+    fn sent_signature(msg: &Message) -> String {
+        let bytes = msg.data().bytes();
+
+        String::from_utf8(msg.quick_fields().signature_bytes(bytes).to_vec()).unwrap()
+    }
+
+    /// A message with `body`.
+    fn with_body<B>(body: &B) -> Message
+    where
+        B: serde::Serialize + crate::wire::DynamicType,
+    {
+        Message::method_call("/", "m").build(body).unwrap()
+    }
+
+    /// A little-endian method call to `/` of member `m`, as received, with `body` under
+    /// `signature`.
+    fn received(signature: &[u8], body: &[u8]) -> Message {
+        let mut field = vec![8, 1, b'g', 0, u8::try_from(signature.len()).unwrap()];
+        field.extend(signature);
+        field.push(0);
+
+        received_with(&field, body)
+    }
+
+    /// A little-endian method call to `/` of member `m`, as received, with `field` as the bytes of
+    /// the last field of its header, and with `body`.
+    fn received_with(field: &[u8], body: &[u8]) -> Message {
+        let mut fields = vec![1, 1, b'o', 0, 1, 0, 0, 0, b'/', 0, 0, 0, 0, 0, 0, 0];
+        fields.extend([3, 1, b's', 0, 1, 0, 0, 0, b'm', 0, 0, 0, 0, 0, 0, 0]);
+        fields.extend(field);
+
+        let mut bytes = vec![b'l', 1, 0, 1];
+        bytes.extend(u32::try_from(body.len()).unwrap().to_le_bytes());
+        bytes.extend([1, 0, 0, 0]);
+        bytes.extend(u32::try_from(fields.len()).unwrap().to_le_bytes());
+        bytes.extend(&fields);
+        bytes.resize(bytes.len().next_multiple_of(8), 0);
+        bytes.extend(body);
+
+        Message::from_parts(
+            bytes,
+            #[cfg(unix)]
+            &mut vec![],
+        )
+        .unwrap()
     }
 }

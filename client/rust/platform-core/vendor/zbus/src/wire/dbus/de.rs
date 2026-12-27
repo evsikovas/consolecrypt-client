@@ -255,20 +255,20 @@ impl<'de, #[cfg(unix)] F: AsFd, #[cfg(not(unix))] F> de::Deserializer<'de>
         #[cfg(feature = "option-as-array")]
         {
             // This takes care of parsing all the padding and getting the byte length.
-            let ad = ArrayDeserializer::new(self)?;
-            let len = ad.len;
-            let array_signature = ad.array_signature;
-            let container_depths = ad.container_depths;
+            let mut ad = ArrayDeserializer::new(self)?;
 
-            let v = if len == 0 {
+            let v = if ad.len == 0 {
                 visitor.visit_none()
             } else {
-                visitor.visit_some(&mut *self)
-            };
-            self.0.container_depths = container_depths;
-            self.0.signature = array_signature;
+                visitor.visit_some(&mut *ad.de)
+            }?;
+            // The value has to take up the whole array.
+            if !ad.done() {
+                return Err(Error::ExcessData);
+            }
+            ad.end();
 
-            v
+            Ok(v)
         }
 
         #[cfg(not(feature = "option-as-array"))]
@@ -413,7 +413,12 @@ impl<'d, 'de, 'sig, 'f, #[cfg(unix)] F: AsFd, #[cfg(not(unix))] F>
     fn new(de: &'d mut Deserializer<'de, 'sig, 'f, F>) -> Result<Self> {
         de.0.parse_padding(ARRAY_ALIGNMENT_DBUS)?;
 
-        let len = de.0.ctxt.endian().read_u32(de.0.next_slice(4)?) as usize;
+        let len = de.0.ctxt.endian().read_u32(de.0.next_slice(4)?);
+        // The specification allows an array no more than 64 MiB.
+        if len > MAX_ARRAY_LEN {
+            return Err(Error::ExcessData);
+        }
+        let len = len as usize;
 
         let container_depths = de.0.container_depths;
         let (element_alignment, child_signature, element_depths) = match de.0.signature {

@@ -24,12 +24,15 @@ use std::{
 };
 
 use async_executor::Executor;
-use async_io::{Async, Timer};
-use socket2::{Domain, SockAddr};
+use async_io::{Async, ReadableOwned, Timer, WritableOwned};
 
 #[cfg(unix)]
 use super::erased::BoxFuture;
-use super::{Interest, IoSource, Runtime, io::connect_blocking, traits};
+use super::{
+    Interest, IoSource, Runtime,
+    io::{connect_tcp_blocking, connect_unix_blocking},
+    traits,
+};
 
 /// Runs `body` once under every runtime this build can make.
 ///
@@ -146,16 +149,13 @@ impl traits::Runtime for TestRuntime {
         &self,
         address: SocketAddr,
     ) -> impl Future<Output = io::Result<IoSource>> + Send {
-        traits::Runtime::spawn_blocking(self, move || {
-            connect_blocking(Domain::for_address(address), &address.into())
-        })
+        traits::Runtime::spawn_blocking(self, move || connect_tcp_blocking(address))
     }
 
     async fn connect_unix(&self, path: &Path) -> io::Result<IoSource> {
-        let address = SockAddr::unix(path)?;
+        let path = path.to_owned();
 
-        traits::Runtime::spawn_blocking(self, move || connect_blocking(Domain::UNIX, &address))
-            .await
+        traits::Runtime::spawn_blocking(self, move || connect_unix_blocking(&path)).await
     }
 
     #[cfg(unix)]
@@ -228,7 +228,11 @@ impl traits::Runtime for ReadinessFirst {
         T: Send + 'static;
 
     fn register_io_source(&self, source: IoSource) -> io::Result<ReadinessFirstRegistration> {
-        Async::new(source).map(ReadinessFirstRegistration)
+        Ok(ReadinessFirstRegistration {
+            source: Arc::new(Async::new(source)?),
+            readable: Mutex::new(None),
+            writable: Mutex::new(None),
+        })
     }
 
     fn sleep(&self, duration: Duration) -> Sleep {
@@ -562,6 +566,126 @@ impl traits::Runtime for AbortingRuntime {
     }
 }
 
+/// A [`TestRuntime`] that holds the tasks of one name back until [`GatedRuntime::open`]: the
+/// reader of each connection that runs on it, so that a test can subscribe to the messages of a
+/// connection, as a stream for a match rule does, before its reader yields any, or the tasks of
+/// another name that the test gives.
+#[cfg(all(target_os = "linux", feature = "handover", feature = "p2p"))]
+#[derive(Clone, Debug)]
+pub(crate) struct GatedRuntime {
+    inner: TestRuntime,
+    /// The name of the tasks that wait at the gate.
+    held: &'static str,
+    gate: Arc<Gate>,
+}
+
+#[cfg(all(target_os = "linux", feature = "handover", feature = "p2p"))]
+impl GatedRuntime {
+    /// A runtime that holds the reader of each connection back.
+    pub(crate) fn new() -> Self {
+        Self::holding("socket reader")
+    }
+
+    /// A runtime that holds the tasks named `held` back.
+    pub(crate) fn holding(held: &'static str) -> Self {
+        Self {
+            inner: TestRuntime::new(),
+            held,
+            gate: Arc::default(),
+        }
+    }
+
+    /// Let the tasks that wait run, and those spawned from now on run at once.
+    pub(crate) fn open(&self) {
+        self.gate.open();
+    }
+}
+
+#[cfg(all(target_os = "linux", feature = "handover", feature = "p2p"))]
+impl traits::Runtime for GatedRuntime {
+    type RegisteredIoSource = Registration;
+    type Sleep = Sleep;
+    type Task<T>
+        = Task<T>
+    where
+        T: Send + 'static;
+
+    fn register_io_source(&self, source: IoSource) -> io::Result<Registration> {
+        traits::Runtime::register_io_source(&self.inner, source)
+    }
+
+    fn sleep(&self, duration: Duration) -> Sleep {
+        traits::Runtime::sleep(&self.inner, duration)
+    }
+
+    fn spawn<T>(&self, name: &str, future: impl Future<Output = T> + Send + 'static) -> Task<T>
+    where
+        T: Send + 'static,
+    {
+        let gate = (name == self.held).then(|| self.gate.clone());
+        let future = async move {
+            if let Some(gate) = gate {
+                gate.passed().await;
+            }
+
+            future.await
+        };
+
+        traits::Runtime::spawn(&self.inner, name, future)
+    }
+
+    fn connect_tcp(
+        &self,
+        address: SocketAddr,
+    ) -> impl Future<Output = io::Result<IoSource>> + Send {
+        traits::Runtime::connect_tcp(&self.inner, address)
+    }
+
+    fn connect_unix(&self, path: &Path) -> impl Future<Output = io::Result<IoSource>> + Send {
+        traits::Runtime::connect_unix(&self.inner, path)
+    }
+
+    fn spawn_process(
+        &self,
+        command: Command,
+        stdin: Stdio,
+        stdout: Stdio,
+        stderr: Stdio,
+    ) -> io::Result<BoxFuture<'static, io::Result<ExitStatus>>> {
+        traits::Runtime::spawn_process(&self.inner, command, stdin, stdout, stderr)
+    }
+}
+
+/// A gate that holds back those that wait to pass it until it is opened, as that of a
+/// [`GatedRuntime`] does the readers.
+#[cfg(all(target_os = "linux", feature = "handover", feature = "p2p"))]
+#[derive(Debug, Default)]
+pub(crate) struct Gate {
+    open: std::sync::atomic::AtomicBool,
+    opened: zruntime::Event,
+}
+
+#[cfg(all(target_os = "linux", feature = "handover", feature = "p2p"))]
+impl Gate {
+    /// Let those that wait pass, and those that come from now on pass at once.
+    pub(crate) fn open(&self) {
+        self.open.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.opened.notify(usize::MAX);
+    }
+
+    /// Wait for the gate to be open.
+    pub(crate) async fn passed(&self) {
+        loop {
+            // The listener comes first, so that an opening right after the look isn't missed.
+            let listener = self.opened.listen();
+            if self.open.load(std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
+            listener.await;
+        }
+    }
+}
+
 /// A registration on async-io's reactor.
 #[derive(Debug)]
 pub(crate) struct Registration(Async<IoSource>);
@@ -590,8 +714,20 @@ impl traits::PollIo for Registration {
 }
 
 /// A registration on async-io's reactor that waits for readiness first.
+///
+/// It waits through a future of async-io's for each direction, which it keeps from one poll to the
+/// next until it resolves. async-io takes a readiness event that comes in the tick of the reactor
+/// that a wait was registered in for one from before the wait, and ignores it. A future remembers
+/// the tick of its first poll, so the next event resolves it. `Async::poll_writable` and
+/// `Async::poll_readable` take the tick of each poll that registers again instead. On a source
+/// that is ready already, such as a socket with room to write, the event of each new registration
+/// can then come in that same tick, poll after poll, holding the operation up for seconds.
 #[derive(Debug)]
-pub(crate) struct ReadinessFirstRegistration(Async<IoSource>);
+pub(crate) struct ReadinessFirstRegistration {
+    source: Arc<Async<IoSource>>,
+    readable: Mutex<Option<ReadableOwned<IoSource>>>,
+    writable: Mutex<Option<WritableOwned<IoSource>>>,
+}
 
 impl traits::PollIo for ReadinessFirstRegistration {
     fn poll_io<T>(
@@ -601,11 +737,15 @@ impl traits::PollIo for ReadinessFirstRegistration {
         mut operation: impl FnMut() -> io::Result<T>,
     ) -> Poll<io::Result<T>> {
         loop {
-            // async-io re-arms the interest and returns `Pending` unless a readiness event newer
-            // than the one it last reported is already there, so this loop cannot spin.
+            // A future polled for the first time returns `Pending`, as it registers its wait, so
+            // this loop cannot spin.
             let ready = match interest {
-                Interest::Readable => self.0.poll_readable(cx),
-                Interest::Writable => self.0.poll_writable(cx),
+                Interest::Readable => {
+                    poll_ready(&self.readable, cx, || self.source.clone().readable_owned())
+                }
+                Interest::Writable => {
+                    poll_ready(&self.writable, cx, || self.source.clone().writable_owned())
+                }
             };
             if let Err(e) = std::task::ready!(ready) {
                 return Poll::Ready(Err(e));
@@ -616,6 +756,23 @@ impl traits::PollIo for ReadinessFirstRegistration {
             }
         }
     }
+}
+
+/// Polls the future that `slot` keeps, or a new one that `wait` makes, and lets it go once it
+/// resolves.
+fn poll_ready<F>(
+    slot: &Mutex<Option<F>>,
+    cx: &mut Context<'_>,
+    wait: impl FnOnce() -> F,
+) -> Poll<F::Output>
+where
+    F: Future + Unpin,
+{
+    let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
+    let ready = std::task::ready!(Pin::new(slot.get_or_insert_with(wait)).poll(cx));
+    *slot = None;
+
+    Poll::Ready(ready)
 }
 
 /// A timer with the completion instant dropped.
