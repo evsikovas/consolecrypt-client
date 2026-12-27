@@ -6,13 +6,19 @@ ConsoleCrypt is an open-source client for administering servers. Open an SSH ter
 
 [Download](https://consolecrypt.dev/download?lang=en) · [User guide](https://consolecrypt.dev/guide?lang=en) · [Latest GitHub release](https://github.com/evsikovas/consolecrypt-client/releases/latest)
 
-![An SSH session with CPU, memory and network monitoring alongside the terminal. The host uses demo data.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-en.png)
+![An Ansible playbook and its variables open side by side in ConsoleCrypt.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/editor-split-en.png)
 
-## What changed in 1.5.6
+## What changed in 1.6.0
 
-Pick up the same SSH session after a disconnect or check how an Ansible job finished. Ask AI to inspect a server with `$cc-cli` in chat. You choose the hosts, permissions and time limit.
+Open an Ansible playbook next to its variables, search the whole project and review AI edits before saving. In local and SSH projects, use the Git panel to compare changes, stage files, commit and push without leaving the editor.
 
-[1.5.6 release notes](docs/public/RELEASE_1_5_6.md#english) · [All releases](https://github.com/evsikovas/consolecrypt-client/releases)
+- **Editor and Ansible.** Resize and scroll the two panes independently. Automation now shares the editor’s tabs, command palette, minimap and project search.
+- **Large logs.** Open UTF-8 files over 4 MiB from disk or SFTP in read-only chunks. Jump to the end and follow new lines. Search covers the current chunk.
+- **AI edits.** Compare a suggestion with your draft. If the file also changed on disk, resolve conflicts in a three-way merge. Chat renders Markdown lists and code blocks again.
+- **SSH sessions and tasks.** Reconnect from any SSH terminal with `cc-session`. Select one or more completed tasks to delete their results from the host. This removes commands, output and attachments for all devices and keeps only the task IDs.
+- **Dependencies.** We updated SQLite, SQLCipher, GTK and the SSH libraries. SQLite and GLib now include the security fixes previously applied locally.
+
+[1.6.0 release notes](https://github.com/evsikovas/consolecrypt-client/releases/tag/v1.6.0) · [All releases](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## Installation
 
@@ -25,9 +31,9 @@ Pick up the same SSH session after a disconnect or check how an Ansible job fini
 | Android 11+ · ARM64 | Install the direct APK or use [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt). The release also includes a separate APK and AAB for the store. |
 | iOS Simulator | Open the universal Simulator ZIP on a Mac with Xcode. This package runs only in Simulator. |
 
-> The direct Android APK has a new signing key. Before uninstalling the old direct APK, save an encrypted backup outside the app and verify you can restore it. Install 1.5.6 and restore your data. If you installed via RuStore, update through the store.
+> Existing vaults open without manual migration. If you installed ConsoleCrypt through RuStore, update it there. If Android rejects a direct APK update because the signing key differs, save an encrypted backup outside the app and verify you can restore it before uninstalling. Then install the new APK and restore the backup.
 
-To verify a download, compare its SHA-256 checksum with the entry for that filename. [SHA-256 checksums for 1.5.6](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.5.6/SHA256SUMS-1.5.6.txt).
+To verify a download, compare its SHA-256 checksum with the entry for that filename. [SHA-256 checksums for 1.6.0](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.6.0/SHA256SUMS-1.6.0.txt).
 
 ## First connection
 
@@ -37,14 +43,19 @@ To verify a download, compare its SHA-256 checksum with the entry for that filen
 
 SSH, RDP and SFTP sessions run from your device to the target, directly or through the jump host you configure. The sync server handles accounts and encrypted vault records. It can see account metadata such as your email address.
 
-**ConsoleCrypt’s own SSH session agent · 1.5.6**
+### ConsoleCrypt’s own SSH session agent
 
 The agent keeps named sessions and output journals on the Linux host. It connects the client to a Unix socket over SSH and uses one PTY for the shell. The process keeps running across disconnects and app restarts.
 
 **Use one session on several devices.** On the second device, connect over SSH to the same server with the same Linux account. In **Session agent**, open the session by name. Both devices see the same output and can type into the shell. Closing a tab disconnects that device. Ending the session stops the process for everyone.
 
+**From an SSH terminal.** To get `cc-session` on an existing Linux host, wait for active sessions and tasks to finish, then choose **Update agent** in the agent panel. Sign in as the same Linux user, run `cc-session ls` and use `cc-session attach NAME` with a name from the list. Press `Ctrl+]` to detach and leave the process running.
+
+![An SSH session with CPU, memory and network monitoring alongside the terminal. The host uses demo data.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-en.png)
+
 ## What you can do
 
+- **Editor and Git.** Open a local folder or a folder over SSH. Customize shortcuts, edit with multiple cursors and compare changes with Git history. Create branches, stage files, commit, fetch, pull and push from the Git panel.
 - **Terminal and files.** Use split panes, local shells and SSH tabs. Terminal Only remembers its appearance on this device. While a built-in SSH session to Linux is open, monitoring keeps sampling even when its panel is closed. The CPU graph shows the last five minutes alongside memory, disk and network readings. Open SFTP from the same tab.
 - **Passwords.** Open a local or WebDAV KeePass database (KDBX 3/4), or browse KV v1/v2 secrets in HashiCorp Vault and OpenBao. In the command palette (Ctrl+K or ⌘K), use the arrow keys to select a masked field and Enter to copy it. Saved Vault/OpenBao connections sync through your personal vault. You decide per connection whether to include the password or token. Biometric unlock is set up on each device.
 - **Docker and Kubernetes.** Inspect a local or remote Docker engine, read logs and manage containers, volumes and Compose projects. In Kubernetes, browse resources, review YAML, open Pod logs or a shell, and forward ports. An experimental wizard can deploy a stateless Docker container using an image the cluster can pull.

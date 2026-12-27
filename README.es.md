@@ -6,13 +6,19 @@ ConsoleCrypt es un cliente de código abierto para administrar servidores. Desde
 
 [Descargar](https://consolecrypt.dev/download?lang=es) · [Guía de uso](https://consolecrypt.dev/guide?lang=es) · [Última versión en GitHub](https://github.com/evsikovas/consolecrypt-client/releases/latest)
 
-![Sesión SSH con un panel que muestra el uso de CPU y memoria y el tráfico de red. El servidor contiene datos de ejemplo.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-es.png)
+![Un playbook de Ansible y su archivo de variables abiertos en paralelo en ConsoleCrypt.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/editor-split-es.png)
 
-## Novedades de la versión 1.5.6
+## Novedades de la versión 1.6.0
 
-Retoma la misma sesión SSH tras un corte de conexión o consulta el resultado de una tarea de Ansible. Pide a la IA que revise un servidor con `$cc-cli` en el chat. Tú eliges los equipos, los permisos y el plazo de acceso.
+Abre un playbook de Ansible junto a su archivo de variables, busca un parámetro en todo el proyecto y revisa los cambios de la IA antes de guardar. En proyectos locales y por SSH puedes comparar cambios, preparar archivos, crear un commit y enviarlo sin salir del editor.
 
-[Notas de la versión 1.5.6](docs/public/RELEASE_1_5_6.md#español) · [Historial de versiones](https://github.com/evsikovas/consolecrypt-client/releases)
+- **Editor y Ansible.** Ajusta el ancho y el desplazamiento de cada panel por separado. Automatización comparte las pestañas, la paleta de comandos, el minimapa y la búsqueda en el proyecto con el editor.
+- **Registros grandes.** Lee por partes archivos UTF-8 de más de 4 MiB desde el disco o por SFTP. Salta al final y sigue las líneas nuevas. La búsqueda se limita al fragmento abierto.
+- **Cambios de la IA.** Compara la propuesta con tu borrador. Si el archivo también cambió en disco, resuelve los conflictos con una fusión de tres vías. El chat vuelve a mostrar listas y bloques de código Markdown.
+- **Sesiones y tareas SSH.** Vuelve a una sesión desde cualquier terminal SSH con `cc-session`. Puedes borrar los resultados de una o varias tareas terminadas. Al confirmar, el agente elimina del servidor los comandos, la salida y los adjuntos para todos los dispositivos. Solo conserva los ID de las tareas.
+- **Dependencias.** Actualizamos SQLite, SQLCipher, GTK y las bibliotecas SSH. SQLite y GLib ya incluyen las correcciones de seguridad que antes se aplicaban localmente.
+
+[Notas de la versión 1.6.0](https://github.com/evsikovas/consolecrypt-client/releases/tag/v1.6.0) · [Historial de versiones](https://github.com/evsikovas/consolecrypt-client/releases)
 
 ## Instalación
 
@@ -25,9 +31,9 @@ Retoma la misma sesión SSH tras un corte de conexión o consulta el resultado d
 | Android 11 o posterior · ARM64 | Instala el APK directamente o descarga la aplicación desde [RuStore](https://www.rustore.ru/catalog/app/io.consolecrypt.consolecrypt). La versión también incluye un APK y un AAB específicos para la tienda. |
 | iOS Simulator | Extrae el ZIP universal en un Mac con Xcode. Este paquete se ejecuta solo en el simulador. |
 
-> El APK de descarga directa para Android cambia de firma. Antes de desinstalar la versión anterior, guarda una copia de seguridad cifrada fuera de la aplicación y comprueba que puedes restaurarla. Instala la versión 1.5.6 y recupera tus datos. Si instalaste la aplicación desde RuStore, actualízala en la tienda.
+> Las bóvedas existentes se abren sin migración manual. Si instalaste la aplicación desde RuStore, actualízala en la tienda. Si Android rechaza la actualización del APK directo porque la firma es distinta, guarda una copia de seguridad cifrada fuera de la aplicación y comprueba que puedes restaurarla antes de desinstalar. Después instala el nuevo APK y restaura tus datos.
 
-Para verificar la descarga, compara la suma SHA-256 del archivo con la que aparece junto a su nombre. [Sumas SHA-256 de la versión 1.5.6](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.5.6/SHA256SUMS-1.5.6.txt).
+Para verificar la descarga, compara la suma SHA-256 del archivo con la que aparece junto a su nombre. [Sumas SHA-256 de la versión 1.6.0](https://github.com/evsikovas/consolecrypt-client/releases/download/v1.6.0/SHA256SUMS-1.6.0.txt).
 
 ## Primera conexión
 
@@ -37,14 +43,19 @@ Para verificar la descarga, compara la suma SHA-256 del archivo con la que apare
 
 Las sesiones SSH, RDP y SFTP conectan tu dispositivo con el host de destino, directamente o a través del servidor de salto configurado. El servidor de sincronización gestiona las cuentas y las entradas cifradas de la bóveda. Puede ver metadatos de la cuenta, como la dirección de correo electrónico.
 
-**Agente de sesiones SSH propio de ConsoleCrypt · 1.5.6**
+### Agente de sesiones SSH propio de ConsoleCrypt
 
 El agente conserva las sesiones con nombre y el registro de salida en el host Linux. Conecta el cliente a un socket Unix por SSH y utiliza un solo PTY para el intérprete de comandos. El proceso sigue activo aunque se pierda la conexión o se reinicie la aplicación.
 
 **Usar una sesión desde varios dispositivos.** En el segundo dispositivo, conéctate por SSH al mismo servidor con la misma cuenta de Linux. Abre la sesión por su nombre en el panel del agente de sesiones. Ambos dispositivos ven la misma salida y pueden escribir comandos. Al cerrar una pestaña solo se desconecta ese dispositivo. Al finalizar la sesión se detiene el proceso para todos.
 
+**Desde una terminal SSH.** Para añadir `cc-session` a un servidor Linux que ya tiene el agente, espera a que terminen las sesiones y tareas activas. Pulsa **Actualizar agente** en su panel. Accede con el mismo usuario de Linux, ejecuta `cc-session ls` y sustituye `NAME` en `cc-session attach NAME` por un nombre de la lista. Pulsa `Ctrl+]` para desconectarte sin detener el proceso.
+
+![Sesión SSH con un panel que muestra el uso de CPU y memoria y el tráfico de red. El servidor contiene datos de ejemplo.](https://raw.githubusercontent.com/evsikovas/consolecrypt-docs/main/assets/guide/terminal-ssh-metrics-es.png)
+
 ## Qué puedes hacer
 
+- **Editor y Git.** Abre una carpeta local o por SSH. Personaliza los atajos, edita con varios cursores y consulta el historial y las diferencias. Desde el panel de Git puedes crear ramas, preparar archivos, crear commits y ejecutar Fetch, Pull y Push.
 - **Terminal y archivos.** Divide la terminal en paneles y abre intérpretes locales o pestañas SSH. El modo «Solo terminal» recuerda la apariencia en cada dispositivo. Mientras la sesión SSH integrada con Linux siga abierta, las métricas se siguen recogiendo aunque cierres el panel de monitorización. El gráfico muestra los últimos cinco minutos de uso de CPU junto a las lecturas de memoria, disco y red. Desde la misma pestaña puedes abrir SFTP.
 - **Contraseñas.** Abre bases de datos KeePass locales o alojadas en WebDAV (KDBX 3/4), o consulta secretos KV v1/v2 en HashiCorp Vault y OpenBao. En la paleta de comandos (Ctrl+K o ⌘K), elige un campo con las flechas y pulsa Intro para copiar su valor oculto. Las conexiones guardadas de Vault/OpenBao se sincronizan a través de tu bóveda personal. Para cada conexión puedes elegir si se incluye la contraseña o el token. El acceso biométrico se configura en cada dispositivo.
 - **Docker y Kubernetes.** Consulta los registros de un motor Docker local o remoto y gestiona contenedores, volúmenes y proyectos de Compose. En Kubernetes puedes explorar recursos, revisar YAML, ver los registros de un Pod, abrir su terminal y reenviar puertos. Un asistente experimental permite desplegar un contenedor sin estado a partir de una imagen que el clúster pueda descargar.
