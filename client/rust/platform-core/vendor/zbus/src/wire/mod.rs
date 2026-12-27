@@ -26,6 +26,12 @@
 //! `comms` for connections and messages. Enable `proxy` for clients and `service` for the object
 //! server; both features are enabled by default.
 //!
+//! # Limits
+//!
+//! Encoding and decoding enforce the limits of the D-Bus specification. They return
+//! [`Error::MaxDepthExceeded`] if containers nest deeper than it allows, and [`Error::ExcessData`]
+//! if the elements of an array take more than 64 MiB.
+//!
 //! # Example
 //!
 //! Serialization and deserialization go through the [toplevel functions](#functions):
@@ -277,7 +283,7 @@ mod into_variant;
 mod owned_variant;
 pub use owned_variant::*;
 
-mod container_depths;
+pub(crate) mod container_depths;
 
 pub mod as_variant;
 

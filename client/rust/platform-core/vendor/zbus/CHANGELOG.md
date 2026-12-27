@@ -5,6 +5,288 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 6.9.0 - 2026-12-26
+
+### ✨ Added
+- Implement FromStr for the owned names, such as OwnedBusName, for OwnedObjectPath and for
+  OwnedMatchRule, so that `"/org/zbus".parse::<OwnedObjectPath>()` works.
+
+### 🐛 Fixed
+- Fail with Error::ExcessData where an Option is read from an array of more than one element, with
+  the option-as-array feature, rather than take the first element and misread what follows.
+
+### 🔒️ Security
+- Ignore header fields with unknown codes, as the D-Bus specification requires, rather than reject
+  the message and stop reading from the connection. On a bus that passes such fields on, as
+  dbus-broker does and dbus-daemon doesn't, any peer that may send messages to a program could cut
+  it off this way: a service kept its name, but answered no more calls, and a client's pending calls
+  failed and its streams ended. Code 0, which isn't a valid one, is still an error. #2123
+- Check the values of the ignored fields in Body::validate, along with the body, for programs that
+  pass messages on.
+
+## 6.8.0 - 2026-12-19
+
+### ✨ Added
+- Carry the states of interfaces over a hand-over: the method that `#[zbus(save)]` marks returns
+  the state of an interface, and the one that `#[zbus(resume)]` marks takes it in the next instance
+  of the service, where the builder serves an interface of the same name at the same path
+  (Builder::serve_at). An interface added once the connection is built starts afresh.
+
+### 💥 Breaking
+- Hand connections over through the file descriptor store that systemd (254 or later) keeps for a
+  service, so that a D-Bus service can restart without dropping its clients: Connection::hand_over
+  takes the connection::handover::Store that Store::from_env or Store::from_passed gives, and
+  Builder::take_over, now a method of the builder, borrows it (`take_over(store.as_mut())`), and
+  goes on with the connection that was handed over, or connects afresh where it can't.
+- Remove Handover and ChannelHandover, and with them the hand-overs within a process and those of a
+  connection over a socket that zbus doesn't drive. ReadHalf::can_take_unread and
+  ReadHalf::take_unread are hidden, as a hand-over no longer calls them on a half of your own.
+- Remove MessageStream::hand_over: a hand-over carries over the method calls that the object server
+  didn't take, and Builder::build_message_stream fails with Error::Unsupported on a builder of
+  Builder::take_over.
+- Keep zoter's types out of the API: Error::Handover holds an io::Error rather than zoter's Error,
+  which no longer converts into an Error.
+- Refuse the hand-overs of zbus 6.7 and earlier, whose records have another major version: a
+  service that restarts from those onto this release connects afresh.
+
+### ♻️ Changed
+- Have the handover feature turn on service.
+- Have the tracing feature turn on zoter's logging.
+- Carry the well-known names of a connection over a hand-over, as the connection has them, rather
+  than request them again: a name that another peer took during the restart stays lost, or has the
+  connection wait in its queue where its request allowed that (without DO_NOT_QUEUE).
+- Have a hand-over remove the match rules that zbus added at the bus for the connection, rather than
+  leave them to add up with each restart, towards the limit of rules that the bus allows a
+  connection. The connection that takes over adds those of its streams and proxies again, and the
+  signals that come in for them meanwhile are lost. The rules that the program added itself,
+  through fdo::DBusProxy::add_match_rule, stay with the bus, for the program to remove.
+- Have the connection that takes over start writing what the one that was handed over left
+  unwritten as soon as it is built, rather than with its first send, so it needs no
+  Connection::flush. What was left still goes out ahead of anything that the connection sends.
+
+### 📦 Dependencies
+- Update zoter to 0.3, which the handover feature pulls in on Linux.
+- Update windows-sys to 0.101.
+
+### 📝 Documentation
+- Correct the docs of Connection::request_name on when it fails.
+
+### 🐛 Fixed
+- Keep a name that the bus puts the connection back in the queue of, as where another peer takes a
+  name that the connection requested without DO_NOT_QUEUE, rather than forget it: the connection
+  owns the name again once the bus gives it back, and Connection::release_name takes it out of the
+  queue.
+- Don't panic as a connection with no unique name, such as one built on
+  Builder::authenticated_socket, loses a name while zbus logs at the info level.
+- Remove the match rules of the NameAcquired and NameLost signals of a requested name once nothing
+  needs them, as where the connection releases the name, the bus refuses it or the connection loses
+  it for good, rather than keep them for as long as the connection lives.
+- Remove the match rule of a MessageStream only once the stream and all its clones are gone, rather
+  than as each goes, which ended the others and took the rule away from the next stream for it.
+- Add a match rule to the bus again for the next stream for it where its removal, as the last
+  stream for it went, failed or was given up on, rather than leave that stream without its signals.
+- Fail Builder::build_message_stream at once, with Error::Failure, where the queue of its stream
+  can't hold the replies to the calls that request its names, rather than wait for good.
+
+### ⚡️ Performance
+- Add the match rule of the NameAcquired signals of a name only where its request lets the
+  connection wait in its queue, and that of its NameLost signals only where it lets another
+  connection take it: a request with the default flags, as Connection::request_name and
+  Builder::name make, adds one rule rather than two, and a build makes one call fewer per name.
+
+## 6.7.0 - 2026-12-17
+
+### ✨ Added
+- Add UniqueName::is_bus, which tells the bus's own name, org.freedesktop.DBus, from the unique
+  names of its peers.
+- Tell the process ID of the peer of a unix socket on Apple's platforms, FreeBSD 13 and later,
+  NetBSD and OpenBSD, and the credentials of the peer on tvOS, watchOS and visionOS too.
+
+### 📦 Dependencies
+- Drop the direct dependencies on rustix and socket2: zbus makes its system calls through std and
+  libc, and passes file descriptors and asks for the credentials of a peer through zocket 0.2, a new
+  dependency on unix. #2205
+- Require zruntime 0.2.5, which doesn't depend on them either.
+- Build the core feature without libc and rustix.
+
+### 📝 Documentation
+- Write the docs that depend on features as plain doc comments, so that they read the same in every
+  build. #2116
+- Trim the README down to what newcomers need.
+
+### 🐛 Fixed
+- Make received file descriptors close-on-exec, atomically where the platform can, and right after
+  the read elsewhere, such as on Apple's platforms.
+- Send with MSG_NOSIGNAL on Apple's platforms too, from macOS 11 and iOS 14 on, so that a send to a
+  peer that closed its end fails, rather than raise SIGPIPE.
+- Fail the message whose file descriptors the kernel dropped, which could take those of a later
+  message, and don't hand its connection over.
+- Fail ConnectionCredentials::from_socket on Linux and Android for a socket that holds no
+  credentials of a peer, such as one that isn't connected or a datagram socket that connect(2)
+  connected, rather than tell a user ID of 4294967295.
+- Decode percent-escapes in the paths, abstract names and directories of unix addresses, the path
+  and arguments of unixexec ones, and the host and family of TCP ones, so that a literal `%` in
+  them is written `%25` now. #2140
+
+### ⚡️ Performance
+- Upgrade the object server's reference to the connection once for each method call, not twice.
+  #2139
+
+### 🔒️ Security
+- Fail the handshake, rather than panic, on a line that a peer starts with a line feed.
+
+### ✅ Testing
+- Make the tests' system calls through std, libc, Tokio and zocket, rather than rustix and socket2.
+- Have the unixexec tests' stdio bridge connect to the session bus. #2138
+
+## 6.6.0 - 2026-11-30
+
+### ✨ Added
+- Add the core feature, the D-Bus API that needs no connection, for programs that do their own I/O.
+- Add the core-p2p feature, with Guid::generate.
+- Add ConnectionCredentials::from_socket, the credentials of a unix socket's peer, which needs no
+  runtime, with comms or core-p2p.
+- Expose connection::handshake, the commands of the auth protocol.
+- Add PrimaryHeader::parse_with_len, to tell a message's length.
+- Add Message::from_parts, a message of its bytes, which takes the FDs that its header counts from
+  those that wait.
+- Make Body::validate available without bus-impl.
+- Add fdo::machine_id, the ID of the machine, with core.
+- Make connection::Builder::build_message_stream and ConnectionCredentials::of_peer available
+  without bus-impl.
+
+### 📦 Dependencies
+- Build syn only for zbus_macros, on the host, rather than for the target of zbus as well.
+
+### 🗑️ Deprecated
+- Deprecate the bus-impl feature, whose API buses implement themselves.
+- Deprecate connection::Builder::unique_name.
+- Deprecate connection::Builder::validate_bodies in favour of Body::validate.
+- Deprecate Connection::set_unique_name.
+- Deprecate Message::with_sender.
+- Deprecate Message::from_bytes in favour of from_parts, which is safe.
+
+### 📝 Documentation
+- List the process-token lookup of a Windows peer as blocking work.
+- Document the memory that a Variant takes for each value it holds.
+- Document the limits that the wire format enforces.
+
+### 🐛 Fixed
+- Deserialize each number of a Variant as the type of its signature, from formats such as JSON too.
+- Name the string, not the signature, when a Variant refuses one.
+- Tell a body of one structure, `(su)`, from a body of its fields, `su`, in a received message.
+- Refuse a received message whose header fields are longer than 64 MiB, the most that the
+  specification allows an array.
+- Check the lengths of a received message against their limits before adding them up, which
+  overflowed on 32-bit targets.
+- Refuse to serialize or deserialize an array longer than 64 MiB, the most that the specification
+  allows, and to build a message with one, its header fields included.
+- Refuse header fields longer than 64 MiB in the deprecated Message::from_bytes and
+  Message::with_sender, and messages longer than 128 MiB in from_bytes.
+
+### ⚡️ Performance
+- Parse the header of each received message once. #2175
+- Move a deserialized Variant into an OwnedVariant, not copy it. #2175
+- Hold an `ay` in a Variant as bytes rather than a Variant of each. #2175
+
+### 🔥 Removed
+- Drop the NSS lookup of peers' groups on Linux < 4.13 and Android, where their credentials now
+  leave the groups out.
+
+### 🔒️ Security
+- Don't overflow the stack on a string that a Variant can't borrow, such as a signature that a peer
+  sets a Variant property to.
+- Check each field's type before reading it in Header::deserialize. #2175
+
+### ✅ Testing
+- Move the peer-credentials benchmark to the `connection` target.
+
+## 6.5.0 - 2026-11-20
+
+### 🐛 Fixed
+- Pass a D-Bus error of another domain on to a method's caller under its own name, not as
+  org.freedesktop.zbus.Error.
+- Don't send calls made once a dropped reader closed the connection.
+
+## 6.4.0 - 2026-11-20
+
+### ✨ Added
+- Add Connection::hand_over, with the object server taking part.
+- Add ResponseDispatchNotifier::followed_by, for work after a response that a hand-over waits for.
+- Pass both ends of a channel on to another process, through ChannelHandover.
+- Add Error::Handover for zoter errors, so `?` works on them.
+- Take each message over for those that are yet to get it.
+- Add Message::error_for_serial to reply without the call header.
+
+### 📦 Dependencies
+- Update zcheapstr to 1.3, whose Str decodes any string and is (de)serialized as a plain string in
+  every format.
+- Update zoter to 0.2, which the handover feature now builds on: a service that calls zoter itself
+  needs 0.2 too.
+- Update jiff to 1.0: the jiff feature implements Type and Basic for the types of jiff 1.0, among
+  them ZonedDateTime, which is jiff 0.2's Zoned renamed.
+
+### 📝 Documentation
+- Warn against waiting for a block_on on another thread.
+
+### 🐛 Fixed
+- Serialize names, GUIDs and owned paths and rules as plain strings, so that RON reads them back.
+- Decode a MatchRule from a string that isn't lent.
+- Decode an ObjectPath from a string that isn't lent. #2151
+- Fail a hand-over through a stream that is not the only one. #2137
+
+### ⚡️ Performance
+- Decode an owned name, GUID or path with one allocation, not two.
+- Borrow the string of a name or GUID decoded from a message.
+- Hand over a connection with no object server at less cost.
+
+## 6.3.0 - 2026-11-13
+
+### ✨ Added
+- Hand a connection over with MessageStream::hand_over, with the new handover feature, on Linux.
+- Take a connection over with Builder::take_over.
+- Save and restore a Handover through zoter's traits.
+- Add Connection::prepare_hand_over, for sends that don't wait.
+- Add ReadHalf::can_take_unread and ReadHalf::take_unread.
+- Add WriteHalf::can_resume_writes, for halves of your own.
+- Resume cut-off sends, adding Connection::flush and unwritten_len.
+- Look up the credentials of the peer of a unix socket.
+- Add fallback interfaces to the object server. #2112
+- Support jiff as an alternate time crate.
+
+### ♻️ Changed
+- Write the sockets that zbus drives from the connection itself.
+- Make Builder::build_message_stream available with the handover feature too.
+- Keep a long message that Reader reads in the reader itself.
+
+### 📝 Documentation
+- Describe the ConnectionStats counters as the specification does.
+- Document when a lazily started object server misses calls.
+
+### 🐛 Fixed
+- Convert a slice of Fds into an Array. #1730
+- Escape the bytes of a displayed byte string. #1813
+- Use the specified names of the ConnectionStats FD entries. #2126
+- Close a connection before its streams end.
+- End a connection over a unix socket or a channel on UnexpectedEof.
+- Fail MessageStream::for_match_rule if the reader ends meanwhile.
+- Fail a method call before it is sent once the reader ended.
+- Make the default receive_message cancel-safe and count its fds.
+- Leave the process descriptor out where the kernel has none.
+- Look up all of the groups of a user, however many.
+- Give each group of the peer of a unix socket once.
+- Take the credentials of a peer in another PID namespace.
+- Send a message with fds in a write of its own.
+
+### ⚡️ Performance
+- Keep the credentials that the server handshake looked up.
+- Take the groups of a peer from its socket on Linux.
+
+### ✅ Testing
+- Speed up the tests of big sends through a half of your own.
+- Subscribe before registering the fallback in a fallback test.
+- Keep ReadinessFirst's readiness waits across polls.
+
 ## 6.2.1 - 2026-11-01
 
 ### 🐛 Fixed

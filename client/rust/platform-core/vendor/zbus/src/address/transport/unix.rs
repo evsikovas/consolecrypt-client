@@ -1,6 +1,6 @@
 #[cfg(target_os = "linux")]
 use std::ffi::OsString;
-#[cfg(any(unix, windows))]
+#[cfg(all(feature = "comms", any(unix, windows)))]
 use std::{borrow::Cow, io, sync::Arc};
 use std::{
     ffi::OsStr,
@@ -8,11 +8,13 @@ use std::{
     path::PathBuf,
 };
 
-#[cfg(unix)]
+#[cfg(feature = "comms")]
+use super::Stream;
 use super::encode_percents;
-#[cfg(any(unix, windows))]
+#[cfg(all(feature = "comms", any(unix, windows)))]
 use crate::runtime::io::{RegisteredIo, UnixOps};
-use crate::{Address, Error, Result, connection::socket::BoxedSplit, runtime::Runtime};
+#[cfg(feature = "comms")]
+use crate::{Address, Error, Result, runtime::Runtime};
 
 /// A Unix domain socket transport in a D-Bus address.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,8 +39,8 @@ impl Unix {
     }
 
     /// Connects to the socket this address names.
-    #[cfg(any(unix, windows))]
-    pub(super) async fn connect(&self, address: &Address, runtime: &Runtime) -> Result<BoxedSplit> {
+    #[cfg(all(feature = "comms", any(unix, windows)))]
+    pub(super) async fn connect(&self, address: &Address, runtime: &Runtime) -> Result<Stream> {
         let path = match self.path() {
             UnixSocket::File(path) => Cow::Borrowed(path.as_path()),
             #[cfg(target_os = "linux")]
@@ -58,17 +60,17 @@ impl Unix {
                 _ => Error::Connection(Arc::new(e), Box::new(address.clone())),
             })?;
 
-        Ok(RegisteredIo::new(runtime, source, UnixOps)?.into())
+        Ok(Stream::Unix {
+            #[cfg(all(target_os = "linux", feature = "handover"))]
+            source: source.clone(),
+            split: RegisteredIo::new(runtime, source, UnixOps)?.into(),
+        })
     }
 
     /// Connects to the socket this address names, which WASI has no way to: it has no unix-domain
     /// sockets.
-    #[cfg(target_os = "wasi")]
-    pub(super) async fn connect(
-        &self,
-        _address: &Address,
-        _runtime: &Runtime,
-    ) -> Result<BoxedSplit> {
+    #[cfg(all(feature = "comms", target_os = "wasi"))]
+    pub(super) async fn connect(&self, _address: &Address, _runtime: &Runtime) -> Result<Stream> {
         Err(Error::Unsupported)
     }
 
@@ -78,17 +80,19 @@ impl Unix {
         let dir = opts.get("dir");
         let tmpdir = opts.get("tmpdir");
         let path = match (path, abs, dir, tmpdir) {
-            (Some(p), None, None, None) => UnixSocket::File(PathBuf::from(p)),
+            (Some(p), None, None, None) => UnixSocket::File(decode_unix_path(p)?),
             #[cfg(target_os = "linux")]
-            (None, Some(p), None, None) => UnixSocket::Abstract(OsString::from(p)),
+            (None, Some(p), None, None) => {
+                UnixSocket::Abstract(super::decode_percents_os_string(p)?)
+            }
             #[cfg(not(target_os = "linux"))]
             (None, Some(_), None, None) => {
                 return Err(crate::Error::Address(
                     "abstract sockets currently Linux-only".to_owned(),
                 ));
             }
-            (None, None, Some(p), None) => UnixSocket::Dir(PathBuf::from(p)),
-            (None, None, None, Some(p)) => UnixSocket::TmpDir(PathBuf::from(p)),
+            (None, None, Some(p), None) => UnixSocket::Dir(decode_unix_path(p)?),
+            (None, None, None, Some(p)) => UnixSocket::TmpDir(decode_unix_path(p)?),
             _ => {
                 return Err(crate::Error::Address("unix: address is invalid".to_owned()));
             }
@@ -98,11 +102,31 @@ impl Unix {
     }
 }
 
+/// Decode percent-escapes in a Unix socket path.
+///
+/// On Unix the bytes need not be UTF-8, as for a nonce file path. Elsewhere a path is a string.
+fn decode_unix_path(value: &str) -> crate::Result<PathBuf> {
+    #[cfg(unix)]
+    {
+        super::decode_percents_os_string(value).map(PathBuf::from)
+    }
+
+    #[cfg(not(unix))]
+    {
+        match super::decode_percents::<false>(value)? {
+            std::borrow::Cow::Borrowed(_) => Ok(PathBuf::from(value)),
+            std::borrow::Cow::Owned(bytes) => String::from_utf8(bytes)
+                .map(PathBuf::from)
+                .map_err(|_| crate::Error::Address("unix path is invalid UTF-8".to_owned())),
+        }
+    }
+}
+
 /// The path that names the abstract socket `name`.
 ///
 /// A unix socket address whose path starts with a zero byte is a name in the Linux abstract
 /// namespace rather than one on the filesystem.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "comms"))]
 fn abstract_path(name: &OsStr) -> PathBuf {
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
@@ -154,7 +178,7 @@ impl Display for UnixSocket {
             }
 
             #[cfg(not(unix))]
-            write!(f, "{}", path.to_str().ok_or(std::fmt::Error)?)?;
+            encode_percents(f, path.to_str().ok_or(std::fmt::Error)?.as_bytes())?;
 
             Ok(())
         }

@@ -120,7 +120,7 @@ macro_rules! define_name_type_impls {
             where
                 D: serde::Deserializer<'de>,
             {
-                let name = <std::borrow::Cow<'name, str>>::deserialize(deserializer)?;
+                let name: crate::Str<'name> = serde::Deserialize::deserialize(deserializer)?;
 
                 Self::try_from(name).map_err(|e| serde::de::Error::custom(e.to_string()))
             }
@@ -165,6 +165,14 @@ macro_rules! define_name_type_impls {
                 zbus_utils::names::$validate_fn(value.as_str().as_bytes())
                     .map_err(crate::Error::InvalidName)?;
                 Ok(Self(value))
+            }
+        }
+
+        impl std::str::FromStr for $owned_name {
+            type Err = crate::Error;
+
+            fn from_str(value: &str) -> crate::Result<Self> {
+                Self::try_from(value)
             }
         }
 
@@ -377,11 +385,7 @@ macro_rules! define_name_type_impls {
             where
                 D: serde::de::Deserializer<'de>,
             {
-                String::deserialize(deserializer)
-                    .and_then(|n| {
-                        $name::try_from(n).map_err(|e| serde::de::Error::custom(e.to_string()))
-                    })
-                    .map(Self)
+                <$name<'de>>::deserialize(deserializer).map(Self::from)
             }
         }
 

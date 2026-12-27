@@ -15,7 +15,7 @@ class BootstrapCapabilityTests(unittest.TestCase):
                 ('linux','aarch64',13,'linux-aarch64-py313'),('linux','aarch64',14,None),
                 ('linux','arm64',12,None),('darwin','arm64',12,'darwin-arm64-py312')]:
             with self.subTest(system=system,machine=machine,minor=minor),patch.dict(key.__globals__,
-                    sys=SimpleNamespace(platform=system,version_info=SimpleNamespace(major=3,minor=minor)),
+                    sys=SimpleNamespace(platform=system,maxsize=2**63-1,version_info=SimpleNamespace(major=3,minor=minor)),
                     platform=SimpleNamespace(machine=lambda:machine)):
                 self.assertEqual(key(),expected)
     def test_fixed_probe_explicitly_reports_compatibility_not_execution(self):

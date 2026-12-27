@@ -28,10 +28,10 @@ pub(crate) struct QuickFields {
     sender: Option<FieldPos>,
     signature: Signature,
     /// Where the signature lies, if the message has one.
-    #[cfg(feature = "bus-impl")]
     signature_pos: Option<FieldPos>,
     unix_fds: Option<u32>,
-    /// A bit for the code of each field that came, and [`REPEATED`] if one came more than once.
+    /// A bit for the code of each known field that came, [`REPEATED`] if one came more than once,
+    /// and [`UNKNOWN`] if a field with an unknown code came.
     codes: u16,
 }
 
@@ -66,6 +66,21 @@ impl QuickFields {
     ///
     /// `bytes` must be the bytes that `self` was parsed from.
     pub(in crate::message) unsafe fn fields<'m>(&'m self, bytes: &'m [u8]) -> Fields<'m> {
+        // SAFETY: The caller ensures that `bytes` are those that `self` was parsed from.
+        unsafe { self.fields_with(bytes, Cow::Borrowed(&self.signature)) }
+    }
+
+    /// The fields, borrowed from the bytes of the message, but for the signature of the body,
+    /// which is `signature`.
+    ///
+    /// # Safety
+    ///
+    /// `bytes` must be the bytes that `self` was parsed from.
+    pub(in crate::message) unsafe fn fields_with<'m>(
+        &self,
+        bytes: &'m [u8],
+        signature: Cow<'m, Signature>,
+    ) -> Fields<'m> {
         let read = |pos: Option<FieldPos>| {
             pos.map(|pos| {
                 // SAFETY: The caller ensures that `bytes` are those that `pos` was parsed from, as
@@ -88,7 +103,7 @@ impl QuickFields {
                 }
             }),
             sender: read(self.sender).map(UniqueName::from_str_unchecked),
-            signature: Cow::Borrowed(&self.signature),
+            signature,
             unix_fds: self.unix_fds,
         }
     }
@@ -100,7 +115,6 @@ impl QuickFields {
 
     /// The signature of the body as it lies in `bytes`, which must be those that `self` was parsed
     /// from.
-    #[cfg(feature = "bus-impl")]
     pub(in crate::message) fn signature_bytes<'m>(&self, bytes: &'m [u8]) -> &'m [u8] {
         self.signature_pos.map_or(&[], |pos| &bytes[pos.range()])
     }
@@ -121,14 +135,20 @@ impl QuickFields {
         }
     }
 
-    /// Whether a field came more than once.
+    /// Whether a field with an unknown code came, whose value the parser skipped.
+    pub(in crate::message) fn unknown(&self) -> bool {
+        self.codes & UNKNOWN != 0
+    }
+
+    /// Whether a known field came more than once.
     pub(super) fn repeated(&self) -> bool {
         self.codes & REPEATED != 0
     }
 }
 
-/// The fields are gathered as they're parsed. A field that comes more than once makes the header
-/// invalid, as it does with libdbus, rather than one of its values be taken for that of the field.
+/// The fields are gathered as they're parsed. A known field that comes more than once makes the
+/// header invalid, as it does with libdbus, rather than one of its values be taken for that of the
+/// field.
 impl Accumulate<Field> for QuickFields {
     fn initial(_capacity: Option<usize>) -> Self {
         Self::default()
@@ -136,9 +156,9 @@ impl Accumulate<Field> for QuickFields {
 
     #[inline(always)]
     fn accumulate(&mut self, field: Field) {
-        // Without a branch, as fields seldom come more than once.
+        // Without a branch, as known fields seldom come more than once. Unknown ones may.
         let code = 1 << field.code() as u16;
-        self.codes |= code | (u16::from(self.codes & code != 0) * REPEATED);
+        self.codes |= code | (u16::from(self.codes & code & !UNKNOWN != 0) * REPEATED);
 
         match field {
             Field::Path(pos) => self.path = Some(pos),
@@ -151,25 +171,22 @@ impl Accumulate<Field> for QuickFields {
                 self.unique_destination = unique;
             }
             Field::Sender(pos) => self.sender = Some(pos),
-            Field::Signature {
-                signature,
-                #[cfg(feature = "bus-impl")]
-                pos,
-            } => {
+            Field::Signature { signature, pos } => {
                 self.signature = signature;
-                #[cfg(feature = "bus-impl")]
-                {
-                    self.signature_pos = Some(pos);
-                }
+                self.signature_pos = Some(pos);
             }
             Field::UnixFds(unix_fds) => self.unix_fds = Some(unix_fds),
+            Field::Unknown => (),
         }
     }
 }
 
-/// The bit of [`QuickFields::codes`] that tells a field came more than once, which no field code
-/// takes, as they start at 1.
+/// The bit of [`QuickFields::codes`] that tells a known field came more than once, which no field
+/// takes, as none has code 0.
 const REPEATED: u16 = 1;
+
+/// The bit of [`QuickFields::codes`] that tells a field with an unknown code came.
+const UNKNOWN: u16 = 1 << FieldCode::Unknown as u16;
 
 /// A header field, as the parser finds it.
 pub(super) enum Field {
@@ -186,11 +203,12 @@ pub(super) enum Field {
     Sender(FieldPos),
     Signature {
         signature: Signature,
-        /// Where the signature lies, which only a bus needs, to check the body against it.
-        #[cfg(feature = "bus-impl")]
+        /// Where the signature lies, to check the body against it.
         pos: FieldPos,
     },
     UnixFds(u32),
+    /// A field whose code the parser doesn't know.
+    Unknown,
 }
 
 impl Field {
@@ -207,17 +225,13 @@ impl Field {
             Self::Sender(_) => FieldCode::Sender,
             Self::Signature { .. } => FieldCode::Signature,
             Self::UnixFds(_) => FieldCode::UnixFDs,
+            Self::Unknown => FieldCode::Unknown,
         }
     }
 
     /// The signature field, of `signature`, which lies at `pos` in the message.
-    #[cfg_attr(not(feature = "bus-impl"), expect(unused_variables))]
     pub(super) fn signature(signature: Signature, pos: FieldPos) -> Self {
-        Self::Signature {
-            signature,
-            #[cfg(feature = "bus-impl")]
-            pos,
-        }
+        Self::Signature { signature, pos }
     }
 }
 

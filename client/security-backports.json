@@ -17,10 +17,10 @@
     "public_crates_io_upstream": true
   },
   "zbus": {
-    "package_version": "6.2.1",
+    "package_version": "6.9.0",
     "patch_manifest": "client/rust/Cargo.toml",
     "source": "client/rust/platform-core/vendor/zbus",
-    "source_sha256": "85e168f030fce87976509abe9e100403192b85b26161ae61123d863807391d81",
+    "source_sha256": "a7bd78bad6d3006b614e741df0bf105126415532f35a0e702d646ca03f26c874",
     "public_crates_io_upstream": true
   },
   "ashpd": {

@@ -17,7 +17,7 @@ def sha256_lf(path):
     return hashlib.sha256(path.read_bytes().replace(b'\r\n', b'\n')).hexdigest()
 
 
-def verify_build_inputs(archive, manifest):
+def verify_build_inputs(archive, manifest, entry):
     client = ROOT.parents[2]
     runner = client.parent / 'runner'
     target = manifest['target']
@@ -46,6 +46,8 @@ def verify_build_inputs(archive, manifest):
             or pin['dependency_lock'] != runtime['dependencyLock']
             or pin['helper_digest'] != runtime['helperDigest']):
         raise ValueError('Runner runtime differs from its reviewed receipt')
+    if legacy and pin['archive_sha256'] != entry.get('bootstrapSha256'):
+        raise ValueError('Offline Python archive differs from its reviewed receipt')
     expected = json.loads((ROOT.parent / 'linux-agent-manifest.json').read_bytes())['assets']
     with zipfile.ZipFile(io.BytesIO(archive.extractfile('install/bundle/session-role.pyz').read())) as role:
         for item in expected:
@@ -105,7 +107,7 @@ def verify(root=ROOT, inventory_dir=None):
                 files[path] = item
             data = archive.extractfile("install/bundle/bundle.json").read()
             manifest = json.loads(data)
-            verify_build_inputs(archive, manifest)
+            verify_build_inputs(archive, manifest, entry)
             if (hashlib.sha256(data).hexdigest() != entry["manifestSha256"]
                     or manifest["sourceRevision"] != entry["revision"]):
                 raise ValueError(f"{name} manifest or source revision mismatch")
@@ -128,7 +130,10 @@ def verify(root=ROOT, inventory_dir=None):
             python = "".join(runtime["python"].split(".")[:2])
             environment_path = prefix / "environments" / f"linux-{manifest['target']['arch']}-py{python}.json"
             with archive.extractfile(files[environment_path]) as source:
-                installed = json.loads(source.read())["packages"]
+                environment = json.load(source)
+            if environment["lock_sha256"] != runtime["dependencyLock"]:
+                raise ValueError(f"{name} embedded environment has a stale lock digest")
+            installed = environment["packages"]
             inventory = package_inventory(archive, installed, manifest, locked_crates)
             expected = {"ansible-core": "2.20.11", "ansible-runner": "2.4.3", "ansible-lint": "26.11.0",
                         "cryptography": "50.0.2", "PyYAML": "6.0.3"}
@@ -154,6 +159,8 @@ def verify(root=ROOT, inventory_dir=None):
             if target.get("distribution") == "portable":
                 runtime = "portable_offline_runtime.py" if target["distributionVersion"] == "3" else "portable_runtime.py"
                 helpers["portable_runtime.py"] = runner / "deployment" / runtime
+            else:
+                helpers["debian_runtime.py"] = runner / "deployment/debian_runtime.py"
             for packaged, original in helpers.items():
                 with archive.extractfile("install/" + packaged) as helper:
                     if helper.read().replace(b"\r\n", b"\n") != original.read_bytes().replace(b"\r\n", b"\n"):

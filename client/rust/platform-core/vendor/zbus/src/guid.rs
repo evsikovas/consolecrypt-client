@@ -16,14 +16,16 @@ use serde::{Deserialize, Serialize, de};
 ///
 /// [UUIDs chapter]: https://dbus.freedesktop.org/doc/dbus-specification.html#uuids
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Type, Serialize)]
+#[serde(transparent)]
 pub struct Guid<'g>(Str<'g>);
 
 impl Guid<'_> {
-    /// Generate a D-Bus GUID that can be used with e.g.
-    /// [`connection::Builder::server`](crate::connection::Builder::server).
+    /// Generate a D-Bus GUID that can be used with e.g. `connection::Builder::server` (which
+    /// requires the `p2p` feature), or by a server that does its own I/O.
     ///
-    /// This method is only available when the `p2p` feature is enabled (disabled by default).
-    #[cfg(feature = "p2p")]
+    /// This method is only available when the `core-p2p` or the `p2p` feature is enabled (both
+    /// disabled by default).
+    #[cfg(feature = "core-p2p")]
     pub fn generate() -> Guid<'static> {
         let s = uuid::Uuid::new_v4().as_simple().to_string();
         Guid(s.into())
@@ -116,8 +118,7 @@ impl<'de> Deserialize<'de> for Guid<'de> {
     where
         D: serde::Deserializer<'de>,
     {
-        <Cow<'de, str>>::deserialize(deserializer)
-            .and_then(|s| s.try_into().map_err(serde::de::Error::custom))
+        Str::deserialize(deserializer).and_then(|s| s.try_into().map_err(serde::de::Error::custom))
     }
 }
 
@@ -162,6 +163,7 @@ impl Borrow<str> for Guid<'_> {
 
 /// Owned version of [`Guid`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Type, Serialize)]
+#[serde(transparent)]
 pub struct OwnedGuid(#[serde(borrow)] Guid<'static>);
 
 impl OwnedGuid {
@@ -220,9 +222,7 @@ impl<'de> Deserialize<'de> for OwnedGuid {
     where
         D: de::Deserializer<'de>,
     {
-        String::deserialize(deserializer)
-            .and_then(|n| Guid::try_from(n).map_err(|e| de::Error::custom(e.to_string())))
-            .map(Self)
+        Guid::deserialize(deserializer).map(Self::from)
     }
 }
 
@@ -250,7 +250,7 @@ mod tests {
     use test_log::test;
 
     #[test]
-    #[cfg(feature = "p2p")]
+    #[cfg(feature = "core-p2p")]
     fn generate() {
         let u1 = Guid::generate();
         let u2 = Guid::generate();
@@ -268,5 +268,61 @@ mod tests {
 
         assert!(Guid::try_from(valid).is_ok());
         assert!(Guid::try_from(invalid).is_err());
+    }
+
+    #[test]
+    fn deserialize_borrows_from_message() {
+        use crate::{
+            OwnedGuid,
+            wire::{LE, serialized::Context, to_bytes},
+        };
+
+        let ctxt = Context::new(LE, 0);
+        let valid = "0123456789ABCDEF0123456789ABCDEF";
+        let encoded = to_bytes(ctxt, &valid).unwrap();
+        let guid: Guid<'_> = encoded.deserialize().unwrap().0;
+        assert_eq!(guid.as_str(), valid);
+        assert!(encoded.bytes().as_ptr_range().contains(&guid.as_ptr()));
+
+        let encoded = to_bytes(ctxt, &"not a GUID").unwrap();
+        encoded.deserialize::<Guid<'_>>().unwrap_err();
+        encoded.deserialize::<OwnedGuid>().unwrap_err();
+    }
+
+    #[test]
+    fn deserialize_takes_owned_string() {
+        use crate::OwnedGuid;
+        use serde::Deserialize;
+        use serde_json::Value;
+
+        let valid = "0123456789ABCDEF0123456789ABCDEF";
+        assert_eq!(
+            Guid::deserialize(Value::from(valid)).unwrap().as_str(),
+            valid
+        );
+        assert_eq!(OwnedGuid::deserialize(Value::from(valid)).unwrap(), valid);
+        // A reader can't lend the string (#287).
+        let json = format!("{valid:?}");
+        let guid: OwnedGuid = serde_json::from_reader(json.as_bytes()).unwrap();
+        assert_eq!(guid, valid);
+
+        Guid::deserialize(Value::from("not a GUID")).unwrap_err();
+        OwnedGuid::deserialize(Value::from("not a GUID")).unwrap_err();
+    }
+
+    #[test]
+    fn ron_round_trip() {
+        use crate::OwnedGuid;
+
+        // RON tells a plain string from a newtype struct.
+        let valid = "0123456789ABCDEF0123456789ABCDEF";
+        let guid = Guid::try_from(valid).unwrap();
+        let ron = ron::to_string(&guid).unwrap();
+        assert_eq!(ron, format!("{valid:?}"));
+        assert_eq!(ron::from_str::<Guid<'_>>(&ron).unwrap(), guid);
+
+        let owned = OwnedGuid::from(guid);
+        assert_eq!(ron::to_string(&owned).unwrap(), ron);
+        assert_eq!(ron::from_str::<OwnedGuid>(&ron).unwrap(), owned);
     }
 }

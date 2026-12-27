@@ -29,6 +29,15 @@ class ParentProjection:
 class MissingProjection:
     def _redact_event(self,*args,**kwargs):raise OSError('untrusted error '+PASSWORD)
 class DiagnosticMaskTests(unittest.TestCase):
+    def test_rendered_json_extra_vars_are_redacted_before_persistence(self):
+        secret = 'тест\n"quoted"\\end'
+        mask = KnownJobSecrets({'extra_vars': {'key': secret}})
+        self.addCleanup(mask.close)
+        for ascii_only in (True, False):
+            line = json.dumps({'msg': secret}, ensure_ascii=ascii_only)
+            self.assertEqual(mask.text(line), '{"msg": "[REDACTED]"}')
+        self.assertEqual(mask.text(secret), '[REDACTED]')
+
     def test_known_password_token_pem_masked_before_first_real_journal_append(self):
         f=fixture();verified=f.verify();mask=KnownJobSecrets(parameters())
         raw={'res':{'stdout':PASSWORD+' '+TOKEN+' '+PEM,'value':1},'task':'visible'}

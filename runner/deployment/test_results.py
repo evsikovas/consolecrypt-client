@@ -114,7 +114,7 @@ class ResultsTests(unittest.TestCase):
   with patch.dict(os.environ,{'CC_SERVICE_RECAP':'1'}):raw=self.read()
   self.assertNotIn(CANARY.encode(),raw)
   self.assertEqual(decode(raw)['result']['jobs'][0]['events'],[{'sequence':1,'kind':'runner_on_ok',
-   'task':'Reload configuration','host':'192.0.2.10','changed':True,'output':'ok: [owned]'}])
+   'task':'Reload configuration','host':'192.0.2.10','changed':True,'output':'ok: [192.0.2.10]'}])
 
  def test_original_owner_deletes_only_completed_bound_output_and_refresh_stays_empty(self):
   state=decode((self.job/'state.json').read_bytes())

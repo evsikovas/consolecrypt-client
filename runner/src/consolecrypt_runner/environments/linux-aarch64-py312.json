@@ -10,7 +10,7 @@
     "resolvelib": "1.2.1",
     "rpds-py": "2026.9.1",
     "jsonschema-specifications": "2025.9.1",
-    "wcmatch": "12.0.1",
+    "wcmatch": "13.0.2",
     "distro": "1.9.0",
     "pexpect": "4.9.0",
     "click": "8.5.1",
@@ -23,7 +23,7 @@
     "pyyaml": "6.0.3",
     "pathspec": "1.1.1",
     "subprocess-tee": "0.4.2",
-    "bracex": "3.2.2",
+    "bracex": "3.4",
     "cryptography": "50.0.2",
     "ansible-core": "2.20.11",
     "ruamel-yaml": "0.19.1",
@@ -41,5 +41,5 @@
     "cffi": "2.1.1",
     "pip": "24.0"
   },
-  "lock_sha256": "8c4a0cdda62545e0f141b4e48253a48d3a8e68c4df1a53fd0c2da084ea239624"
+  "lock_sha256": "4e926f84070dc5e56b38dfdc0f88e59cdaec39a71939eac15146195fb5f1f290"
 }

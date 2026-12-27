@@ -1,7 +1,7 @@
 [package]
 name = "zbus"
-version = "6.2.1"
-authors = ["Zeeshan Ali Khan <zeeshanak@gnome.org>"]
+version = "6.9.0"
+authors = ["Zeeshan Ali Khan <zeenix@z-gala.xyz>"]
 edition = { workspace = true }
 rust-version = { workspace = true }
 
@@ -26,6 +26,7 @@ arrayvec = ["dep:arrayvec"]
 camino = ["dep:camino"]
 chrono = ["dep:chrono"]
 heapless = ["dep:heapless"]
+jiff = ["dep:jiff"]
 # Enables ser/de of `Option<T>` as an array of 0 or 1 elements.
 option-as-array = []
 serde_bytes = ["dep:serde_bytes"]
@@ -33,13 +34,39 @@ time = ["dep:time"]
 url = ["dep:url"]
 uuid = ["dep:uuid"]
 
-# The D-Bus API: connection, message, proxy, object server, fdo and friends.
-comms = [
+# The part of the D-Bus API that needs no connection and no runtime, for a program that reads and
+# writes D-Bus messages on its own sockets, such as a bus. It has messages (`zbus::message`), match
+# rules, GUIDs, addresses (parsed and written, not connected to), the commands of the
+# authentication handshake (`zbus::connection::handshake`), `DBusError`, the errors and types of
+# `zbus::fdo`, `fdo::machine_id`, and every variant of `zbus::Error` that `comms` has. `comms`
+# enables it.
+core = [
     "dep:bitflags",
     "zbus_macros/comms",
     "dep:serde_repr",
-    "dep:futures-core",
+    # `guid::validate_guid` parses GUIDs with `uuid` outside any `p2p` gate, so the dependency is
+    # needed here. `dep:uuid` rather than `uuid` keeps the `Uuid` wire impls opt-in, as today.
+    "dep:uuid",
+    # `fdo::machine_id` gets the ID of the machine through it on Windows.
+    "dep:windows-sys",
+    # `connection::handshake::Command` hex-encodes the data of the handshake commands with it.
     "dep:hex",
+]
+# The part of the `p2p` API that needs no connection, for a server that does its own I/O:
+# `Guid::generate`, and on Unix `fdo::ConnectionCredentials::from_socket`. `p2p` enables it. It is
+# a separate feature because generating GUIDs needs the `v4` feature of `uuid`, which adds
+# `getrandom` to the build.
+core-p2p = [
+    "core",
+    "uuid?/v4",
+    # `fdo::ConnectionCredentials::from_socket` gets the credentials of a peer through it on Unix.
+    "dep:zocket",
+]
+# The D-Bus API: connection, message, proxy, object server, fdo and friends (enables `core`, the
+# part of it that needs no connection).
+comms = [
+    "core",
+    "dep:futures-core",
     "dep:ordered-stream",
     # Without `dep:zruntime`, Cargo would also make `zruntime` a feature of zbus.
     "dep:zruntime",
@@ -47,14 +74,10 @@ comms = [
     "zruntime/lock",
     "zruntime/unblock",
     "dep:async-trait",
-    "dep:rustix",
     "dep:libc",
+    "dep:zocket",
     "dep:windows-sys",
     "dep:uds_windows",
-    "dep:socket2",
-    # `guid::validate_guid` parses GUIDs with `uuid` outside any `p2p` gate, so the dependency is
-    # needed here. `dep:uuid` rather than `uuid` keeps the `Uuid` wire impls opt-in, as today.
-    "dep:uuid",
 ]
 # The runtime zbus ships, provided by zruntime: one runtime per thread that runs
 # `zbus::block_on`, driven by that thread (default). The feature is named for the role, not for
@@ -77,9 +100,10 @@ tokio = ["comms", "dep:tokio"]
 # With the `tokio` feature, `zbus::block_on` runs the future on a single-threaded Tokio runtime of
 # its own. This makes that runtime a multi-threaded one instead (enables `tokio`).
 tokio-multithread = ["tokio", "tokio/rt-multi-thread"]
-# Logging through `tracing` (default). With this off, zbus emits no log events or spans, and
-# `tokio`'s own `tracing` feature is not enabled either.
-tracing = ["dep:tracing", "tokio?/tracing", "zruntime?/tracing"]
+# Logging through `tracing` (default). With this off, zbus emits no log events or spans, and the
+# `tracing` features of `tokio`, zruntime and zoter, which hands connections over, are not enabled
+# either.
+tracing = ["dep:tracing", "tokio?/tracing", "zruntime?/tracing", "zoter?/tracing"]
 # The client-side (proxy) API (default).
 proxy = ["comms", "zbus_macros/proxy"]
 # The service-side (object server) API (default).
@@ -93,16 +117,24 @@ unixexec = ["comms", "tokio?/process"]
 # The `ibus:` transport, which asks the IBus daemon for its bus address by running `ibus address`.
 # The Tokio backend runs the command with Tokio's `process` feature.
 ibus = ["comms", "tokio?/process"]
-# Enables API that is only needed for peer-to-peer (p2p) connections.
-p2p = ["comms", "uuid?/v4"]
-# Enables API that is only needed for bus implementations (enables `p2p`).
+# Enables API that is only needed for peer-to-peer (p2p) connections (enables `core-p2p`).
+p2p = ["comms", "core-p2p"]
+# Deprecated: the API for bus implementations, which implement it themselves:
+# `connection::Builder::unique_name` and `validate_bodies`, `Connection::set_unique_name` and
+# `Message::with_sender`, all deprecated. The feature still enables them, and `p2p`, until zbus 7
+# removes them along with it.
 bus-impl = ["p2p"]
+# Enables API, on Linux, to hand a connection over to systemd's file descriptor store, for the next
+# instance of a D-Bus service that restarts to go on with it. It turns on `service`, as the
+# interfaces of the service carry their states over with the connection.
+handover = ["service", "dep:zoter"]
 
 [dependencies]
-zbus_macros = { path = "../zbus_macros", version = "6.2.1", default-features = false }
+zbus_macros = { path = "../zbus_macros", version = "6.9.0", default-features = false }
 zcheapstr.workspace = true
 endi.workspace = true
-zbus_utils = { path = "../zbus_utils", version = "6.1.0" }
+# Without the code generation of the derives: only zbus_macros needs it, and it is what needs syn.
+zbus_utils = { path = "../zbus_utils", version = "6.2.0", default-features = false }
 
 serde.workspace = true
 serde_repr = { workspace = true, optional = true }
@@ -126,6 +158,7 @@ arrayvec = { workspace = true, optional = true }
 camino = { workspace = true, optional = true }
 chrono = { workspace = true, optional = true }
 heapless = { workspace = true, optional = true }
+jiff = { workspace = true, optional = true }
 serde_bytes = { workspace = true, optional = true }
 time = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
@@ -142,15 +175,17 @@ uds_windows = { workspace = true, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true, optional = true }
+# The reads and writes of unix sockets, with the file descriptors that go along with the bytes, and
+# the credentials of the peer of a socket.
+zocket = { workspace = true, optional = true }
 
-# On WASI, rustix is what a socket is read from, written to and switched to non-blocking mode
-# through: it has no sockets there, but a socket is a descriptor like any other.
-[target.'cfg(any(unix, target_os = "wasi"))'.dependencies]
-rustix = { workspace = true, optional = true }
+[target.'cfg(target_os = "linux")'.dependencies]
+zoter = { workspace = true, optional = true }
 
-# socket2 does not build for WASI's preview 1, and zbus has no use for it on either preview.
-[target.'cfg(not(target_os = "wasi"))'.dependencies]
-socket2 = { workspace = true, optional = true }
+# The fake service manager of zoter, and the store that it keeps, for the tests of hand-overs
+# through systemd's file descriptor store.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zoter = { workspace = true, features = ["testing"] }
 
 [dev-dependencies]
 zbus_xml.workspace = true
@@ -180,6 +215,7 @@ tracing-subscriber.workspace = true
 tempfile.workspace = true
 criterion.workspace = true
 serde_json.workspace = true
+ron.workspace = true
 chrono = { workspace = true, features = [
     "serde",
     "alloc",
@@ -190,7 +226,6 @@ async-executor.workspace = true
 async-task.workspace = true
 polling.workspace = true
 bitflags.workspace = true
-socket2.workspace = true
 libc.workspace = true
 
 # WASI is not among the targets: docs.rs builds with every feature on, and the `tokio` one needs
@@ -218,11 +253,6 @@ bench = false
 name = "benchmarks"
 harness = false
 required-features = ["comms"]
-
-[[bench]]
-name = "runtime"
-harness = false
-required-features = ["p2p"]
 
 [[bench]]
 name = "connection"

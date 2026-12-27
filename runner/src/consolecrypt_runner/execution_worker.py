@@ -106,8 +106,7 @@ def main():
                 if not text('host') and text('remote_addr'):
                     payload['host'] = text('remote_addr')
             result = payload.get('res')
-            if 'res' in payload:
-                payload['res'] = diagnostic_result(result)
+            payload = diagnostic_result(payload)
             if len(encode(payload)) > 96 * 1024:
                 payload['res'] = {'truncated': True, 'changed': bool(result.get('changed')) if isinstance(result, dict) else None}
             emit(kind, payload)

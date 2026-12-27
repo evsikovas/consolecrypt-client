@@ -24,14 +24,7 @@ use crate::{
     proxy,
 };
 
-#[cfg_attr(
-    feature = "proxy",
-    doc = "The flags used by the [`DBusProxy::request_name`] method."
-)]
-#[cfg_attr(
-    not(feature = "proxy"),
-    doc = "The flags used by `DBusProxy::request_name` (requires the `proxy` feature)."
-)]
+/// The flags used by `DBusProxy::request_name` (requires the `proxy` feature).
 ///
 /// This is a [`bitflags`](https://docs.rs/bitflags) type: a set of zero or more of the flags
 /// below, combined with `|`. Bits that none of the flags define are retained, not rejected, when
@@ -58,14 +51,7 @@ pub struct RequestNameFlags(u32);
 bitflags::bitflags! {
     impl RequestNameFlags: u32 {
         /// If an application A specifies this flag and succeeds in becoming the owner of the name,
-        #[cfg_attr(
-            feature = "proxy",
-            doc = "and another application B later calls [`DBusProxy::request_name`] with the"
-        )]
-        #[cfg_attr(
-            not(feature = "proxy"),
-            doc = "and another application B later calls `DBusProxy::request_name` with the"
-        )]
+        /// and another application B later calls `DBusProxy::request_name` with the
         /// `REPLACE_EXISTING` flag, then application A will lose ownership and receive a
         /// `org.freedesktop.DBus.NameLost` signal, and application B will become the new owner. If
         /// `ALLOW_REPLACEMENT` is not specified by application A, or `REPLACE_EXISTING` is not
@@ -105,14 +91,7 @@ impl Basic for RequestNameFlags {
     const SIGNATURE_STR: &'static str = u32::SIGNATURE_STR;
 }
 
-#[cfg_attr(
-    feature = "proxy",
-    doc = "The return code of the [`DBusProxy::request_name`] method."
-)]
-#[cfg_attr(
-    not(feature = "proxy"),
-    doc = "The return code of `DBusProxy::request_name` (requires the `proxy` feature)."
-)]
+/// The return code of `DBusProxy::request_name` (requires the `proxy` feature).
 #[repr(u32)]
 #[derive(Deserialize_repr, Serialize_repr, Type, Debug, PartialEq, Eq)]
 pub enum RequestNameReply {
@@ -143,14 +122,7 @@ impl std::fmt::Display for RequestNameReply {
     }
 }
 
-#[cfg_attr(
-    feature = "proxy",
-    doc = "The return code of the [`DBusProxy::release_name`] method."
-)]
-#[cfg_attr(
-    not(feature = "proxy"),
-    doc = "The return code of `DBusProxy::release_name` (requires the `proxy` feature)."
-)]
+/// The return code of `DBusProxy::release_name` (requires the `proxy` feature).
 #[repr(u32)]
 #[derive(Deserialize_repr, Serialize_repr, Type, Debug, PartialEq, Eq)]
 pub enum ReleaseNameReply {
@@ -176,14 +148,7 @@ impl std::fmt::Display for ReleaseNameReply {
     }
 }
 
-#[cfg_attr(
-    feature = "proxy",
-    doc = "The return code of the [`DBusProxy::start_service_by_name`] method."
-)]
-#[cfg_attr(
-    not(feature = "proxy"),
-    doc = "The return code of `DBusProxy::start_service_by_name` (requires the `proxy` feature)."
-)]
+/// The return code of `DBusProxy::start_service_by_name` (requires the `proxy` feature).
 #[repr(u32)]
 #[derive(Deserialize_repr, Serialize_repr, Type, Debug, PartialEq, Eq)]
 pub enum StartServiceReply {
@@ -247,6 +212,29 @@ pub struct ConnectionCredentials {
 }
 
 impl ConnectionCredentials {
+    /// The credentials of the peer of the unix-domain socket `socket`, as the socket tells them,
+    /// with no connection over it, such as for a server to know who connected before it goes
+    /// through the handshake of a connection.
+    ///
+    /// They are those that [`ConnectionCredentials::from_socket`] gives, and so those that
+    /// [`Connection::peer_creds`] gives for a connection over the socket. Where the socket doesn't
+    /// tell the groups of the peer, as on Linux before 4.13 and on Android, the credentials leave
+    /// them out: [`Self::unix_group_ids`] is `None`.
+    ///
+    /// This method is only available on Unix platforms, when the `comms` feature is enabled.
+    ///
+    /// # Errors
+    ///
+    /// An I/O error ([`Error::InputOutput`]) if the socket can't tell the credentials, such as when
+    /// `socket` is not a socket.
+    ///
+    /// [`Connection::peer_creds`]: crate::Connection::peer_creds
+    /// [`Error::InputOutput`]: crate::Error::InputOutput
+    #[cfg(all(unix, feature = "comms"))]
+    pub async fn of_peer(socket: impl std::os::fd::AsFd) -> crate::Result<Self> {
+        Ok(Self::from_socket(socket)?)
+    }
+
     /// The numeric Unix user ID, as defined by POSIX.
     pub fn unix_user_id(&self) -> Option<u32> {
         self.unix_user_id

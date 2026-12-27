@@ -3,14 +3,19 @@
 //! This module provides the transport information for D-Bus addresses.
 
 use std::{
+    borrow::Cow,
     collections::HashMap,
     fmt::{Display, Formatter},
     str::from_utf8_unchecked,
 };
 
-#[cfg(windows)]
+#[cfg(all(windows, feature = "comms"))]
 use crate::win32::autolaunch_bus_address;
-use crate::{Address, Error, Result, connection::socket::BoxedSplit, runtime::Runtime};
+#[cfg(feature = "comms")]
+use crate::{Address, connection::socket::BoxedSplit, runtime::Runtime};
+use crate::{Error, Result};
+#[cfg(all(target_os = "linux", feature = "handover"))]
+use crate::{connection::handover::SocketKind, runtime::IoSource};
 
 #[cfg(all(unix, feature = "unixexec"))]
 mod unixexec;
@@ -64,11 +69,12 @@ pub enum Transport {
 }
 
 impl Transport {
+    #[cfg(feature = "comms")]
     pub(super) async fn connect(&self, address: &Address, runtime: &Runtime) -> Result<Stream> {
         match self {
-            Transport::Unix(unix) => unix.connect(address, runtime).await.map(Stream::Unix),
+            Transport::Unix(unix) => unix.connect(address, runtime).await,
 
-            Transport::Tcp(tcp) => tcp.connect(address, runtime).await.map(Stream::Tcp),
+            Transport::Tcp(tcp) => tcp.connect(address, runtime).await,
 
             #[cfg(all(unix, feature = "unixexec"))]
             Transport::Unixexec(unixexec) => unixexec
@@ -133,49 +139,144 @@ impl Transport {
 
 /// The socket [`Transport::connect`] created, split into the halves a connection reads and
 /// writes through.
+#[cfg(feature = "comms")]
 #[derive(Debug)]
 pub(crate) enum Stream {
-    Unix(BoxedSplit),
+    // WASI has no unix-domain sockets.
+    #[cfg(any(unix, windows))]
+    Unix {
+        split: BoxedSplit,
+        /// The socket itself, which a connection that is handed over gives a descriptor of.
+        #[cfg(all(target_os = "linux", feature = "handover"))]
+        source: IoSource,
+    },
     #[cfg(all(unix, feature = "unixexec"))]
     Unixexec(BoxedSplit),
-    Tcp(BoxedSplit),
+    Tcp {
+        split: BoxedSplit,
+        /// As for `Unix`. WASI can't duplicate a descriptor, so it has no use for it.
+        #[cfg(all(target_os = "linux", feature = "handover"))]
+        source: IoSource,
+    },
 }
 
-fn decode_hex(c: char) -> Result<u8> {
-    match c {
-        '0'..='9' => Ok(c as u8 - b'0'),
-        'a'..='f' => Ok(c as u8 - b'a' + 10),
-        'A'..='F' => Ok(c as u8 - b'A' + 10),
+#[cfg(feature = "comms")]
+impl Stream {
+    /// The socket itself, and its kind, which a connection that is handed over gives a descriptor
+    /// of, if zbus drives it.
+    #[cfg(all(target_os = "linux", feature = "handover"))]
+    pub(crate) fn source(&self) -> Option<(IoSource, SocketKind)> {
+        match self {
+            Self::Unix { source, .. } => Some((source.clone(), SocketKind::Unix)),
+            #[cfg(all(unix, feature = "unixexec"))]
+            Self::Unixexec(_) => None,
+            Self::Tcp { source, .. } => Some((source.clone(), SocketKind::Tcp)),
+        }
+    }
+
+    /// The halves of the socket.
+    pub(crate) fn into_split(self) -> BoxedSplit {
+        match self {
+            #[cfg(any(unix, windows))]
+            Self::Unix { split, .. } => split,
+            #[cfg(all(unix, feature = "unixexec"))]
+            Self::Unixexec(split) => split,
+            Self::Tcp { split, .. } => split,
+        }
+    }
+}
+
+/// Decode percent-escapes in an address value.
+///
+/// When `STRICT` is `true`, unescaped bytes outside the specification's optionally-escaped set
+/// are rejected. When `STRICT` is `false`, those bytes (such as `:` in `tcp:host=::1` or a space
+/// in a path) are kept as-is for compatibility, while malformed `%` escapes are still rejected.
+#[inline]
+pub(crate) fn decode_percents<const STRICT: bool>(value: &str) -> Result<Cow<'_, [u8]>> {
+    match next_escape::<STRICT>(value) {
+        None => Ok(Cow::Borrowed(value.as_bytes())),
+        Some(first) => decode_percents_owned::<STRICT>(value, first).map(Cow::Owned),
+    }
+}
+
+/// Decode percent-escapes into a native Unix string.
+///
+/// The decoded bytes need not be UTF-8, as for a nonce file path.
+#[cfg(unix)]
+#[inline]
+pub(super) fn decode_percents_os_string(value: &str) -> Result<std::ffi::OsString> {
+    use std::os::unix::ffi::OsStringExt;
+
+    match decode_percents::<false>(value)? {
+        Cow::Borrowed(_) => Ok(std::ffi::OsString::from(value)),
+        Cow::Owned(bytes) => Ok(std::ffi::OsString::from_vec(bytes)),
+    }
+}
+
+#[cold]
+fn decode_percents_owned<const STRICT: bool>(mut rest: &str, mut pos: usize) -> Result<Vec<u8>> {
+    let mut decoded = Vec::with_capacity(rest.len());
+
+    loop {
+        let bytes = rest.as_bytes();
+        if STRICT && bytes[pos] != b'%' {
+            return Err(Error::Address("Invalid character in address".to_owned()));
+        }
+
+        let hi =
+            decode_hex(*bytes.get(pos + 1).ok_or_else(|| {
+                Error::Address("incomplete percent-encoded sequence".to_owned())
+            })?)?;
+        let lo =
+            decode_hex(*bytes.get(pos + 2).ok_or_else(|| {
+                Error::Address("incomplete percent-encoded sequence".to_owned())
+            })?)?;
+
+        decoded.extend_from_slice(&bytes[..pos]);
+        decoded.push((hi << 4) | lo);
+        rest = &rest[pos + 3..];
+
+        match next_escape::<STRICT>(rest) {
+            Some(next_pos) => pos = next_pos,
+            None => {
+                decoded.extend_from_slice(rest.as_bytes());
+                return Ok(decoded);
+            }
+        }
+    }
+}
+
+#[inline]
+fn next_escape<const STRICT: bool>(value: &str) -> Option<usize> {
+    if STRICT {
+        value.as_bytes().iter().position(|&b| {
+            !matches!(
+                b,
+                b'-' | b'0'..=b'9'
+                    | b'A'..=b'Z'
+                    | b'a'..=b'z'
+                    | b'_'
+                    | b'/'
+                    | b'.'
+                    | b'\\'
+                    | b'*'
+            )
+        })
+    } else {
+        value.find('%')
+    }
+}
+
+fn decode_hex(b: u8) -> Result<u8> {
+    match b {
+        b'0'..=b'9' => Ok(b - b'0'),
+        b'a'..=b'f' => Ok(b - b'a' + 10),
+        b'A'..=b'F' => Ok(b - b'A' + 10),
 
         _ => Err(Error::Address(
             "invalid hexadecimal character in percent-encoded sequence".to_owned(),
         )),
     }
-}
-
-pub(crate) fn decode_percents(value: &str) -> Result<Vec<u8>> {
-    let mut iter = value.chars();
-    let mut decoded = Vec::new();
-
-    while let Some(c) = iter.next() {
-        if matches!(c, '-' | '0'..='9' | 'A'..='Z' | 'a'..='z' | '_' | '/' | '.' | '\\' | '*') {
-            decoded.push(c as u8)
-        } else if c == '%' {
-            decoded.push(
-                (decode_hex(iter.next().ok_or_else(|| {
-                    Error::Address("incomplete percent-encoded sequence".to_owned())
-                })?)?
-                    << 4)
-                    | decode_hex(iter.next().ok_or_else(|| {
-                        Error::Address("incomplete percent-encoded sequence".to_owned())
-                    })?)?,
-            );
-        } else {
-            return Err(Error::Address("Invalid character in address".to_owned()));
-        }
-    }
-
-    Ok(decoded)
 }
 
 pub(super) fn encode_percents(f: &mut Formatter<'_>, mut value: &[u8]) -> std::fmt::Result {

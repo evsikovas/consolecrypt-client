@@ -71,7 +71,7 @@ impl Common {
         let mut send_buffer =
             commands
                 .iter()
-                .map(Vec::<u8>::from)
+                .map(|c| c.to_string().into_bytes())
                 .fold(vec![], |mut acc, mut c| {
                     if self.first_command {
                         // The first command is sent by the client so we can assume it's the client.
@@ -117,7 +117,7 @@ impl Common {
         let mut n_received_commands = 0;
         'outer: loop {
             while let Some(lf_index) = self.recv_buffer.iter().position(|b| *b == b'\n') {
-                if self.recv_buffer[lf_index - 1] != b'\r' {
+                if lf_index == 0 || self.recv_buffer[lf_index - 1] != b'\r' {
                     return Err(Error::Handshake("Invalid line ending in handshake".into()));
                 }
 

@@ -1,24 +1,50 @@
+//! The handshake that opens a connection, before any message: the D-Bus authentication protocol.
+//!
+//! The protocol is a profile of [SASL]. Each command is one line, which [`Command`] parses and
+//! writes. The client authenticates with `AUTH`, which names a mechanism ([`AuthMechanism`]) and
+//! holds the client's initial response. The server answers with `OK` and its GUID, or with
+//! `REJECTED` and the mechanisms that it supports, which the client can try next. Once
+//! authenticated, the client can ask to pass file descriptors with `NEGOTIATE_UNIX_FD`, which the
+//! server accepts with `AGREE_UNIX_FD`. The client ends the handshake with `BEGIN`, and messages
+//! follow on the same socket.
+//!
+//! Before its first command, the client sends a 0 byte, which is not part of any command. On some
+//! platforms, the server gets the credentials of the client from it.
+//!
+//! A zbus connection does the handshake by itself. A program that does its own I/O, such as a bus,
+//! does it with these commands.
+//!
+//! [SASL]: https://dbus.freedesktop.org/doc/dbus-specification.html#auth-protocol
+
 mod auth_mechanism;
+#[cfg(feature = "comms")]
 mod client;
 mod command;
+#[cfg(feature = "comms")]
 mod common;
 #[cfg(feature = "p2p")]
 mod server;
 
+#[cfg(feature = "comms")]
 use async_trait::async_trait;
-#[cfg(unix)]
-use rustix::process::geteuid;
+#[cfg(feature = "comms")]
 use std::fmt::Debug;
 
-#[cfg(windows)]
+#[cfg(all(unix, feature = "comms"))]
+use crate::process::geteuid;
+#[cfg(all(windows, feature = "comms"))]
 use crate::win32;
-use crate::{Error, OwnedGuid, Result, names::OwnedUniqueName};
+#[cfg(feature = "comms")]
+use crate::{Error, OwnedGuid, Result, fdo::ConnectionCredentials, names::OwnedUniqueName};
 
+#[cfg(feature = "comms")]
 use super::socket::{BoxedSplit, ReadHalf, WriteHalf};
 
 pub use auth_mechanism::AuthMechanism;
+#[cfg(feature = "comms")]
 use client::Client;
-use command::Command;
+pub use command::Command;
+#[cfg(feature = "comms")]
 use common::Common;
 #[cfg(feature = "p2p")]
 use server::Server;
@@ -29,8 +55,9 @@ use server::Server;
 ///
 /// [`ClientHandshake`]: struct.ClientHandshake.html
 /// [`ServerHandshake`]: struct.ServerHandshake.html
+#[cfg(feature = "comms")]
 #[derive(Debug)]
-pub struct Authenticated {
+pub(crate) struct Authenticated {
     pub(crate) socket_write: Box<dyn WriteHalf>,
     /// The server Guid
     pub(crate) server_guid: OwnedGuid,
@@ -43,11 +70,14 @@ pub struct Authenticated {
     #[cfg(unix)]
     pub(crate) already_received_fds: Vec<std::os::fd::OwnedFd>,
     pub(crate) unique_name: Option<OwnedUniqueName>,
+    /// The credentials of the peer, if the handshake looked them up.
+    pub(crate) peer_credentials: Option<ConnectionCredentials>,
 }
 
+#[cfg(feature = "comms")]
 impl Authenticated {
     /// Create a client-side `Authenticated` for the given `socket`.
-    pub async fn client(
+    pub(crate) async fn client(
         socket: BoxedSplit,
         server_guid: Option<OwnedGuid>,
         mechanism: Option<AuthMechanism>,
@@ -64,7 +94,7 @@ impl Authenticated {
     /// The function takes `client_uid` on Unix and WASI only. On Windows, it takes `client_sid`
     /// instead.
     #[cfg(feature = "p2p")]
-    pub async fn server(
+    pub(crate) async fn server(
         socket: BoxedSplit,
         guid: OwnedGuid,
         #[cfg(any(unix, target_os = "wasi"))] client_uid: Option<u32>,
@@ -87,8 +117,9 @@ impl Authenticated {
     }
 }
 
+#[cfg(feature = "comms")]
 #[async_trait]
-pub trait Handshake {
+pub(crate) trait Handshake {
     /// Perform the handshake.
     ///
     /// On a successful handshake, you get an `Authenticated`. If you need to send a Bus Hello,
@@ -96,10 +127,11 @@ pub trait Handshake {
     async fn perform(mut self) -> Result<Authenticated>;
 }
 
+#[cfg(feature = "comms")]
 fn sasl_auth_id() -> Result<String> {
     #[cfg(unix)]
     {
-        Ok(geteuid().as_raw().to_string())
+        Ok(geteuid().to_string())
     }
 
     #[cfg(windows)]
@@ -123,8 +155,11 @@ fn sasl_auth_id() -> Result<String> {
 #[cfg(all(test, unix, feature = "p2p"))]
 mod tests {
     use std::{
-        io::{self, Write},
-        os::{fd::BorrowedFd, unix::net::UnixStream},
+        io::{self, IoSlice, Write},
+        os::{
+            fd::{AsFd, BorrowedFd},
+            unix::net::UnixStream,
+        },
     };
 
     use futures_util::future::join;
@@ -133,11 +168,14 @@ mod tests {
 
     use super::*;
     use crate::{
-        Guid, Message,
+        Fd, Guid, Message,
         connection::socket::{BoxedSplit, Split},
         runtime::{
             Runtime,
-            io::{UnixOps, registered},
+            io::{
+                UnixOps, registered,
+                tests::{DropsOne, assert_fds_dropped},
+            },
             test_runtime::under_every_runtime,
         },
     };
@@ -150,7 +188,7 @@ mod tests {
 
             let guid = OwnedGuid::from(Guid::generate());
             let client = Client::new(p0, None, Some(guid.clone()), false, None);
-            let server = Server::new(p1, guid, Some(geteuid().as_raw()), None, None).unwrap();
+            let server = Server::new(p1, guid, Some(geteuid()), None, None).unwrap();
 
             let (client, server) =
                 join(async move { client.perform().await.unwrap() }, async move {
@@ -172,7 +210,7 @@ mod tests {
 
             let guid = OwnedGuid::from(Guid::generate());
             let client = Client::new(p0, None, Some(guid.clone()), false, None);
-            let server = Server::new(p1, guid, Some(geteuid().as_raw()), None, None).unwrap();
+            let server = Server::new(p1, guid, Some(geteuid()), None, None).unwrap();
 
             // Neither side would see the other's commands if they stayed held.
             let (mut client, mut server) =
@@ -269,6 +307,73 @@ mod tests {
         });
     }
 
+    /// A message that the server sends along with the end of its side of the handshake, and whose
+    /// file descriptors the kernel drops some of, fails as any other such message does: the read
+    /// of the handshake notes that the kernel cut it off.
+    #[test]
+    #[timeout(15000)]
+    fn a_message_whose_descriptors_the_kernel_dropped_fails_after_the_handshake() {
+        under_every_runtime(|runtime| async move {
+            let (client, server) = UnixStream::pair().unwrap();
+            let guid = OwnedGuid::from(Guid::generate());
+            let (pipe, _) = io::pipe().unwrap();
+            let msg = Message::method_call("/", "Test")
+                .build(&(Fd::from(pipe.as_fd()), Fd::from(pipe.as_fd())))
+                .unwrap();
+
+            // A server that sends the message, and its descriptors, along with its answer, once it
+            // has read the whole of the client's side of the handshake.
+            let server = std::thread::spawn({
+                let guid = guid.clone();
+
+                move || {
+                    let mut received = vec![];
+                    while !received.ends_with(b"BEGIN\r\n") {
+                        let mut buffer = [0; 1024];
+                        let read = std::io::Read::read(&mut &server, &mut buffer).unwrap();
+                        assert_ne!(read, 0, "the client hung up halfway through the handshake");
+                        received.extend_from_slice(&buffer[..read]);
+                    }
+                    let answer = format!("OK {guid}\r\nAGREE_UNIX_FD\r\n");
+                    let bytes = [
+                        IoSlice::new(answer.as_bytes()),
+                        IoSlice::new(&msg.data()[..]),
+                    ];
+                    let fds: Vec<_> = msg.data().fds().iter().map(|fd| fd.as_fd()).collect();
+                    let sent = zocket::sendmsg(&server, &bytes, &fds).unwrap();
+                    assert_eq!(sent, answer.len() + msg.data().len());
+
+                    server
+                }
+            });
+
+            let client = Client::new(
+                registered(&runtime, client, DropsOne::default())
+                    .unwrap()
+                    .into(),
+                None,
+                Some(guid),
+                false,
+                None,
+            );
+            let mut authenticated = client.perform().await.unwrap();
+            let _server = server.join().unwrap();
+
+            let error = authenticated
+                .socket_read
+                .as_mut()
+                .unwrap()
+                .receive_message(
+                    0,
+                    &mut authenticated.already_received_bytes,
+                    &mut authenticated.already_received_fds,
+                )
+                .await
+                .unwrap_err();
+            assert_fds_dropped(&error);
+        });
+    }
+
     #[test]
     #[timeout(15000)]
     fn separate_external_data() {
@@ -326,6 +431,47 @@ mod tests {
         });
     }
 
+    /// A line feed that no carriage return precedes is an invalid line ending wherever the next
+    /// command begins: as the first byte of a client, or right after a line of its commands.
+    #[test]
+    #[timeout(15000)]
+    fn line_feed_without_carriage_return() {
+        under_every_runtime(|runtime| async move {
+            let invalid_line_ending = Error::Handshake("Invalid line ending in handshake".into());
+            for commands in [&b"\n"[..], &b"\0AUTH EXTERNAL\r\n\nBEGIN\r\n"[..]] {
+                let error = server_greeted_with(&runtime, commands, None)
+                    .await
+                    .unwrap_err();
+
+                assert_eq!(error, invalid_line_ending, "{commands:?}");
+            }
+        });
+    }
+
+    /// The client fails its handshake the same way when the first byte of the server's answer is a
+    /// line feed that no carriage return precedes.
+    #[test]
+    #[timeout(15000)]
+    fn line_feed_without_carriage_return_from_the_server() {
+        under_every_runtime(|runtime| async move {
+            let (client, server) = UnixStream::pair().unwrap();
+            (&server).write_all(b"\n").unwrap();
+
+            let client = Client::new(
+                registered(&runtime, client, UnixOps).unwrap().into(),
+                None,
+                None,
+                false,
+                None,
+            );
+
+            let invalid_line_ending = Error::Handshake("Invalid line ending in handshake".into());
+            let error = client.perform().await.unwrap_err();
+
+            assert_eq!(error, invalid_line_ending);
+        });
+    }
+
     /// A server handshake over a socket a client has already sent `commands` down.
     ///
     /// Everything the client has to say is in the socket before the server reads a byte, which is
@@ -341,7 +487,7 @@ mod tests {
         let server = Server::new(
             registered(runtime, server, UnixOps).unwrap().into(),
             Guid::generate().into(),
-            Some(geteuid().as_raw()),
+            Some(geteuid()),
             mechanism,
             None,
         )

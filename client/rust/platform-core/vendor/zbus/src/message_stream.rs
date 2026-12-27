@@ -32,6 +32,11 @@ use crate::{
 /// yielded. That holds however the connection closed: a [`Connection::close`] of your own, the
 /// remote peer going away, an I/O error on the socket, or the runtime taking away the task that
 /// reads it.
+///
+/// With the `handover` feature, on Linux, the stream also ends once a hand-over of its connection
+/// (`Connection::hand_over`) stops the connection reading, after everything that the connection
+/// read before it stopped and queued for the stream. Its `None` then comes with no error before
+/// it.
 #[derive(Debug)]
 #[must_use = "streams do nothing unless polled"]
 pub struct MessageStream {
@@ -60,20 +65,22 @@ impl MessageStream {
     /// Create a message stream for the given match rule.
     ///
     /// If `conn` is a bus connection and match rule is for a signal, the match rule will be
-    /// registered with the bus and queued for deregistration when the stream is dropped. If you'd
-    /// like immediate deregistration, use [`AsyncDrop::async_drop`]. The reason match rules are
-    /// only registered with the bus for signals is that the D-Bus specification only allows signals
-    /// to be broadcasted and unicast messages are always sent to their destination (regardless
-    /// of any match rules registered by the destination) by the bus. Hence there is no need to
-    /// register match rules for non-signal messages with the bus.
+    /// registered with the bus and queued for deregistration when the stream and all its clones are
+    /// dropped. If you'd like immediate deregistration, use [`AsyncDrop::async_drop`] on the last
+    /// of them. The reason match rules are only registered with the bus for signals is that the
+    /// D-Bus specification only allows signals to be broadcasted and unicast messages are always
+    /// sent to their destination (regardless of any match rules registered by the destination) by
+    /// the bus. Hence there is no need to register match rules for non-signal messages with the
+    /// bus.
     ///
     /// Having said that, streams created by this method can still be very useful as it allows you
     /// to avoid needless task wakeups and simplify your stream consuming code.
     ///
     /// You can optionally also request the capacity of the underlying message queue through
     /// `max_queued`. If specified, the capacity is guaranteed to be at least `max_queued`. If not
-    /// specified, the default of 64 is assumed. The capacity can also be changed later through
-    /// [`MessageStream::set_max_queued`].
+    /// specified, a new queue gets the default capacity of 64, while a queue that the stream shares
+    /// with other streams for the rule keeps its capacity. The capacity can also be changed later
+    /// through [`MessageStream::set_max_queued`].
     ///
     /// # Example
     ///
@@ -175,7 +182,10 @@ impl MessageStream {
 
     /// The associated match rule, if any.
     pub fn match_rule(&self) -> Option<MatchRule<'_>> {
-        self.inner.match_rule.as_deref().cloned()
+        self.inner
+            .match_rule
+            .as_deref()
+            .map(|rule| rule.inner().clone())
     }
 
     /// The maximum number of messages to queue for this stream.
@@ -213,7 +223,7 @@ impl MessageStream {
             inner: Inner {
                 conn_inner,
                 msg_receiver,
-                match_rule: rule,
+                match_rule: rule.map(Arc::new),
             },
             closed_listener: None,
             terminated: false,
@@ -356,7 +366,9 @@ impl From<&MessageStream> for Connection {
 struct Inner {
     conn_inner: Arc<ConnectionInner>,
     msg_receiver: ActiveReceiver<Result<Message>>,
-    match_rule: Option<OwnedMatchRule>,
+    /// The match rule of the stream, which its clones share: the connection counts them as one
+    /// stream for the rule, which the last of them to go takes away.
+    match_rule: Option<Arc<OwnedMatchRule>>,
 }
 
 impl Drop for Inner {
@@ -365,7 +377,7 @@ impl Drop for Inner {
             inner: self.conn_inner.clone(),
         };
 
-        if let Some(rule) = self.match_rule.take() {
+        if let Some(rule) = self.match_rule.take().and_then(Arc::into_inner) {
             conn.queue_remove_match(rule);
         }
     }
@@ -377,7 +389,7 @@ impl AsyncDrop for MessageStream {
             inner: self.inner.conn_inner.clone(),
         };
 
-        if let Some(rule) = self.inner.match_rule.take()
+        if let Some(rule) = self.inner.match_rule.take().and_then(Arc::into_inner)
             && let Err(e) = conn.remove_match(rule).await
         {
             warn!("Failed to remove match rule: {}", e);
