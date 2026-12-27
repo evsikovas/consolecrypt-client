@@ -10,7 +10,7 @@
     "ansible-runner": "2.4.3",
     "attrs": "26.1.0",
     "black": "26.10.1",
-    "bracex": "3.2.2",
+    "bracex": "3.4",
     "cffi": "2.1.1",
     "click": "8.5.1",
     "cryptography": "50.0.2",
@@ -37,8 +37,8 @@
     "ruamel-yaml": "0.19.1",
     "subprocess-tee": "0.4.2",
     "typing-extensions": "4.16.0",
-    "wcmatch": "12.0.1",
+    "wcmatch": "13.0.2",
     "yamllint": "1.38.0"
   },
-  "lock_sha256": "6bf5f8f7a892a0329e7a76ba691902cde9214a13730d4aebd29efbf9388c4fc7"
+  "lock_sha256": "204d0702f8584080ca8f5329b3fa4788c1e1e114d0071c775f9dc8f9643a6754"
 }
