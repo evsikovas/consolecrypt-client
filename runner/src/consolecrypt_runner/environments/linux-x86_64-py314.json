@@ -32,12 +32,12 @@
     "rpds-py": "2026.9.1",
     "ruamel-yaml": "0.19.1",
     "subprocess-tee": "0.4.2",
-    "wcmatch": "12.0.1",
-    "bracex": "3.2.2",
+    "wcmatch": "13.0.2",
+    "bracex": "3.4",
     "yamllint": "1.38.0",
     "pycparser": "3.12",
     "python-daemon": "3.1.2",
     "lockfile": "0.12.2"
   },
-  "lock_sha256": "0b66a8b61817f08cbd6b31049147165d54b0b674c72c1bf45dddc3552a289734"
+  "lock_sha256": "5642d813499b6aa77d95600bf9a7efaae487165aa529f99fb3696df4018107ad"
 }
