@@ -4,6 +4,7 @@ use std::{
     borrow::{Borrow, Cow},
     fmt::{Display, Write},
     ops::Deref,
+    str::FromStr,
 };
 
 use serde::{Deserialize, Serialize, de};
@@ -160,13 +161,12 @@ impl<'m> MatchRule<'m> {
     /// difference to those.
     ///
     /// It is deprecated, in favour of the `BecomeMonitor` method of the bus, which treats every
-    /// rule it is given as if it had this. [`Connection`] has an example of using it. A bus may
-    /// restrict such rules to privileged connections, and dbus-broker refuses them in `AddMatch`.
+    /// rule it is given as if it had this. `Connection` (which requires the `comms` feature) has
+    /// an example of using it. A bus may restrict such rules to privileged connections, and
+    /// dbus-broker refuses them in `AddMatch`.
     ///
     /// [`MatchRule::matches`] doesn't look at this, as it is the bus that decides which messages a
     /// connection gets.
-    ///
-    /// [`Connection`]: crate::Connection#monitoring-all-messages
     pub fn eavesdrop(&self) -> bool {
         self.eavesdrop
     }
@@ -346,6 +346,7 @@ impl<'m> MatchRule<'m> {
         Ok(true)
     }
 
+    #[cfg(feature = "comms")]
     pub(crate) fn fdo_signal_builder<S>(signal_name: S) -> Builder<'m>
     where
         S: TryInto<MemberName<'m>>,
@@ -676,9 +677,14 @@ impl<'de: 'm, 'm> Deserialize<'de> for MatchRule<'m> {
     where
         D: serde::Deserializer<'de>,
     {
-        let name = <&str>::deserialize(deserializer)?;
+        let rule = Str::deserialize(deserializer)?;
 
-        Self::try_from(name).map_err(|e| de::Error::custom(e.to_string()))
+        match rule.as_borrowed() {
+            Some(rule) => Self::try_from(rule),
+            // `to_owned`, unlike `into_owned`, doesn't keep the spare capacity of the parsed rule.
+            None => MatchRule::try_from(rule.as_str()).map(|rule| rule.to_owned()),
+        }
+        .map_err(de::Error::custom)
     }
 }
 
@@ -721,6 +727,7 @@ impl PathSpec<'_> {
 
 /// Owned sibling of [`MatchRule`].
 #[derive(Clone, Debug, Hash, PartialEq, Eq, Serialize, VariantType)]
+#[serde(transparent)]
 pub struct OwnedMatchRule(#[serde(borrow)] MatchRule<'static>);
 
 impl OwnedMatchRule {
@@ -764,6 +771,14 @@ impl<'unowned, 'owned: 'unowned> From<&'owned OwnedMatchRule> for MatchRule<'uno
 impl From<MatchRule<'_>> for OwnedMatchRule {
     fn from(rule: MatchRule<'_>) -> Self {
         OwnedMatchRule(rule.into_owned())
+    }
+}
+
+impl FromStr for OwnedMatchRule {
+    type Err = Error;
+
+    fn from_str(value: &str) -> Result<Self> {
+        Self::try_from(value)
     }
 }
 

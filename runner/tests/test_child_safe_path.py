@@ -38,6 +38,6 @@ class ChildSafePathTests(unittest.TestCase):
         # Actual child code path, only exec/filesystem setup substituted: no
         # second classification implementation and no changed worker argv.
         limits=[];environment={};command=[sys.executable,'-m','consolecrypt_runner.git_worker']
-        with patch.object(sys,'argv',['child','--',*command]),patch.object(child.resource,'setrlimit',side_effect=lambda kind,value:limits.append((kind,value))),patch.object(child.Path,'mkdir'),patch.object(child.shutil,'copytree'),patch.object(child.os,'chdir'),patch.object(child.os,'umask'),patch.object(child.os,'environ',environment),patch.object(child.os,'execv') as execute:
+        with patch.object(sys,'argv',['child','--',*command]),patch.object(child.resource,'setrlimit',side_effect=lambda kind,value:limits.append((kind,value))),patch.object(type(child.WORK),'mkdir'),patch.object(child.shutil,'copytree'),patch.object(child.os,'chdir'),patch.object(child.os,'umask'),patch.object(child.os,'environ',environment),patch.object(child.os,'execv') as execute:
             child.main()
         self.assertEqual(next(value for kind,value in limits if kind==resource.RLIMIT_FSIZE),(128*1024*1024,128*1024*1024));self.assertEqual(environment['PYTHONSAFEPATH'],'1');execute.assert_called_once_with(sys.executable,command)

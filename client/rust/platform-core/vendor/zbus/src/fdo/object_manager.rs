@@ -17,15 +17,8 @@ use crate::{Connection, ObjectServer, interface, message::Header, object_server:
 use crate::{ObjectPath, Variant, names::InterfaceName};
 use crate::{OwnedObjectPath, OwnedVariant, names::OwnedInterfaceName};
 
-#[cfg_attr(
-    feature = "proxy",
-    doc = "The type returned by the [`ObjectManagerProxy::get_managed_objects`] method."
-)]
-#[cfg_attr(
-    not(feature = "proxy"),
-    doc = "The type returned by `ObjectManagerProxy::get_managed_objects` (requires the `proxy`",
-    doc = "feature)."
-)]
+/// The type returned by `ObjectManagerProxy::get_managed_objects` (requires the `proxy`
+/// feature).
 pub type ManagedObjects =
     HashMap<OwnedObjectPath, HashMap<OwnedInterfaceName, HashMap<String, OwnedVariant>>>;
 
@@ -115,11 +108,11 @@ impl ObjectManager {
     ) -> Result<ManagedObjects> {
         let path = header.path().ok_or(crate::Error::MissingField)?;
         let root = server.root().read().await;
-        let node = root
-            .get_child(path)
-            .ok_or_else(|| Error::UnknownObject(format!("Unknown object '{path}'")))?;
+        let (node, fallbacks) = root.with_fallbacks(path);
+        let node = node.ok_or_else(|| Error::UnknownObject(format!("Unknown object '{path}'")))?;
 
-        node.get_managed_objects(server, connection).await
+        node.get_managed_objects(fallbacks, server, connection)
+            .await
     }
 
     /// This signal is emitted when either a new object is added or when an existing object gains

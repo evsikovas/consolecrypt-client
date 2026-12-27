@@ -1,8 +1,11 @@
-use std::{fmt, future::poll_fn, pin::Pin};
+use std::fmt;
+#[cfg(feature = "comms")]
+use std::{future::poll_fn, pin::Pin};
 
+#[cfg(feature = "comms")]
 use futures_core::Stream;
 
-#[cfg(unix)]
+#[cfg(all(unix, feature = "comms"))]
 pub(crate) const FDS_MAX: usize = 1024; // this is hardcoded in sdbus - nothing in the spec
 
 pub(crate) fn padding_for_8_bytes(value: usize) -> usize {
@@ -36,6 +39,7 @@ where
 }
 
 /// The next item of `stream`, or `None` once it has ended.
+#[cfg(feature = "comms")]
 pub(crate) async fn next<S>(stream: &mut S) -> Option<S::Item>
 where
     S: Stream + Unpin,
@@ -79,9 +83,13 @@ impl<T, E> ResultAdapter for Result<T, E> {
 ///
 /// Do not call this from inside a task zbus is running, such as a method of a served interface
 /// or a future inside another `block_on` call. It panics there, because it would be waiting for
-/// the very thread it is on. Do not call it from another runtime's task either: it blocks that
-/// task's thread until the future completes, which deadlocks the program if the future needs
-/// that thread to make progress.
+/// the very thread it is on. Calling it on another thread and waiting for that thread from there
+/// works here, as each thread runs a runtime of its own, but with the `tokio` feature, which any
+/// crate in the program can turn on, every thread's call runs the same Tokio runtime, which the
+/// waiting thread holds up, so the call may never return (see
+/// [the FAQ](https://z-galaxy.github.io/zbus/faq.html#how-do-i-use-zbus-from-synchronous-code)).
+/// Do not call it from another runtime's task either: it blocks that task's thread until the
+/// future completes, which deadlocks the program if the future needs that thread to make progress.
 #[cfg(all(feature = "default-rt", not(feature = "tokio")))]
 pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
     crate::runtime::zruntime::block_on(future)
@@ -101,7 +109,7 @@ pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
 /// connection there with that runtime's own `block_on` instead.
 ///
 /// [`Builder::runtime`]: crate::connection::Builder::runtime
-#[cfg(not(any(feature = "default-rt", feature = "tokio")))]
+#[cfg(all(feature = "comms", not(any(feature = "default-rt", feature = "tokio"))))]
 pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
     use std::{
         pin::pin,
@@ -149,6 +157,14 @@ pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
 /// Tokio's own `block_on` does. From any other runtime's task it blocks that task's thread until
 /// the future completes, which deadlocks the program if the future needs that thread to make
 /// progress.
+///
+/// Calling it from the future, or from a method of a connection built inside this function, panics
+/// too, and calling it on another thread and waiting for that thread from there is no way around
+/// that: the waiting thread holds up the runtime that every call shares, so the call may never
+/// return. A synchronous function that runs its D-Bus calls in this function on a thread of its own
+/// does that when it is called from there. Any crate in the program can turn the `tokio` feature
+/// on, so a library that calls this function has to keep to that too: see
+/// [the FAQ](https://z-galaxy.github.io/zbus/faq.html#how-do-i-use-zbus-from-synchronous-code).
 #[cfg(feature = "tokio")]
 pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
     use std::sync::OnceLock;
@@ -173,14 +189,14 @@ pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
 
 /// The waker of [`block_on`] in a build with no runtime of zbus's own: it unparks the thread the
 /// call blocks.
-#[cfg(not(any(feature = "default-rt", feature = "tokio")))]
+#[cfg(all(feature = "comms", not(any(feature = "default-rt", feature = "tokio"))))]
 struct Unparker {
     thread: std::thread::Thread,
     // Set by a wake-up, and cleared by the blocked thread as it polls the future again.
     woken: std::sync::atomic::AtomicBool,
 }
 
-#[cfg(not(any(feature = "default-rt", feature = "tokio")))]
+#[cfg(all(feature = "comms", not(any(feature = "default-rt", feature = "tokio"))))]
 impl std::task::Wake for Unparker {
     fn wake(self: std::sync::Arc<Self>) {
         self.wake_by_ref();
@@ -194,7 +210,11 @@ impl std::task::Wake for Unparker {
     }
 }
 
-#[cfg(all(test, not(any(feature = "default-rt", feature = "tokio"))))]
+#[cfg(all(
+    test,
+    feature = "comms",
+    not(any(feature = "default-rt", feature = "tokio"))
+))]
 mod tests {
     use std::{future::poll_fn, task::Poll, thread, time::Duration};
 

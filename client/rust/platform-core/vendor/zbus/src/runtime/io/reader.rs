@@ -8,13 +8,9 @@ use super::{RegisteredIo, SocketOps};
 use crate::{
     Message,
     conn::AuthMechanism,
-    connection::socket::{ReadHalf, RecvmsgResult, read_primary_header},
+    connection::socket::{ReadHalf, RecvmsgResult},
     fdo::ConnectionCredentials,
-    message::header::MIN_MESSAGE_SIZE,
-    wire::{
-        Endian,
-        serialized::{self, Context},
-    },
+    message::{PrimaryHeader, Received, header::MIN_MESSAGE_SIZE},
 };
 
 /// The half of a [`RegisteredIo`] that a connection receives its messages through.
@@ -22,7 +18,7 @@ use crate::{
 /// A read takes in as much as the socket holds, up to the size of a buffer that this half keeps
 /// from one message to the next, and each message that is whole in the buffer is taken out of it
 /// without reading again. A message that doesn't fit in the buffer gets an allocation of its exact
-/// size, which takes over what the buffer holds of it and has the rest read straight into it.
+/// size, kept in the reader, so that a read dropped while it waits loses none of it.
 ///
 /// # File descriptors
 ///
@@ -41,6 +37,12 @@ use crate::{
 /// partly in the buffer, and those that the write that carries its end brings for the next one, so
 /// no more than three sets wait after it, and a read that leaves more waiting is an error.
 ///
+/// Where the kernel drops descriptors that come in, as Linux does those that the process has no
+/// room for, the reads after it hand out none, as [`RegisteredIo::fds_dropped`] tells, since there
+/// is no telling which messages they are for. Each message before the first one that then lacks
+/// descriptors is received as ever, and that one fails with an I/O error that says why, rather
+/// than take those of the messages after it.
+///
 /// [`WriteHalf::send_messages`]: crate::connection::socket::WriteHalf::send_messages
 #[derive(Debug)]
 pub(crate) struct Reader<O> {
@@ -50,6 +52,11 @@ pub(crate) struct Reader<O> {
     buffer: Vec<u8>,
     start: usize,
     end: usize,
+    /// A message longer than the buffer, read straight into an allocation of its exact length, of
+    /// which the first `long_filled` bytes have come in. Empty when there is none. While there is
+    /// one, the buffer holds nothing: the message took over what the buffer held of it.
+    long: Vec<u8>,
+    long_filled: usize,
     /// The file descriptors that came with the reads so far and that no message has taken, in
     /// the order they came in, as the sets that came with each read.
     #[cfg(unix)]
@@ -67,20 +74,35 @@ where
             buffer: vec![0; BUFFER_SIZE],
             start: 0,
             end: 0,
+            long: Vec::new(),
+            long_filled: 0,
             #[cfg(unix)]
             fds: VecDeque::new(),
         }
     }
 
-    /// Puts what the handshake read past its own end ahead of what this half has read itself.
+    /// Puts what the handshake read past its own end, or what a connection that was handed over
+    /// left unread, ahead of what this half has read itself.
+    ///
+    /// A message longer than the buffer, or the start of one, and nothing else, as a reader that
+    /// was stopped in the middle of one hands it over, becomes the allocation of the message
+    /// itself, as it is, rather than go through the buffer.
     fn take_over(&mut self, bytes: &mut Vec<u8>, #[cfg(unix)] fds: &mut Vec<OwnedFd>) {
-        if !bytes.is_empty() {
+        debug_assert!(
+            self.long.is_empty() || bytes.is_empty(),
+            "bytes read before a message partly read would come after it",
+        );
+        if let Some(len) = self.long_start(bytes) {
+            self.long = mem::take(bytes);
+            self.long_filled = self.long.len();
+            self.long.resize(len, 0);
+        } else if !bytes.is_empty() {
             let mut buffer = mem::take(bytes);
             buffer.extend_from_slice(&self.buffer[self.start..self.end]);
             self.start = 0;
             self.end = buffer.len();
             // Whatever the handshake read past its end stays in the buffer until it is taken, so
-            // the buffer is as long as that if it has to be.
+            // the buffer is as long as that if it has to be, until `shrink` gives the room back.
             buffer.resize(self.end.max(BUFFER_SIZE), 0);
             self.buffer = buffer;
         }
@@ -88,6 +110,35 @@ where
         if !fds.is_empty() {
             self.fds.push_front(mem::take(fds));
         }
+    }
+
+    /// The length of the message that `bytes` start, if they hold no more than that message,
+    /// which is longer than the buffer, while this half holds nothing.
+    fn long_start(&self, bytes: &[u8]) -> Option<usize> {
+        if self.start < self.end || !self.long.is_empty() || bytes.len() < MIN_MESSAGE_SIZE {
+            return None;
+        }
+        let (_, len) = PrimaryHeader::parse_with_len(bytes).ok()?;
+
+        (len > BUFFER_SIZE && bytes.len() <= len).then_some(len)
+    }
+
+    /// Gives back the room that the buffer grew by, once what it holds fits in a buffer of the
+    /// usual size, which it moves to its start.
+    ///
+    /// The buffer only grows to take what was read before this half, such as all of the messages
+    /// that a connection that was handed over left unread, and the start of a long one, which can
+    /// add up to many times the usual size. The reader lives as long as its connection, so the
+    /// room is given back as soon as those are out of the buffer, rather than kept for good.
+    fn shrink(&mut self) {
+        if self.buffer.len() <= BUFFER_SIZE || self.end - self.start > BUFFER_SIZE {
+            return;
+        }
+        self.buffer.copy_within(self.start..self.end, 0);
+        self.end -= self.start;
+        self.start = 0;
+        self.buffer.truncate(BUFFER_SIZE);
+        self.buffer.shrink_to_fit();
     }
 
     /// Reads as much as the socket holds into the room that the buffer has after the bytes it
@@ -98,27 +149,14 @@ where
             self.end -= self.start;
             self.start = 0;
         }
+        // A half that handed its buffer over with what it held reads into a new one.
+        if self.buffer.len() < BUFFER_SIZE {
+            self.buffer.resize(BUFFER_SIZE, 0);
+        }
         let received = self.socket.recv(&mut self.buffer[self.end..]).await;
         self.end += self.received(received)?;
 
         Ok(())
-    }
-
-    /// Reads the rest of a message that is longer than the buffer straight into an allocation of
-    /// its own, after what the buffer holds of it.
-    async fn receive_long(&mut self, len: usize) -> crate::Result<Vec<u8>> {
-        let mut bytes = Vec::with_capacity(len);
-        bytes.extend_from_slice(&self.buffer[self.start..self.end]);
-        self.start = 0;
-        self.end = 0;
-        let mut pos = bytes.len();
-        bytes.resize(len, 0);
-        while pos < len {
-            let received = self.socket.recv(&mut bytes[pos..]).await;
-            pos += self.received(received)?;
-        }
-
-        Ok(bytes)
     }
 
     /// The number of bytes of a read, whose file descriptors join those that wait for a message.
@@ -147,16 +185,36 @@ where
         Ok(read)
     }
 
-    /// The file descriptors of the message of `bytes`, which has just been taken out of the
-    /// buffer: as many of those that wait as its header says it has.
-    #[cfg(unix)]
-    fn take_fds(&mut self, bytes: &[u8]) -> crate::Result<Vec<OwnedFd>> {
-        if self.fds.is_empty() {
-            return Ok(vec![]);
+    /// [`Received::check`] of the message of `bytes`, with the file descriptors that wait for it.
+    ///
+    /// Where the message counts more descriptors than wait for it, and the kernel dropped some
+    /// that came in over the socket ([`RegisteredIo::fds_dropped`]), this fails with an I/O error
+    /// that says so, rather than with [`Error::MissingParameter`](crate::Error::MissingParameter).
+    fn check(&self, bytes: &[u8]) -> crate::Result<Received> {
+        let checked = Received::check(
+            bytes,
+            #[cfg(unix)]
+            self.waiting_fds(),
+        );
+        #[cfg(unix)]
+        if matches!(checked, Err(crate::Error::MissingParameter(_))) && self.socket.fds_dropped() {
+            return Err(super::fds_dropped_error().into());
         }
 
-        let (_, _, fields) = crate::message::parser::parse(bytes)?;
-        let count = fields.unix_fds().unwrap_or(0) as usize;
+        checked
+    }
+
+    /// How many file descriptors wait for the messages to take them.
+    #[cfg(unix)]
+    fn waiting_fds(&self) -> usize {
+        self.fds.iter().map(Vec::len).sum()
+    }
+
+    /// The first `count` of the file descriptors that wait, for the message that was just taken
+    /// out of the buffer, whose header counts that many. No fewer wait, as the message was checked
+    /// against those that do.
+    #[cfg(unix)]
+    fn take_fds(&mut self, count: usize) -> Vec<OwnedFd> {
         let mut fds = vec![];
         while fds.len() < count
             && let Some(set) = self.fds.front_mut()
@@ -170,7 +228,7 @@ where
             }
         }
 
-        Ok(fds)
+        fds
     }
 }
 
@@ -191,21 +249,52 @@ where
             already_received_fds,
         );
 
-        let (primary_header, bytes) = loop {
+        // A message is checked where it lies, in the buffer or in its own allocation, before it is
+        // taken out of there, so that an error leaves it in this half with the file descriptors
+        // that wait, and its header is parsed once.
+        let (received, bytes) = loop {
+            if !self.long.is_empty() {
+                while self.long_filled < self.long.len() {
+                    // Disjoint fields: the socket is borrowed shared, `long` mutably. What a read
+                    // brings is counted as soon as it returns, so a call dropped while it waits
+                    // for the next one loses nothing.
+                    let received = self.socket.recv(&mut self.long[self.long_filled..]).await;
+                    self.long_filled += self.received(received)?;
+                }
+                let received = self.check(&self.long)?;
+                let bytes = mem::take(&mut self.long);
+                self.long_filled = 0;
+
+                break (received, bytes);
+            }
+
             let buffered = &self.buffer[self.start..self.end];
             if buffered.len() >= MIN_MESSAGE_SIZE {
-                let (primary_header, len) = read_primary_header(buffered)?;
+                let (_, len) = PrimaryHeader::parse_with_len(buffered)?;
                 if buffered.len() >= len {
+                    let received = self.check(&buffered[..len])?;
                     let bytes = buffered[..len].to_vec();
                     self.start += len;
                     if self.start == self.end {
                         self.start = 0;
                         self.end = 0;
                     }
+                    self.shrink();
 
-                    break (primary_header, bytes);
-                } else if len > self.buffer.len() {
-                    break (primary_header, self.receive_long(len).await?);
+                    break (received, bytes);
+                } else if len > BUFFER_SIZE {
+                    // The message gets an allocation of its own, which takes over what the buffer
+                    // holds of it and has the rest read straight into it. That goes for a buffer
+                    // that grew too, which then has no more than the start of this message.
+                    self.long = Vec::with_capacity(len);
+                    self.long.extend_from_slice(buffered);
+                    self.long_filled = self.long.len();
+                    self.long.resize(len, 0);
+                    self.start = 0;
+                    self.end = 0;
+                    self.shrink();
+
+                    continue;
                 }
             }
 
@@ -213,14 +302,19 @@ where
         };
 
         #[cfg(unix)]
-        let fds = self.take_fds(&bytes)?;
-        let ctxt = Context::new(Endian::from(primary_header.endian_sig()), 0);
-        #[cfg(unix)]
-        let bytes = serialized::Data::new_fds(bytes, ctxt, fds);
-        #[cfg(not(unix))]
-        let bytes = serialized::Data::new(bytes, ctxt);
+        let fds = self.take_fds(received.fds());
+        // SAFETY: `bytes` are those that were checked: the allocation of their own, or a copy of
+        // them out of the buffer.
+        let msg = unsafe {
+            received.into_message(
+                bytes,
+                #[cfg(unix)]
+                fds,
+                seq,
+            )
+        };
 
-        Message::from_raw_parts(bytes, seq)
+        Ok(msg)
     }
 
     /// Reads straight from the socket.
@@ -229,6 +323,10 @@ where
     /// received, so there is never anything read ahead for it to hand out first.
     async fn recvmsg(&mut self, buf: &mut [u8]) -> RecvmsgResult {
         debug_assert_eq!(self.start, self.end, "bytes read ahead would be skipped");
+        debug_assert!(
+            self.long.is_empty(),
+            "a message partly read would be skipped"
+        );
 
         self.socket.recv(buf).await
     }
@@ -246,6 +344,49 @@ where
 
     fn auth_mechanism(&self) -> AuthMechanism {
         self.socket.ops.auth_mechanism()
+    }
+
+    #[cfg(all(target_os = "linux", feature = "handover"))]
+    fn can_take_unread(&self) -> bool {
+        true
+    }
+
+    /// Moves out the message partly read into an allocation of its own, if any, then what the
+    /// buffer holds, and the file descriptors that wait, all of their sets in one list.
+    ///
+    /// Where nothing comes before them in `bytes`, as for a connection that stops reading once it
+    /// received a message, the allocation of the message, room for the rest of it included, or
+    /// the buffer, with what it holds moved to its start, goes into `bytes` as it is, rather than a
+    /// copy of what it holds, for a reader that takes over to take it as its own, as a message can
+    /// be as long as D-Bus allows. This half then reads into a new buffer, if it reads again.
+    ///
+    /// A reader that takes them over puts that list ahead of what it reads as one set. It stands
+    /// for the sets that waited here, of which there was at least one, so no more sets wait in
+    /// that reader than would have in this one, and a sender that counts its descriptors still
+    /// never has more than `MAX_FD_SETS` wait.
+    #[cfg(all(target_os = "linux", feature = "handover"))]
+    fn take_unread(&mut self, bytes: &mut Vec<u8>, fds: &mut Vec<OwnedFd>) {
+        if !self.long.is_empty() {
+            let mut long = mem::take(&mut self.long);
+            long.truncate(self.long_filled);
+            self.long_filled = 0;
+            if bytes.is_empty() {
+                *bytes = long;
+            } else {
+                bytes.append(&mut long);
+            }
+        }
+        let buffered = self.start..self.end;
+        if bytes.is_empty() && !buffered.is_empty() {
+            self.buffer.copy_within(buffered, 0);
+            self.buffer.truncate(self.end - self.start);
+            *bytes = mem::take(&mut self.buffer);
+        } else {
+            bytes.extend_from_slice(&self.buffer[buffered]);
+        }
+        self.start = 0;
+        self.end = 0;
+        fds.extend(self.fds.drain(..).flatten());
     }
 }
 

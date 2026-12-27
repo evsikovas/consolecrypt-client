@@ -1,6 +1,7 @@
 #[macro_use]
 mod common;
 
+mod array_len;
 mod array_string_value;
 mod array_value;
 mod bitflags_value;
@@ -14,6 +15,7 @@ mod heapless_string_value;
 mod issue;
 mod number;
 mod object_path_value;
+mod option_value;
 mod recursion_limits;
 mod serde_bytes;
 mod serialized_size;

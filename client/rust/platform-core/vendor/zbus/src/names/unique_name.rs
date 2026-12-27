@@ -11,8 +11,13 @@ use serde::Serialize;
 /// // Valid unique names.
 /// let name = UniqueName::try_from(":org.gnome.Service-for_you").unwrap();
 /// assert_eq!(name, ":org.gnome.Service-for_you");
+/// assert!(!name.is_bus());
 /// let name = UniqueName::try_from(":a.very.loooooooooooooooooo-ooooooo_0000o0ng.Name").unwrap();
 /// assert_eq!(name, ":a.very.loooooooooooooooooo-ooooooo_0000o0ng.Name");
+///
+/// // The bus uses `org.freedesktop.DBus` as the sender of its own messages.
+/// let name = UniqueName::try_from("org.freedesktop.DBus").unwrap();
+/// assert!(name.is_bus());
 ///
 /// // Invalid unique names
 /// UniqueName::try_from("").unwrap_err();
@@ -25,10 +30,24 @@ use serde::Serialize;
 ///
 /// [ubn]: https://dbus.freedesktop.org/doc/dbus-specification.html#message-protocol-names-bus
 #[derive(Clone, Debug, Hash, PartialEq, Eq, Serialize, Type, PartialOrd, Ord)]
+#[serde(transparent)]
 pub struct UniqueName<'name>(pub(crate) Str<'name>);
+
+impl UniqueName<'_> {
+    /// Whether this is the name of the bus itself, `org.freedesktop.DBus`, rather than that of a
+    /// connection to it.
+    ///
+    /// The bus uses `org.freedesktop.DBus` as the sender of its own messages. `UniqueName` accepts
+    /// this special name even though it lacks the `:` prefix that the D-Bus specification reserves
+    /// for unique connection names.
+    pub fn is_bus(&self) -> bool {
+        self.as_str() == "org.freedesktop.DBus"
+    }
+}
 
 /// Owned sibling of [`UniqueName`].
 #[derive(Clone, Hash, PartialEq, Eq, Serialize, Type, PartialOrd, Ord)]
+#[serde(transparent)]
 pub struct OwnedUniqueName(#[serde(borrow)] UniqueName<'static>);
 
 define_name_type_impls! {
@@ -48,6 +67,14 @@ mod tests {
         UniqueName::try_from(value).unwrap_err();
         OwnedUniqueName::try_from(Variant::from("")).unwrap_err();
         OwnedUniqueName::try_from(OwnedVariant::from(crate::Str::from(""))).unwrap_err();
+    }
+
+    #[test]
+    fn owned_name_is_parsed_from_a_string() {
+        let name = ":1.23".parse::<OwnedUniqueName>().unwrap();
+        assert_eq!(name, ":1.23");
+
+        "not a unique name".parse::<OwnedUniqueName>().unwrap_err();
     }
 
     #[test]
@@ -132,6 +159,52 @@ mod tests {
         let encoded = to_bytes(ctxt, &Optional::from(Some(name.clone()))).unwrap();
         let opt: Optional<OwnedUniqueName> = encoded.deserialize().unwrap().0;
         assert_eq!(Option::<OwnedUniqueName>::from(opt), Some(name));
+    }
+
+    #[test]
+    fn deserialize_borrows_from_message() {
+        use crate::wire::{LE, serialized::Context, to_bytes};
+
+        let ctxt = Context::new(LE, 0);
+        let encoded = to_bytes(ctxt, &":1.23").unwrap();
+        let name: UniqueName<'_> = encoded.deserialize().unwrap().0;
+        assert_eq!(name, ":1.23");
+        assert!(encoded.bytes().as_ptr_range().contains(&name.as_ptr()));
+
+        let encoded = to_bytes(ctxt, &"not a unique name").unwrap();
+        encoded.deserialize::<UniqueName<'_>>().unwrap_err();
+        encoded.deserialize::<OwnedUniqueName>().unwrap_err();
+    }
+
+    #[test]
+    fn deserialize_takes_owned_string() {
+        use serde::Deserialize;
+        use serde_json::Value;
+
+        let name = UniqueName::deserialize(Value::from(":1.23")).unwrap();
+        assert_eq!(name, ":1.23");
+        let name = OwnedUniqueName::deserialize(Value::from(":1.23")).unwrap();
+        assert_eq!(name, ":1.23");
+        // A reader can't lend the string (#287).
+        let name: OwnedUniqueName = serde_json::from_reader(br#"":1.23""#.as_slice()).unwrap();
+        assert_eq!(name, ":1.23");
+
+        UniqueName::deserialize(Value::from("not a unique name")).unwrap_err();
+        OwnedUniqueName::deserialize(Value::from("not a unique name")).unwrap_err();
+    }
+
+    #[test]
+    fn ron_round_trip() {
+        // RON tells a plain string from a newtype struct.
+        let name = UniqueName::try_from(":1.23").unwrap();
+        let ron = ron::to_string(&name).unwrap();
+        assert_eq!(ron, r#"":1.23""#);
+        assert_eq!(ron::from_str::<UniqueName<'_>>(&ron).unwrap(), name);
+        ron::from_str::<UniqueName<'_>>(r#""not a unique name""#).unwrap_err();
+
+        let owned = OwnedUniqueName::from(name);
+        assert_eq!(ron::to_string(&owned).unwrap(), ron);
+        assert_eq!(ron::from_str::<OwnedUniqueName>(&ron).unwrap(), owned);
     }
 
     #[test]

@@ -33,7 +33,14 @@ class KnownJobSecrets:
             for child in value.values():self._collect(child,depth+1)
         elif type(value) is list:
             for child in value:self._collect(child,depth+1)
-        elif type(value) is str:self._remember(value)
+        elif type(value) is str:
+            self._remember(value)
+            # Rendered Ansible stdout can contain a JSON string inside the
+            # event. Match both Unicode and ASCII-escaped callback output.
+            for ascii_only in (False, True):
+                escaped = json.dumps(value, ensure_ascii=ascii_only)[1:-1]
+                if escaped != value:
+                    self._remember(escaped)
         elif value is not None:self._remember(json.dumps(value,separators=(',',':')))
     def close(self):
         for value in self.values:value[:]=b'\x00'*len(value)

@@ -53,4 +53,20 @@ def diagnostic_result(value):
             return item
         return {'truncated': True}
 
-    return visit(value, 0)
+    def withheld(item):
+        # Only walk the bounded projection. A guest may already have censored
+        # a nested result before sending the event to the trusted parent.
+        if isinstance(item, dict):
+            return (bool(item.get('censored') or item.get('truncated') or item.get('_consolecrypt_omitted'))
+                    or any(withheld(v) for v in item.values()))
+        if isinstance(item, list):
+            return any(withheld(v) for v in item)
+        return isinstance(item, str) and item.endswith('[TRUNCATED]')
+
+    projected = visit(value, 0)
+    # Ansible renders stdout separately and can repeat a private loop item
+    # without its no_log flag. Keep the safe structured fields in this case.
+    if isinstance(projected, dict) and 'stdout' in projected and 'res' in value:
+        if 'res' not in projected or withheld(projected['res']):
+            projected.pop('stdout')
+    return projected

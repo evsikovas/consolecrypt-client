@@ -95,7 +95,7 @@ tempfile.workspace = true
 libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-zbus = { version = "6.2.1", default-features = false, features = ["tokio", "enumflags2"] }
+zbus = { version = "6.9.0", default-features = false, features = ["tokio", "enumflags2"] }
 enumflags2 = { version = "0.7", features = ["serde"] }
 
 [lints]
